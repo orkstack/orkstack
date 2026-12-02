@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { browserServerOwner } from './browser-server';
@@ -10,12 +10,10 @@ import {
 	catalogEnv,
 	clusterEnv,
 	ensureActivityImages,
-	ensureBucket,
 	killStarted,
 	orkerEnv,
 	ownBucket,
 	proofOut,
-	removeBucket,
 	repoRoot,
 	spawnLogged,
 	storeEnv,
@@ -37,9 +35,12 @@ import { selectTask } from './uiHelpers';
 // development stack issues them. Real Temporal and the object store.
 //
 // What is real and what is not, case by case: everything here is real. The
-// Orker's store credential is the deployment's own, not one scoped to an
-// Orker's prefixes, so the engine runs with identity.unscoped_orkers: report
-// (the local store cannot scope a credential, AGENTS.md §2.2). Deliver now
+// engine admits a run that holds an identity only while its pool's Orkers
+// have store credentials confirmed scoped to an Orker's prefixes, so the spec
+// runs a SeaweedFS of its own (the image deploy/docker-compose.yml pins),
+// with an identity file of its own: an administrator the engine signs with,
+// and the documented Orker policy (test/tools/seaweedscope) the Orker signs
+// with. The shared store's identities are never touched. Deliver now
 // and a record the store could not read need a run that was not told of an
 // answer on record, or a store that does not answer for one record, which
 // this stack cannot make on demand; their words are held by the unit tests
@@ -147,14 +148,55 @@ tasks:
 
 let keyB = '';
 
+// The spec's own store: its container, its keys, and the environment its
+// engine and Orker are started with.
+let storeContainer = '';
+let ownStore: Record<string, string> = {};
+const ADMIN_KEY = { ORK_S3_ACCESS_KEY: 'identity-admin', ORK_S3_SECRET_KEY: 'identity-admin-secret' };
+const ORKER_KEY = { ORK_S3_ACCESS_KEY: 'identity-orker', ORK_S3_SECRET_KEY: 'identity-orker-secret' };
+
+/** startOwnStore starts the spec's SeaweedFS, labelled with this process as its owner so a sweep stops it if the run is killed. */
+async function startOwnStore(dir: string): Promise<void> {
+	const compose = readFileSync(path.join(repoRoot, 'deploy', 'docker-compose.yml'), 'utf8');
+	const image = compose.match(/image: (chrislusf\/seaweedfs:[^\s@]+@sha256:[0-9a-f]{64})/)?.[1];
+	if (!image) throw new Error('deploy/docker-compose.yml pins no SeaweedFS image by digest');
+	const actions = execFileSync(bin('seaweedscope'), ['-bucket', BUCKET], { encoding: 'utf8' }).trim().split(',');
+	const config = path.join(dir, 's3.json');
+	writeFileSync(
+		config,
+		JSON.stringify({
+			identities: [
+				{ name: 'admin', credentials: [{ accessKey: ADMIN_KEY.ORK_S3_ACCESS_KEY, secretKey: ADMIN_KEY.ORK_S3_SECRET_KEY }], actions: ['Admin', 'Read', 'Write', 'List', 'Tagging'] },
+				{ name: 'orker', credentials: [{ accessKey: ORKER_KEY.ORK_S3_ACCESS_KEY, secretKey: ORKER_KEY.ORK_S3_SECRET_KEY }], actions }
+			]
+		}),
+		{ mode: 0o644 }
+	);
+	chmodSync(dir, 0o755);
+	storeContainer = execFileSync(
+		'docker',
+		['run', '-d', '--rm', '--label', `orkstack.proof=${process.env.ORK_PROOF_ID ?? `e2e-${process.pid}`}`, '--label', `orkstack.proof.owner=${browserServerOwner()}`, '-p', '127.0.0.1::8333', '-v', `${config}:/etc/s3.json:ro`, image, 'mini', '-dir=/data', '-s3.config=/etc/s3.json', '-s3.autoCreateBucket=false'],
+		{ encoding: 'utf8' }
+	).trim();
+	const published = execFileSync('docker', ['port', storeContainer, '8333/tcp'], { encoding: 'utf8' }).split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
+	const port = published.slice(published.lastIndexOf(':') + 1);
+	if (!port) throw new Error(`docker published no port for the spec's SeaweedFS ${storeContainer}`);
+	ownStore = { ...storeEnv(BUCKET), ORK_S3_ENDPOINT: `http://127.0.0.1:${port}` };
+	// The bucket, made by the administrator once the store answers.
+	await waitFor('the spec’s own SeaweedFS and its bucket', async () => {
+		execFileSync(bin('bucket-ensure'), [], { cwd: repoRoot, env: { ...process.env, ...ownStore, ...ADMIN_KEY, ORK_BUCKET_ACTION: 'ensure' }, stdio: 'pipe' });
+		return true;
+	}, 90_000);
+}
+
 test.beforeAll(async () => {
-	ensureBucket(BUCKET);
 	ensureActivityImages();
 	mkdirSync(proof('..'), { recursive: true });
 	if (!(await temporalReachable())) throw new Error(`Temporal is not reachable on ${temporalAddress()}`);
 	if (!(await tcpOpen(9000))) throw new Error('the object store is not reachable on 127.0.0.1:9000');
 	for (const p of [PORT, IDP_PORT]) if (await tcpOpen(p)) throw new Error(`port ${p} already in use`);
 	const dir = mkdtempSync(path.join(os.tmpdir(), 'identity-ui-spec-'));
+	await startOwnStore(dir);
 	const keys = path.join(dir, 'keys');
 	execFileSync(bin('devtoken'), ['init', '-dir', keys], { cwd: repoRoot });
 	const sign = (sub: string, out: string, claims: string[] = []) =>
@@ -177,7 +219,8 @@ test.beforeAll(async () => {
 	writeFileSync(signinKey, randomBytes(32), { mode: 0o600 });
 	spawnLogged(proof('engine.log'), bin('ork'), [], {
 		...clusterEnv(TEMPORAL_NAMESPACE),
-		...storeEnv(BUCKET),
+		...ownStore,
+		...ADMIN_KEY,
 		...catalogEnv,
 		...uiEnv(),
 		ORK_HTTP_ADDR: `127.0.0.1:${PORT}`,
@@ -193,7 +236,6 @@ test.beforeAll(async () => {
 		ORK_IDENTITY_SIGNING_ALGORITHM: 'ES256',
 		ORK_IDENTITY_SIGNING_ACTIVATION_DELAY: '0s',
 		ORK_IDENTITY_SIGNING_VERIFY_PUBLISHED: 'false',
-		ORK_IDENTITY_UNSCOPED_ORKERS: 'report',
 		IDENTITY_SPEC_WEB_SECRET: readFileSync(started.secret_file, 'utf8').trim(),
 		ORK_AUTH_ISSUERS: [
 			'issuers:',
@@ -227,7 +269,8 @@ test.beforeAll(async () => {
 	await waitFor('the engine', async () => (await fetch(`${ENGINE}/signin`).catch(() => null))?.ok === true);
 	spawnLogged(proof('orker.log'), bin('orker'), [], {
 		...clusterEnv(TEMPORAL_NAMESPACE),
-		...storeEnv(BUCKET),
+		...ownStore,
+		...ORKER_KEY,
 		...orkerEnv('identity-ui'),
 		ORK_ORKER_ID: ORKER_ID,
 		ORK_ORKER_ENGINE_URL: ENGINE,
@@ -248,7 +291,8 @@ test.afterAll(async () => {
 	try {
 		if (dexID) execFileSync(bin('dexrun'), ['stop', dexID], { cwd: repoRoot });
 	} finally {
-		removeBucket(BUCKET);
+		// --rm removes the store's data with its container.
+		if (storeContainer) execFileSync('docker', ['stop', '-t', '2', storeContainer], { stdio: 'ignore' });
 	}
 });
 
@@ -382,9 +426,9 @@ test('a trigger says who bound it, from its binding record and as verified', asy
 
 test('Admin → Pools says, for each Orker, whether it serves identity and how far its store credential reaches', async ({ page }) => {
 	await signIn(page, '/admin/pools', 'admin@example.test');
-	// The dev object store does not scope an Orker's credential: the Orker
-	// reports it unscoped (its log says so at boot), and the row says so.
-	await expect(page.getByTestId(`orker-identity-store-${ORKER_ID}`)).toHaveText('Store unscoped', { timeout: 60_000 });
-	await expect(page.getByTestId(`orker-identity-serves-${ORKER_ID}`)).toBeVisible();
+	// The Orker signs with the documented policy on the spec's own store: it
+	// reports its credential scoped, and so serves identity.
+	await expect(page.getByTestId(`orker-identity-store-${ORKER_ID}`)).toHaveText('Store scoped', { timeout: 60_000 });
+	await expect(page.getByTestId(`orker-identity-serves-${ORKER_ID}`)).toHaveText('Serves identity');
 	await shot(page, 'pools-identity.png');
 });
