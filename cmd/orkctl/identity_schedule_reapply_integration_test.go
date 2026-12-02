@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -121,7 +122,7 @@ func TestIntegration_AScheduleReappliedGainsNoBinder(t *testing.T) {
 		t.Fatalf("the pipeline's apply of the same document: exit %d\n%s%s", code, out, errOut)
 	}
 	again, second := schedule(), binding()
-	if fmt.Sprint(second.Entries) != fmt.Sprint(first.Entries) || again.GetConsented().GetDigest() != digest ||
+	if !reflect.DeepEqual(second.Entries, first.Entries) || again.GetConsented().GetDigest() != digest ||
 		!again.GetConsented().GetAt().AsTime().Equal(bound.GetConsented().GetAt().AsTime()) {
 		t.Fatalf("the unchanged apply moved the schedule: bound %+v (was %+v), consented %v (was %v)",
 			second.Entries, first.Entries, again.GetConsented(), bound.GetConsented())

@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -19,16 +20,22 @@ import (
 // §11's run id an engine admitted, started by something else after its run
 // ended: whoever may write to the cluster's namespace starts the id again,
 // with the very input the engine started it with. The engines run it, as
-// they run any execution of the cluster, and its identity task asks for a
-// token: none is issued, no result of it is recorded, and every record of
-// the run the engine admitted is still in the store. The positive control is
-// the run's own first execution, which held its identity.
+// they run any execution of the cluster, and its identity task, which has
+// no result to adopt, asks for a token: none is issued, no result of it is
+// recorded, and every record of the run the engine admitted is still in the
+// store. The positive control is the run's own first execution, which held
+// its identity.
 func TestIntegration_ARunIDStartedBySomethingElseHoldsNoIdentity(t *testing.T) {
 	s := newIdentityStack(t)
 	s.cli("namespace", "update", "default", "--audience", identityE2EAudience)
-	s.create("default", "deploy", orkflowHeader("deploy", "")+holdsToken("apply", ""))
+	// The task holds its token and then fails, so the run records no result
+	// of it that a later execution could adopt: one that asks must be
+	// refused.
+	s.create("default", "deploy", orkflowHeader("deploy", "")+holdsToken("apply", "", "exit 3"))
 	run := s.run("default", "deploy")
-	s.succeeded(run)
+	if run.GetStatus() != orkstackv1.Status_STATUS_FAILED {
+		t.Fatalf("the run ended %v; its task exits 3 after holding its token", run.GetStatus())
+	}
 	id := run.GetId()
 	issued := s.issued("default", id)
 	if len(issued) != 1 {

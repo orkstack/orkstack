@@ -141,9 +141,11 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 	// for the stale limit, then refuses, then recovers once it can read.
 	fault.awayNow()
 	away := time.Now()
+	// A handler's own read of the store fails at once; the refusal that is
+	// the access decision failing closed names the access document.
 	s.await("replica b to fail closed", func() (bool, string) {
 		_, errOut, code := on(b, s.token, "-n", "default", "run", "get", id)
-		return code != 0, errOut
+		return code != 0 && strings.Contains(errOut, "access document could not be read"), errOut
 	})
 	if since := time.Since(away); since < staleLimit-refresh {
 		t.Fatalf("replica b refused %s after the store went away, inside its stale limit of %s", since, staleLimit)

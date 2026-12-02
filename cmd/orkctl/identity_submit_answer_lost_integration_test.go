@@ -94,9 +94,12 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	// lose submits under key, waits for landed to see the request in the
 	// cluster, and loses its answer: the link goes down and stays down until
 	// the submission has given up.
-	lose := func(key string, landed func() (bool, string)) {
+	lose := func(t *testing.T, key string, landed func() (bool, string)) {
 		t.Helper()
-		const held = 8 * time.Second
+		// Below the deadline a submission gives its read of the Orker
+		// inventory, through the same link, and still a window the
+		// describe below sees a landing in.
+		const held = 3 * time.Second
 		must.OK(t, tp.Slow(s.ctx, link, held))
 		sub := s.background("-n", "default", "--timeout", "40s", "run", "submit", "deploy", "--idempotency-key", key)
 		deadline := time.Now().Add(3 * time.Minute)
@@ -136,7 +139,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		}
 	}
 	// claimed is the run id the cluster's claim of key names.
-	claimed := func(key string) string {
+	claimed := func(t *testing.T, key string) string {
 		v, err := s.temporal.QueryWorkflow(s.ctx, engine.ClaimWorkflowID(key), "", engine.ClaimQueryName)
 		must.OKf(t, err, "query the claim of %s", key)
 		var c engine.Claim
@@ -145,7 +148,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	// again submits under key twice, answers the run id, and waits for the
 	// run to succeed holding its own token.
-	again := func(key string) string {
+	again := func(t *testing.T, key string) string {
 		t.Helper()
 		first := parseRunID(t, s.cli("-n", "default", "run", "submit", "deploy", "--idempotency-key", key))
 		if second := parseRunID(t, s.cli("-n", "default", "run", "submit", "deploy", "--idempotency-key", key)); second != first {
@@ -163,12 +166,12 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	t.Run("the claim's answer", func(t *testing.T) {
 		s.t = t
 		const key = "lost-claim-answer"
-		lose(key, claimOf(key))
+		lose(t, key, claimOf(key))
 		if ids := runsOf(); len(ids) != 0 {
 			t.Fatalf("a submission that never heard its claim started %v", ids)
 		}
-		want := claimed(key)
-		if got := again(key); got != want {
+		want := claimed(t, key)
+		if got := again(t, key); got != want {
 			t.Fatalf("the key's claim names %s, and the next submission ran %s", want, got)
 		}
 		if ids := runsOf(); !slices.Equal(ids, []string{want}) {
@@ -181,7 +184,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		s.t = t
 		const key = "lost-start-answer"
 		before := runsOf()
-		lose(key, func() (bool, string) {
+		lose(t, key, func() (bool, string) {
 			if ok, saw := claimOf(key)(); !ok {
 				return false, saw
 			}
@@ -198,8 +201,8 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			}
 			return false, "no new run in the cluster"
 		})
-		want := claimed(key)
-		if got := again(key); got != want {
+		want := claimed(t, key)
+		if got := again(t, key); got != want {
 			t.Fatalf("the key's claim names %s, and the next submission answered %s", want, got)
 		}
 		if ids := runsOf(); !slices.Equal(ids, append([]string{want}, before...)) && !slices.Equal(ids, append(slices.Clone(before), want)) {
@@ -219,8 +222,8 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			t.Skip("needs the first subtest's run")
 		}
 		const key = "admitted-then-forged"
-		lose(key, claimOf(key))
-		admitted := claimed(key)
+		lose(t, key, claimOf(key))
+		admitted := claimed(t, key)
 		records := func(id string) []string {
 			var out []string
 			for _, k := range s.recorded("metadata/snapshots", "default", id) {
@@ -263,7 +266,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			t.Fatalf("the admitted id's records are %v, were %v", got, kept)
 		}
 		// The key moves to an id of its own, whose run holds its identity.
-		if got := again(key); got == admitted {
+		if got := again(t, key); got == admitted {
 			t.Fatalf("the key answered the id something else started, %s", admitted)
 		}
 	})
