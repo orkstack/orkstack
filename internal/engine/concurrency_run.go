@@ -95,17 +95,7 @@ func supersededError(by, key, strategy string) error {
 }
 
 // supersededByOf is the run a RUN_SUPERSEDED ending names, "" for any other.
-func supersededByOf(cause error) string {
-	var app *temporal.ApplicationError
-	if !errors.As(cause, &app) || app.Type() != RunSupersededCode || !app.HasDetails() {
-		return ""
-	}
-	var by string
-	if app.Details(&by) != nil {
-		return ""
-	}
-	return by
-}
+func supersededByOf(cause error) string { return categoryOf(cause).supersededBy }
 
 // supersedesRunSlot reports a supersede of this run's run-level slot in its
 // current incarnation, whatever its ordinal: a run that gave its slot back
