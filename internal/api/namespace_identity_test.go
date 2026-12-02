@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -345,5 +347,67 @@ func TestNamespaceIdentity_OnlyAnswersThatCarryItSayTheBound(t *testing.T) {
 		if ns.GetIdentity() != nil {
 			t.Errorf("ListNamespaces carries identity for %q", ns.GetName())
 		}
+	}
+}
+
+// failingPolicies is a policy store that cannot be read.
+type failingPolicies struct{ NamespacePolicyStore }
+
+func (failingPolicies) NamespacePolicy(context.Context, string, time.Time) (artifacts.NamespacePolicy, bool, error) {
+	return artifacts.NamespacePolicy{}, false, errors.New("store down")
+}
+
+// TestPolicyChange_FailsClosedWhenThePolicyCannotBeRead: a policy that cannot
+// be read reads as a change, so the stricter permission is asked.
+func TestPolicyChange_FailsClosedWhenThePolicyCannotBeRead(t *testing.T) {
+	s, _, _ := policyService(t)
+	req := &orkstackv1.UpdateNamespaceRequest{Namespace: getNS(t, s, "payments")}
+	s.namespacePolicies = failingPolicies{s.namespacePolicies}
+	if !s.policyChange(context.Background(), req) {
+		t.Fatal("an unreadable policy reads as no change")
+	}
+}
+
+// TestPolicyChange_AnEditedBoundIsNoChange: attempts_extra_max is output
+// only, so an echo whose bound was edited is still no change of policy.
+func TestPolicyChange_AnEditedBoundIsNoChange(t *testing.T) {
+	s, _, _ := policyService(t)
+	ns := getNS(t, s, "payments")
+	ns.Identity.AttemptsExtraMax = 99
+	if s.policyChange(context.Background(), &orkstackv1.UpdateNamespaceRequest{Namespace: ns}) {
+		t.Fatal("an edited attempts_extra_max reads as a policy change")
+	}
+}
+
+// TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission: a
+// caller with namespace.update alone is refused a change of attempts_extra,
+// and one with namespace.policy.update too is not.
+func TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission(t *testing.T) {
+	two := int32(2)
+	for _, tc := range []struct {
+		name  string
+		perms []string
+		want  connect.Code
+	}{
+		{"namespace.update alone", []string{"namespace.update"}, connect.CodePermissionDenied},
+		{"with namespace.policy.update", []string{"namespace.update", "namespace.policy.update"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := policyService(t)
+			a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "updater", Permissions: tc.perms}},
+				&orkstackv1.Binding{Name: "u", Role: "updater", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
+			s.access = a
+			next := withPolicy(getNS(t, s, "payments"), func(id *orkstackv1.NamespaceIdentity) { id.AttemptsExtra = &two })
+			_, err := s.UpdateNamespace(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+			if tc.want == 0 {
+				if err != nil {
+					t.Fatalf("UpdateNamespace: %v", err)
+				}
+				return
+			}
+			if connect.CodeOf(err) != tc.want {
+				t.Fatalf("UpdateNamespace = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
