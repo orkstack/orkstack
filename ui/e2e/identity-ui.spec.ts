@@ -268,10 +268,12 @@ test('Identity → Issuer shows the issuer, its keys and a subject, and retires 
 	expect(after.keys.find((k) => k.keyId === keyB)?.retiredAt).toBeTruthy();
 });
 
-test('a viewer sees Retire disabled, with the permission it needs', async ({ page }) => {
-	// Vera's group, deploy/dex/config.yaml's viewers, bound to the viewer role.
+test('an auditor sees the keys with Retire disabled, and the permission it needs', async ({ page }) => {
+	// Vera's group, deploy/dex/config.yaml's viewers, bound to the auditor
+	// role: it holds identity.read, which the page needs, and not
+	// identity.keys.retire, which only admin holds.
 	const access = await call<{ document: { etag?: string } }>('AccessService/GetAccess', {});
-	await call('AccessService/CreateBinding', { binding: { name: 'viewers', role: 'viewer', scope: 'deployment', subjects: ['group:people:viewers'] }, etag: access.document.etag ?? '' });
+	await call('AccessService/CreateBinding', { binding: { name: 'auditors', role: 'auditor', scope: 'deployment', subjects: ['group:people:viewers'] }, etag: access.document.etag ?? '' });
 	await signIn(page, '/admin/identity', 'vera@example.test');
 	await expect(page.getByTestId('identity-retire-reason')).toContainText('identity.keys.retire');
 	await expect(page.getByTestId(`identity-key-retire-${keyB}`)).toBeDisabled();
