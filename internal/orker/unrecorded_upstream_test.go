@@ -49,17 +49,18 @@ func TestUnrecordedUpstream_ReachesTheFailureOnlyAsATaskID(t *testing.T) {
 			if commit.Upstream != tc.want {
 				t.Errorf("commit answer names %q, want %q", commit.Upstream, tc.want)
 			}
-			f := mint.fail()
-			var app *temporal.ApplicationError
-			if !errors.As(f.TemporalError(), &app) {
-				t.Fatalf("not an application error: %v", f.TemporalError())
-			}
-			var detail *orkstackv1.ActivityFailureDetail
-			if err := app.Details(&detail); err != nil {
-				t.Fatal(err)
-			}
-			if detail.GetUnrecordedUpstream() != tc.want {
-				t.Errorf("the failure's detail names %q, want %q", detail.GetUnrecordedUpstream(), tc.want)
+			for side, f := range map[string]*Failure{"mint": mint.fail(), "commit": commit.fail()} {
+				var app *temporal.ApplicationError
+				if !errors.As(f.TemporalError(), &app) {
+					t.Fatalf("%s: not an application error: %v", side, f.TemporalError())
+				}
+				var detail *orkstackv1.ActivityFailureDetail
+				if err := app.Details(&detail); err != nil {
+					t.Fatal(err)
+				}
+				if detail.GetUnrecordedUpstream() != tc.want {
+					t.Errorf("%s: the failure's detail names %q, want %q", side, detail.GetUnrecordedUpstream(), tc.want)
+				}
 			}
 		})
 	}

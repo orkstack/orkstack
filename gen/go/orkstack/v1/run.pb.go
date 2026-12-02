@@ -1808,7 +1808,8 @@ type TaskRun struct {
 	// caller may not read the definition the run pinned or it cannot be read.
 	Follows []string `protobuf:"bytes,39,rep,name=follows,proto3" json:"follows,omitempty"`
 	// unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED,
-	// the task of this run the refusal named as having no result on record;
+	// the task the refusal named as having no result on record: one of this
+	// run, or of the run that started it, which the run's start follows;
 	// empty for any other failure, and for a refusal that named none.
 	UnrecordedUpstream string `protobuf:"bytes,40,opt,name=unrecorded_upstream,json=unrecordedUpstream,proto3" json:"unrecorded_upstream,omitempty"`
 	unknownFields      protoimpl.UnknownFields

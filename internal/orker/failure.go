@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go.temporal.io/sdk/temporal"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -584,6 +585,7 @@ func (f *Failure) TemporalError() error {
 		}
 	}
 	if f.UnrecordedUpstream != "" {
+		detail = proto.CloneOf(detail)
 		detail.UnrecordedUpstream = f.UnrecordedUpstream
 	}
 	category := f.Category()

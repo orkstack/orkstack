@@ -529,7 +529,8 @@ export type TaskRun = Message<"orkstack.v1.TaskRun"> & {
 
   /**
    * unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED,
-   * the task of this run the refusal named as having no result on record;
+   * the task the refusal named as having no result on record: one of this
+   * run, or of the run that started it, which the run's start follows;
    * empty for any other failure, and for a refusal that named none.
    *
    * @generated from field: string unrecorded_upstream = 40;

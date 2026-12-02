@@ -3174,6 +3174,8 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 	// in history for a field that cannot affect it.
 	read := categoryOf(cause)
 	taskRun.RetryState = read.retryState
+	// Only the failure recorded now may name an unrecorded upstream.
+	taskRun.UnrecordedUpstream = ""
 
 	if read.isApplication() {
 		failure.Category = categoryEnumFor(read.appType())
@@ -3215,7 +3217,6 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 		// The task a REQUIRED_RESULT_NOT_RECORDED refusal named, held to the
 		// task-id rule again: what an Orker sent is never put on a row
 		// unchecked. State only, as the fields above.
-		taskRun.UnrecordedUpstream = ""
 		if up := detail.GetUnrecordedUpstream(); failure.GetCode() == identity.ReasonRequiredResultNotRecorded &&
 			up != "" && dsl.ValidSlug("task", up) == nil {
 			taskRun.UnrecordedUpstream = up
