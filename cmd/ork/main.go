@@ -290,6 +290,9 @@ func loadConfig() config {
 	manageNamespace, manageErr := task.ManageNamespaceFromEnv(os.Getenv)
 	cfg.manageNamespace = manageNamespace
 	cfg.limitsErr = errors.Join(cfg.limitsErr, manageErr)
+	if manageErr == nil && !manageNamespace {
+		cfg.limitsErr = errors.Join(cfg.limitsErr, archivecleanup.CheckUnmanagedInterval(cfg.cleanup))
+	}
 	// The artifact GC's settings are refused at boot rather than read as a
 	// safe default: an operator who wrote `delete` wrong should hear so.
 	if _, err := archivecleanup.ParseReclaimMode(os.Getenv("ORK_CLEANUP_ARTIFACT_GC")); err != nil {
@@ -1626,6 +1629,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	retention := archivecleanup.NewRetentionController(
 		retentionPolicies, reader, cfg.temporalNamespace, cfg.cleanup.RetentionBuffer, logger).
 		WithKeyLife(backstopLife(cfg.idempotencyTTL, cfg.gateTunables)).WithObserver(telemetry.NewRetentionObserver(sinks.Default(), logger))
+	if !cfg.manageNamespace {
+		retention.Unmanaged()
+	}
 	policy, err := retention.Ensure(ctx)
 	if err != nil {
 		// Fail closed: an engine that cannot establish the ceiling must not

@@ -292,5 +292,11 @@ func retentionWriteErrorCode(err error) connect.Code {
 	if errors.As(err, &invalid) {
 		return connect.CodeInvalidArgument
 	}
+	// A cluster OrkStack does not administer, whose retention could not hold
+	// the maximum: an operator must raise it there first.
+	var short *archive.RetentionShortError
+	if errors.As(err, &short) {
+		return connect.CodeFailedPrecondition
+	}
 	return connect.CodeUnavailable
 }

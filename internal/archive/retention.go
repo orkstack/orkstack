@@ -102,6 +102,42 @@ type RetentionController struct {
 	// then at DEBUG until what it reports changes.
 	warnedMu sync.Mutex
 	warned   [2]time.Duration
+	// unmanaged is temporal.manage_namespace false: the cluster's own control
+	// plane sets the retention, and this controller only reads it and refuses
+	// what it could not hold. It never calls SetNamespaceRetention.
+	unmanaged bool
+}
+
+// Unmanaged makes c read the cluster's retention and never write it
+// (temporal.manage_namespace false).
+func (c *RetentionController) Unmanaged() *RetentionController {
+	c.unmanaged = true
+	return c
+}
+
+// RetentionShortError is a cluster whose retention is shorter than what
+// OrkStack needs, where OrkStack does not administer the namespace
+// (temporal.manage_namespace false): the cluster could delete a closed run
+// before OrkStack retires it. It is one of the two places the cluster's
+// retention is named to a client, because an operator must act on it.
+type RetentionShortError struct {
+	Namespace string
+	// Current is the retention the cluster keeps; Want is what OrkStack
+	// needs: the larger of the maximum run retention and a key's life, plus
+	// the enforcement margin.
+	Current, Want time.Duration
+}
+
+func (e *RetentionShortError) Error() string {
+	return fmt.Sprintf("the cluster keeps closed runs of temporal namespace %q for %s, and OrkStack needs at least %s "+
+		"(the maximum run retention, or an idempotency key's life when longer, plus the cleanup's retention buffer); "+
+		"temporal.manage_namespace is false, so OrkStack does not change it: have the cluster's admin set it to %s "+
+		"(on a self-hosted cluster: temporal operator namespace update --namespace %s --retention %s)",
+		e.Namespace, retentionFlag(e.Current), retentionFlag(e.Want), retentionFlag(e.Want), e.Namespace, retentionFlag(e.Want))
+}
+
+func (c *RetentionController) short(current, want time.Duration) error {
+	return &RetentionShortError{Namespace: c.temporalNamespace, Current: current, Want: want}
 }
 
 // RetentionObserver is told each time the cluster refuses the engine the
@@ -264,6 +300,12 @@ func (c *RetentionController) Reconcile(ctx context.Context, max time.Duration) 
 	}); err != nil {
 		return fmt.Errorf("archive: read cluster retention for %q: %w", c.temporalNamespace, err)
 	}
+	if c.unmanaged {
+		if current < want {
+			return c.short(current, want)
+		}
+		return nil
+	}
 	if current == want {
 		return nil
 	}
@@ -393,6 +435,9 @@ var errRetentionMoved = errors.New("the cluster's retention changed while it was
 // naming the retention to set. An observed retention of zero (none reported)
 // takes DefaultMaxRunRetention and asks nothing: Reconcile then decides.
 func (c *RetentionController) firstMaximum(ctx context.Context, observed time.Duration) (time.Duration, error) {
+	if c.unmanaged {
+		return c.unmanagedMaximum(ctx, observed)
+	}
 	if observed <= 0 {
 		return DefaultMaxRunRetention, nil
 	}
@@ -441,6 +486,22 @@ func (c *RetentionController) firstMaximum(ctx context.Context, observed time.Du
 	return derived, nil
 }
 
+// unmanagedMaximum is firstMaximum where the cluster's retention is not
+// OrkStack's to set: the retention found less the margin, with no probe, and
+// refused when that holds no maximum or not a key's life.
+func (c *RetentionController) unmanagedMaximum(ctx context.Context, observed time.Duration) (time.Duration, error) {
+	derived := observed - c.margin
+	if derived <= 0 {
+		return 0, c.short(observed, c.Enforced(DefaultMaxRunRetention))
+	}
+	if want := c.Enforced(derived); want > observed {
+		return 0, c.short(observed, want)
+	}
+	c.logger.Info("retention maximum derived from the cluster: temporal.manage_namespace is false",
+		"temporal_namespace", c.temporalNamespace, "cluster_retention", observed, "margin", c.margin, "max_run_retention", derived)
+	return derived, nil
+}
+
 // SetMax is the admin write: it changes the deployment maximum and keeps the
 // backstop invariant intact throughout, ordering the two writes so the
 // backstop is never below the ceiling even if the process is interrupted
@@ -467,6 +528,24 @@ func (c *RetentionController) SetMax(ctx context.Context, max time.Duration) (*o
 		return nil, fmt.Errorf("archive: read current retention policy: %w", err)
 	}
 	policy := &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(max)}
+	if c.unmanaged {
+		// The cluster's retention is not this engine's to raise: a maximum it
+		// could not hold is refused before anything is stored. Lowering needs
+		// no check, but the read is cheap and a short cluster is said either
+		// way.
+		cluster, err := c.ClusterRetention(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if want := c.Enforced(max); cluster < want {
+			return nil, c.short(cluster, want)
+		}
+		written, err := c.policies.Put(ctx, policy, artifacts.PutConditions{})
+		if err != nil {
+			return nil, fmt.Errorf("archive: write retention policy: %w", err)
+		}
+		return written, nil
+	}
 	if raising {
 		if err := c.Reconcile(ctx, max); err != nil {
 			return nil, err
@@ -502,4 +581,20 @@ func EffectiveRunRetention(ns *orkstackv1.Namespace, max time.Duration) time.Dur
 		return max
 	}
 	return retention
+}
+
+// CheckUnmanagedInterval refuses, where temporal.manage_namespace is false, a
+// cleanup interval longer than the retention buffer: the archive sweep
+// checks the cluster's retention once an interval, and a retention another
+// admin lowered could otherwise delete a run between two checks.
+func CheckUnmanagedInterval(config CleanupConfig) error {
+	interval := config.Interval
+	if interval <= 0 {
+		interval = DefaultCleanupInterval
+	}
+	if interval > config.RetentionBuffer {
+		return fmt.Errorf("engine.cleanup.interval %s is longer than engine.cleanup.retention_buffer %s, and temporal.manage_namespace is false: "+
+			"the sweep that checks the cluster's retention must run more often than the margin it protects", interval, config.RetentionBuffer)
+	}
+	return nil
 }
