@@ -124,7 +124,9 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 		}
 		return stdout
 	}
-	if _, stderr, code := cli("namespace", "create", namespace); code != 0 {
+	// Both pools are allow-listed, so pool list reports the pin hosts' too.
+	if _, stderr, code := cli("namespace", "create", namespace, "--default-pool", pool,
+		"--allow-pool", pool, "--allow-pool", pinPool); code != 0 {
 		t.Fatalf("namespace create: %d %s", code, stderr)
 	}
 	waitForPoolLive(t, cli, namespace, pool)
