@@ -46,7 +46,8 @@ import (
 //   - a running task cancelled: the cancellation reaching it through its
 //     heartbeat, and the cancelled answer;
 //   - orkctl orker get, cordon and uncordon, over its control channel;
-//   - pool list, from the presence channel.
+//   - pool list, from the presence channel;
+//   - each Orker's stop.
 //
 // A refused call fails the test by name. So does a call a list names that
 // its Orker's paths never made, so each list stays what the Orker needs.
@@ -96,9 +97,9 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	}
 	waitForEngine(t, engine.exited, cli)
 
-	startOrker := func(name, q, key, maxPins string) (string, <-chan struct{}) {
+	startOrker := func(name, q, key, maxPins string) (string, *os.Process, <-chan struct{}) {
 		id := fmt.Sprintf("%s-%d-%d", name, os.Getpid(), time.Now().UnixNano()%1_000_000)
-		done := startProcess(ctx, t, name, testbin.Path(t, "./cmd/orker"),
+		process, done := startProcessHandle(ctx, t, name, testbin.Path(t, "./cmd/orker"),
 			append([]string{
 				"ORK_TEMPORAL_ADDRESS=" + front.Addr,
 				"ORK_TEMPORAL_NAMESPACE=" + temporalNamespace,
@@ -110,10 +111,10 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 				"ORK_ARTIFACT_BACKEND=local",
 				"ORK_ARTIFACT_DIR=" + sharedLocalArtifactDir(t),
 			}, tlsEnv(key)...)...)
-		return id, done
+		return id, process, done
 	}
-	plainID, plainDone := startOrker("orker-authz", queue, plainKey, "0")
-	_, pinDone := startOrker("pinhost-authz", pinQueue, pinKey, "1")
+	plainID, plainProcess, plainDone := startOrker("orker-authz", queue, plainKey, "0")
+	_, pinProcess, pinDone := startOrker("pinhost-authz", pinQueue, pinKey, "1")
 
 	namespace := fmt.Sprintf("authz-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	mustCLI := func(args ...string) string {
@@ -166,6 +167,19 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	case <-pinDone:
 		t.Fatal("the pin host exited")
 	default:
+	}
+	// Each Orker stops, as an operator stops one: what it tells the cluster on
+	// its way out is on its list too.
+	for name, o := range map[string]struct {
+		process *os.Process
+		done    <-chan struct{}
+	}{"plain Orker": {plainProcess, plainDone}, "pin host": {pinProcess, pinDone}} {
+		must.OKf(t, o.process.Signal(os.Interrupt), "stop the %s", name)
+		select {
+		case <-o.done:
+		case <-time.After(2 * time.Minute):
+			t.Fatalf("the %s did not stop within 2m", name)
+		}
 	}
 
 	calls := server.calls(t)
