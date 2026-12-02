@@ -7344,8 +7344,15 @@ answers that refused the Orker itself, to a mint or to a task's result, by
 a histogram of the seconds an attempt waited for an engine to record its result,
 by `outcome`, `recorded`, `not_recorded` (the wait ran out and no record was
 found) or `refused` (an engine's answer ended the attempt), and none for one
-stopped while it waited; and `ork.result.upstream_unrecorded`
-counts the attempts that failed `UPSTREAM_RESULT_NOT_RECORDED`.
+stopped while it waited; `ork.result.upstream_unrecorded`
+counts the attempts that failed `UPSTREAM_RESULT_NOT_RECORDED`; and
+`ork.provider.unrevoked` counts what a provider issued an attempt that it
+should have revoked and could not, by `ork.provider` (its declared name) and
+`ork.kind`: `pki`, a Vault certificate over `max_issue_ttl` or one
+`revoke_issued` could not revoke, or `ssh`, an SSH certificate over the bound,
+which Vault cannot revoke. Each is logged at error with its serial number, so
+an operator can revoke it; alert on any increase
+([PROVIDERS.md](./PROVIDERS.md#the-vault-type)).
 
 A run whose results the engine records counts what only its own workflow code
 decides, through the Temporal SDK's handler: so these leave on the default

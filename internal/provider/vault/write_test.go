@@ -377,9 +377,17 @@ func TestCredential_AnIssueOverItsBoundIsRevokedAndRefused(t *testing.T) {
 	if revoked["serial_number"] != "51" {
 		t.Fatalf("revoked %v", revoked)
 	}
+	var counted []string
+	s.who.Unrevoked = func(kind string) { counted = append(counted, kind) }
+	if len(counted) != 0 {
+		t.Fatal("a revoked certificate was counted")
+	}
 	f.on("POST pki-int/revoke", status(403))
 	if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err == nil {
 		t.Fatal("an over-long certificate was used")
+	}
+	if !slices.Equal(counted, []string{"pki"}) {
+		t.Fatalf("counted %v; want the one it could not revoke", counted)
 	}
 	if out := log.String(); !strings.Contains(out, "51") || strings.Contains(out, keyPEM[40:80]) {
 		t.Fatalf("logged %q; want the serial and never the key", out)
@@ -513,6 +521,7 @@ func TestCredential_SSHAnswerThatIsNotOne(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	ca := sshSigner(t)
+	counted := 0
 	for name, c := range map[string]struct {
 		answer http.HandlerFunc
 		class  provider.Class
@@ -527,6 +536,11 @@ func TestCredential_SSHAnswerThatIsNotOne(t *testing.T) {
 			c.answer, c.class = signAs(t, ca, time.Hour, true), provider.Unavailable
 		}
 		f, s := writeFault(t, "")
+		s.who.Unrevoked = func(kind string) {
+			if kind == "ssh" {
+				counted++
+			}
+		}
 		f.on("POST ssh-client/sign/ops", c.answer)
 		_, err := s.Credential(context.Background(), writeRef(t, s, "ssh-client/sign/ops", nil))
 		if err == nil || provider.ClassOf(err) != c.class {
@@ -535,6 +549,9 @@ func TestCredential_SSHAnswerThatIsNotOne(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "000000000000004d") {
 		t.Fatalf("logged %q; want the serial of the over-long certificate", log.String())
+	}
+	if counted != 2 {
+		t.Fatalf("counted %d; want the never-expiring and the over-long certificates", counted)
 	}
 }
 

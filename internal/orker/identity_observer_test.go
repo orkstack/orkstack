@@ -39,6 +39,9 @@ func (h *heardIdentity) CommitWaited(w time.Duration, outcome string) {
 	h.add("commit %s %s", w, outcome)
 }
 func (h *heardIdentity) UpstreamUnrecorded() { h.add("upstream") }
+func (h *heardIdentity) ProviderUnrevoked(provider, kind string) {
+	h.add("unrevoked %s %s", provider, kind)
+}
 
 func (h *heardIdentity) want(t *testing.T, want ...string) {
 	t.Helper()

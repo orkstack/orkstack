@@ -153,6 +153,9 @@ type Hooks struct {
 	// own context ended) are not the provider's answer and are not heard,
 	// best effort: an attempt cancelled as a call ends may drop it.
 	Called func(provider string, err error)
+	// Unrevoked counts one thing a provider issued that it should have
+	// revoked and could not (ork.provider.unrevoked), by kind.
+	Unrevoked func(provider, kind string)
 }
 
 // EngineConfig is one attempt's engine.
@@ -484,8 +487,12 @@ func (e *Engine) tokenFailure(refused *TokenRefused, what string) *Failure {
 
 func (e *Engine) login(ctx context.Context, g *grantState) (Session, error) {
 	provider := g.grant.Provider.Name()
+	who := e.cfg.Attempt
+	if count := e.cfg.Hooks.Unrevoked; count != nil {
+		who.Unrevoked = func(kind string) { count(provider, kind) }
+	}
 	return within(ctx, e, provider, func(callCtx context.Context) (Session, error) {
-		return g.grant.Provider.Login(callCtx, g.grant.Principal, e.cfg.Attempt, g.grant.Token)
+		return g.grant.Provider.Login(callCtx, g.grant.Principal, who, g.grant.Token)
 	}, func(late Session) {
 		// A login that answered after it was given up on is closed at once:
 		// nobody holds it, and its token would otherwise live to its end.

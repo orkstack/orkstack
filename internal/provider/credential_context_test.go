@@ -107,6 +107,9 @@ func TestEngine_TellsAProviderTheCredentialsNameAndAnInstancesMaxLogin(t *testin
 			if len(w.attempts) != 1 || w.attempts[0].MaxLogin != tc.want {
 				t.Errorf("Login was asked with %+v, want MaxLogin %s", w.attempts, tc.want)
 			}
+			if len(w.attempts) == 1 && w.attempts[0].Unrevoked != nil {
+				t.Errorf("an engine with no Unrevoked hook gave the provider one")
+			}
 		})
 	}
 }
@@ -125,5 +128,22 @@ func TestEngine_MasksTheValuesInsideAFile(t *testing.T) {
 	r.tickFor(50 * time.Minute) // past two refreshes
 	if said := r.linesWith("process.json holds a value shorter than"); said != 1 {
 		t.Errorf("a value too short to mask was said %d times; want once", said)
+	}
+}
+
+// TestEngine_AProvidersUnrevokedIsCountedUnderItsName: what a provider says it
+// left unrevoked reaches the Orker's hook under the provider's declared name.
+func TestEngine_AProvidersUnrevokedIsCountedUnderItsName(t *testing.T) {
+	w := &witness{}
+	var heard []string
+	newRig(t, time.Hour, 0, withWitness(w), func(c *provider.EngineConfig) {
+		c.Hooks.Unrevoked = func(name, kind string) { heard = append(heard, name+" "+kind) }
+	}).setup()
+	if len(w.attempts) != 1 || w.attempts[0].Unrevoked == nil {
+		t.Fatalf("Login was asked with %+v, want a way to count", w.attempts)
+	}
+	w.attempts[0].Unrevoked("pki")
+	if want := w.Provider.Name() + " pki"; len(heard) != 1 || heard[0] != want {
+		t.Fatalf("heard %q, want %q", heard, want)
 	}
 }

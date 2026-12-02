@@ -318,6 +318,9 @@ providers:
 | `vault_namespace` | *(none)* | the Vault Enterprise namespace of every call |
 | `max_login_ttl` | `1h` | the longest login accepted, from 1m to 24h |
 | `kv2_mounts` | *(none)* | the mounts that are KV version 2. It is configuration, never guessed from an answer |
+| `write_mounts` | *(none)* | the mounts that issue on a write, each with its kind: `pki`, `ssh` or `kubernetes`. It is configuration, never guessed |
+| `max_issue_ttl` | `24h` | the longest a certificate or lease issued on a write may live, from 1m to 744h |
+| `revoke_issued` | `false` | revoke every PKI certificate an attempt was issued when the attempt ends |
 
 Of the Orker's own environment only the proxy settings (`HTTPS_PROXY` and
 `NO_PROXY`, in either case) are followed; no `VAULT_*` variable is read. Name
@@ -387,6 +390,68 @@ least 45 s: the 30 s a credential must have left, and a margin of 15 s, one
 call's time, for the calls that make it. A role whose logins are shorter is
 refused, and no login is made again for it
 (`login-ttl-32s-under-45s`).
+
+**Engines that issue on a write.** A mount named in `write_mounts` is
+written, never read. A credential's `path` there has its kind's one shape,
+and `params:` are what is sent with it:
+
+```yaml
+providers:
+  vault:
+    type: vault
+    address: https://vault.internal:8200
+    audience: vault.internal
+    write_mounts:
+      pki-int: pki
+      ssh-client: ssh
+      k8s-prod: kubernetes
+```
+
+```yaml
+credentials:
+  - name: tls
+    grant: vault-app
+    path: pki-int/issue/payments-server
+    params:
+      common_name: payments.internal
+      ttl: 12h
+```
+
+| Kind | `path` | `params:` a task may set | Files (plain ones are not masked) |
+|---|---|---|---|
+| `pki` | `<mount>/issue/<role>` | `common_name`, `alt_names`, `ip_sans`, `uri_sans`, `other_sans`, `ttl`, `not_after`, `exclude_cn_from_sans`, `user_ids` | `private_key.pem` (PKCS #8), `certificate.pem`, `issuing_ca.pem`, `ca_chain.pem`, `bundle.pem` (key, certificate, chain), `serial_number`, `secret.json`; plain: the certificate, the CA files and the serial number |
+| `ssh` | `<mount>/sign/<role>` | `valid_principals`, `ttl`, `cert_type`, `key_id`, `extensions`, `critical_options` | `id_ed25519`, `id_ed25519.pub`, `id_ed25519-cert.pub`, `secret.json`; plain: the public key and the certificate |
+| `kubernetes` | `<mount>/creds/<role>` | `kubernetes_namespace`, `cluster_role_binding`, `ttl`, `audiences` | `token`, `service_account_name`, `service_account_namespace`, `secret.json`; plain: the two names |
+
+Any other path under a write mount, any other key, `params:` on a path that
+is not under one, and a secret read from one are refused when the Orkflow is
+created (`PROVIDER_REQUEST_INVALID`). `params:` are literals: a template is
+refused, so no run's input chooses a certificate's name or a login's
+principal. What they may say is the role's to bound (its allowed domains,
+users or namespaces); Vault refuses the rest, `CREDENTIAL_REFUSED`. The
+provider sets `format: pem` and `private_key_format: pkcs8` for PKI and the
+`public_key` for SSH itself. The SSH key pair is made by the Orker for each
+sign, in memory, and exists only in the attempt's files: load it with
+`ssh-add - < /orkstack/credentials/<name>/id_ed25519`, since OpenSSH
+refuses a key file others could read. Each attempt issues for itself.
+
+A certificate is issued again at a third of its life, with a new key, and a
+Kubernetes token's lease is renewed while Vault allows and then issued again:
+a task that outlives one must read the files again. When the attempt ends, a
+Kubernetes token is revoked with the login; a PKI certificate lives to its
+expiry unless `revoke_issued` is on (its tokens then need `update` on
+`<mount>/revoke`, and each revocation grows the CA's list); an SSH certificate
+cannot be revoked and lives to its expiry.
+
+An issue that would outlive `max_issue_ttl` (with a minute's allowance for
+the two clocks) is not used: the credential is refused, `CREDENTIAL_REFUSED`,
+with a code such as `issue-ttl-48h0m0s-over-24h0m0s-role-payments-server`, so
+the role's `max_ttl` is lowered. Such a PKI certificate is revoked where the
+login may; one that could not be, and every such SSH certificate, is logged at
+error by its serial number and counted, `ork.provider.unrevoked`
+([DEPLOY.md](./DEPLOY.md)). One that never expires
+(`issue-never-expires-role-…`) is refused the same way, and one shorter than
+30 s (`issue-ttl-…-under-30s-role-…`) is refused too.
 
 | Vault answers | Classified |
 |---|---|

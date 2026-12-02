@@ -658,6 +658,7 @@ func (s *session) revokeAllIssued(ctx context.Context) error {
 			continue
 		}
 		if err := s.revokeIssued(ctx, c); err != nil {
+			s.unrevoked(kindPKI)
 			slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", "its session closed", "mount", c.mount, "serial", c.serial, "error", err)
 			if first == nil {
 				first = err

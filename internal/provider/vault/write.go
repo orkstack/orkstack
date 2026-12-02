@@ -305,6 +305,7 @@ func (s *session) revokeSerial(ctx context.Context, d detail, serial, why string
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), provider.CloseTimeout)
 	defer cancel()
 	if err := s.revokeIssued(ctx, issued{mount: d.mount, serial: serial}); err != nil {
+		s.unrevoked(kindPKI)
 		slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", why, "mount", d.mount, "serial", serial, "error", err)
 	}
 }
@@ -364,11 +365,13 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
 	if cert.ValidBefore == ssh.CertTimeInfinity || cert.ValidBefore > 1<<62 {
+		s.unrevoked(kindSSH)
 		slog.Error("vault signed an ssh certificate that never expires; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
 		return provider.Bundle{}, failed(provider.Refused, opIssue, "issue-never-expires-role-"+d.role, nil)
 	}
 	life := time.Unix(int64(cert.ValidBefore), 0).Sub(got)
 	if s.tooLong(life) {
+		s.unrevoked(kindSSH)
 		slog.Error("vault signed an ssh certificate that outlives max_issue_ttl; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
 		return provider.Bundle{}, s.lifeOver(d, life)
 	}
@@ -457,4 +460,12 @@ func (p *vaultProvider) WriteMounts() []WriteMount {
 		out = append(out, WriteMount{Mount: mount, Kind: string(p.writeMounts[mount])})
 	}
 	return out
+}
+
+// unrevoked counts one certificate the session should have revoked and could
+// not, or that Vault cannot revoke (ork.provider.unrevoked).
+func (s *session) unrevoked(kind writeKind) {
+	if s.who.Unrevoked != nil {
+		s.who.Unrevoked(string(kind))
+	}
 }

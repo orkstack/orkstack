@@ -273,7 +273,8 @@ func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, 
 		Attempt: provider.Attempt{Namespace: in.GetNamespace(), RunID: in.GetRunId(), TaskID: in.GetTaskId(), Attempt: int(attempt)},
 		Grants:  grants, Credentials: use.creds, Root: pa.dir, Masker: mask, Clock: providerClock{},
 		Limiters: d.providerLimiters, RetryMin: d.identityConfig.RetryMin, CallTimeout: d.providerCallTimeout, MaskGrace: d.identityConfig.MaskGrace,
-		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger, Called: d.providerCalled},
+		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger, Called: d.providerCalled,
+			Unrevoked: identityObserverOr(d.Identities).ProviderUnrevoked},
 	})
 	if err != nil {
 		logger.Error("an attempt's logins could not be prepared", "error", err)
