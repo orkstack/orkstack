@@ -61,8 +61,10 @@ type identityStack struct {
 	temporal  client.Client
 	namespace string
 	first     launched
-	// orkerID and queue name the stack's one Orker and its channel.
+	// orkerID and queue name the stack's one Orker and its channel, and
+	// orker is its process.
 	orkerID, queue string
+	orker          *os.Process
 	// parent is the whole test's, for a process that outlives a subtest.
 	parent *testing.T
 }
@@ -131,7 +133,7 @@ func newIdentityStack(t *testing.T, more ...string) *identityStack {
 	s.orkerID, s.queue = orkerID, queue
 	s.first = s.replica("ork")
 	s.proxy = s3scope.New(t, cfg.S3Endpoint, cfg.S3Bucket, s3scope.OrkerPolicy())
-	startOrkerWithEnv(ctx, t, temporal, testbin.Path(t, "./cmd/orker"), address, namespace, queue, append([]string{
+	s.orker = startOrkerWithEnv(ctx, t, temporal, testbin.Path(t, "./cmd/orker"), address, namespace, queue, append([]string{
 		"ORK_ORKER_ID=" + orkerID,
 		"ORK_S3_ENDPOINT=" + s.proxy.URL,
 		"ORK_ORKER_ENGINE_URL=http://" + s.addr,
