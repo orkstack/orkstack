@@ -17,7 +17,8 @@
 //	temporal-authz -keys keys.json -allow allow.json -calls calls.jsonl
 //
 // keys.json maps an API key to its subject; allow.json maps a subject to the
-// API names it may call (a subject with none may call anything). An entry
+// API names it may call. A subject with no entry may call anything; one whose
+// entry is an empty list may call nothing. An entry
 // that ends in "?signal=session" allows that call only as the Temporal SDK's
 // session creation makes it: a Signal whose name is a session id (a UUID),
 // never one of OrkStack's own signals, which are named in words. It prints
@@ -42,6 +43,7 @@ import (
 	"go.temporal.io/server/common/config"
 	"go.temporal.io/server/temporal"
 	"go.temporal.io/server/temporaltest"
+	"google.golang.org/protobuf/proto"
 )
 
 // Call is one decision, as a line of the calls file.
@@ -73,16 +75,9 @@ func run() error {
 	}
 	allowed := map[string]map[string]rule{}
 	if *allowPath != "" {
-		lists := map[string][]string{}
-		if err := readJSON(*allowPath, &lists); err != nil {
+		var err error
+		if allowed, err = loadAllowed(*allowPath); err != nil {
 			return err
-		}
-		for subject, names := range lists {
-			allowed[subject] = map[string]rule{}
-			for _, name := range names {
-				api, onlySession := strings.CutSuffix(name, sessionSignalOnly)
-				allowed[subject][api] = rule{sessionSignalOnly: onlySession}
-			}
 		}
 	}
 	calls, err := os.OpenFile(*callsPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
@@ -103,6 +98,28 @@ func run() error {
 	defer stop()
 	<-ctx.Done()
 	return nil
+}
+
+// loadAllowed reads the allow lists. An API name listed twice for one
+// subject is refused: the later entry would otherwise widen the earlier
+// without a word.
+func loadAllowed(path string) (map[string]map[string]rule, error) {
+	lists := map[string][]string{}
+	if err := readJSON(path, &lists); err != nil {
+		return nil, err
+	}
+	allowed := map[string]map[string]rule{}
+	for subject, names := range lists {
+		allowed[subject] = map[string]rule{}
+		for _, name := range names {
+			api, onlySession := strings.CutSuffix(name, sessionSignalOnly)
+			if _, twice := allowed[subject][api]; twice {
+				return nil, fmt.Errorf("%s: %s lists %s twice", path, subject, api)
+			}
+			allowed[subject][api] = rule{sessionSignalOnly: onlySession}
+		}
+	}
+	return allowed, nil
 }
 
 func readJSON(path string, into any) error {
@@ -133,7 +150,17 @@ const sessionSignalOnly = "?signal=session"
 // session's creation signal.
 type rule struct{ sessionSignalOnly bool }
 
-// admits reports whether r lets request through.
+// sessionSignalMaxInput bounds a session creation Signal's input. The SDK's
+// is a few hundred bytes (the pin's channel and its host); the bound keeps a
+// stolen pin host's credential from growing any run's history by much a
+// Signal. It does not stop many small ones: that residue is a pin host's
+// (docs/DEPLOY.md, "A narrower credential for Orkers").
+const sessionSignalMaxInput = 16 << 10
+
+// admits reports whether r lets request through. A session-only rule admits
+// a Signal named exactly as the SDK names a session, uuid.NewString's
+// canonical lower-case form, with a small input; uuid.Parse alone would also
+// take a urn, braces, bare hex and any two characters around a UUID.
 func (r rule) admits(request any) bool {
 	if !r.sessionSignalOnly {
 		return true
@@ -142,8 +169,12 @@ func (r rule) admits(request any) bool {
 	if !ok {
 		return false
 	}
-	_, err := uuid.Parse(signal.GetSignalName())
-	return err == nil
+	name := signal.GetSignalName()
+	id, err := uuid.Parse(name)
+	if err != nil || name != id.String() {
+		return false
+	}
+	return proto.Size(signal.GetInput()) <= sessionSignalMaxInput
 }
 
 type authorizer struct {

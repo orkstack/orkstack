@@ -5,7 +5,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,6 +17,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
 
 	"github.com/orkstack/orkstack/internal/orker"
 	"github.com/orkstack/orkstack/internal/task"
@@ -47,7 +52,9 @@ import (
 //     heartbeat, and the cancelled answer;
 //   - orkctl orker get, cordon and uncordon, over its control channel;
 //   - pool list, from the presence channel;
-//   - each Orker's stop.
+//   - each Orker's stop;
+//   - and, refused, the pin host's credential sending an await's resolution
+//     to a run, as a stolen one would.
 //
 // A refused call fails the test by name. So does a call a list names that
 // its Orker's paths never made, so each list stays what the Orker needs.
@@ -152,6 +159,23 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 		t.Fatalf("the paths run ended %s", status)
 	}
 
+	// The pin host's credential is refused a Signal OrkStack acts on: an
+	// await's resolution, sent to the run that just finished, the way a stolen
+	// credential would try.
+	probe, err := client.Dial(client.Options{
+		HostPort:          front.Addr,
+		Namespace:         temporalNamespace,
+		Credentials:       client.NewAPIKeyStaticCredentials(pinKey),
+		ConnectionOptions: client.ConnectionOptions{TLS: &tls.Config{RootCAs: ca.Pool(), MinVersion: tls.VersionTLS12}},
+	})
+	must.OKf(t, err, "dial as the pin host")
+	err = probe.SignalWorkflow(ctx, runID, "", "ResolveAwait", nil)
+	probe.Close()
+	var denied *serviceerror.PermissionDenied
+	if !errors.As(err, &denied) {
+		t.Fatalf("the pin host's credential sent ResolveAwait: err = %v, want PermissionDenied", err)
+	}
+
 	create("authz-sleeper", sleeperOrkflow)
 	sleeper := decodeSubmittedID(t, mustCLI("--json", "run", "submit", "authz-sleeper"))
 	stack.until(sleeper, "RUNNING")
@@ -183,10 +207,19 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	}
 
 	calls := server.calls(t)
+	probed := 0
 	for _, c := range calls {
-		if !c.Allowed {
-			t.Errorf("refused %s's call %s (namespace %q)", c.Subject, c.APIName, c.Namespace)
+		if c.Allowed {
+			continue
 		}
+		if c.Subject == "pinhost" && strings.HasSuffix(c.APIName, "/SignalWorkflowExecution") && probed == 0 {
+			probed++ // the probe above, refused as it must be
+			continue
+		}
+		t.Errorf("refused %s's call %s (namespace %q)", c.Subject, c.APIName, c.Namespace)
+	}
+	if probed != 1 {
+		t.Error("the server recorded no refusal of the pin host's ResolveAwait")
 	}
 	for subject, list := range map[string][]string{"orker": orker.TemporalCalls, "pinhost": orker.PinHostTemporalCalls} {
 		made := map[string]bool{}
