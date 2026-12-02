@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // bootServiceStorage chooses, for an Orker that hosts services, the memory-backed
@@ -110,7 +109,9 @@ func reapOwnLeftovers(dirs []string, orkerID string, logger *slog.Logger) {
 			logger.Warn("this Orker's own directory is not a directory an Orker made, and is left alone", "dir", own)
 			continue
 		}
-		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
+		// ownerUID reports no owner off Unix, so there the directory is
+		// left alone: an Orker there hosts no service.
+		if uid, ok := ownerUID(info); !ok || int(uid) != os.Getuid() {
 			logger.Warn("this Orker's own directory is not owned by its user, and is left alone", "dir", own)
 			continue
 		}
