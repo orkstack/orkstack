@@ -373,6 +373,9 @@
 		.keys-reg {
 			min-width: 900px;
 		}
+		.keys-reg td:first-child {
+			min-width: 15rem;
+		}
 	}
 	@media (max-width: 639.98px) {
 		.row-acts {

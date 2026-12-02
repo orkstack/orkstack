@@ -119,15 +119,13 @@
 				{:else if tokens.length}
 					<div class="mt-2 overflow-x-auto">
 						<table class="register register-stacked register-pairs tokens-reg" data-testid="task-{taskId}-tokens">
-							<thead class="max-sm:sr-only"><tr><th>Issued</th><th>Identity</th><th>Audience</th><th>Key id</th><th><abbr title="JWT ID">jti</abbr></th><th>Expires</th><th>Orker</th></tr></thead>
+							<thead class="max-sm:sr-only"><tr><th>Issued</th><th>Identity</th><th>Token</th><th>Expires</th><th>Orker</th></tr></thead>
 							<tbody>
 								{#each tokens as t (t.key)}
 									<tr data-testid="task-{taskId}-token-{t.jti}">
 										<td><TimeAgo at={t.issuedAt} /><span class="block text-sm text-ink-3 tabular-nums">attempt {t.attempt}{t.item !== undefined ? `, item ${t.item}` : ''}</span></td>
-										<td data-label="Identity" class="font-mono">{t.identity}</td>
-										<td data-label="Audience" class="font-mono break-all">{t.audience}</td>
-										<td data-label="Key id" class="font-mono break-all">{t.kid}</td>
-										<td data-label="jti" class="font-mono break-all">{t.jti}</td>
+										<td data-label="Identity"><span class="font-mono">{t.identity}</span><span class="block text-sm text-ink-3">for <span class="font-mono break-all">{t.audience}</span></span></td>
+										<td data-label="Token"><span class="font-mono break-all"><abbr title="JWT ID" class="no-underline">jti</abbr> {t.jti}</span><span class="block font-mono text-sm break-all text-ink-3">key {t.kid}</span></td>
 										<td data-label="Expires">{#if t.expiresAt}<TimeAgo at={t.expiresAt} />{/if}</td>
 										<td data-label="Orker" class="font-mono break-all">{t.orker}</td>
 									</tr>
@@ -144,8 +142,8 @@
 
 <style>
 	@media (min-width: 640px) {
-		.tokens-reg {
-			min-width: 860px;
+		.tokens-reg td {
+			min-width: 6rem;
 		}
 	}
 </style>
