@@ -50,6 +50,10 @@ export function strategyName(s: ConcurrencyStrategy): string {
 			return 'refuse';
 		case ConcurrencyStrategy.SKIP:
 			return 'skip';
+		case ConcurrencyStrategy.CANCEL_OLDEST:
+			return 'cancel_oldest';
+		case ConcurrencyStrategy.REPLACE:
+			return 'replace';
 		default:
 			return '-';
 	}

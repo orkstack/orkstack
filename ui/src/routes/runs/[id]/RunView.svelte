@@ -2698,6 +2698,7 @@
 	{/snippet}
 	{#snippet receivedFact()}{@render passedArtifacts(run?.inputArtifacts ?? [], 'run-received')}{/snippet}
 	{#snippet returnedFact()}{@render passedArtifacts(run?.outputArtifacts ?? [], 'run-returned')}{/snippet}
+	{#snippet supersededBy()}{#if run?.supersededBy}<a class="link font-mono" data-testid="run-superseded-by-link" href={runHref(run.supersededBy)} aria-label="Run {run.supersededBy}">{shortRunId(run.supersededBy)}</a>{/if}{/snippet}
 	{#snippet canceledBy()}{#if run?.canceledBy}<span data-testid="run-canceled-by">by <Principal name={run.canceledBy} verified={run.canceledByVerified} /></span>{/if}{/snippet}
 
 	<header class="rh" data-testid="run-header">
@@ -2789,6 +2790,7 @@
 					...(run.inputArtifacts.length ? [{ label: 'Received', value: receivedFact, testid: 'run-received-fact' }] : []),
 					...(run.outputArtifacts.length ? [{ label: 'Returned', value: returnedFact, testid: 'run-returned-fact' }] : []),
 					...(runStatus === Status.CANCELED && run.canceledBy ? [{ label: 'Canceled', value: canceledBy }] : []),
+					...(run.supersededBy ? [{ label: 'Superseded by', value: supersededBy, testid: 'run-superseded-by' }] : []),
 					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : []),
 					...(contextFact ? [{ label: 'Run context', value: runContextNote, testid: 'run-context' }] : [])
 				] satisfies Fact[]}
