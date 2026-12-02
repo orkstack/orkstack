@@ -205,3 +205,26 @@ func TestGateRelease_PrunesThePendingSupersede(t *testing.T) {
 		}
 	}
 }
+
+// A replace arrival removes before it adds: however many replace runs arrive
+// at a full key, the line holds one replace entry, the latest, so admitting
+// a replace run at submit past max_queued never lets its own entries grow
+// past one. Entries of another declaration on the key are not its to remove.
+func TestGateDecideAcquire_ReplaceNeverGrowsItsLine(t *testing.T) {
+	g := newTestGate()
+	g.decideAcquire(acq("h", 1, gateStrategyReplace, gateT0), gateT0, false)
+	for i := range 20 {
+		run := "r" + string(rune('a'+i))
+		if d := g.decideAcquire(acq(run, 1, gateStrategyReplace, gateT0), gateT0, true); d.Answer.Answer != gateAnswerQueued {
+			t.Fatalf("%s = %+v, want queued", run, d)
+		}
+		if got := queueRuns(g); len(got) != 1 || got[0] != run {
+			t.Fatalf("after %s the line is %v, want [%s] alone", run, got, run)
+		}
+	}
+	g.decideAcquire(acq("q", 1, gateStrategyQueue, gateT0), gateT0, true)
+	g.decideAcquire(acq("rz", 1, gateStrategyReplace, gateT0), gateT0, true)
+	if got := queueRuns(g); !slices.Equal(got, []string{"q", "rz"}) {
+		t.Fatalf("line %v, want the queue run kept and one replace entry", got)
+	}
+}
