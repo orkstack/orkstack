@@ -221,3 +221,25 @@ func TestListProviders_WhatAProviderDidNeverMakesItDiffer(t *testing.T) {
 		t.Fatalf("aws declared with session tags on and off does not differ: %v", aws)
 	}
 }
+
+// TestListProviders_WriteMountsArePartOfTheDeclaration: two Orkers whose
+// vault provider issues on different write mounts declare it otherwise, and
+// the inventory carries the mounts through.
+func TestListProviders_WriteMountsArePartOfTheDeclaration(t *testing.T) {
+	fleet := providerFleet()
+	mounts := func(kind string) []*orkstackv1.ProviderInfo {
+		return []*orkstackv1.ProviderInfo{{Name: "zulu", Type: "vault", VaultWriteMounts: []*orkstackv1.VaultWriteMount{{Mount: "certs", Kind: kind}}}}
+	}
+	fleet.described["orker-b1"].Providers = mounts("pki")
+	fleet.described["orker-b2"].Providers = mounts("pki")
+	fleet.described["orker-b3"].Providers = mounts("pki")
+	svc := api.NewService(api.Config{Fleet: fleet})
+	zulu := declared(listProviders(t, svc, "build").GetPools()[0], "zulu")
+	if zulu.GetDiffers() || zulu.GetOrkers()[0].GetInfo().GetVaultWriteMounts()[0].GetKind() != "pki" {
+		t.Fatalf("zulu alike = %v", zulu)
+	}
+	fleet.described["orker-b3"].Providers = mounts("ssh")
+	if zulu := declared(listProviders(t, svc, "build").GetPools()[0], "zulu"); !zulu.GetDiffers() {
+		t.Fatalf("zulu with another kind of write mount does not differ: %v", zulu)
+	}
+}
