@@ -528,12 +528,17 @@ func TestReader_ARunningRowOfAnEndedRunSaysItStopped(t *testing.T) {
 type planReadDown struct {
 	*fakeReadClient
 	reads int
+	// err is what the plan read fails with: an outage when unset.
+	err error
 }
 
 func (p *planReadDown) GetWorkflowHistory(ctx context.Context, workflowID, execution string, isLongPoll bool,
 	filter enumspb.HistoryEventFilterType) client.HistoryEventIterator {
 	p.reads++
 	if p.reads > 1 {
+		if p.err != nil {
+			return &fakeHistory{err: p.err}
+		}
 		return &fakeHistory{err: serviceerror.NewUnavailable("frontend unavailable")}
 	}
 	return p.fakeReadClient.GetWorkflowHistory(ctx, workflowID, execution, isLongPoll, filter)
@@ -560,5 +565,47 @@ func TestReader_AnEndingWhosePlanReadMayHealIsNotGuessed(t *testing.T) {
 	}
 	if _, err := archiver.LoadRun(ctx, runID); err == nil {
 		t.Fatal("an archive was written")
+	}
+}
+
+// TestReader_AnEndingWhosePlanIsGoneIsArchivedSayingSo: a run that ended
+// with no terminal event, whose plan can never be read again (its history is
+// gone from the cluster), is not left unarchived: it is read, and archived,
+// with the close's own reason, naming no task, and its record says the plan
+// was lost. A plan read that may heal is recorded the same way at the
+// archive's last chance, and only there.
+func TestReader_AnEndingWhosePlanIsGoneIsArchivedSayingSo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err        error
+		lastResort bool
+		says       string
+	}{
+		"gone from the cluster":                     {err: serviceerror.NewNotFound("workflow execution not found"), says: planLostSentence},
+		"gone from the cluster, at the last chance": {err: serviceerror.NewNotFound("workflow execution not found"), lastResort: true, says: planLostSentence},
+		"an outage at the last chance":              {lastResort: true, says: planUnreadSentence},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			runID := "ork-plan-gone"
+			events, store := helloRunEndingWith(t, runID, failedClose(""))
+			_, fake := readerOver(events, runID)
+			down := &planReadDown{fakeReadClient: fake, err: tc.err}
+			reader := newRunReader(down, converter.GetDefaultDataConverter()).WithSnapshotStore(store)
+			archiver := newLocalArchiver(t)
+			archive := NewHistoryArchiver(reader, archiver)
+			var err error
+			if tc.lastResort {
+				_, err = archive.ArchiveLastResort(ctx, runID)
+			} else {
+				err = archive.ArchiveFromHistory(ctx, runID)
+			}
+			must.OKf(t, err, "archive")
+			run, err := archiver.LoadRun(ctx, runID)
+			must.OKf(t, err, "LoadRun")
+			if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || run.GetError().GetTaskCode() != "" ||
+				!strings.Contains(run.GetError().GetDetails(), tc.says) {
+				t.Fatalf("archived %s %v; want FAILED naming no task and saying %q", run.GetStatus(), run.GetError(), tc.says)
+			}
+		})
 	}
 }

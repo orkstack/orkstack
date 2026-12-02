@@ -1637,9 +1637,11 @@ func (r *TemporalRunReader) scanExecution(
 			}
 			if (wantRun || st.forArchive) && !projection.sawTerminal && !forced.built() &&
 				status == orkstackv1.Status_STATUS_FAILED {
-				if closed.Failure, closed.Plan, err = r.closedFailure(ctx, runID, execution, closing); err != nil {
+				var lost string
+				if closed.Failure, closed.Plan, lost, err = r.closedFailure(ctx, runID, execution, closing, st.lastResort); err != nil {
 					return "", err
 				}
+				st.recordLoss = joinLoss(st.recordLoss, lost)
 			}
 			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
 			if st.forArchive || st.recordLoss != "" {
@@ -1726,31 +1728,60 @@ func (r *TemporalRunReader) closeRun(
 	return event
 }
 
+// What a run's ending says when the plan it started with could not be read,
+// so its ending names no task. Each reaches a client, in run vocabulary.
+const (
+	planLostSentence = "the plan this run started with can no longer be read from its history, " +
+		"so its ending names no task"
+	planUnreadSentence = "the plan this run started with could not be read before the run was archived, " +
+		"so its ending names no task"
+)
+
 // closedFailure is what a run that closed failed with no terminal event of
 // its own needs for its ending: the failure its execution closed with, read
 // back as an error, and whether its plan has the engine record its results.
-// A plan that can never be read (no key, or it does not decode) is
-// PlanUnread, and the ending then names no task (SynthesizedTerminalEvent).
-// A read that may heal is an error, and nothing is decided from it: an
-// archive written from a guess would keep it.
-func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent) (failure error, plan RecordedPlan, err error) {
+//
+// A plan that can never be read (no key, it does not decode, or its history
+// is gone from the cluster) is PlanUnread, and the ending names no task
+// (SynthesizedTerminalEvent) and says why in lost. A read that may heal is an
+// error, and nothing is decided from it, unless lastResort: the archive's
+// last chance before the cluster deletes the run, which records what it
+// could not read rather than leave the run unarchived.
+func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent,
+	lastResort bool) (failure error, plan RecordedPlan, lost string, err error) {
 	if f := closing.GetWorkflowExecutionFailedEventAttributes().GetFailure(); f != nil {
 		failure = failureConverter.FailureToError(f)
 	}
 	started, engineStart, readErr := r.startPlan(ctx, runID, execution)
+	var gone *serviceerror.NotFound
 	switch {
 	case readErr == nil:
 	case ctx.Err() != nil:
-		return nil, PlanNotRecorded, ctx.Err()
-	case errors.Is(readErr, errStartPlanUnreadable) || errors.Is(readErr, payloadcrypt.ErrKeyless):
-		return failure, PlanUnread, nil
+		return nil, PlanNotRecorded, "", ctx.Err()
+	case errors.Is(readErr, errStartPlanUnreadable) || errors.Is(readErr, payloadcrypt.ErrKeyless) || errors.As(readErr, &gone):
+		return failure, PlanUnread, planLostSentence, nil
+	case lastResort:
+		slog.Warn("archiving a run that ended with no terminal event: its plan could not be read at the last chance",
+			"run_id", runID, "error", readErr)
+		return failure, PlanUnread, planUnreadSentence, nil
 	default:
-		return nil, PlanNotRecorded, fmt.Errorf("engine: read the ending of run %s: %w", runID, readErr)
+		return nil, PlanNotRecorded, "", fmt.Errorf("engine: read the ending of run %s: %w", runID, readErr)
 	}
 	if engineStart && started.Identity != nil && started.Identity.ValueRecords > 0 {
-		return failure, PlanRecorded, nil
+		return failure, PlanRecorded, "", nil
 	}
-	return failure, PlanNotRecorded, nil
+	return failure, PlanNotRecorded, "", nil
+}
+
+// joinLoss is what the run's record says was lost: both, when both were.
+func joinLoss(was, more string) string {
+	switch {
+	case more == "":
+		return was
+	case was == "":
+		return more
+	}
+	return was + "; " + more
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle

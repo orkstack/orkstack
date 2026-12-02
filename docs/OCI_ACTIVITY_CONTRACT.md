@@ -2103,8 +2103,12 @@ records, a plain failure at a task reads as the run would have written it
 itself (`RUN_FAILED`, the task, and the task's own code in `task_code`). It
 keeps the close's own reason, naming no task, when its history announces no
 task failed, when the task was pinned or canceled, while the run was reading
-back a resumed run's results, and when its plan can never be read; a read of
-the plan that may heal fails the read, and nothing is archived from it. Beside
+back a resumed run's results, and when its plan can never be read, its
+history gone from the cluster included: the run's error then says the plan
+was lost, in the archive body and in any evidence bundle exported from it. A
+read of the plan that may heal fails the read, and nothing is archived from
+it, until the archive sweep's last chance before the cluster deletes the run,
+which archives it saying the plan could not be read. Beside
 it, `Error.cause` is what the close itself said, where that differs, and
 `Run.last_failure` the last failure the run recorded. Each row that had not
 ended, fan-out items included, keeps its status and says, in `pending_reason`,
