@@ -77,6 +77,17 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
+// SafeCode is what may be said of err beyond this process: its provider's
+// code when it has one of the shape a code may take, else its class. It is
+// never a message, a value or a path.
+func SafeCode(err error) string {
+	var pe *Error
+	if errors.As(err, &pe) && pe.Code != "" && codeShape.MatchString(pe.Code) {
+		return pe.Code
+	}
+	return ClassOf(err).String()
+}
+
 // ClassOf is the class of err. An error that is not an *Error, a context
 // deadline among them, is Unavailable: a provider that failed to classify
 // is retried, never treated as a refusal.

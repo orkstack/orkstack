@@ -886,6 +886,16 @@ Part of canonicalOrkflow(Task), emitted ONLY when set (see Task.pin).
 | `callback` | `bool` | callback asks SubmitRun to mint a one-time bearer token for this await and disclose it once, in SubmitRunResponse.await_callbacks, so a caller outside the deployment's API can resolve it over plain HTTP. False means the await is resolved through RunService.ResolveAwait only. |
 | `schema` | `google.protobuf.Struct` | schema declares the values a completion must carry, in the vocabulary Orkflow.inputs uses — a map from key to {type, required}; no default. Unset means any JSON object is accepted. |
 
+### AwsSessionTags
+
+AwsSessionTags is an aws provider's session_tags and transitive_tags.
+
+| Field | Type | Description |
+|---|---|---|
+| `enabled` | `bool` |  |
+| `keys` | repeated `string` | keys are the tags each token for the provider's audience carries, when enabled: a closed set. |
+| `transitive` | repeated `string` | transitive are the keys marked transitive. |
+
 ### BackfillScheduleRequest
 
 | Field | Type | Description |
@@ -4440,6 +4450,19 @@ providers document holds none.
 | `type` | `string` | type is the provider's compiled-in type ("aws", "vault", "image"). |
 | `image_digest` | `string` | image_digest is a provider image's digest; empty for any other type. |
 | `contracts` | repeated `int32` | contracts are the provider profile versions this Orker runs a provider image under; empty for any other type. |
+| `last_result` | [`ProviderResult`](#providerresult) | last_result is this Orker's last call to the provider, kept in its memory only and gone with its process; unset before any call. It is what the provider did, never how it is declared. |
+| `aws_session_tags` | [`AwsSessionTags`](#awssessiontags) | aws_session_tags is what an aws provider's tag settings say; unset for any other type. |
+| `vault_write_mounts` | repeated [`VaultWriteMount`](#vaultwritemount) | vault_write_mounts are a vault provider's mounts whose credentials are issued by a write, by mount; empty for any other type. |
+
+### ProviderResult
+
+ProviderResult is how one call to a provider ended.
+
+| Field | Type | Description |
+|---|---|---|
+| `at` | `google.protobuf.Timestamp` | at is when the call ended, on the Orker's clock. |
+| `ok` | `bool` |  |
+| `code` | `string` | code is the provider's error code ("AccessDenied", "Timeout"), or its class ("refused", "unavailable") when it named none; empty when ok. It never holds a value, a path or a message. |
 
 ### PurgeCacheRequest
 
@@ -6432,6 +6455,16 @@ grouped by". The total row has every key empty.
 | `field` | `string` |  |
 | `message` | `string` |  |
 | `severity` | [`ValidationSeverity`](#validationseverity) |  |
+
+### VaultWriteMount
+
+VaultWriteMount is a vault provider's mount whose credentials are issued
+by a write.
+
+| Field | Type | Description |
+|---|---|---|
+| `mount` | `string` |  |
+| `kind` | `string` | kind is "pki", "ssh" or "kubernetes". |
 
 ### Webhook
 

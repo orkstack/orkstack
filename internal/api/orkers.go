@@ -238,9 +238,12 @@ var (
 	orkerProfileContractControlOnly = map[string]bool{"identity_digest": true}
 	profileCordonPublic             = map[string]bool{"cause": true, "profile": true, "reason": true, "since": true}
 	profileCordonControlOnly        = map[string]bool{"detail": true}
-	// A provider is listed by what it is and the contracts it runs under;
-	// its settings stay in the Orker's configuration.
-	providerInfoPublic      = map[string]bool{"name": true, "type": true, "image_digest": true, "contracts": true}
+	// A provider is listed by what it is, the contracts it runs under, the
+	// settings that decide what a task's credentials carry (session tags,
+	// the mounts issued by a write) and how its last call ended; its other
+	// settings stay in the Orker's configuration.
+	providerInfoPublic = map[string]bool{"name": true, "type": true, "image_digest": true, "contracts": true,
+		"last_result": true, "aws_session_tags": true, "vault_write_mounts": true}
 	providerInfoControlOnly = map[string]bool{}
 )
 

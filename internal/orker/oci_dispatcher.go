@@ -93,6 +93,10 @@ type OCIDispatcher struct {
 	providers           provider.Set
 	providerLimiters    map[string]*provider.Limiter
 	providerCallTimeout time.Duration
+	// providerResults is how this Orker's last call to each provider ended,
+	// by name (providerCalled): memory only, gone with the process.
+	providerResultsMu sync.Mutex
+	providerResults   map[string]*orkstackv1.ProviderResult
 	// identityDirMu serialises the making of this Orker's own identity
 	// directory by its attempts, should the host have cleared it.
 	identityDirMu sync.Mutex

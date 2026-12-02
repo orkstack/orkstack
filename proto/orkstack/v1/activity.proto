@@ -1660,6 +1660,45 @@ message ProviderInfo {
   // contracts are the provider profile versions this Orker runs a provider
   // image under; empty for any other type.
   repeated int32 contracts = 4;
+  // last_result is this Orker's last call to the provider, kept in its
+  // memory only and gone with its process; unset before any call. It is
+  // what the provider did, never how it is declared.
+  ProviderResult last_result = 5;
+  // aws_session_tags is what an aws provider's tag settings say; unset for
+  // any other type.
+  AwsSessionTags aws_session_tags = 6;
+  // vault_write_mounts are a vault provider's mounts whose credentials are
+  // issued by a write, by mount; empty for any other type.
+  repeated VaultWriteMount vault_write_mounts = 7;
+}
+
+// ProviderResult is how one call to a provider ended.
+message ProviderResult {
+  // at is when the call ended, on the Orker's clock.
+  google.protobuf.Timestamp at = 1;
+  bool ok = 2;
+  // code is the provider's error code ("AccessDenied", "Timeout"), or its
+  // class ("refused", "unavailable") when it named none; empty when ok. It
+  // never holds a value, a path or a message.
+  string code = 3;
+}
+
+// AwsSessionTags is an aws provider's session_tags and transitive_tags.
+message AwsSessionTags {
+  bool enabled = 1;
+  // keys are the tags each token for the provider's audience carries, when
+  // enabled: a closed set.
+  repeated string keys = 2;
+  // transitive are the keys marked transitive.
+  repeated string transitive = 3;
+}
+
+// VaultWriteMount is a vault provider's mount whose credentials are issued
+// by a write.
+message VaultWriteMount {
+  string mount = 1;
+  // kind is "pki", "ssh" or "kubernetes".
+  string kind = 2;
 }
 
 // ResultsScope is how far an Orker's storage credential reaches among

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1387,5 +1388,35 @@ func TestEngine_ADroppedBundleEndsWithItsLogin(t *testing.T) {
 				t.Error("the dropped bundle outlived the login that issued it")
 			}
 		})
+	}
+}
+
+// TestEngine_EveryCallSaysHowItEnded: each call to a provider is reported
+// with the provider's name and its error, a success with none, so an Orker
+// can say how its last call ended.
+func TestEngine_EveryCallSaysHowItEnded(t *testing.T) {
+	var mu sync.Mutex
+	var calls []error
+	var names []string
+	r := newRig(t, 30*time.Minute, 0, func(c *provider.EngineConfig) {
+		c.Hooks.Called = func(name string, err error) {
+			mu.Lock()
+			defer mu.Unlock()
+			names, calls = append(names, name), append(calls, err)
+		}
+	})
+	r.setup()
+	mu.Lock()
+	if len(calls) < 2 || slices.ContainsFunc(calls, func(err error) bool { return err != nil }) || slices.ContainsFunc(names, func(n string) bool { return n != "kv" }) {
+		t.Fatalf("setup's calls = %v by %v; want a login and an issue, each ok, by kv", calls, names)
+	}
+	before := len(calls)
+	mu.Unlock()
+	r.p.Down()
+	r.tickFor(29 * time.Minute)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) == before || calls[len(calls)-1] == nil || provider.ClassOf(calls[len(calls)-1]) != provider.Unavailable {
+		t.Fatalf("calls after the provider went down = %v; want the last one failed unavailable", calls[before:])
 	}
 }

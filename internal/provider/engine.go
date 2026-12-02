@@ -147,6 +147,12 @@ type Hooks struct {
 	Refreshed func(provider, outcome string)
 	// Closed counts one session's close (ork.provider.close).
 	Closed func(provider string, err error)
+	// Called hears how each call to a provider ended: its error, nil for a
+	// success, a timeout included. A call that never reached the provider
+	// (no slot of its limiter) and one the attempt itself gave up on (its
+	// own context ended) are not the provider's answer and are not heard,
+	// best effort: an attempt cancelled as a call ends may drop it.
+	Called func(provider string, err error)
 }
 
 // EngineConfig is one attempt's engine.
@@ -530,6 +536,7 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 	select {
 	case r := <-done:
 		cancel()
+		e.called(ctx, provider, r.err)
 		return r.v, r.err
 	case <-callCtx.Done():
 		mu.Lock()
@@ -537,6 +544,7 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 		case r := <-done:
 			mu.Unlock()
 			cancel()
+			e.called(ctx, provider, r.err)
 			return r.v, r.err
 		default:
 			abandoned = true
@@ -546,7 +554,17 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
-		return zero, &Error{Class: Unavailable, Op: "call", Code: "Timeout", Err: context.DeadlineExceeded}
+		timeout := &Error{Class: Unavailable, Op: "call", Code: "Timeout", Err: context.DeadlineExceeded}
+		e.called(ctx, provider, timeout)
+		return zero, timeout
+	}
+}
+
+// called tells Hooks.Called how a call ended, unless the attempt's own
+// context ended first.
+func (e *Engine) called(ctx context.Context, provider string, err error) {
+	if e.cfg.Hooks.Called != nil && ctx.Err() == nil {
+		e.cfg.Hooks.Called(provider, err)
 	}
 }
 

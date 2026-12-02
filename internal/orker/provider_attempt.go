@@ -15,12 +15,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // credentialsMountPath is where a task's credentials are in its container.
@@ -38,14 +40,45 @@ func (d *OCIDispatcher) SetProviders(set provider.Set, maxConcurrent int, callTi
 }
 
 // describeProviders is what DescribeOrker says this Orker declares, in name
-// order: the name and the type, nothing else of the declaration.
+// order: the name and the type, the settings that decide what a task's
+// credentials carry (an aws provider's session tags), and how this Orker's
+// last call to it ended; nothing else of the declaration.
 func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 	var out []*orkstackv1.ProviderInfo
+	d.providerResultsMu.Lock()
+	defer d.providerResultsMu.Unlock()
 	for _, name := range d.providers.Names() {
 		p, _ := d.providers.ByName(name)
-		out = append(out, &orkstackv1.ProviderInfo{Name: name, Type: p.Type()})
+		info := &orkstackv1.ProviderInfo{Name: name, Type: p.Type()}
+		if last := d.providerResults[name]; last != nil {
+			info.LastResult = proto.CloneOf(last)
+		}
+		if tagged, ok := p.(interface{ SessionTags() (bool, []string) }); ok {
+			on, transitive := tagged.SessionTags()
+			info.AwsSessionTags = &orkstackv1.AwsSessionTags{Enabled: on, Transitive: transitive}
+			if on {
+				info.AwsSessionTags.Keys = slices.Clone(artifacts.SessionTagKeys)
+			}
+		}
+		out = append(out, info)
 	}
 	return out
+}
+
+// providerCalled keeps how a call to provider ended: by its code, or its
+// class when it names none, and never its message, which may name a path or
+// a principal.
+func (d *OCIDispatcher) providerCalled(name string, err error) {
+	result := &orkstackv1.ProviderResult{At: timestamppb.Now(), Ok: err == nil}
+	if err != nil {
+		result.Code = provider.SafeCode(err)
+	}
+	d.providerResultsMu.Lock()
+	defer d.providerResultsMu.Unlock()
+	if d.providerResults == nil {
+		d.providerResults = map[string]*orkstackv1.ProviderResult{}
+	}
+	d.providerResults[name] = result
 }
 
 // providerUse is what a task asks of providers, each reference accepted by
@@ -226,7 +259,7 @@ func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, 
 		Attempt: provider.Attempt{Namespace: in.GetNamespace(), RunID: in.GetRunId(), TaskID: in.GetTaskId(), Attempt: int(attempt)},
 		Grants:  grants, Credentials: use.creds, Root: pa.dir, Masker: mask, Clock: providerClock{},
 		Limiters: d.providerLimiters, RetryMin: d.identityConfig.RetryMin, CallTimeout: d.providerCallTimeout, MaskGrace: d.identityConfig.MaskGrace,
-		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger},
+		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger, Called: d.providerCalled},
 	})
 	if err != nil {
 		logger.Error("an attempt's logins could not be prepared", "error", err)

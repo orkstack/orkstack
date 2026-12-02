@@ -200,3 +200,24 @@ func TestListProviders_DoesNotShareTheOrkersAnswer(t *testing.T) {
 		t.Fatalf("a later answer shows %v", declared(again.GetPools()[0], "aws").GetOrkers()[0].GetInfo())
 	}
 }
+
+// TestListProviders_WhatAProviderDidNeverMakesItDiffer: two Orkers whose
+// last calls ended differently declare the provider alike; two whose
+// session tag settings differ do not.
+func TestListProviders_WhatAProviderDidNeverMakesItDiffer(t *testing.T) {
+	fleet := providerFleet()
+	fleet.described["orker-b1"].Providers = []*orkstackv1.ProviderInfo{{Name: "aws", Type: "aws",
+		AwsSessionTags: &orkstackv1.AwsSessionTags{Enabled: true}, LastResult: &orkstackv1.ProviderResult{Ok: true}}}
+	fleet.described["orker-b2"].Providers = []*orkstackv1.ProviderInfo{{Name: "aws", Type: "aws",
+		AwsSessionTags: &orkstackv1.AwsSessionTags{Enabled: true}, LastResult: &orkstackv1.ProviderResult{Code: "AccessDenied"}}}
+	fleet.described["orker-b3"].Providers = []*orkstackv1.ProviderInfo{{Name: "aws", Type: "aws",
+		AwsSessionTags: &orkstackv1.AwsSessionTags{Enabled: true}}}
+	svc := api.NewService(api.Config{Fleet: fleet})
+	if aws := declared(listProviders(t, svc, "build").GetPools()[0], "aws"); aws.GetDiffers() {
+		t.Fatalf("aws differs by what it did last: %v", aws)
+	}
+	fleet.described["orker-b3"].Providers[0].AwsSessionTags.Enabled = false
+	if aws := declared(listProviders(t, svc, "build").GetPools()[0], "aws"); !aws.GetDiffers() {
+		t.Fatalf("aws declared with session tags on and off does not differ: %v", aws)
+	}
+}
