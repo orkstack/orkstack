@@ -20,6 +20,7 @@ import (
 	"go.temporal.io/api/workflowservice/v1"
 
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/testsupport/dextest"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
@@ -136,9 +137,23 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			return code == 0, out + errOut
 		})
 	}
+	// claimID is the claim workflow of key, submitted by the stack's admin:
+	// under enforce a key is its caller's, and its claim's coordinate is the
+	// canonical JSON of its namespace, principal and key
+	// (internal/api/claim_key.go, ownedClaim).
+	claimID := func(key string) string {
+		coord, err := stablejson.Marshal(struct {
+			V         int    `json:"v"`
+			Namespace string `json:"namespace"`
+			Principal string `json:"principal,omitempty"`
+			Key       string `json:"key"`
+		}{V: 1, Namespace: "default", Principal: "service:dev:admin", Key: key})
+		must.OK(t, err)
+		return engine.ClaimWorkflowID(string(coord))
+	}
 	claimOf := func(key string) func() (bool, string) {
 		return func() (bool, string) {
-			_, err := describeExecution(s.temporal, s.ctx, engine.ClaimWorkflowID(key), "")
+			_, err := describeExecution(s.temporal, s.ctx, claimID(key), "")
 			if err != nil {
 				return false, err.Error()
 			}
@@ -147,7 +162,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	// claimed is the run id the cluster's claim of key names.
 	claimed := func(t *testing.T, key string) string {
-		v, err := s.temporal.QueryWorkflow(s.ctx, engine.ClaimWorkflowID(key), "", engine.ClaimQueryName)
+		v, err := s.temporal.QueryWorkflow(s.ctx, claimID(key), "", engine.ClaimQueryName)
 		must.OKf(t, err, "query the claim of %s", key)
 		var c engine.Claim
 		must.OK(t, v.Get(&c))

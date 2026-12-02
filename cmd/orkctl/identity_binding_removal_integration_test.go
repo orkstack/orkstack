@@ -107,12 +107,15 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 		"--subject", "claims:dev:sub=reader"); code != 0 {
 		t.Fatalf("bind the reader on replica a: %s", errOut)
 	}
-	if _, errOut, code := on(a, s.token, "admin", "binding", "create", "keepers", "--role", "viewer", "--scope", "namespace:default",
+	// The keeper is bound at the deployment and asks for the Orker
+	// inventory, which is decided there and read from the cluster alone: no
+	// read of the store stands between its request and the access decision.
+	if _, errOut, code := on(a, s.token, "admin", "binding", "create", "keepers", "--role", "viewer", "--scope", "deployment",
 		"--subject", "claims:dev:sub=keeper"); code != 0 {
 		t.Fatalf("bind the keeper on replica a: %s", errOut)
 	}
 	s.await("replica b to grant the keeper", func() (bool, string) {
-		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
+		_, errOut, code := on(b, keeper, "orker", "list")
 		return code == 0, errOut
 	})
 	s.await("replica b to grant the reader", func() (bool, string) {
@@ -153,22 +156,20 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 	}
 
 	// A replica that cannot read its access document decides from its copy
-	// for the stale limit, then from configuration alone, and recovers once
-	// it can read. A refusal of the run's own read of the store ("read
-	// namespace") is the handler's, past the access decision: the caller was
-	// admitted.
-	handler := func(errOut string) bool { return strings.Contains(errOut, "read namespace") }
+	// for the stale limit, then from configuration's bindings alone, and
+	// recovers once it can read.
+	const closed = "only configuration's principals are served"
 	fault.awayNow()
 	away := time.Now()
 	s.await("replica b to refuse the keeper, whose grant the document alone holds", func() (bool, string) {
-		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
-		return code != 0 && !handler(errOut), errOut
+		_, errOut, code := on(b, keeper, "orker", "list")
+		return code != 0 && strings.Contains(errOut, closed), errOut
 	})
 	if since := time.Since(away); since < staleLimit-refresh {
 		t.Fatalf("replica b refused the keeper %s after the store went away, inside its stale limit of %s", since, staleLimit)
 	}
-	// The fallback: the admin configuration names is still admitted.
-	if _, errOut, code := on(b, s.token, "-n", "default", "run", "get", id); code != 0 && !handler(errOut) {
+	// The fallback: the admin configuration names is still served.
+	if _, errOut, code := on(b, s.token, "orker", "list"); code != 0 {
 		t.Fatalf("with the document unreadable, the admin auth.admins names was refused: %s", errOut)
 	}
 	if fault.refusedCount() == 0 {
@@ -176,7 +177,7 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 	}
 	fault.back()
 	s.await("replica b to recover by itself", func() (bool, string) {
-		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
+		_, errOut, code := on(b, keeper, "orker", "list")
 		return code == 0, errOut
 	})
 	s.approve(id, "dana")
