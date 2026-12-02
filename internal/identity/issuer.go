@@ -530,9 +530,6 @@ func eligible(doc artifacts.PublishedKeys, p artifacts.PublishedKey, now time.Ti
 // not retired, activated, from a copy of the document no older than
 // i.cfg.CopyMaxAge. Otherwise ErrKeyNotActive, naming each key's reason.
 func (i *Issuer) Signer() (*jwt.Signer, error) {
-	if i.cfg.URL == "" {
-		return nil, ErrNoIssuer
-	}
 	now := i.now().UTC()
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -542,6 +539,9 @@ func (i *Issuer) Signer() (*jwt.Signer, error) {
 // signerLocked is the one rule that picks the signing key, for Signer and
 // for Keys' Signing mark. Callers hold i.mu.
 func (i *Issuer) signerLocked(now time.Time) (*jwt.Signer, error) {
+	if i.cfg.URL == "" {
+		return nil, ErrNoIssuer
+	}
 	if i.readAt.IsZero() {
 		return nil, fmt.Errorf("%w: the published signing keys have not been read yet (%v)", ErrKeyNotActive, i.readErr)
 	}
