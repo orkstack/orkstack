@@ -266,8 +266,12 @@ test('Identity → Issuer shows the issuer, its keys and a subject, and retires 
 });
 
 test('a viewer sees Retire disabled, with the permission it needs', async ({ page }) => {
+	// Vera's group, deploy/dex/config.yaml's viewers, bound to the viewer role.
+	const access = await call<{ document: { etag?: string } }>('AccessService/GetAccess', {});
+	await call('AccessService/CreateBinding', { binding: { name: 'viewers', role: 'viewer', scope: 'deployment', subjects: ['group:people:viewers'] }, etag: access.document.etag ?? '' });
 	await signIn(page, '/admin/identity', 'vera@example.test');
-	await expect(page.getByTestId('identity-retire-reason')).toHaveText('You need identity.keys.retire on this deployment.');
+	await expect(page.getByTestId('identity-retire-reason')).toContainText('identity.keys.retire');
+	await expect(page.getByTestId(`identity-key-retire-${keyB}`)).toBeDisabled();
 });
 
 test('Namespace → Identity edits audiences and a grant with the policy’s own etag', async ({ page }) => {

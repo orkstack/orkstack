@@ -84,7 +84,7 @@ export function policyProblems(e: PolicyEdit): string[] {
 		if (!g.provider.trim() || !g.principal.trim()) out.push(`Grant “${name}” needs a provider and a principal.`);
 	}
 	const extra = e.attemptsExtra.trim();
-	if (extra !== '' && !/^\d+$/.test(extra)) out.push('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
+	if (extra !== '' && !/^\d{1,9}$/.test(extra)) out.push('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
 	return out;
 }
 

@@ -77,8 +77,8 @@
 		<div data-testid="task-{taskId}-identity-live">
 			<p class="mb-1 text-sm font-semibold text-ink-2">Now, as its Orker last reported</p>
 			<ul class="flex flex-col gap-1.5">
-				{#each liveRows as l (l.name)}
-					<li class="flex flex-wrap items-center gap-2" data-testid="task-{taskId}-identity-live-{l.name}">
+				{#each liveRows as l (`${l.kind}:${l.name}`)}
+					<li class="flex flex-wrap items-center gap-2" data-testid="task-{taskId}-identity-live-{l.kind}-{l.name}">
 						<span class="font-mono">{l.name}</span>
 						<span class="stamp stamp-sm {l.mark}">{l.word}</span>
 						{#if l.expires}<span class="text-ink-3 tabular-nums">{l.expires}</span>{/if}
@@ -110,12 +110,13 @@
 			<button type="button" class="btn btn-sm btn-quiet btn-disclosure" aria-expanded={tokensOpen} onclick={toggleTokens} data-testid="task-{taskId}-tokens-toggle">{tokensOpen ? 'Hide tokens issued' : 'Tokens issued'}</button>
 			{#if tokensOpen}
 				{#if tokensError}
-					<p class="alert alert-fail mt-2" role="alert" data-testid="task-{taskId}-tokens-error">{tokensError}</p>
-				{:else if loading && tokens.length === 0}
+					<p class="alert alert-fail mt-2" role="alert" data-testid="task-{taskId}-tokens-error">{tokens.length ? 'The next page could not be read: ' : 'The engine’s records could not be read: '}{tokensError}</p>
+				{/if}
+				{#if loading && tokens.length === 0}
 					<p class="mt-2 text-ink-3">Reading the engine’s records…</p>
-				{:else if tokens.length === 0}
+				{:else if tokens.length === 0 && !tokensError}
 					<p class="mt-2 text-ink-3" data-testid="task-{taskId}-tokens-none">The engine has recorded no token issued to this task.</p>
-				{:else}
+				{:else if tokens.length}
 					<div class="mt-2 overflow-x-auto">
 						<table class="register register-stacked register-pairs tokens-reg" data-testid="task-{taskId}-tokens">
 							<thead class="max-sm:sr-only"><tr><th>Issued</th><th>Identity</th><th>Audience</th><th>Key id</th><th><abbr title="JWT ID">jti</abbr></th><th>Expires</th><th>Orker</th></tr></thead>

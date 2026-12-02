@@ -146,6 +146,7 @@
 	);
 
 	async function submitResolve() {
+		accepted = '';
 		const values = valuesToSend();
 		if ('error' in values) {
 			error = values.error;
@@ -171,6 +172,7 @@
 	}
 
 	async function submitReject() {
+		accepted = '';
 		busy = true;
 		error = '';
 		try {

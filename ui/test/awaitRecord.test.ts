@@ -24,6 +24,11 @@ test('recorded and not taken while the task awaits offers Deliver now, with what
 	const l = recordLine(rec({ state: RecordedResultState.NOT_APPLIED, taskStatus: Status.AWAITING }));
 	expect(l.headline).toBe('Recorded by user:dex:ana at 2026-12-01 10:00 UTC; the run has not taken it');
 	expect(l.deliverNow).toBe(true);
+	// Its principal keeps its mark: verified or asserted, never plain text.
+	expect(l.by).toEqual({ name: 'user:dex:ana', verified: true });
+	expect(`${l.before}${l.by?.name}${l.after}`).toBe(l.headline);
+	const asserted = recordLine(rec({ state: RecordedResultState.NOT_APPLIED, taskStatus: Status.FAILED, principalVerified: false }));
+	expect(asserted.by).toEqual({ name: 'user:dex:ana', verified: false });
 	expect(l.note).toBe('The run takes this answer when it is told again, or at its deadline.');
 });
 

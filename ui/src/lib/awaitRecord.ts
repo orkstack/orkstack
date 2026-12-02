@@ -10,7 +10,11 @@ import { RecordedResultKind, RecordedResultState, type RecordedResult, type Reso
 import { instantWords } from '#lib/issuer.ts';
 
 export interface RecordLine {
+	/** The whole line in words, the principal's name inside it. */
 	headline: string;
+	/** The line drawn around its principal: before, the principal with its mark, after. */
+	before: string;
+	after: string;
 	/** Who gave the answer, for a resolution on record. */
 	by?: { name: string; verified: boolean };
 	door: string;
@@ -24,42 +28,48 @@ export interface RecordLine {
 }
 
 const when = (t?: Timestamp) => (t ? instantWords(timestampDate(t)) : 'an unknown time');
-const who = (r: RecordedResult) => r.principal || 'its callback';
 
 /** recordLine is what one record, or a result that has none, says. */
 export function recordLine(r: RecordedResult): RecordLine {
-	const base: RecordLine = { headline: '', door: '', times: '', note: '', deliverNow: false, ok: false };
+	const base: RecordLine = { headline: '', before: '', after: '', door: '', times: '', note: '', deliverNow: false, ok: false };
+	// A line that names who gave the answer draws the principal with its mark
+	// (verified or asserted), never as plain text.
+	const naming = (before: string, after: string, rest: Partial<RecordLine>): RecordLine =>
+		r.principal
+			? { ...base, ...rest, headline: `${before}${r.principal}${after}`, before, after, by: { name: r.principal, verified: r.principalVerified } }
+			: { ...base, ...rest, headline: `${before}its callback${after}`, before: `${before}its callback${after}` };
 	const composed = r.kind === RecordedResultKind.COMPOSED || r.kind === RecordedResultKind.OUTPUTS;
 	const times = r.askedAt || r.storedAt ? `asked ${when(r.askedAt)}, stored ${when(r.storedAt)}` : '';
 	switch (r.state) {
 		case RecordedResultState.ON_RECORD:
-			if (composed) return { ...base, headline: 'Values recorded by the engine', times, ok: true };
+			if (composed) return { ...base, headline: 'Values recorded by the engine', before: 'Values recorded by the engine', times, ok: true };
 			return {
 				...base,
 				headline: 'Recorded by the engine',
+				before: r.principal ? 'Recorded by the engine: ' : 'Recorded by the engine',
 				by: r.principal ? { name: r.principal, verified: r.principalVerified } : undefined,
 				door: r.via === AwaitResolvedVia.CALLBACK ? 'through its callback' : r.via === AwaitResolvedVia.API ? 'through the API' : '',
 				times,
 				ok: true
 			};
 		case RecordedResultState.NOT_APPLIED:
-			if (r.inChildRun) return { ...base, headline: `An answer from ${who(r)} at ${when(r.storedAt)} is on record and was not applied`, times, note: 'Run the parent again; this answer is not carried over.' };
+			if (r.inChildRun) return naming('An answer from ', ` at ${when(r.storedAt)} is on record and was not applied`, { times, note: 'Run the parent again; this answer is not carried over.' });
 			if (r.taskStatus === Status.AWAITING) {
-				return { ...base, headline: `Recorded by ${who(r)} at ${when(r.storedAt)}; the run has not taken it`, times, note: 'The run takes this answer when it is told again, or at its deadline.', deliverNow: true };
+				return naming('Recorded by ', ` at ${when(r.storedAt)}; the run has not taken it`, { times, note: 'The run takes this answer when it is told again, or at its deadline.', deliverNow: true });
 			}
-			return { ...base, headline: `An answer from ${who(r)} at ${when(r.storedAt)} is on record and was not applied`, times };
+			return naming('An answer from ', ` at ${when(r.storedAt)} is on record and was not applied`, { times });
 		case RecordedResultState.NOT_TAKEN:
-			return { ...base, headline: 'Came after the task stopped waiting; not used', times };
+			return { ...base, headline: 'Came after the task stopped waiting; not used', before: 'Came after the task stopped waiting; not used', times };
 		case RecordedResultState.NOT_ON_RECORD:
-			return { ...base, headline: composed ? 'Not on record' : 'Not on record: no engine recorded this resolution' };
+			return { ...base, headline: composed ? 'Not on record' : 'Not on record: no engine recorded this resolution', before: composed ? 'Not on record' : 'Not on record: no engine recorded this resolution' };
 		case RecordedResultState.UNREAD:
-			return { ...base, headline: 'Could not be read', note: 'The store did not answer for this record. It says nothing about the answer.' };
+			return { ...base, headline: 'Could not be read', before: 'Could not be read', note: 'The store did not answer for this record. It says nothing about the answer.' };
 		case RecordedResultState.RECLAIMED:
-			return { ...base, headline: 'Removed with the run’s records' };
+			return { ...base, headline: 'Removed with the run’s records', before: 'Removed with the run’s records' };
 		case RecordedResultState.RECORDED_NEWER_FORMAT:
-			return { ...base, headline: 'Recorded in a newer format than this engine reads', note: 'An engine of the newer release answers it.' };
+			return { ...base, headline: 'Recorded in a newer format than this engine reads', before: 'Recorded in a newer format than this engine reads', note: 'An engine of the newer release answers it.' };
 	}
-	return { ...base, headline: 'Unknown: this page does not know what became of it' };
+	return { ...base, headline: 'Unknown: this page does not know what became of it', before: 'Unknown: this page does not know what became of it' };
 }
 
 /** An instant as the run page carries one: a Timestamp's two fields. */

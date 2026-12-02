@@ -1719,6 +1719,23 @@ CLI: `admin image-policy get`, `admin image-policy set [--require-digest]
 NAME=PATH] [--remove-signing-key NAME]`. UI: **Admin → Image policy**, one
 form, deployment-wide caption, keys with fingerprints, refusals verbatim.
 
+### Task identity
+
+The issuer, a namespace's identity policy and what a task holds have one
+screen each and the same commands ([TASK_IDENTITY.md](TASK_IDENTITY.md)).
+Every screen reads the engine's answer; none decides. A control the caller
+may not use is disabled with the permission it needs, and no screen shows a
+token, a key or a credential's value.
+
+| Surface | CLI | UI |
+| --- | --- | --- |
+| The issuer | `admin identity issuer get`, `admin identity issuer export --out DIR` | **Admin → Identity**: the issuer URL, whether the engine serves its documents, the subject format and trust domain, when the published keys and the issuer URL were last read, an example subject in each form, and the documents as served |
+| Signing keys | `admin identity keys list`, `admin identity keys retire [--compromised-from T] -- KID` | the keys table: each key's state (signing, not signing yet, published, not published, retired, compromised) by mark and word, when it was published, began signing and was retired, and the engines that hold it; **Retire** asks "rotated, or compromised?" and, for a compromise, from when, refusing a moment still to come, and says what stops verifying from then |
+| A namespace's identity policy | `namespace update NAME --audience … --grant NAME=PROVIDER:PRINCIPAL --grant-orkflow … --grant-origin … --grant-current-only … --attempts-extra N` | **Identity** on the namespace's page: its id, audiences, grants (whom each acts as, for which Orkflows, starts and versions), extra attempts and revision; edited with the policy's own etag, in an update that changes nothing else, and a policy that changed since it was read is read again keeping the edit |
+| What a task holds | `run attempts RUN --task TASK`, `run inspect RUN`, `run tokens RUN --task TASK` | the task's panel: its identities and credentials as declared; while it runs, each one's state (fresh, refresh failing, expired) and expiry as its Orker last reported; what the last ended attempt's record says it was issued and how many occurrences of a secret were masked; and **Tokens issued**, the engine's records (time, identity, audience, key id, `jti`, expiry, Orker) |
+| A resolution or a composed task's values on record | `run records RUN`; **Deliver now** is `run resolve RUN --task TASK --redeliver` | the await panel and the composed task's panel: "Recorded by the engine" with who, by which door and when, or that it is not on record, could not be read, came after the task stopped waiting, is in a newer format, or was removed with the run's records; an answer on record the run has not taken offers **Deliver now** |
+| A binding's pin | `admin binding list`, `admin binding update NAME --repin` | **Access → Bindings**: pinned, by name or stale, and what it is pinned to and since when; **Pin again** asks first |
+
 ### Activity interfaces
 
 An activity image may declare its `with:` interface in an OCI label

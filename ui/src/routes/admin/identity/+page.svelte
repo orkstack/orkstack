@@ -37,6 +37,12 @@
 		{ label: 'Retire a key that may have leaked', command: 'orkctl admin identity keys retire --compromised-from T -- KID' }
 	];
 
+	// The datetime field's bound, in the browser's own zone as the field reads it.
+	function localNow(): string {
+		const d = new Date();
+		return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+	}
+
 	function pretty(json: string): string {
 		try {
 			return JSON.stringify(JSON.parse(json), null, 2);
@@ -162,7 +168,7 @@
 						{:else if live}
 							Read <TimeAgo at={issuer.liveCheckedAt} />: it served
 							{#if issuer.liveKeyIds.length}<span class="font-mono">{issuer.liveKeyIds.join(', ')}</span>{:else}no key{/if}.
-							{#if live.missing.length}<span class="mt-1 block" data-testid="identity-live-missing">Published since and not seen there then: <span class="font-mono">{live.missing.join(', ')}</span>. Export and upload if the issuer is exported.</span>{/if}
+							{#if live.missing.length}<span class="mt-1 block" data-testid="identity-live-missing">Published and not served there then: <span class="font-mono">{live.missing.join(', ')}</span>. Export and upload if the issuer is exported.</span>{/if}
 						{/if}
 					</dd>
 				</div>
@@ -201,7 +207,7 @@
 								<td data-label="State">
 									<span class="stamp stamp-sm {life.mark}" data-testid="identity-key-state-{k.keyId}" data-stage={life.stage}>{life.word}</span>
 									{#if life.detail}<span class="mt-1 block text-sm text-ink-3">{life.detail}</span>{/if}
-									{#if life.unheld}<span class="mt-1 block text-sm text-ink-2" data-testid="identity-key-unheld-{k.keyId}">No engine has confirmed holding it this week.</span>{/if}
+									{#if life.unheld && !k.retiredAt}<span class="mt-1 block text-sm text-ink-2" data-testid="identity-key-unheld-{k.keyId}">No engine has confirmed holding it this week.</span>{/if}
 								</td>
 								<td data-label="Published">{#if k.publishedAt}<TimeAgo at={k.publishedAt} />{#if k.publishedBy}<span class="block text-sm text-ink-3">by <span class="font-mono">{k.publishedBy}</span></span>{/if}{:else}<span class="text-ink-3">—</span>{/if}</td>
 								<td data-label="Began signing">{#if k.activatedAt}<TimeAgo at={k.activatedAt} />{:else}<span class="text-ink-3">Not yet</span>{/if}</td>
@@ -222,7 +228,7 @@
 											disabled={!canRetire}
 											aria-describedby={canRetire ? undefined : 'retire-reason'}
 											onclick={() => openRetire(k)}
-											data-testid="identity-key-retire-{k.keyId}"><Icon name="ban" />{k.retiredAt ? 'Mark compromised' : 'Retire'}</button
+											data-testid="identity-key-retire-{k.keyId}"><Icon name="ban" />{k.compromisedFrom ? 'Move compromise earlier' : k.retiredAt ? 'Mark compromised' : 'Retire'}</button
 										>
 								</td>
 							</tr>
@@ -285,7 +291,7 @@
 			{#if kind === 'compromised'}
 				<label class="mt-3 flex flex-col gap-1">
 					<span class="text-sm font-semibold text-ink-2">From when</span>
-					<input type="datetime-local" class="field" bind:value={fromText} max={new Date().toISOString().slice(0, 16)} data-testid="identity-retire-from" aria-describedby="retire-from-hint" />
+					<input type="datetime-local" class="field" bind:value={fromText} max={localNow()} data-testid="identity-retire-from" aria-describedby="retire-from-hint" />
 					<span id="retire-from-hint" class="text-sm text-ink-3">The earliest moment it may have leaked, in your own time zone.{#if retiring?.compromisedFrom} Now from {instantWords(timestampDate(retiring.compromisedFrom))}: it can only move earlier.{/if}</span>
 				</label>
 			{/if}
