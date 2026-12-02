@@ -1353,8 +1353,14 @@ message MeasuredUsage {
   google.protobuf.Timestamp container_exited_at = 10;
   // unmeasured_reason is set when method is UNMEASURED.
   UnmeasuredReason unmeasured_reason = 11;
-  // oom_killed: the container was stopped at its memory limit.
+  // oom_killed: the container was stopped at its memory limit. False says
+  // it was not only while oom_unknown is empty.
   bool oom_killed = 12;
+  // oom_unknown is the runtime's words when it could not say whether the
+  // container was stopped at its memory limit (its inspect refused or not
+  // answered); oom_killed is then false and says nothing. A reader shows
+  // that it is unknown, never "not stopped at its memory limit".
+  string oom_unknown = 13;
 }
 
 // NamedArtifact is one artifact a run takes in or hands out, by the name

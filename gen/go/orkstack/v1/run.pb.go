@@ -4989,8 +4989,14 @@ type MeasuredUsage struct {
 	ContainerExitedAt  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=container_exited_at,json=containerExitedAt,proto3" json:"container_exited_at,omitempty"`
 	// unmeasured_reason is set when method is UNMEASURED.
 	UnmeasuredReason UnmeasuredReason `protobuf:"varint,11,opt,name=unmeasured_reason,json=unmeasuredReason,proto3,enum=orkstack.v1.UnmeasuredReason" json:"unmeasured_reason,omitempty"`
-	// oom_killed: the container was stopped at its memory limit.
-	OomKilled     bool `protobuf:"varint,12,opt,name=oom_killed,json=oomKilled,proto3" json:"oom_killed,omitempty"`
+	// oom_killed: the container was stopped at its memory limit. False says
+	// it was not only while oom_unknown is empty.
+	OomKilled bool `protobuf:"varint,12,opt,name=oom_killed,json=oomKilled,proto3" json:"oom_killed,omitempty"`
+	// oom_unknown is the runtime's words when it could not say whether the
+	// container was stopped at its memory limit (its inspect refused or not
+	// answered); oom_killed is then false and says nothing. A reader shows
+	// that it is unknown, never "not stopped at its memory limit".
+	OomUnknown    string `protobuf:"bytes,13,opt,name=oom_unknown,json=oomUnknown,proto3" json:"oom_unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5107,6 +5113,13 @@ func (x *MeasuredUsage) GetOomKilled() bool {
 		return x.OomKilled
 	}
 	return false
+}
+
+func (x *MeasuredUsage) GetOomUnknown() string {
+	if x != nil {
+		return x.OomUnknown
+	}
+	return ""
 }
 
 // NamedArtifact is one artifact a run takes in or hands out, by the name
@@ -6949,7 +6962,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\rparent_run_id\x18\x01 \x01(\tR\vparentRunId\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12;\n" +
 	"\vbackstop_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"backstopAt\"\x97\x05\n" +
+	"backstopAt\"\xb8\x05\n" +
 	"\rMeasuredUsage\x126\n" +
 	"\x06method\x18\x01 \x01(\x0e2\x1e.orkstack.v1.MeasurementMethodR\x06method\x12\x1f\n" +
 	"\vcpu_seconds\x18\x02 \x01(\x01R\n" +
@@ -6965,7 +6978,9 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x11containerExitedAt\x12J\n" +
 	"\x11unmeasured_reason\x18\v \x01(\x0e2\x1d.orkstack.v1.UnmeasuredReasonR\x10unmeasuredReason\x12\x1d\n" +
 	"\n" +
-	"oom_killed\x18\f \x01(\bR\toomKilled\"\x89\x01\n" +
+	"oom_killed\x18\f \x01(\bR\toomKilled\x12\x1f\n" +
+	"\voom_unknown\x18\r \x01(\tR\n" +
+	"oomUnknown\"\x89\x01\n" +
 	"\rNamedArtifact\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\bartifact\x18\x02 \x01(\v2\x18.orkstack.v1.ArtifactRefR\bartifact\x12\x15\n" +

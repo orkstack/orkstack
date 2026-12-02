@@ -108,7 +108,9 @@ case "$1" in
     touch "$S/present"; exit 0 ;;
   inspect)
     case "$3" in
-      *OOMKilled*) if [ -e "$S/oom" ]; then echo true; else echo false; fi ;;
+      *OOMKilled*)
+        if [ -e "$S/oomrefused" ]; then echo "Error response from daemon: inspect is forbidden here" >&2; exit 1; fi
+        if [ -e "$S/oom" ]; then echo true; else echo false; fi ;;
       *StoppedByUser*)
         if [ -e "$S/stoppedbyuserfail" ]; then echo "Error: no such container" >&2; exit 125; fi
         if [ -e "$S/stoppedbyuser" ]; then echo true; else echo false; fi ;;
@@ -403,8 +405,24 @@ func TestDockerRuntime_WaitInspectsOOMOnlyForANonZeroExit(t *testing.T) {
 	}
 	fake.set("exitcode", "137\n")
 	status, err = runtime.Wait(context.Background(), "c-oom")
-	if err != nil || status.Code != 137 || !status.OOMKilled {
+	if err != nil || status.Code != 137 || !status.OOMKilled || status.OOMUnknown != "" {
 		t.Fatalf("Wait = %+v, %v; want 137 OOMKilled", status, err)
+	}
+}
+
+// TestDockerRuntime_ARefusedOOMInspectIsUnknown: an OOM inspect the daemon
+// refuses says nothing of the container: the status is not "not killed for
+// memory" but unknown, with the daemon's words, and the exit code stands.
+func TestDockerRuntime_ARefusedOOMInspectIsUnknown(t *testing.T) {
+	fake := newCountingDocker(t)
+	fake.set("oomrefused", "")
+	fake.set("exitcode", "137\n")
+	status, err := (&DockerRuntime{Bin: fake.bin}).Wait(context.Background(), "c-oom")
+	if err != nil || status.Code != 137 || status.OOMKilled {
+		t.Fatalf("Wait = %+v, %v; want 137, not read as killed", status, err)
+	}
+	if !strings.Contains(status.OOMUnknown, "inspect is forbidden here") {
+		t.Fatalf("OOMUnknown = %q; want the daemon's words", status.OOMUnknown)
 	}
 }
 

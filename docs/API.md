@@ -3699,7 +3699,8 @@ wrote. It never decides an attempt's outcome.
 | `container_started_at` | `google.protobuf.Timestamp` |  |
 | `container_exited_at` | `google.protobuf.Timestamp` |  |
 | `unmeasured_reason` | [`UnmeasuredReason`](#unmeasuredreason) | unmeasured_reason is set when method is UNMEASURED. |
-| `oom_killed` | `bool` | oom_killed: the container was stopped at its memory limit. |
+| `oom_killed` | `bool` | oom_killed: the container was stopped at its memory limit. False says it was not only while oom_unknown is empty. |
+| `oom_unknown` | `string` | oom_unknown is the runtime's words when it could not say whether the container was stopped at its memory limit (its inspect refused or not answered); oom_killed is then false and says nothing. A reader shows that it is unknown, never "not stopped at its memory limit". |
 
 ### MessageEnvelope
 

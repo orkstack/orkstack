@@ -31,12 +31,14 @@ const AttrUnmeasuredReason = "ork.unmeasured_reason"
 // with the pool and the reason only.
 const (
 	DeploymentOOMKillsMetric   = "ork.deployment.orker.task.oom_kills"
+	DeploymentOOMUnknownMetric = "ork.deployment.orker.task.oom_unknown"
 	DeploymentUnmeasuredMetric = "ork.deployment.orker.task.usage.unmeasured"
 )
 
 // usageTwins are the default sink's operator twins.
 type usageTwins struct {
 	oomKills   metric.Int64Counter
+	oomUnknown metric.Int64Counter
 	unmeasured metric.Int64Counter
 }
 
@@ -48,13 +50,19 @@ func newUsageTwins(p *Providers) (*usageTwins, error) {
 	if err != nil {
 		return nil, err
 	}
+	oomUnknown, err := meter.Int64Counter(DeploymentOOMUnknownMetric,
+		metric.WithDescription("Attempts in every namespace whose runtime could not say whether their container was stopped at its memory limit, by pool."),
+		metric.WithUnit("{attempt}"))
+	if err != nil {
+		return nil, err
+	}
 	unmeasured, err := meter.Int64Counter(DeploymentUnmeasuredMetric,
 		metric.WithDescription("Attempts in every namespace whose container's usage was not measured, by pool and why."),
 		metric.WithUnit("{attempt}"))
 	if err != nil {
 		return nil, err
 	}
-	return &usageTwins{oomKills: oom, unmeasured: unmeasured}, nil
+	return &usageTwins{oomKills: oom, oomUnknown: oomUnknown, unmeasured: unmeasured}, nil
 }
 
 // record records one attempt's twins.
@@ -65,6 +73,8 @@ func (t *usageTwins) record(ctx context.Context, pool string, m *orkstackv1.Meas
 	poolAttr := attribute.String(AttrPool, pool)
 	if m.GetOomKilled() {
 		t.oomKills.Add(ctx, 1, metric.WithAttributes(poolAttr))
+	} else if m.GetOomUnknown() != "" {
+		t.oomUnknown.Add(ctx, 1, metric.WithAttributes(poolAttr))
 	}
 	if m.GetMethod() == orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED ||
 		m.GetMethod() == orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNSPECIFIED {
@@ -82,6 +92,7 @@ type UsageInstruments struct {
 	reservedCPUTime metric.Float64Counter
 	reservedMemTime metric.Float64Counter
 	oomKills        metric.Int64Counter
+	oomUnknown      metric.Int64Counter
 	unmeasured      metric.Int64Counter
 	samplerFailures metric.Int64Counter
 }
@@ -124,6 +135,11 @@ func NewUsageInstruments(p *Providers) (*UsageInstruments, error) {
 	}
 	if u.oomKills, err = meter.Int64Counter("ork.orker.task.oom_kills",
 		metric.WithDescription("Attempts whose container was stopped at its memory limit."),
+		metric.WithUnit("{attempt}")); err != nil {
+		return nil, err
+	}
+	if u.oomUnknown, err = meter.Int64Counter("ork.orker.task.oom_unknown",
+		metric.WithDescription("Attempts whose runtime could not say whether their container was stopped at its memory limit."),
 		metric.WithUnit("{attempt}")); err != nil {
 		return nil, err
 	}
@@ -170,6 +186,8 @@ func (u *UsageInstruments) record(ctx context.Context, attrs []attribute.KeyValu
 	}
 	if m.GetOomKilled() {
 		u.oomKills.Add(ctx, 1, with)
+	} else if m.GetOomUnknown() != "" {
+		u.oomUnknown.Add(ctx, 1, with)
 	}
 	switch m.GetMethod() {
 	case orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V1:
@@ -393,6 +411,7 @@ const (
 	AttrUsageLimit          = "ork.usage.memory_limit_bytes"
 	AttrUsageMethod         = "ork.usage.method"
 	AttrUsageOOMKilled      = "ork.usage.oom_killed"
+	AttrUsageOOMUnknown     = "ork.usage.oom_unknown"
 	AttrUsageSamples        = "ork.usage.samples"
 	AttrUsageReservedCPU    = "ork.reserved.cpu"
 	AttrUsageReservedMemory = "ork.reserved.memory_bytes"
@@ -426,7 +445,13 @@ func (l *usageLog) summary(m *orkstackv1.MeasuredUsage, reserved *orkstackv1.Res
 	attrs := []attribute.KeyValue{
 		attribute.String(AttrUsageKind, "summary"),
 		attribute.String(AttrUsageMethod, strings.TrimPrefix(m.GetMethod().String(), "MEASUREMENT_METHOD_")),
-		attribute.Bool(AttrUsageOOMKilled, m.GetOomKilled()),
+	}
+	if m.GetOomUnknown() != "" {
+		// Not "not killed": the runtime could not say. Its words are not a
+		// bounded value, so only that it is unknown is said here.
+		attrs = append(attrs, attribute.Bool(AttrUsageOOMUnknown, true))
+	} else {
+		attrs = append(attrs, attribute.Bool(AttrUsageOOMKilled, m.GetOomKilled()))
 	}
 	if m.GetMethod() == orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED || m.GetMethod() == orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNSPECIFIED {
 		attrs = append(attrs, attribute.String(AttrUnmeasuredReason, unmeasuredLabel(m.GetUnmeasuredReason())))

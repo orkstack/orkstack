@@ -1973,7 +1973,7 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 
 | Reason code | Category | Retryable | Trigger |
 |---|---|---|---|
-| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number; the message says when the kernel OOM-killed the container at its memory limit |
+| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number; the message says when the kernel OOM-killed the container at its memory limit, and, when the runtime could not say, that this is unknown, with the runtime's words; it is never read as "not OOM-killed" |
 | `CONTAINER_TIMEOUT` | TimedOut | **no** (§8.1) | Orker killed the container at `timeout_seconds` |
 | `RUNTIME_REFUSED` | InfrastructureError | yes | `Create` or `Start` returned an error, so the container never ran; or `Wait` did, because the daemon went away under a running container |
 | `CONTAINER_STOPPED_BY_RUNTIME` | InfrastructureError | yes | the container ran, and before it ended its runtime reported it was being stopped from outside: its daemon shutting down, or someone stopping or killing it through the runtime. Its exit code, 0 included, says nothing about the workload, and its output is not committed. Told apart from what the runtime observed, never from the number (below) |

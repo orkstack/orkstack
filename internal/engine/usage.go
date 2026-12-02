@@ -80,7 +80,9 @@ type UsageTask struct {
 	// MemoryBuckets is each measured attempt's memory utilization as its
 	// 0.5 % bucket (utilizationBucket): those whose peak is the kernel's own
 	// against a limit, and those stopped at their limit, which count as at
-	// it. A sampled peak would understate it and is left out. One byte an
+	// it. A sampled peak would understate it and is left out; so an attempt
+	// whose OOM state is unknown (oom_unknown) counts only by the kernel's
+	// own peak, which is what it reached either way. One byte an
 	// attempt, since the per-run memo holds it.
 	MemoryBuckets []uint8
 	// UnmeasuredBy counts the records that measured nothing, by why, indexed

@@ -69,6 +69,21 @@ export interface MeasuredFacts {
 	tip: string;
 	/** Stopped at its memory limit. */
 	oom: boolean;
+	/** Whether it was stopped at its memory limit is unknown: never read as not. */
+	oomUnknown: boolean;
+}
+
+/** withOOM adds what a record says of its memory limit to facts. */
+function withOOM(m: MeasuredUsage, facts: Omit<MeasuredFacts, 'oom' | 'oomUnknown'>): MeasuredFacts {
+	if (m.oomKilled || !m.oomUnknown) {
+		return { ...facts, oom: m.oomKilled, oomUnknown: false };
+	}
+	return {
+		...facts,
+		tip: `${facts.tip} Whether it was stopped at its memory limit is unknown: the runtime answered ${m.oomUnknown}.`,
+		oom: false,
+		oomUnknown: true
+	};
 }
 
 /**
@@ -77,22 +92,18 @@ export interface MeasuredFacts {
  */
 export function measuredFacts(m: MeasuredUsage | undefined): MeasuredFacts {
 	if (!m || m.method === MeasurementMethod.UNSPECIFIED) {
-		return { used: UNSET, tip: 'Recorded by an Orker that does not measure usage.', oom: false };
+		return { used: UNSET, tip: 'Recorded by an Orker that does not measure usage.', oom: false, oomUnknown: false };
 	}
 	if (m.method === MeasurementMethod.UNMEASURED) {
 		if (m.unmeasuredReason === UnmeasuredReason.NOT_RUN) {
-			return { used: 'no container ran', tip: 'Its result came from a commit or a cached result, so no container ran.', oom: false };
+			return { used: 'no container ran', tip: 'Its result came from a commit or a cached result, so no container ran.', oom: false, oomUnknown: false };
 		}
-		return { used: UNSET, tip: `Not measured: ${unmeasuredWords(m.unmeasuredReason)}.`, oom: m.oomKilled };
+		return withOOM(m, { used: UNSET, tip: `Not measured: ${unmeasuredWords(m.unmeasuredReason)}.` });
 	}
 	const used = `${m.cpuSeconds.toFixed(1)} cpu-s · ${formatBytes(m.memoryPeakBytes)} peak`;
 	const exact = m.memoryPeakExact ? "the kernel's own peak" : "the most a reading saw, not the kernel's own peak";
 	const limit = m.memoryLimitBytes > 0n ? ` of a ${formatBytes(m.memoryLimitBytes)} limit` : '';
-	return {
-		used,
-		tip: `CPU time at its last reading, and ${exact}${limit}, from its container's cgroup.`,
-		oom: m.oomKilled
-	};
+	return withOOM(m, { used, tip: `CPU time at its last reading, and ${exact}${limit}, from its container's cgroup.` });
 }
 
 /** unmeasuredWords are why an ended attempt was not measured. */

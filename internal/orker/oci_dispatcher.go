@@ -1725,10 +1725,17 @@ func (d *OCIDispatcher) execute(
 	if capture.status.Code != 0 {
 		failure := Fail(ReasonContainerExitNonzero,
 			"task %q: the container exited %d", in.GetTaskId(), capture.status.Code)
-		if capture.status.OOMKilled {
+		switch {
+		case capture.status.OOMKilled:
 			failure = Fail(ReasonContainerExitNonzero,
 				"task %q: the container exited %d after the kernel killed it for exceeding its "+
 					"memory limit of %s", in.GetTaskId(), capture.status.Code, effectiveMem)
+		case capture.status.OOMUnknown != "":
+			// Said, never read as "not killed for memory"; the category is the
+			// exit's, as ever. It says what the runtime could not tell, which
+			// the attempt's usage may yet know from the container's cgroup.
+			failure.Message += fmt.Sprintf("; the runtime could not say whether the kernel killed it for exceeding its memory limit (it answered: %s)",
+				capture.status.OOMUnknown)
 		}
 		// Not guessed at: the status stands as the workload's, and says what it
 		// rests on.
@@ -2813,7 +2820,7 @@ func (d *OCIDispatcher) runContainer(
 	beat.setUsage(usage)
 	// Deferred as a closure: OOMKilled is the Wait's answer, known only at
 	// the end.
-	defer func() { usage.finish(capture.status.OOMKilled) }()
+	defer func() { usage.finishWith(capture.status.OOMKilled, capture.status.OOMUnknown) }()
 	// One beat at once that says so, outside the loop's throttle, so the
 	// cluster's record shows it even if the Orker dies the next instant
 	// (E92 §4.2 R7E92-M1).

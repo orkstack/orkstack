@@ -644,3 +644,31 @@ func TestStartUsage_TheAttemptsContextCarriesItsUsageLog(t *testing.T) {
 		t.Fatalf("without a usage log: %+v, want it measured", got)
 	}
 }
+
+// TestUsageOf_AnUnknownOOMIsCarriedNotReadAsNone: when the runtime could not
+// say whether the container was stopped at its memory limit, the record says
+// so with its words and oom_killed stays false, measured or not; a kill the
+// cgroup itself counted is known, and clears the unknown.
+func TestUsageOf_AnUnknownOOMIsCarriedNotReadAsNone(t *testing.T) {
+	const words = "exit 1: Error response from daemon: inspect is forbidden here"
+	measured := usageState{method: usageCgroupV2, samples: 1, reading: cgroupReading{memoryPeak: 10, limit: 100}}
+	for name, tc := range map[string]struct {
+		st          usageState
+		killed      bool
+		wantUnknown string
+	}{
+		"measured":                  {st: measured, wantUnknown: words},
+		"unmeasured":                {st: usageState{reason: reasonReadFailed}, wantUnknown: words},
+		"the cgroup counted a kill": {st: usageState{method: usageCgroupV2, samples: 1, reading: cgroupReading{limit: 100, oomKills: 1}}, killed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := usageOf(tc.st, false, words)
+			record := &orkstackv1.TaskAttempt{}
+			recordMeasured(record, u)
+			m := record.GetMeasured()
+			if m.GetOomKilled() != tc.killed || m.GetOomUnknown() != tc.wantUnknown {
+				t.Fatalf("oom_killed %t, oom_unknown %q; want %t, %q", m.GetOomKilled(), m.GetOomUnknown(), tc.killed, tc.wantUnknown)
+			}
+		})
+	}
+}

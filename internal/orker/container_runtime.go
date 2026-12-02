@@ -38,6 +38,11 @@ type ExitStatus struct {
 	// memory limit. It is reported so an operator can see it; it does not
 	// change the category, because the workload still failed.
 	OOMKilled bool
+	// OOMUnknown is the runtime's words when it could not say whether the
+	// kernel killed the container for memory (its inspect refused or not
+	// answered): OOMKilled is then false without meaning "not killed". Like
+	// OOMKilled it never changes the category.
+	OOMUnknown string
 	// StoppedFromOutside reports that, before the container ended, its runtime
 	// was stopping or signalling it: its daemon shutting down, or someone asking
 	// the daemon to. It says nothing about a container this Orker signalled

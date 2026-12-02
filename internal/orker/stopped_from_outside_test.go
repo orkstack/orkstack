@@ -94,6 +94,15 @@ func TestDispatcher_TellsAContainerStoppedFromOutsideFromOneThatExited(t *testin
 			notInMsg:   "events ended",
 		},
 		{
+			// The category is the exit's, as ever; what could not be read is
+			// said, never read as "not killed for memory".
+			name:       "exits non-zero and whether the kernel killed it is unknown",
+			status:     ExitStatus{Code: 137, OOMUnknown: "exit 1: Error response from daemon: inspect is forbidden here"},
+			wantReason: ReasonContainerExitNonzero,
+			wantInMsg:  "the runtime could not say whether the kernel killed it for exceeding its memory limit (it answered: exit 1: Error response from daemon: inspect is forbidden here)",
+			notInMsg:   "after the kernel killed it",
+		},
+		{
 			name:       "killed by the kernel",
 			status:     ExitStatus{Code: 137, OOMKilled: true},
 			wantReason: ReasonContainerExitNonzero,

@@ -24,6 +24,10 @@ type Exit struct {
 	AskedToStop bool
 	// OOMKilled: the runtime killed it for memory.
 	OOMKilled bool
+	// OOMUnknown is the runtime's words when it could not say whether it
+	// killed the container for memory: the ending keeps the reason its exit
+	// otherwise has, and says that this is unknown.
+	OOMUnknown string
 	// StoppedByRuntime: the runtime stopped it from outside (its daemon
 	// shutting down, an operator's stop), told from what the runtime
 	// observed, never from the number.
@@ -53,6 +57,15 @@ func (e Ending) Stopped() bool { return e.Reason == "" }
 // its runtime and a kill for memory outrank everything but a stop the Orker
 // asked for, an answer included: the container did not end on its own.
 func Meaning(x Exit) Ending {
+	e := meaning(x)
+	if x.OOMUnknown != "" && !x.OOMKilled && x.Code != 0 && e.Reason != "" {
+		// Not read as "not killed for memory": said, with the runtime's words.
+		e.Detail += "; whether it was killed for memory is unknown (the runtime answered: " + x.OOMUnknown + ")"
+	}
+	return e
+}
+
+func meaning(x Exit) Ending {
 	if x.PerOperation {
 		return perOperation(x)
 	}

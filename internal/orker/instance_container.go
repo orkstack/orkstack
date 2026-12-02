@@ -239,7 +239,7 @@ func (c *serviceContainer) ending(asked, beforeFirstStatus bool) sourcehost.Endi
 		return sourcehost.Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "its runtime could not say how it ended: " + c.waitErr.Error()}
 	}
 	e := servicehost.Meaning(servicehost.Exit{Code: int(c.status.Code), AskedToStop: asked, OOMKilled: c.status.OOMKilled,
-		StoppedByRuntime: c.status.StoppedFromOutside, BeforeFirstStatus: beforeFirstStatus, ImageUserRoot: c.imageRoot})
+		OOMUnknown: c.status.OOMUnknown, StoppedByRuntime: c.status.StoppedFromOutside, BeforeFirstStatus: beforeFirstStatus, ImageUserRoot: c.imageRoot})
 	return sourcehost.Ending{Reason: e.Reason, Retried: e.Retried, Detail: e.Detail}
 }
 

@@ -1416,7 +1416,7 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	// in a CONTAINER_EXIT_NONZERO message), so a successful container costs no
 	// extra inspect.
 	if status.Code != 0 {
-		status.OOMKilled = d.oomKilled(ctx, id)
+		status.OOMKilled, status.OOMUnknown = d.oomKilled(ctx, id)
 	}
 
 	if attach := d.takeAttach(id); attach != nil {
@@ -1523,12 +1523,22 @@ func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost) func(conte
 	}
 }
 
-func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) bool {
+func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) (killed bool, unknown string) {
 	answer, err := d.control(ctx, "inspect", "--format", "{{.State.OOMKilled}}", string(id))
-	if err != nil || answer.code != 0 {
-		return false
+	if err == nil {
+		err = refusedBy(answer)
 	}
-	return strings.TrimSpace(answer.stdout) == "true"
+	if err != nil {
+		// Not "not killed": the runtime did not say.
+		return false, terminalSafe(err.Error(), 512)
+	}
+	switch strings.TrimSpace(answer.stdout) {
+	case "true":
+		return true, ""
+	case "false":
+		return false, ""
+	}
+	return false, fmt.Sprintf("an unreadable answer %q", terminalSafeShort(answer.stdout))
 }
 
 // Remove force-removes the container. Callers pass a DETACHED context: cleanup

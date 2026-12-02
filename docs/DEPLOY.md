@@ -7521,6 +7521,7 @@ policy names one — they can land on a different sink than the process default
 | `ork.orker.task.memory.utilization` | — | Orker, once per attempt whose peak is the kernel's own and whose container had a limit: peak over limit |
 | `ork.orker.task.reserved.cpu_time`, `.memory_time` | — | Orker, once per attempt with a reservation: reserved cpu-seconds and GiB-seconds, reserved × held, not used |
 | `ork.orker.task.oom_kills` | — | Orker, once per attempt whose container was stopped at its memory limit |
+| `ork.orker.task.oom_unknown` | — | Orker, once per attempt whose runtime could not say whether its container was stopped at its memory limit, counted in place of `oom_kills`; its usage log record carries `ork.usage.oom_unknown` in place of `ork.usage.oom_killed` |
 | `ork.orker.task.usage.unmeasured` | `ork.unmeasured_reason` | Orker, once per attempt whose usage was not measured, by why (`CGROUP_NOT_VISIBLE`, `NO_CGROUP`, `ENDED_BEFORE_FIRST_SAMPLE`, `READ_FAILED`, `NOT_RUN`, `DISABLED`, `START_FAILED`, `CGROUP_UNVERIFIED`: the container's cgroup directory was not on a cgroup filesystem, so its identity was not trusted and nothing was read; an Orker whose `/sys/fs/cgroup` is not cgroupfs says so once at boot) |
 | `ork.orker.usage.sampler_failures` | — | Orker, process-level, once per usage sampler that panicked and was recovered: that attempt's usage is `READ_FAILED`, its outcome untouched |
 | `ork.orker.containers.memory`, `.cpu`, `.measured` | — | Orker, process-level gauges read when collected: the memory and CPU cores every running attempt's container uses now, summed over their latest readings, and how many containers the sums cover |
@@ -7809,6 +7810,7 @@ sink is visible on the default sink through its twins alone.
 | `ork.deployment.orker.memo.lookups` | `ork.pool`, `ork.cache.outcome` |
 | `ork.deployment.orker.memo.writes` | `ork.pool`, `outcome` |
 | `ork.deployment.orker.task.oom_kills` | `ork.pool` |
+| `ork.deployment.orker.task.oom_unknown` | `ork.pool` |
 | `ork.deployment.orker.task.usage.unmeasured` | `ork.pool`, `ork.unmeasured_reason` |
 
 Twins are exported only when the default sink exports metrics.

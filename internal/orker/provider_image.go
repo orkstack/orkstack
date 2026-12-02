@@ -379,7 +379,7 @@ func (r *imageRunner) Run(ctx context.Context, op image.Operation, read func(ima
 	asRoot := r.root[p.Image()]
 	r.mu.Unlock()
 	ending := servicehost.Meaning(servicehost.Exit{PerOperation: true, Answered: answered, Code: int(status.Code), AskedToStop: stop != stopNone,
-		OOMKilled: status.OOMKilled, StoppedByRuntime: status.StoppedFromOutside, ImageUserRoot: asRoot})
+		OOMKilled: status.OOMKilled, OOMUnknown: status.OOMUnknown, StoppedByRuntime: status.StoppedFromOutside, ImageUserRoot: asRoot})
 	reason := ending.Reason
 	switch {
 	case answered:
