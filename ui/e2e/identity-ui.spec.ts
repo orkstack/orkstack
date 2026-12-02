@@ -347,6 +347,9 @@ test('an approval of a run whose results the engine records reads from the engin
 	await expect(page.getByTestId('task-approval-record-0').locator('[data-principal-mark]')).toHaveText(/^verified/);
 	await waitRun(run.id, 'STATUS_SUCCEEDED');
 	await shot(page, 'run-approval-record.png');
+	// mint follows the approval: it starts only once that result is on record.
+	await selectTask(page, 'mint');
+	await expect(page.getByTestId('task-mint-follows')).toContainText('approval');
 });
 
 test('a binding pinned to a namespace says to which, and goes stale when the name is made again', async ({ page }) => {
