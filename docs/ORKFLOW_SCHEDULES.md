@@ -224,6 +224,16 @@ that has closed. In Airflow's terms, `nominalTime` is the interval's **end**
   within the preparation's budget, and then refused, saying it could not read
   the schedule's matching times; `pause_on_failure` counts it.
 
+People read the same record. `orkctl run get` prints a `Fire:` line (on
+schedule or by hand, the nominal time in the schedule's zone, and when it
+fired) and a `Data interval:` line (its bounds in the zone, or why there are
+none), and `--json` carries `origin.schedule` itself. The run page's header
+shows **Fire** and **Data interval** facts, with the full times and the zone in
+their tips. To try a task against a fire without one, run it locally with
+`orkctl task run -f FILE --context RUN.json`, where `RUN.json` is what
+`orkctl run get RUN -j` prints, edited or not
+([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md#104-running-one-task-locally), "§10.4").
+
 ## A refused fire is a record, not a gap
 
 A fire that could not start a run fails, non-retryably, with the submit

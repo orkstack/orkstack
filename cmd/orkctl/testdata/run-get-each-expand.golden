@@ -1,13 +1,14 @@
-Run:       ork-each-cli
-Orkflow:   nightly-ingest
-Version:   1.2.0
-Status:    SUCCEEDED
-Created:   2026-01-02T02:04:05Z
-Started:   2026-01-02T02:04:05Z
-Finished:  2026-01-02T02:04:55Z
-Origin:    unrecorded (started before origins were recorded)
-Input:     -
-Output:    -
+Run:          ork-each-cli
+Orkflow:      nightly-ingest
+Version:      1.2.0
+Status:       SUCCEEDED
+Created:      2026-01-02T02:04:05Z
+Started:      2026-01-02T02:04:05Z
+Finished:     2026-01-02T02:04:55Z
+Origin:       unrecorded (started before origins were recorded)
+Run context:  none recorded: its tasks may be told nothing of the run
+Input:        -
+Output:       -
 
 TASK     STATUS         POOL  PIN  ORKER    ATTEMPT  EXIT  SCHEDULED             STARTED               FINISHED              ERROR
 list     SUCCEEDED      main  -    orker-1  1        0     2026-01-02T02:04:06Z  2026-01-02T02:04:07Z  2026-01-02T02:04:09Z  -

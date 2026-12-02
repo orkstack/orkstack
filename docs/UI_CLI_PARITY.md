@@ -567,6 +567,20 @@ filters, kept in the URL as `filter` keys, and its **Origin** column; on a
 top-level run that composes, **Chain runs** beside **Child runs** opens the runs
 list filtered to its chain.
 
+A `SCHEDULE` origin also holds `schedule`, what the fire told the run
+([ORKFLOW_SCHEDULES.md](ORKFLOW_SCHEDULES.md#what-a-fire-tells-its-run)), and
+every run says in `run_context` whether its tasks are given its run context
+([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md#32-inputtaskjson)). CLI:
+`run get`'s `Fire:` line (on schedule or by hand, the nominal time in the
+schedule's zone, when it fired) and `Data interval:` line (the bounds in the
+zone, or why there are none), and a `Run context:` line only for a run that
+records none; `--json` carries `origin.schedule` and `runContext`.
+UI: the run header's **Fire** (with the schedule's zone) and **Data interval**
+facts, each with its full times or reason in its tip, and a **Run context** fact, `None recorded`,
+only for a run that records none. Locally, `task run -f FILE
+--context RUN.json` gives a task the context of the run `run get RUN -j`
+printed.
+
 ### Run again
 
 UI **Run again** loads the selected run into a reviewed submission draft,

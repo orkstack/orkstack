@@ -5095,7 +5095,9 @@ committed bytes, read through the engine's integrity-checked artifact reads, and
 its task.json carries the run's context (what started the run and when). With
 --file, an edited document that is not stored is validated by the engine and run instead
 of the stored definition. --output and --artifact supply an upstream task's
-values.json and output files from local files.
+values.json and output files from local files. With --file alone, task.json says
+the run context is unavailable; --context FILE gives it the context of the run
+FILE holds, the JSON `orkctl run get RUN -j` prints, edited or not.
 
 A failure handler (join: any_failed or all_done) is told how its needs ended:
 with --from-run, as the run recorded it; --need TASK=STATUS overrides one direct
@@ -5122,6 +5124,7 @@ command could not run the task.
 Flags:
 
 - `--artifact STRINGARRAY` — supply one output artifact of an upstream task as TASK/NAME=PATH (repeatable)
+- `--context STRING` — with --file and no --from-run, give the task the run context of the run this file holds, as orkctl run get RUN -j prints it
 - `--credential STRINGARRAY` — supply a declared credential's files as NAME=dir:PATH (repeatable)
 - `-f, --file STRING` — run this orkflow document, not stored, instead of the stored definition
 - `--from-run STRING` — replay against this run's recorded upstream bytes

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -406,6 +407,41 @@ func FuzzBuildAssumedOutputs(f *testing.F) {
 		}
 		if id, _, found := strings.Cut(pair, "="); pair != "" && found && got[id] == nil {
 			t.Fatalf("buildAssumedOutputs(%q, %q) lost the pair for %q: %v", pairs, file, id, got)
+		}
+	})
+}
+
+// FuzzDecodeContextRun: --context reads one GetRunResponse, the JSON
+// `orkctl run get RUN -j` prints. Nothing in a file makes it panic; what it
+// accepts names a run; and what `run get -j` printed for a run reads back as
+// that run.
+func FuzzDecodeContextRun(f *testing.F) {
+	printed, err := marshalJSON(&orkstackv1.GetRunResponse{Run: &orkstackv1.Run{Id: "ork-a",
+		Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE,
+			Schedule: &orkstackv1.RunScheduleFire{Kind: orkstackv1.ScheduleFireKind_SCHEDULE_FIRE_KIND_BY_HAND}}}})
+	must.OK(f, err)
+	for _, seed := range []string{string(printed), `{}`, `{"run":{}}`, `{"run":{"id":"x","nope":1}}`, `null`, `[]`,
+		`{"run":{"id":"x","origin":{"kind":"RUN_ORIGIN_KIND_SUBMIT"}}}`, `{"run":{"id":"\ud800"}}`,
+		`{"run":{"id":"x","createdAt":"2026-11-10T00:00:00.123456789Z","input":{"data":{"n":1e308,"s":"a"}},` +
+			`"taskRuns":[{"taskId":"t","scheduledAt":"2026-11-10T00:00:01Z","items":[{"item":3,"taskId":"t"}]}]}}`} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		run, err := decodeContextRun(raw)
+		if err != nil {
+			if run != nil || err.Error() == "" {
+				t.Fatalf("decodeContextRun(%q) = %v, %v", raw, run, err)
+			}
+			return
+		}
+		if run.GetId() == "" {
+			t.Fatalf("decodeContextRun(%q) accepted a run with no id", raw)
+		}
+		again, err := marshalJSON(&orkstackv1.GetRunResponse{Run: run})
+		must.OK(t, err)
+		back, err := decodeContextRun(again)
+		if err != nil || !proto.Equal(back, run) {
+			t.Fatalf("what run get -j prints for %v reads back as %v, %v", run, back, err)
 		}
 	})
 }

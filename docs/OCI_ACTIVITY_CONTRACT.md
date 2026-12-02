@@ -2608,7 +2608,7 @@ held by the Orker's unit and integration suites.
 
 ```bash
 orkctl task run --from-run RUN -t TASK [-f FILE.ork.yaml] [-i k=v]…
-orkctl task run -f FILE.ork.yaml -t TASK [-o TASK=JSON]… [--artifact TASK/NAME=PATH]…
+orkctl task run -f FILE.ork.yaml -t TASK [-o TASK=JSON]… [--artifact TASK/NAME=PATH]… [--context RUN.json]
 ```
 
 answers the question §10.3 does not: *why did this task, in this document,
@@ -2631,6 +2631,14 @@ parent is not the root the root's `origin` has no `principal`,
 `--from-run`, for a run whose tasks were given no context or that never
 started, and where the record does not say the whole lineage, or when the task
 or item that ran was scheduled.
+
+`--context FILE`, with `--file` and no `--from-run`, gives the task the run
+context of the run `FILE` holds: the JSON `orkctl run get RUN -j` prints, a
+`GetRunResponse`, read exactly as `--from-run` reads the run it fetches. It is
+how a task is tried against a run it never belonged to, or against one edited
+by hand (a scheduled run's fire, a child's lineage), with no deployment
+involved. An unknown key in it is refused, never ignored, and so is a run that
+would give the task no context, rather than running the task `unavailable`.
 
 **What it shares with an Orker.** The dispatcher is the Orker's, built by the
 Orker's constructor, on this machine's runtime; the renderer is the Orker's,

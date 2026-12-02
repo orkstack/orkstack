@@ -134,6 +134,7 @@
 		originRootRunPath,
 		originReferenceURL
 	} from '#lib/origin.ts';
+	import { runContextFact, scheduleFireFacts, type FireFact } from '#lib/scheduleFire.ts';
 	import { stampClass } from '#lib/statusMarks.ts';
 	import { digestHead } from '#lib/runDetail.ts';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -320,6 +321,9 @@
 				() => undefined
 			);
 	});
+	// What a schedule fire told the run, and a run context its tasks lack.
+	const fireFacts = $derived(scheduleFireFacts(run));
+	const contextFact = $derived(runContextFact(run));
 
 	// runError is the STRUCTURED terminal error from the GetRun snapshot — the
 	// only source that carries a §8.1 category. It is $derived rather than
@@ -2630,6 +2634,12 @@
 	<!-- The deadline is the tip's, so the value is a tab stop as a TimeAgo is. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	{#snippet timeoutWhen()}{#if timeoutFact}<span class="num" data-testid="run-timeout-value" data-state={timeoutFact.state} data-tip={timeoutFact.tip || undefined} tabindex={timeoutFact.tip ? 0 : undefined}>{timeoutFact.text}</span>{#if timeoutFact.tip}<span class="sr">, {timeoutFact.tip}</span>{/if}{/if}{/snippet}
+	<!-- A fire's fact carries its whole statement in a tip, so the value is a tab stop as a TimeAgo is. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	{#snippet tipFact(fact: FireFact, testid: string, figures: boolean)}<span class={figures ? 'num' : undefined} data-testid={testid} data-tip={fact.tip} tabindex="0">{fact.text}</span><span class="sr">, {fact.tip}</span>{/snippet}
+	{#snippet fireFact()}{#if fireFacts}{@render tipFact(fireFacts.fire, 'run-fire-value', true)}{/if}{/snippet}
+	{#snippet intervalFact()}{#if fireFacts}{@render tipFact(fireFacts.interval, 'run-data-interval-value', true)}{/if}{/snippet}
+	{#snippet runContextNote()}{#if contextFact}{@render tipFact(contextFact, 'run-context-value', false)}{/if}{/snippet}
 	{#snippet lastedFor()}<b class="num" data-testid="run-lasted">{lasted}</b>{/snippet}
 	{#snippet progressFact()}<ProgressRing {progress} status={runStatus} testid="run-progress" />{#if isTerminal(runStatus) && (progress.skipped > 0 || neverTasks.length > 0)}<span class="text-sm text-ink-3" data-testid="run-progress-words">{[`${progress.ran} ran`, progress.skipped ? `${progress.skipped} skipped` : '', neverTasks.length ? `${neverTasks.length} never started` : ''].filter(Boolean).join(' · ')}</span>{/if}{/snippet}
 	{#snippet lastPauseFact()}{#if run?.lastPause}<span data-testid="run-last-pause">{howLastPauseEnded(run.lastPause.end)}{#if run.lastPause.pausedBy}, paused by <Principal name={run.lastPause.pausedBy} verified={run.lastPause.pausedByVerified} />{/if}</span>{/if}{/snippet}
@@ -2737,6 +2747,12 @@
 				facts={[
 					{ label: originSlug === 'submit' ? 'Submitted by' : 'Started by', value: startedBy },
 					{ label: 'Started', value: startedWhen },
+					...(fireFacts
+						? [
+								{ label: 'Fire', value: fireFact, testid: 'run-fire' },
+								{ label: 'Data interval', value: intervalFact, testid: 'run-data-interval' }
+							]
+						: []),
 					...(isTerminal(runStatus) && (finishedAt ?? run.finishedAt) ? [{ label: 'Finished', value: finishedWhen }] : []),
 					{ label: isTerminal(runStatus) ? 'Ran for' : 'Running for', value: lastedFor },
 					...(timeoutFact ? [{ label: 'Timeout', value: timeoutWhen, testid: 'run-timeout' }] : []),
@@ -2744,7 +2760,8 @@
 					...(run.inputArtifacts.length ? [{ label: 'Received', value: receivedFact, testid: 'run-received-fact' }] : []),
 					...(run.outputArtifacts.length ? [{ label: 'Returned', value: returnedFact, testid: 'run-returned-fact' }] : []),
 					...(runStatus === Status.CANCELED && run.canceledBy ? [{ label: 'Canceled', value: canceledBy }] : []),
-					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : [])
+					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : []),
+					...(contextFact ? [{ label: 'Run context', value: runContextNote, testid: 'run-context' }] : [])
 				] satisfies Fact[]}
 			/>
 			{#if !isTerminal(runStatus)}
