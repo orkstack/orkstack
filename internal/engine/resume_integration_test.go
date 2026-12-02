@@ -5,10 +5,12 @@ package engine_test
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -39,6 +42,41 @@ import (
 // dispatched over both.
 func resumeAFailedRun(t *testing.T, ctx context.Context, label string) (stack *canStack, id string, resumeScope uint64, keys []string) {
 	t.Helper()
+	return resumeAFailedRunWith(t, ctx, label, false)
+}
+
+// terminalRefused is a snapshot store that refuses, while down is set, the
+// write of every terminal snapshot: the store's outage at a run's end.
+type terminalRefused struct {
+	engine.SnapshotStore
+	down *atomic.Bool
+}
+
+func (s terminalRefused) WriteSnapshot(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, error) {
+	run := &orkstackv1.Run{}
+	if s.down.Load() && proto.Unmarshal(data, run) == nil && isTerminalStatus(run.GetStatus()) {
+		return "", errors.New("object storage unavailable")
+	}
+	return s.SnapshotStore.WriteSnapshot(ctx, namespace, runID, sequence, data)
+}
+
+func isTerminalStatus(s orkstackv1.Status) bool {
+	return s == orkstackv1.Status_STATUS_FAILED || s == orkstackv1.Status_STATUS_SUCCEEDED || s == orkstackv1.Status_STATUS_CANCELED
+}
+
+// resumeAFailedRunWith is resumeAFailedRun whose base, when outageAtEnd, ends
+// while the store refuses its terminal snapshot: it closes failed with no
+// ending of its own, and the store is back before it is resumed.
+func resumeAFailedRunWith(t *testing.T, ctx context.Context, label string, outageAtEnd bool) (stack *canStack, id string, resumeScope uint64, keys []string) {
+	t.Helper()
+	var down atomic.Bool
+	if outageAtEnd {
+		down.Store(true)
+		canStackSnapshotWrap = func(inner engine.SnapshotStore) engine.SnapshotStore {
+			return terminalRefused{SnapshotStore: inner, down: &down}
+		}
+		defer func() { canStackSnapshotWrap = nil }()
+	}
 	commits := artifacts.NewMemoryCommitStore()
 	var mu sync.Mutex
 	var dispatched []string
@@ -81,15 +119,29 @@ func resumeAFailedRun(t *testing.T, ctx context.Context, label string) (stack *c
 		t.Fatal("the base run succeeded; deploy was meant to fail")
 	}
 	baseExecution := base.GetRunID()
+	down.Store(false) // the store is back
 	recorded := s.history(runID, baseExecution)
 	scanned, err := engine.ScanResumeBase(recorded.GetEvents(), converter.GetDefaultDataConverter())
 	must.OKf(t, err, "scan the base")
+	if scanned.EndedOwn == outageAtEnd {
+		t.Fatalf("the base ended itself: %v, want %v", scanned.EndedOwn, !outageAtEnd)
+	}
 	var terminal int64
 	for _, e := range s.bus.Events(runID, 0) {
 		terminal = max(terminal, e.GetSequence())
 	}
 	if terminal < 3 {
 		t.Fatalf("the base published up to sequence %d", terminal)
+	}
+	if outageAtEnd {
+		// Its ending is read from its history, after everything it
+		// scheduled (SynthesizedTerminalEvent).
+		terminal = max(terminal, scanned.MaxPublishedSequence) + 1
+		read, err := s.reader.GetRun(ctx, runID)
+		must.OKf(t, err, "read the base")
+		if read.GetStatus() != orkstackv1.Status_STATUS_FAILED {
+			t.Fatalf("the base reads %s, want FAILED", read.GetStatus())
+		}
 	}
 
 	// The plan ResumeRun would record, and the identity record that makes it
@@ -293,3 +345,30 @@ func (l lazyHistory) GetWorkflowExecutionHistory(ctx context.Context, in *workfl
 }
 
 func lazyNamespace(**canStack) string { return "" }
+
+// TestIntegration_ResumeAfterStoreOutageAtRunEnd (E85-14): a run whose
+// store refused its terminal snapshot closes failed with no ending of its
+// own; once the store is back it is resumed by a real reset, keeps build
+// from its commit and runs deploy again, and ends succeeded.
+func TestIntegration_ResumeAfterStoreOutageAtRunEnd(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	s, runID, scope, dispatched := resumeAFailedRunWith(t, ctx, "resume-outage", true)
+	var builds, reruns int
+	for _, k := range dispatched {
+		switch {
+		case strings.HasSuffix(k, "/build"):
+			builds++
+		case strings.HasSuffix(k, fmt.Sprintf("/deploy@r%d", scope)):
+			reruns++
+		}
+	}
+	if builds != 1 || reruns != 1 {
+		t.Fatalf("dispatched %v: want build once (the base only) and deploy once under scope %d", dispatched, scope)
+	}
+	read, err := s.reader.GetRun(ctx, runID)
+	must.OKf(t, err, "read the resumed run")
+	if read.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
+		t.Fatalf("the resumed run reads %s, want SUCCEEDED", read.GetStatus())
+	}
+}
