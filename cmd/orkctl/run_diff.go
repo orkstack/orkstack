@@ -27,6 +27,9 @@ var runDiffReasons = map[string]string{
 	"no_attempt_store":           "this engine has no task attempt store configured",
 	"no_outcome_attempt":         "the snapshot names no outcome attempt",
 	"attempt_record_missing":     "no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one",
+	"attempt_record_over_bound":  "the stored record of the outcome attempt is over the bounds a read holds it to",
+	"attempt_records_over_limit": "more records of the task are stored than a read takes; the outcome attempt is not among those read",
+	"attempt_record_unreadable":  "the stored record of the outcome attempt does not decode",
 	"timestamps_missing":         "the snapshot lacks a start or finish time",
 	"timestamps_inverted":        "the finish time precedes the start time",
 }

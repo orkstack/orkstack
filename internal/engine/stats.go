@@ -976,6 +976,44 @@ func (r *TemporalRunReader) ReleaseQueuedRuns(ctx context.Context, deployment, b
 	return n, true, nil
 }
 
+// ReleaseIdentityRuns counts the live runs on one release that use task
+// identity (OrkflowResultsRecorded "true", stamped at submit on every run of a
+// tree that holds one): what a rollback to a release that cannot carry them
+// would strand. Where the cluster does not index the mark it asks nothing and
+// answers ok false, never a 0.
+func (r *TemporalRunReader) ReleaseIdentityRuns(ctx context.Context, deployment, buildID string) (int64, bool, error) {
+	if !r.resultsRecordedIndexed {
+		return 0, false, nil
+	}
+	indexed, err := task.IndexedVersion(deployment, buildID)
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := r.liveRunCount(ctx, releaseRunsQuery(indexed)+identityRunsPredicate(), 0)
+	if err != nil {
+		return 0, false, fmt.Errorf("engine: count the runs that use task identity on release %s: %w", buildID, err)
+	}
+	return n, true, nil
+}
+
+// RunningIdentityRuns counts every live run that uses task identity, on any
+// release or none; ok is false where the cluster does not index the mark.
+func (r *TemporalRunReader) RunningIdentityRuns(ctx context.Context) (int64, bool, error) {
+	if !r.resultsRecordedIndexed {
+		return 0, false, nil
+	}
+	n, err := r.liveRunCount(ctx, fmt.Sprintf("WorkflowType = %q", RunWorkflowType)+identityRunsPredicate(), 0)
+	if err != nil {
+		return 0, false, fmt.Errorf("engine: count the runs that use task identity: %w", err)
+	}
+	return n, true, nil
+}
+
+// identityRunsPredicate keeps the runs whose results the engine records.
+func identityRunsPredicate() string {
+	return fmt.Sprintf(" AND %s = %q", task.SearchAttrOrkflowResultsRecorded, "true")
+}
+
 func (r *TemporalRunReader) ReleaseRuns(ctx context.Context, deployment, buildID string, limit int) (int64, []*orkstackv1.Run, error) {
 	indexed, err := task.IndexedVersion(deployment, buildID)
 	if err != nil {

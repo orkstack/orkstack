@@ -9,10 +9,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
@@ -314,5 +316,36 @@ func TestBoot_ScratchFromBeforeIdentitiesStays(t *testing.T) {
 				t.Errorf("the boot did not say what it left:\n%s", logged)
 			}
 		})
+	}
+}
+
+// TestReapAttemptDirectories_RemovesASealedCredentialsRoot: a killed attempt
+// that held credentials leaves their root as the provider engine sealed it
+// (version directories at 0555, the root at 0555, as setupProviders leaves
+// it), which a plain RemoveAll cannot remove. The boot reap removes it whole.
+func TestReapAttemptDirectories_RemovesASealedCredentialsRoot(t *testing.T) {
+	root := t.TempDir()
+	d := &OCIDispatcher{WorkRoot: root, OrkerID: "orker-a"}
+	dir := sealedAttemptDir(t, d, attemptInput("ork-one", "deploy"))
+	creds := filepath.Join(dir, "credentials")
+	must.OK(t, os.Chmod(dir, 0o755))
+	must.OK(t, os.Mkdir(creds, 0o700))
+	lease, err := provider.NewDir(creds, "lease")
+	must.OKf(t, err, "NewDir")
+	bundle := provider.Bundle{Files: map[string][]byte{"password": []byte("lease-secret")}}
+	must.OKf(t, lease.Put(bundle, time.Now().Add(time.Hour)), "Put")
+	must.OKf(t, lease.Put(bundle, time.Now().Add(time.Hour)), "Put again")
+	must.OK(t, os.Chmod(creds, 0o555))
+	if err := os.RemoveAll(filepath.Join(creds, "lease")); err == nil {
+		t.Fatal("a plain RemoveAll removed the sealed credentials: the test no longer builds what the engine leaves")
+	}
+
+	report, err := ReapAttemptDirectories(root, "orker-a")
+	must.OKf(t, err, "ReapAttemptDirectories")
+	if !slices.Contains(report.Removed, dir) {
+		t.Errorf("removed %v, want %s", report.Removed, dir)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("the attempt directory is still there: %v", err)
 	}
 }

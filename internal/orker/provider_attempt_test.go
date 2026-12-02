@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -212,6 +213,26 @@ func TestExecute_ATaskThatLogsIn(t *testing.T) {
 	}
 	if p.closed != 1 {
 		t.Fatalf("%d logins were closed; want 1", p.closed)
+	}
+	// The attempt's record says what its credential was issued, and no value.
+	in := loginInput()
+	attempts, err := d.Attempts.ListAttempts(context.Background(), in.GetRunId(), in.GetTaskId(), artifacts.Item{})
+	if err != nil || len(attempts) != 1 {
+		t.Fatalf("attempt records %v, %v", attempts, err)
+	}
+	creds := attempts[0].GetCredentials()
+	if len(creds) != 1 || creds[0].GetName() != "lease" || creds[0].GetGrant() != "db" || creds[0].GetProvider() != "vault" ||
+		creds[0].GetType() != "logins" || creds[0].GetIssued() != 1 || creds[0].GetRefresh() != "required" || creds[0].GetLastRefresh() != "" {
+		t.Fatalf("the record's credentials: %v", creds)
+	}
+	raw, err := protojson.Marshal(attempts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"a-leased-password-value", "a-secret-url", "for-grant:db", "database/creds/rw"} {
+		if strings.Contains(string(raw), value) {
+			t.Errorf("the attempt's record holds %s", value)
+		}
 	}
 
 	plain := &loginReadingRuntime{}
@@ -652,5 +673,24 @@ func TestDescribeOrker_ReportsItsProviders(t *testing.T) {
 		if !slices.Equal(names, tc.want) {
 			t.Errorf("providers = %v, want %v", names, tc.want)
 		}
+	}
+}
+
+// TestExecute_ASetupThatFailsRecordsItsCredentials: an attempt whose logins
+// failed before its credential was issued still says, in its record, which
+// credential it was to hold, issued none.
+func TestExecute_ASetupThatFailsRecordsItsCredentials(t *testing.T) {
+	p := &loginProvider{secretErr: errors.New("no such secret")}
+	d, _ := loginDispatcher(t, &loginReadingRuntime{}, p)
+	in := loginInput()
+	if _, err := d.Execute(context.Background(), in); err == nil {
+		t.Fatal("a setup whose secret could not be read succeeded")
+	}
+	attempts, err := d.Attempts.ListAttempts(context.Background(), in.GetRunId(), in.GetTaskId(), artifacts.Item{})
+	if err != nil || len(attempts) != 1 {
+		t.Fatalf("attempt records %v, %v", attempts, err)
+	}
+	if creds := attempts[0].GetCredentials(); len(creds) != 1 || creds[0].GetName() != "lease" || creds[0].GetIssued() != 0 {
+		t.Fatalf("the record's credentials: %v", creds)
 	}
 }

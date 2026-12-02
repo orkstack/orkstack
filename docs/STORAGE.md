@@ -301,6 +301,21 @@ pointers, so a pointer can never be read as a version.
   best-effort: a record that cannot be stored is logged and never changes
   what the attempt reported, and every reader of attempt records reports a
   missing one rather than assuming it clean.
+- **A record is read within bounds.** Anything holding an Orker's storage
+  credential can write a record, so a read takes at most 64 KiB of one, the
+  most a write stores, and serves it only when it has no more credentials,
+  identities and profiles than create accepts and each of their strings is
+  no longer than create accepts for that field (a string create does not
+  bound: 1 KiB). A record over a bound reads as a placeholder at its
+  coordinates whose error is `ATTEMPT_RECORD_OVER_BOUND`, and one that does
+  not decode, or names another attempt than its key, as one whose error is
+  `ATTEMPT_RECORD_UNREADABLE`; either stands in its place without failing
+  the task's other records, says nothing of how the attempt ended, and is
+  exported as a `rejected` member with no bytes ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens)).
+  At most 256 records of one task or item are read, the first past that
+  standing for the rest (`ATTEMPT_RECORDS_OVER_LIMIT`), and an attempt with
+  no record is laid out only up to the run's own attempt count plus 16:
+  what a key names never decides how much is read or listed.
 - **Settings are documents, not live reads.** The retention maximum and the
   image policy are single documents under `metadata/settings/`, so any
   replica answers identically. A run pins the image policy (and the signing

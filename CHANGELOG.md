@@ -30,6 +30,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Added
 
+- `orkctl release status` counts runs that use task identity, and `promote`/`rollback` to a release that lacks it are refused while one is open (`--abandon-identity-runs`) ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#rolling-back-past-task-identity))
 - Child runs continue their parent's trace, each run has an `ork.run` span, and task.json's `trace` key is now part of the activity contract ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
 - On a versioned deployment, `ork.pool.release.backlog.tasks` and `.age` show each pool's waiting tasks by release, so a stranded release is told from demand ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#a-pools-backlog-as-metrics)).
 - Added GPU profiles: a host-native Orker can give tasks exclusive GPU units through CDI with `devices:` and `resources.gpu`; tested on AMD and Intel GPUs. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#running-a-gpu-orker))
@@ -198,6 +199,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - A webhook's URL is no longer written into Temporal with its deliveries, and attempt errors are now a code and a short sentence; rotate a URL that holds a credential ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#what-the-cluster-holds)).
 - An await's callback URL, a trigger's URL and the web UI no longer tell a caller with no credential why a read failed; the engine's log has the cause.
 - Any Orker can write results every namespace reads: give each trust zone its own deployment and bucket, and set `ORK_ORKER_NAMESPACES` so an honest Orker refuses other namespaces' tasks ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#trust-zones-a-deployment-per-zone)).
+- An oversized or undecodable attempt record now reads as a placeholder (`ATTEMPT_RECORD_OVER_BOUND`, `ATTEMPT_RECORD_UNREADABLE`) instead of failing the listing, and exports without its bytes ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#invariants-the-layout-carries)).
 - The six first-party activity images now carry OpenSSL 3.5.9-r1, which fixes CVE-2026-88823, CVE-2026-95691, CVE-2026-95692 and CVE-2026-107496.
 
 ## [0.3.1] - 2026-11-12

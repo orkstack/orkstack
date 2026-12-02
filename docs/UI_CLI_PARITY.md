@@ -802,7 +802,15 @@ on the log stream.
 - **Gaps are reported, never hidden.** The highest attempt is the maximum of
   `TaskRun.attempt`, the highest stored record and the log store's latest
   attempt; every number below it with no record is returned as `UNREPORTED`
-  carrying only its coordinates. Clients present it as missing evidence ("no
+  carrying only its coordinates, up to `TaskRun.attempt` plus 16 and no
+  further: a record above that is returned as its own row, and no gap above
+  it is filled, so a key a store writer planted costs one row. At most 256
+  records of one task or item are read; the first past that stands for the
+  rest as a row whose error is `ATTEMPT_RECORDS_OVER_LIMIT`. A row whose
+  error is that, `ATTEMPT_RECORD_OVER_BOUND` or `ATTEMPT_RECORD_UNREADABLE`
+  has outcome `UNSPECIFIED` and stands for a stored record that is not
+  shown: clients present its error, and never read it as an attempt that
+  is still running. Clients present it as missing evidence ("no
   record from the orker — it crashed or lost its heartbeat"), never as a
   failure, and invent no timing, error or retry schedule for it.
 - `TaskRun.attempt` alone is not the attempt count: it is 0 for a task
@@ -825,7 +833,9 @@ own error and a link that pins the log pane to that attempt. An attempt that
 ran with device profiles names each and the contract it ran under in the same
 words on both: the CLI's PROFILES column and a tag on the attempt's row,
 `sensor (contract 2, accepting 1)` or `sensor (contract 2, needed by the
-image)`. The run page
+image)`. An attempt that held credentials names each the same way on both, the
+CLI's CREDENTIALS column and a tag on the row: `lease (issued 2, refreshed)`,
+never a value. The run page
 renders from `GetRun` and reads the run's timeline afterwards; retry badges
 and timing fill in when it arrives.
 
@@ -1003,7 +1013,7 @@ list.
 | `error` | `{code} ({category})` or `{code}`; message and details never compared | no error | never |
 | `duration` | `finished − started`, Go spelling (`1m3s`) | not terminal; SKIPPED; never reached an Orker | `timestamps_missing`, `timestamps_inverted` |
 | `image` | the pinned definition's `Task.image.pinned`, else the outcome attempt record's | never | definition unavailable and no record answers; `task_not_in_definition` |
-| `platform_digest` | the outcome attempt record's `image.platform_digest` | never reached an Orker; the container never ran | `no_attempt_store`, `no_outcome_attempt`, `attempt_record_missing` |
+| `platform_digest` | the outcome attempt record's `image.platform_digest` | never reached an Orker; the container never ran | `no_attempt_store`, `no_outcome_attempt`, `attempt_record_missing`, `attempt_record_over_bound`, `attempt_record_unreadable`, `attempt_records_over_limit` |
 | `cached` | `hit <source run>`, `miss`, `bypassed` | no cache | never |
 
 **The outcome attempt record** — for `image` (fallback) and
@@ -1027,6 +1037,9 @@ not grant it, the call fails `Unavailable`.
 | `no_attempt_store` | this engine has no task attempt store configured |
 | `no_outcome_attempt` | the snapshot names no outcome attempt |
 | `attempt_record_missing` | no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one |
+| `attempt_record_over_bound` | the stored record of the outcome attempt is over the bounds a read holds it to |
+| `attempt_record_unreadable` | the stored record of the outcome attempt does not decode |
+| `attempt_records_over_limit` | more records of the task are stored than a read takes; the outcome attempt is not among those read |
 | `timestamps_missing` | the snapshot lacks a start or finish time |
 | `timestamps_inverted` | the finish time precedes the start time |
 

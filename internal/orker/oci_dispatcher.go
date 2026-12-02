@@ -1410,7 +1410,7 @@ func (d *OCIDispatcher) execute(
 	var logins *providerAttempt
 	if use != nil {
 		beat.Phase("credentials")
-		if logins, failure = d.setupProviders(ctx, setupDeadline, in, attempt, use, ids, ws, staged); failure != nil {
+		if logins, failure = d.setupProviders(ctx, setupDeadline, in, attempt, use, ids, ws, staged, beat); failure != nil {
 			return nil, failure
 		}
 		defer func() { cleanup.record(d.logger(), in, attempt, "credentials", logins.dir, logins.close()) }()
@@ -3511,6 +3511,8 @@ func (d *OCIDispatcher) attemptRecord(
 		record.Profiles = beat.effectiveProfiles()
 		// What each identity was issued, as this Orker saw it: never a token.
 		record.Identities = beat.attemptIdentities()
+		// And each credential: never a value, a lease or a session.
+		record.Credentials = beat.attemptCredentials()
 	}
 
 	// The branch order is Execute's own, and it is load-bearing there for the

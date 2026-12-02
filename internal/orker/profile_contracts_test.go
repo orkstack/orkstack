@@ -9,7 +9,18 @@ import (
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
+
+// TestProfileContracts_FitTheAttemptRecordsBound: the labels a run pins for
+// one profile are a set one Orker serves, at most every label of every
+// contract of its profile; an attempt record's read admits that many
+// (artifacts.AttemptRunContractsMax), so no honest record is over it.
+func TestProfileContracts_FitTheAttemptRecordsBound(t *testing.T) {
+	if most := maxProfileContracts * (1 + maxContractAccepts); most != artifacts.AttemptRunContractsMax {
+		t.Fatalf("a profile serves at most %d labels; an attempt record's read admits %d", most, artifacts.AttemptRunContractsMax)
+	}
+}
 
 // contractsDoc is a profiles document with the given profile body under
 // `sensor:`, indented four spaces.

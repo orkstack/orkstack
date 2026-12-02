@@ -431,3 +431,16 @@ func TestGroupFailures_LimitTruncatesGroupsButNotTotals(t *testing.T) {
 		t.Fatalf("the worst group's own missing count = %d, want 1", groups[0].GetAttemptEvidenceMissing())
 	}
 }
+
+// A placeholder a read stood in for a stored record it does not serve is a
+// record the reader does not have.
+func TestFingerprintOf_APlaceholderRecordIsMissing(t *testing.T) {
+	task := failedTask("reconcile", time.Minute, "CONTAINER_EXIT_NONZERO", catActivity)
+	run := &orkstackv1.Run{Id: "ork-5", OrkflowName: "reconcile", TaskRuns: []*orkstackv1.TaskRun{task}}
+	placeholder := &orkstackv1.TaskAttempt{RunId: "ork-5", TaskId: "reconcile", Attempt: 1,
+		Error: &orkstackv1.Error{Code: artifacts.ReasonAttemptRecordOverBound}}
+	got := engine.FingerprintOf(indexEntry("ork-5", "reconcile", 0), run, placeholder, true)
+	if !got.AttemptMissing || got.Code != "CONTAINER_EXIT_NONZERO" {
+		t.Fatalf("%+v, want the task's code and the attempt missing", got)
+	}
+}

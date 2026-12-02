@@ -260,7 +260,7 @@ neither is a resume that never began, and no ending. One that does not decode is
 | `present` | the bytes were read from the store and hashed; for a member with a recorded reference the hash and size **equal** the reference — a mismatch aborts the export | of the bytes | yes |
 | `reclaimed` | the store answered NotFound for an object the run recorded: the cleanup worker (commits, attempt-linked logs), a bucket lifecycle rule or `DeleteUnreferencedObjects` (artifact objects), or `DeleteOrkflow` (the definition) | the **recorded** digest, preserved; empty for `source` and `ending` | no |
 | `unrecorded` | an attempt number between 1 and the highest known attempt for which the attempt store holds no record — the Orker died before filing one, or it was reclaimed | empty | no |
-| `rejected` | an object exists at the coordinates but is not what it should be: the definition, when the stored document does not hash to the run's definition digest, or an earlier ending's body that does not decode | empty; `definition.stored_definition_digest` carries the document's | no |
+| `rejected` | an object exists at the coordinates but is not what it should be: the definition, when the stored document does not hash to the run's definition digest, or an earlier ending's body that does not decode, or an attempt record over the bounds a read holds it to or that does not decode (its bytes are not copied) | empty; `definition.stored_definition_digest` carries the document's | no |
 | `withheld` | the exporter may not read the object: the definition of a shared Orkflow's child run, when the caller lacks `orkflow.read` on it in its owner's namespace, or a record ("Records"), when the caller holds neither `run.artifacts.read` on the run's Orkflow nor `orker.read`. While the access document cannot be read and configuration's bindings do not grant it, the export fails `Unavailable` instead | empty | no |
 | `missing` | a record the engine should have made of a run whose results it records: the run's state says its task succeeded, the run was not retired, and the store said twice it is not there ("Records") | empty | no |
 
@@ -287,6 +287,9 @@ are two members.
 | `commit_missing` | the commit record was reclaimed by cleanup; its recorded digest is preserved |
 | `object_missing` | the object was removed from the store by a lifecycle rule or cleanup; its recorded digest is preserved |
 | `attempt_record_missing` | no record: the orker died before filing one, or it was reclaimed |
+| `attempt_record_over_bound` | the store holds a record for this attempt that is over the bounds a read holds it to; its bytes are not copied |
+| `attempt_records_over_limit` | the store holds more records for this task than a read takes; from this attempt on none is read or copied |
+| `attempt_record_unreadable` | the store holds a record for this attempt that does not decode; its bytes are not copied |
 | `ending_missing` | the archive body of this earlier ending was removed from the store |
 | `ending_damaged` | an object is stored for this earlier ending, but it does not decode as an archive body of this run |
 | `artifact_reclaimed` | the artifact GC deleted the object after its run was retired; its recorded digest is preserved |

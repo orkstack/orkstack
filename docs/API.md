@@ -729,10 +729,21 @@ In this release no Orkflow asks for an identity, so it is the empty table's.
 
 ### AttemptCredential
 
-AttemptCredential is identity (E81)'s; it is empty until identity (E81) lands (v0.4.0 proto
-batch).
+AttemptCredential is what one credential of an attempt was issued, as its
+Orker reported at the attempt's end: never a value, a lease id, a login or a
+secret's path beyond its grant's. It is best-effort, as the record is: an
+Orker that is killed writes none.
 
-No fields.
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | name is the credential's name in its task. |
+| `grant` | `string` | grant is the grant it was issued under. |
+| `provider` | `string` | provider is the provider's declared name. |
+| `type` | `string` | type is the provider's type: "aws" or "vault". |
+| `issued` | `int32` | issued is how many times it was put in place for the task: the first and each refresh that landed. One the provider returned that was never put in place, and one a setup that failed never reached, are not counted. |
+| `last_expires_at` | `google.protobuf.Timestamp` | last_expires_at is when the last one expires. |
+| `refresh` | `string` | refresh is its refresh policy as the task spells it: "required" or "best_effort". |
+| `last_refresh` | `string` | last_refresh is how its last refresh ended: "refreshed", "retried" (an error the loop tries again), "failed" or "stopped" (the attempt ended it); empty when it was never refreshed. |
 
 ### AttemptIdentity
 
@@ -3120,7 +3131,8 @@ No fields.
 | `orkers_unavailable_reason` | `string` | orkers_unavailable_reason is set when the Orker inventory itself could not be read. Every release's orkers and pools_served are then empty and every non-current release carries an UNVERIFIED blocker. |
 | `revision` | `string` | revision identifies the routing this answer saw (current release, ramping release, ramp percent). OPAQUE: echo it as expected_revision to refuse a write if the routing changed since; never parse it. |
 | `observed_at` | `google.protobuf.Timestamp` | observed_at is the answering replica's clock at the read. |
-| `unversioned_open_identity_runs` | `int64` | unversioned_open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch). |
+| `unversioned_open_identity_runs` | `int64` | unversioned_open_identity_runs is how many runs that use task identity are executing on no release: on a deployment that is not versioned, every such run; on a versioned one while no release is current, those started before versioning. Meaningful only when unversioned_identity_runs_unavailable_reason is empty; otherwise 0 and MUST be rendered as unknown. |
+| `unversioned_identity_runs_unavailable_reason` | `string` | unversioned_identity_runs_unavailable_reason says unversioned_open_identity_runs was not counted, in OrkStack's words. |
 
 ### ListRunArtifactsRequest
 
@@ -4103,6 +4115,7 @@ since; detail travels only on the Orker's own answer.
 |---|---|---|
 | `build_id` | `string` |  |
 | `expected_revision` | `string` | expected_revision: as on RampReleaseRequest. |
+| `abandon_identity_runs` | `bool` | abandon_identity_runs lets the promotion through while runs that use task identity are open, or could not be counted, and an engine of build_id cannot carry them. Those runs then stop until an engine that can carry them returns, or are ended from the cluster (docs/UPGRADING.md). |
 
 ### PromoteReleaseResponse
 
@@ -4338,13 +4351,14 @@ as a pool and a pin are (§7.1).
 | `drain_checked_at` | `google.protobuf.Timestamp` | drain_checked_at is when the cluster last evaluated drain_state; unset when it has not, or drain_state is UNSPECIFIED. |
 | `drained` | `bool` | drained is the one condition under which this release's processes may be stopped: PREVIOUS with drain_state DRAINED (or a CANDIDATE with no runs), no run counted in flight, no open pin on any of its Orkers, and an Orker inventory in which every Orker answered. `orkctl release wait` exits 0 on it and on nothing else. |
 | `blockers` | repeated [`ReleaseBlocker`](#releaseblocker) | blockers are every reason this release may not take new runs now, in a stable order. Always empty for CURRENT. Empty for any other role means RampRelease and PromoteRelease would pass their check at the moment of this read. |
-| `open_identity_runs` | `int64` | open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch). |
+| `open_identity_runs` | `int64` | open_identity_runs is how many runs executing on this release use task identity, counted by the cluster's run index. Meaningful only when identity_runs_unavailable_reason and runs_unavailable_reason are empty; otherwise it is 0 and MUST be rendered as unknown, never as zero. PromoteRelease refuses a release whose engines cannot carry such runs while any is open (docs/DEPLOY.md §4, "Rolling back past task identity"). |
 | `queued_runs` | `int64` | queued_runs is set from E88; unset until it lands (v0.4.0 proto batch). |
 | `resumable_runs` | `int64` | resumable_runs is how many failed runs are pinned to this release and still held by the cluster: one that can be resumed, can be only while the release runs. It counts child runs, which are never resumed themselves. 0 where the engine resumes no runs. |
 | `paused_runs` | `int64` | paused_runs is how many of runs_in_flight are paused: each keeps this release from draining until its pause ends (at most the deployment's engine.run_pause_timeout_max). 0 where the cluster does not index paused runs. |
 | `event_source_instances` | `int64` | event_source_instances is set from E90; unset until it lands (v0.4.0 proto batch). |
 | `event_sources` | `int32` | event_sources is set from E90; unset until it lands (v0.4.0 proto batch). |
 | `unserved_pools` | repeated `string` | unserved_pools are the pools this release has served, sorted, on which no ANSWERED Orker of it takes work now (every one cordoned, stopping or gone), listed only while the release has runs in flight. Their tasks wait for an Orker of this release and never move to another (docs/DEPLOY.md §3, "Rolling a release forward"). Empty when runs_unavailable_reason is set. |
+| `identity_runs_unavailable_reason` | `string` | identity_runs_unavailable_reason says open_identity_runs was not counted, in OrkStack's words: the cluster does not index the runs that use task identity, or the index could not be asked. |
 
 ### ReleaseBlocker
 

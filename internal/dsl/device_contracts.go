@@ -17,11 +17,14 @@ import (
 
 // contractLabelPattern is a contract label's grammar: the Orker's revision
 // grammar (internal/orker/profiles.go), which a profile's contract labels use.
-var contractLabelPattern = regexp.MustCompile(`^[A-Za-z0-9_.:+-]{1,64}$`)
+var contractLabelPattern = regexp.MustCompile(fmt.Sprintf(`^[A-Za-z0-9_.:+-]{1,%d}$`, MaxContractLabelBytes))
+
+// MaxContractLabelBytes bounds a contract label.
+const MaxContractLabelBytes = 64
 
 // deviceEntryPattern is a devices: entry's shape, for the document's JSON
 // Schema: a profile name, optionally @ a contract label.
-var deviceEntryPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*(@[A-Za-z0-9_.:+-]{1,64})?$`)
+var deviceEntryPattern = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]*(@[A-Za-z0-9_.:+-]{1,%d})?$`, MaxContractLabelBytes))
 
 // splitDeviceEntries reads a task's devices: entries, each a profile name or
 // name@label, into the bare names and the contracts the author pinned. The

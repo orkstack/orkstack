@@ -74,6 +74,13 @@ type ReleaseCluster interface {
 	// for a concurrency slot; ok is false where the cluster does not index
 	// them.
 	ReleaseQueuedRuns(ctx context.Context, buildID string) (n int64, ok bool, err error)
+	// ReleaseIdentityRuns counts the runs executing on one release that use
+	// task identity; ok is false where the cluster does not index them.
+	ReleaseIdentityRuns(ctx context.Context, buildID string) (n int64, ok bool, err error)
+	// RunningIdentityRuns counts every run executing that uses task identity,
+	// on any release or none; ok is false where the cluster does not index
+	// them.
+	RunningIdentityRuns(ctx context.Context) (n int64, ok bool, err error)
 	// SetRouting makes exactly one cluster call moving from obs.Routing to
 	// want.
 	SetRouting(ctx context.Context, obs ReleaseObservation, want Routing) error
@@ -568,6 +575,28 @@ func (c *TemporalReleaseCluster) ReleaseQueuedRuns(ctx context.Context, buildID 
 	n, ok, err := c.runs.ReleaseQueuedRuns(readCtx, c.deployment, buildID)
 	if err != nil {
 		return 0, false, c.fail(ReleaseOpRead, "count the queued runs on a release", buildID, err)
+	}
+	return n, ok, nil
+}
+
+// ReleaseIdentityRuns delegates to the run reader with this deployment's name.
+func (c *TemporalReleaseCluster) ReleaseIdentityRuns(ctx context.Context, buildID string) (int64, bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	n, ok, err := c.runs.ReleaseIdentityRuns(readCtx, c.deployment, buildID)
+	if err != nil {
+		return 0, false, c.fail(ReleaseOpRead, "count the runs that use task identity on a release", buildID, err)
+	}
+	return n, ok, nil
+}
+
+// RunningIdentityRuns delegates to the run reader.
+func (c *TemporalReleaseCluster) RunningIdentityRuns(ctx context.Context) (int64, bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	n, ok, err := c.runs.RunningIdentityRuns(readCtx)
+	if err != nil {
+		return 0, false, c.fail(ReleaseOpRead, "count the runs that use task identity", "", err)
 	}
 	return n, ok, nil
 }

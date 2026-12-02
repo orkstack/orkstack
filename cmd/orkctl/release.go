@@ -241,6 +241,9 @@ func releaseRuns(r *orkstackv1.Release) string {
 	if queued := r.GetQueuedRuns(); queued > 0 {
 		notes = append(notes, fmt.Sprintf("%d queued", queued))
 	}
+	if identity := r.GetOpenIdentityRuns(); identity > 0 && r.GetIdentityRunsUnavailableReason() == "" {
+		notes = append(notes, fmt.Sprintf("%d %s task identity", identity, pluralFor(identity, "uses", "use")))
+	}
 	if len(notes) > 0 {
 		return fmt.Sprintf("%d (%s)", r.GetRunsInFlight(), strings.Join(notes, ", "))
 	}
@@ -293,6 +296,10 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 		fmt.Fprintln(out, "No release of this deployment has registered with the cluster, so versioning is off:")
 		fmt.Fprintln(out, "every engine and Orker runs without ORK_BUILD_ID. Set ORK_BUILD_ID on both binaries")
 		fmt.Fprintln(out, "to start one (docs/DEPLOY.md §1).")
+		if line := unversionedIdentityLine(resp); line != "" {
+			fmt.Fprintln(out)
+			fmt.Fprintln(out, line)
+		}
 		return
 	}
 	var current, ramping *orkstackv1.Release
@@ -388,6 +395,10 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 			fmt.Fprintf(out, "  %s queued for a concurrency slot: each holds this release until it starts or its queue timeout passes; list them with orkctl run list -F queued=true\n",
 				orkerPlural(int(queued), "run is", "runs are"))
 		}
+		if identity := r.GetOpenIdentityRuns(); identity > 0 && r.GetIdentityRunsUnavailableReason() == "" {
+			fmt.Fprintf(out, "  %s task identity: no release whose engines lack task identity may be promoted while %s open\n",
+				orkerPlural(int(identity), "run uses", "runs use"), pluralFor(identity, "it is", "they are"))
+		}
 		if resumable := r.GetResumableRuns(); resumable > 0 {
 			fmt.Fprintf(out, "  up to %s be resumed, and only while this release runs\n",
 				orkerPlural(int(resumable), "failed run can", "failed runs can"))
@@ -419,7 +430,12 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 	for _, r := range resp.GetReleases() {
 		if reason := r.GetRunsUnavailableReason(); reason != "" {
 			notes = append(notes, fmt.Sprintf("runs in flight could not be counted for %s: %s", r.GetBuildId(), reason))
+		} else if reason := r.GetIdentityRunsUnavailableReason(); reason != "" {
+			notes = append(notes, fmt.Sprintf("runs that use task identity could not be counted for %s: %s", r.GetBuildId(), reason))
 		}
+	}
+	if line := unversionedIdentityLine(resp); line != "" {
+		notes = append(notes, line)
 	}
 	if rows := resp.GetUnattributedOrkers(); len(rows) > 0 {
 		notes = append(notes, orkerPlural(len(rows), "Orker belongs", "Orkers belong")+" to no release:")
@@ -447,6 +463,28 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 			fmt.Fprintln(out, note)
 		}
 	}
+}
+
+// unversionedIdentityLine is what the status says of the runs that use task
+// identity on no release, or "" when there is nothing to say.
+func unversionedIdentityLine(resp *orkstackv1.ListReleasesResponse) string {
+	if reason := resp.GetUnversionedIdentityRunsUnavailableReason(); reason != "" {
+		return "runs that use task identity could not be counted: " + reason
+	}
+	if n := resp.GetUnversionedOpenIdentityRuns(); n > 0 {
+		return fmt.Sprintf("%s task identity on no release: an engine that lacks task identity must not "+
+			"replace this deployment's engines while %s open (docs/UPGRADING.md)",
+			orkerPlural(int(n), "run uses", "runs use"), pluralFor(n, "it is", "they are"))
+	}
+	return ""
+}
+
+// pluralFor is one when n is 1 and many otherwise, without the count.
+func pluralFor(n int64, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func noCurrentSentence(engines int32) string {
@@ -482,17 +520,25 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 		"Make one release take every new run. Runs already executing on the release before it\n"+
 			"finish there and are never moved. Refused, with nothing changed, when the release\n"+
 			"could not carry the runs it would take; the refusal names every reason and what to\n"+
-			"start. There is no override: the cluster's own commands (docs/DEPLOY.md) remain.",
+			"start. There is no override: the cluster's own commands (docs/DEPLOY.md) remain.\n\n"+
+			"Also refused while runs that use task identity are open, or cannot be counted, and\n"+
+			"an engine of the release lacks task identity: those runs would stop until an\n"+
+			"engine that has it returns. --abandon-identity-runs promotes it anyway\n"+
+			"(docs/UPGRADING.md).",
 		"release promote"
 	if rollback {
 		use, short, long, op = "rollback <build-id>", "Return new runs to a release that was current before",
 			"Return new runs to a release that was current before: promote, aimed only at a\n"+
-				"previous release. Runs executing on the release rolled back from finish there.",
+				"previous release. Runs executing on the release rolled back from finish there.\n\n"+
+				"Refused while runs that use task identity are open, or cannot be counted, and an\n"+
+				"engine of the release lacks task identity: those runs would stop until an\n"+
+				"engine that has it returns. --abandon-identity-runs rolls back anyway\n"+
+				"(docs/UPGRADING.md).",
 			"release rollback"
 	}
 	long += "\n\nIt names the release that is current now and asks for confirmation before the\n" +
 		"change, and refuses when standard input is not a terminal unless --yes is given."
-	var yes bool
+	var yes, abandon bool
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
@@ -528,7 +574,7 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 			ctx, cancel := g.unaryContext(cmd)
 			defer cancel()
 			resp, err := g.systemClient().PromoteRelease(ctx, connect.NewRequest(&orkstackv1.PromoteReleaseRequest{
-				BuildId: build, ExpectedRevision: read.GetRevision()}))
+				BuildId: build, ExpectedRevision: read.GetRevision(), AbandonIdentityRuns: abandon}))
 			if err != nil {
 				return rpcError(op, err)
 			}
@@ -540,6 +586,9 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 		},
 	}
 	addYesFlag(cmd, &yes)
+	cmd.Flags().BoolVar(&abandon, "abandon-identity-runs", false,
+		"go ahead while runs that use task identity are open and an engine of the release lacks task identity; "+
+			"those runs stop until an engine that has it returns")
 	return cmd
 }
 

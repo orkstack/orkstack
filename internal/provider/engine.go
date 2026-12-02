@@ -248,6 +248,12 @@ type credState struct {
 	stop          *Outcome
 	retrying      bool
 	expiredLogged bool
+	// issued counts the bundles put in place for the task, the first and
+	// each refresh; one the provider returned that was never put in place is
+	// not counted;
+	// last is how the last refresh ended (Refresh*), "" before one.
+	issued int
+	last   string
 }
 
 type bundleState struct {
@@ -739,6 +745,7 @@ func (e *Engine) issueOne(ctx context.Context, c *credState) error {
 			}
 			e.mu.Lock()
 			c.placed = bs
+			c.issued++
 			e.issuedLocked(g, bs)
 			c.due = e.bundleDue(bs)
 			e.mu.Unlock()
@@ -1063,10 +1070,12 @@ func (e *Engine) relogin(ctx context.Context, g *grantState) {
 		g.failures++
 		g.due = e.cfg.Clock.Boot() + RetryDelay(g.failures, e.cfg.RetryMin, e.cfg.Unit())
 		e.cfg.Hooks.Logger.Warn("provider login failed; retrying", "grant", g.name, "provider", g.grant.Provider.Name(), "error", describe(err))
+		e.retriedLocked(g)
 		return
 	}
 	if ClassOf(err) == Refused && !g.refusal.Observe(err, time.Time{}.Add(e.cfg.Clock.Boot())) {
 		g.due = e.cfg.Clock.Boot() + g.refusal.NextTry()
+		e.retriedLocked(g)
 		return
 	}
 	g.broken = true
@@ -1083,6 +1092,16 @@ func tokenOutcome(refused *TokenRefused, instance bool) Outcome {
 		o = instanceOutcome(o)
 	}
 	return o
+}
+
+// retriedLocked is a login of g asked again: every credential it issues is
+// refreshed through it, so each reads retried until one lands.
+func (e *Engine) retriedLocked(g *grantState) {
+	for _, c := range e.creds {
+		if c.spec.Grant == g.name && !c.done {
+			c.last = RefreshRetried
+		}
+	}
 }
 
 // failGrantLocked is a refusal that ends every credential of g: each is asked
@@ -1157,6 +1176,9 @@ func (e *Engine) refresh(ctx context.Context, c *credState) {
 		madeBoot = sentBoot
 	}
 	if ctx.Err() != nil {
+		e.mu.Lock()
+		c.last = RefreshStopped
+		e.mu.Unlock()
 		return
 	}
 	if err != nil {
@@ -1194,6 +1216,7 @@ func (e *Engine) place(c *credState, bs *bundleState, what string) {
 			c.held, c.heldAt = bs, e.cfg.Clock.Boot()
 		}
 		c.retries++
+		c.last = RefreshRetried
 		c.cause = "the credential's files could not be written"
 		c.due = e.cfg.Clock.Boot() + RetryDelay(c.retries, e.cfg.RetryMin, e.cfg.Unit())
 		e.cfg.Hooks.Logger.Warn("credential write failed; retrying with the bundle held", "credential", c.spec.Name, "error", err.Error())
@@ -1211,6 +1234,10 @@ func (e *Engine) place(c *credState, bs *bundleState, what string) {
 		e.releases = append(e.releases, release{holder: previous.holder, at: at})
 	}
 	c.placed, c.held = bs, nil
+	c.issued++
+	if c.issued > 1 {
+		c.last = RefreshRefreshed
+	}
 	e.issuedLocked(e.grants[c.spec.Grant], bs)
 	c.retries, c.refusal, c.cause = 0, RefusalConfirm{}, ""
 	c.due = e.bundleDue(bs)
@@ -1234,6 +1261,7 @@ func (e *Engine) refreshFailed(c *credState, err error, what string) {
 	class := ClassOf(err)
 	if class == Unavailable {
 		c.refusal = RefusalConfirm{} // any other answer starts a refusal again
+		c.last = RefreshRetried
 		c.retries++
 		c.cause = "the provider did not answer: " + describe(err)
 		c.due = e.cfg.Clock.Boot() + RetryDelay(c.retries, e.cfg.RetryMin, e.cfg.Unit())
@@ -1245,6 +1273,8 @@ func (e *Engine) refreshFailed(c *credState, err error, what string) {
 		return
 	}
 	if class == Refused && !c.refusal.Observe(err, time.Time{}.Add(e.cfg.Clock.Boot())) {
+		// A refusal not yet confirmed is asked again.
+		c.last = RefreshRetried
 		c.due = e.cfg.Clock.Boot() + c.refusal.NextTry()
 		return
 	}
@@ -1261,6 +1291,7 @@ func (e *Engine) refreshFailed(c *credState, err error, what string) {
 // best_effort one writes a line.
 func (e *Engine) refusedLocked(c *credState, outcome Outcome, detail string) {
 	c.done = true
+	c.last = RefreshFailed
 	c.stop = &outcome
 	c.cause = detail
 	if c.spec.Policy == RefreshRequired {
@@ -1276,6 +1307,7 @@ func (e *Engine) refusedLocked(c *credState, outcome Outcome, detail string) {
 // what it holds; the watchdog decides at expiry.
 func (e *Engine) unusableLocked(c *credState, cause string) {
 	c.done = true
+	c.last = RefreshFailed
 	c.cause = cause
 	e.taskLine(fmt.Sprintf("[ork] credential %s: %s; it is refreshed no more", c.spec.Name, cause))
 }
@@ -1510,6 +1542,46 @@ func (e *Engine) States() []State {
 			s.Condition = "retrying"
 		}
 		out = append(out, s)
+	}
+	return out
+}
+
+// How a credential's last refresh ended, as Report says it.
+const (
+	RefreshRefreshed = "refreshed" // a new bundle was put in place
+	RefreshRetried   = "retried"   // the provider did not answer; the loop tries again
+	RefreshFailed    = "failed"    // refused, or its answer could not be used; it is refreshed no more
+	RefreshStopped   = "stopped"   // a refresh was in flight when the attempt ended
+)
+
+// CredentialReport is what one credential of an attempt was issued, for the
+// attempt's record: never a value, a lease id, a session or a path.
+type CredentialReport struct {
+	Name, Grant, Provider, Type string
+	// Issued counts the bundles put in place, the first and each refresh.
+	Issued int
+	// LastExpires is when the last expires; zero for one that does not.
+	LastExpires time.Time
+	// Refresh is the policy ("required", "best_effort"); LastRefresh how the
+	// last refresh ended, "" before one.
+	Refresh, LastRefresh string
+}
+
+// Report is the attempt's credentials, in declaration order, as their record
+// says them at the attempt's end.
+func (e *Engine) Report() []CredentialReport {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]CredentialReport, 0, len(e.creds))
+	for _, c := range e.creds {
+		r := CredentialReport{Name: c.spec.Name, Grant: c.spec.Grant, Issued: c.issued, Refresh: c.spec.Policy.String(), LastRefresh: c.last}
+		if g := e.grants[c.spec.Grant]; g != nil && g.grant.Provider != nil {
+			r.Provider, r.Type = g.grant.Provider.Name(), g.grant.Provider.Type()
+		}
+		if c.placed != nil {
+			r.LastExpires = expiresWall(c.placed)
+		}
+		out = append(out, r)
 	}
 	return out
 }

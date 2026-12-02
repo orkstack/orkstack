@@ -27,6 +27,15 @@ type stubReleases struct {
 	counts map[string]int64
 	paused map[string]int64
 	queued map[string]int64
+	// identity is each release's open runs that use task identity; a release
+	// absent from it is one the cluster does not index them for.
+	identity    map[string]int64
+	identityErr error
+	// runningIdentity is the deployment's open runs that use task identity,
+	// counted only where runningIdentityOK.
+	runningIdentity    int64
+	runningIdentityOK  bool
+	runningIdentityErr error
 	// resumable is each release's failed runs that can be resumed.
 	resumable    map[string]int64
 	resumableErr error
@@ -75,6 +84,22 @@ func (s *stubReleases) ReleaseQueuedRuns(_ context.Context, build string) (int64
 	defer s.mu.Unlock()
 	n, ok := s.queued[build]
 	return n, ok, nil
+}
+
+func (s *stubReleases) ReleaseIdentityRuns(_ context.Context, build string) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.identityErr != nil {
+		return 0, false, s.identityErr
+	}
+	n, ok := s.identity[build]
+	return n, ok, nil
+}
+
+func (s *stubReleases) RunningIdentityRuns(context.Context) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runningIdentity, s.runningIdentityOK, s.runningIdentityErr
 }
 
 func (s *stubReleases) ReleaseResumableRuns(_ context.Context, build string) (int64, error) {
@@ -135,6 +160,8 @@ func rolloutReleases() *stubReleases {
 		runs:    map[string][]*orkstackv1.Run{"v1": {{Id: "ork-1", Namespace: "payments", OrkflowName: "nightly", OrkflowVersion: "4"}}},
 		runErr:  map[string]error{},
 		awaitOK: true,
+		// The cluster indexes the runs that use task identity; none is open.
+		runningIdentityOK: true,
 	}
 }
 

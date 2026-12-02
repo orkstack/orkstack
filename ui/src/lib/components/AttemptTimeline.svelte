@@ -21,6 +21,8 @@
 	import {
 		UNREPORTED_CAPTION,
 		attemptProfileLabels,
+		attemptCredentialLabels,
+		attemptCredentialClasses,
 		attemptOutcomeClasses,
 		attemptOutcomeLabel,
 		attemptOutcomeWord,
@@ -175,6 +177,22 @@
 									data-testid="task-{taskId}-attempt-{attempt.attempt}-profile-{profile.name}"
 								>
 									{profile.detail ? `${profile.name} (${profile.detail})` : profile.name}
+								</span>
+							{/each}
+							{#each attemptCredentialLabels(attempt) as credential, i (`${credential.label}:${i}`)}
+								<!--
+									A credential the attempt held, as orkctl run attempts names it:
+									never a value. Beside a device profile's tag it would read the
+									same, so it says what it is to a reader and in its tip, and a
+									refresh that had trouble takes that trouble's colour.
+								-->
+								<span
+									class="tag h-auto min-h-5.5 whitespace-normal {attemptCredentialClasses(credential)}"
+									data-testid="task-{taskId}-attempt-{attempt.attempt}-credential-{i}"
+									data-tip="a credential: times issued, and its last refresh"
+								>
+									<!-- A space a collapsed abspos box cannot lose, so a copied tag reads "Credential: lease …". -->
+									<span class="sr-only">Credential:&nbsp;</span>{credential.label}
 								</span>
 							{/each}
 							{#if exitCode !== undefined}

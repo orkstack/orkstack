@@ -15,6 +15,3 @@ func SetAfterWrite(e *Engine, name string, hook func() error) {
 
 // SetDirAfterWrite installs the hook on a Dir.
 func SetDirAfterWrite(d *Dir, hook func() error) { d.afterWrite = hook }
-
-// RemoveTree removes path whatever its modes, as the attempt's clean-up does.
-func RemoveTree(path string) error { return removeTree(path) }

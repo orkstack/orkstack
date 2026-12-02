@@ -186,6 +186,9 @@ type Heartbeater struct {
 	// issued, when set, says what each identity was issued, for the
 	// attempt's record (identity_refresh.go attemptIdentities).
 	issued atomic.Pointer[func() []*orkstackv1.AttemptIdentity]
+	// credentials, when set, says what each credential was issued, for the
+	// attempt's record (provider_attempt.go report).
+	credentials atomic.Pointer[func() []*orkstackv1.AttemptCredential]
 	// profiles are what step 3c selected for the attempt's profiles, for its
 	// record; nil until it ran.
 	profiles atomic.Pointer[[]*orkstackv1.EffectiveProfile]
@@ -496,6 +499,23 @@ func (h *Heartbeater) setIssued(fn func() []*orkstackv1.AttemptIdentity) {
 	if h != nil && fn != nil {
 		h.issued.Store(&fn)
 	}
+}
+
+func (h *Heartbeater) setCredentials(fn func() []*orkstackv1.AttemptCredential) {
+	if h != nil && fn != nil {
+		h.credentials.Store(&fn)
+	}
+}
+
+// attemptCredentials is what the attempt's credentials were issued, or nil.
+func (h *Heartbeater) attemptCredentials() []*orkstackv1.AttemptCredential {
+	if h == nil {
+		return nil
+	}
+	if fn := h.credentials.Load(); fn != nil {
+		return (*fn)()
+	}
+	return nil
 }
 
 // attemptIdentities is what the attempt's identities were issued, or nil.

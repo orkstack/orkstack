@@ -317,3 +317,38 @@ export function attemptProfileLabels(attempt: TaskAttempt): AttemptProfileLabel[
 		return { name: p.name, detail: notes.join(', ') };
 	});
 }
+
+/**
+ * AttemptCredentialLabel is one credential an attempt held: its label, in the
+ * words `orkctl run attempts` prints ("lease (issued 2, refreshed)"), and the
+ * trouble its last refresh had, which the page colours as the status words
+ * failed and waiting are coloured. Never a value.
+ */
+export interface AttemptCredentialLabel {
+	label: string;
+	trouble?: 'failed' | 'retried';
+}
+
+/** attemptCredentialLabels names each credential an attempt held. */
+export function attemptCredentialLabels(attempt: TaskAttempt): AttemptCredentialLabel[] {
+	return attempt.credentials.map((c) => {
+		const notes = [`issued ${c.issued}`];
+		let trouble: AttemptCredentialLabel['trouble'];
+		if (c.lastRefresh === 'refreshed') notes.push('refreshed');
+		else if (['retried', 'failed', 'stopped'].includes(c.lastRefresh)) {
+			notes.push(`refresh ${c.lastRefresh}`);
+			trouble = c.lastRefresh === 'retried' ? 'retried' : 'failed';
+		} else if (c.lastRefresh) notes.push('refresh unknown');
+		// The Orker's word: no control or format character (a bidi override)
+		// reaches the label.
+		const name = c.name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '') || '(unnamed)';
+		return { label: `${name} (${notes.join(', ')})`, trouble };
+	});
+}
+
+/** The tag classes of a credential: the failed tint or waiting's amber when its refresh had trouble. */
+export function attemptCredentialClasses(credential: AttemptCredentialLabel): string {
+	if (credential.trouble === 'failed') return 'bg-failed-bg text-failed-fg';
+	if (credential.trouble === 'retried') return 'bg-wait-tint text-wait';
+	return '';
+}

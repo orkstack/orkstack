@@ -3030,11 +3030,17 @@ finish there and are never moved. Refused, with nothing changed, when the releas
 could not carry the runs it would take; the refusal names every reason and what to
 start. There is no override: the cluster's own commands (docs/DEPLOY.md) remain.
 
+Also refused while runs that use task identity are open, or cannot be counted, and
+an engine of the release lacks task identity: those runs would stop until an
+engine that has it returns. --abandon-identity-runs promotes it anyway
+(docs/UPGRADING.md).
+
 It names the release that is current now and asks for confirmation before the
 change, and refuses when standard input is not a terminal unless --yes is given.
 
 Flags:
 
+- `--abandon-identity-runs` — go ahead while runs that use task identity are open and an engine of the release lacks task identity; those runs stop until an engine that has it returns
 - `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
 Inherited flags:
@@ -3085,11 +3091,17 @@ Return new runs to a release that was current before
 Return new runs to a release that was current before: promote, aimed only at a
 previous release. Runs executing on the release rolled back from finish there.
 
+Refused while runs that use task identity are open, or cannot be counted, and an
+engine of the release lacks task identity: those runs would stop until an
+engine that has it returns. --abandon-identity-runs rolls back anyway
+(docs/UPGRADING.md).
+
 It names the release that is current now and asks for confirmation before the
 change, and refuses when standard input is not a terminal unless --yes is given.
 
 Flags:
 
+- `--abandon-identity-runs` — go ahead while runs that use task identity are open and an engine of the release lacks task identity; those runs stop until an engine that has it returns
 - `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
 Inherited flags:
@@ -3343,6 +3355,10 @@ PROFILES, for a run whose tasks name device profiles, is each profile an
 attempt ran with and the contract it ran under: sensor (contract 2,
 accepting 1), or sensor (contract 2, needed by the image) when the task's image
 chose it.
+
+CREDENTIALS, for a run whose tasks hold credentials, is each credential an
+attempt held, how many times it was issued and how its last refresh ended:
+lease (issued 2, refreshed), or lease (issued 1, refresh retried). Never a value.
 
 With --task the full error of every failed attempt is printed under the
 table, each with the command that prints that attempt's output.

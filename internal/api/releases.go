@@ -102,6 +102,30 @@ type releaseRunCount struct {
 	// resumable is how many failed runs of it could be resumed while it runs;
 	// 0 where this engine resumes none.
 	resumable int64
+	// identity is how many of them use task identity; identityUnknown says
+	// why it was not counted, and is empty when it was.
+	identity        int64
+	identityUnknown string
+}
+
+// The sentences an identity-run count that was not taken stands for.
+const (
+	identityRunsNotIndexed = "the cluster does not index them (docs/DEPLOY.md §4, \"Rolling back past task identity\")"
+	identityRunsNotRead    = "the run index could not be asked; ask again"
+	identityRunsMoving     = "the run index changed while it was read; ask again"
+)
+
+// identityRunsUnknown is the sentence for an identity-run count the cluster
+// did not give: ok false is an index it does not keep, err one it could not
+// be asked; the cluster's own text is logged, never forwarded.
+func identityRunsUnknown(ok bool, err error) string {
+	switch {
+	case err != nil:
+		return identityRunsNotRead
+	case !ok:
+		return identityRunsNotIndexed
+	}
+	return ""
 }
 
 // ListReleases is the deployment's releases as the cluster routes them.
@@ -142,10 +166,17 @@ func (s *Service) ListReleases(
 func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1.ListReleasesResponse, engine.ReleaseObservation, error) {
 	obs, err := s.releases.ObserveReleases(ctx)
 	if errors.Is(err, engine.ErrNotVersioned) {
-		return &orkstackv1.ListReleasesResponse{
-			DeploymentName: obs.DeploymentName,
-			ObservedAt:     timestamppb.New(s.now()),
-		}, obs, nil
+		resp := &orkstackv1.ListReleasesResponse{DeploymentName: obs.DeploymentName}
+		n, ok, ierr := s.releases.RunningIdentityRuns(ctx)
+		if ierr != nil {
+			s.logger.Warn("list releases: the runs that use task identity could not be counted", "error", ierr)
+		}
+		resp.UnversionedOpenIdentityRuns, resp.UnversionedIdentityRunsUnavailableReason = n, identityRunsUnknown(ok, ierr)
+		if resp.UnversionedIdentityRunsUnavailableReason != "" {
+			resp.UnversionedOpenIdentityRuns = 0
+		}
+		resp.ObservedAt = timestamppb.New(s.now())
+		return resp, obs, nil
 	}
 	if err != nil {
 		return nil, obs, releaseClusterError(err, false, only)
@@ -175,6 +206,11 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		counts     = make([]releaseRunCount, len(counted))
 		running    int64
 		runningErr error
+		// runningIdentity is the deployment's open runs that use task
+		// identity, read only while no release is current.
+		runningIdentity    int64
+		runningIdentityOK  bool
+		runningIdentityErr error
 	)
 	var caps releaseCapabilities
 	wg.Add(3)
@@ -191,6 +227,9 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		inParallel(len(counted), func(i int) {
 			n, runs, err := s.releases.ReleaseRuns(ctx, counted[i], releaseRunsListed)
 			counts[i] = releaseRunCount{n: n, runs: runs, err: err}
+			if err != nil {
+				counts[i].identityUnknown = identityRunsNotRead
+			}
 			if err == nil && n > 0 {
 				paused, _, perr := s.releases.ReleasePausedRuns(ctx, counted[i])
 				if perr != nil {
@@ -204,6 +243,15 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 						"build_id", counted[i], "error", qerr)
 				}
 				counts[i].queued = queued
+				identity, ok, ierr := s.releases.ReleaseIdentityRuns(ctx, counted[i])
+				if ierr != nil {
+					s.logger.Warn("list releases: the runs that use task identity on a release could not be counted",
+						"build_id", counted[i], "error", ierr)
+				}
+				counts[i].identityUnknown = identityRunsUnknown(ok, ierr)
+				if counts[i].identityUnknown == "" {
+					counts[i].identity = identity
+				}
 			}
 			if s.resumes && err == nil {
 				// A drained release's 0 says nothing is lost by stopping it, so
@@ -213,6 +261,7 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		})
 		if obs.Routing.Current == "" {
 			running, runningErr = s.releases.RunningRuns(ctx)
+			runningIdentity, runningIdentityOK, runningIdentityErr = s.releases.RunningIdentityRuns(ctx)
 		}
 	}()
 	wg.Wait()
@@ -228,12 +277,19 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 	if runningErr != nil {
 		s.logger.Warn("list releases: the runs in flight could not be counted", "error", runningErr)
 	}
+	if runningIdentityErr != nil {
+		s.logger.Warn("list releases: the runs that use task identity could not be counted", "error", runningIdentityErr)
+	}
 
 	resp := &orkstackv1.ListReleasesResponse{
 		DeploymentName:            obs.DeploymentName,
 		Versioned:                 true,
 		UnversionedEngineReplicas: int32(obs.EngineReplicas[""]),
 		Revision:                  obs.Routing.Revision(),
+	}
+	if obs.Routing.Current == "" {
+		resp.UnversionedOpenIdentityRuns, resp.UnversionedIdentityRunsUnavailableReason =
+			unversionedIdentityRuns(obs, runs, runningIdentity, runningIdentityOK, runningIdentityErr)
 	}
 	if invErr != nil {
 		s.logger.Warn("list releases: the Orker inventory could not be read", "error", invErr)
@@ -292,8 +348,10 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 			release.PausedRuns = count.paused
 			release.QueuedRuns = count.queued
 			release.ResumableRuns = count.resumable
+			release.OpenIdentityRuns, release.IdentityRunsUnavailableReason = count.identity, count.identityUnknown
 		} else {
 			release.RunsUnavailableReason = releaseMsgRunsUnknown
+			release.IdentityRunsUnavailableReason = identityRunsNotRead
 		}
 		if release.Role != orkstackv1.ReleaseRole_RELEASE_ROLE_CURRENT {
 			release.Blockers = judgeRelease(observed.BuildID, obs, inventory, invErr, runs, running, runningErr, caps)
@@ -305,6 +363,32 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 	sortReleases(resp.Releases)
 	resp.ObservedAt = timestamppb.New(s.now())
 	return resp, obs, nil
+}
+
+// unversionedIdentityRuns is how many runs that use task identity run on no
+// release while none is current: the deployment's, less every release's. A
+// count any of them lacks makes it unknown, and so does a deployment count
+// below their sum, which says the two reads saw different runs: never a
+// difference that reads low.
+func unversionedIdentityRuns(obs engine.ReleaseObservation, runs map[string]releaseRunCount,
+	total int64, ok bool, err error) (int64, string) {
+	if why := identityRunsUnknown(ok, err); why != "" {
+		return 0, why
+	}
+	for _, release := range obs.Releases {
+		count, counted := runs[release.BuildID]
+		switch {
+		case !counted:
+			return 0, identityRunsNotRead
+		case count.identityUnknown != "":
+			return 0, count.identityUnknown
+		}
+		total -= count.identity
+	}
+	if total < 0 {
+		return 0, identityRunsMoving
+	}
+	return total, ""
 }
 
 // inventorySentence is the fixed cause of an inventory that could not be
@@ -859,6 +943,11 @@ func (s *Service) PromoteRelease(
 	if err := refuseOnBlockers(target); err != nil {
 		return nil, err
 	}
+	if !req.Msg.GetAbandonIdentityRuns() {
+		if err := s.refuseStrandedIdentityRuns(ctx, build); err != nil {
+			return nil, err
+		}
+	}
 	want := engine.Routing{Current: build, Ramping: obs.Routing.Ramping, RampPercent: obs.Routing.RampPercent}
 	if obs.Routing.Ramping == build {
 		want.Ramping, want.RampPercent = "", 0
@@ -875,6 +964,77 @@ func (s *Service) PromoteRelease(
 		RoutingConfirmed: confirmed,
 		Revision:         want.Revision(),
 	}), nil
+}
+
+// refuseStrandedIdentityRuns refuses to make build current while runs that
+// use task identity are open, or cannot be counted, and an engine of build
+// cannot carry them: they would stop until one that can returns (docs/DEPLOY.md §4, "Rolling back past task identity"). A build
+// every engine of which advertises engine.CapabilityWorkloadIdentity carries
+// them, and is not asked to count. A ramp sends new runs only and never
+// comes here.
+func (s *Service) refuseStrandedIdentityRuns(ctx context.Context, build string) error {
+	lacking, why := s.enginesLackingIdentity(ctx, build)
+	if lacking == 0 && why == "" {
+		return nil
+	}
+	open, ok, err := s.releases.RunningIdentityRuns(ctx)
+	switch {
+	case err != nil:
+		s.logger.Warn("promote release: the runs that use task identity could not be counted", "build_id", build, "error", err)
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf(
+			"release %s may not carry runs that use task identity, and those open could not be counted; ask again, "+
+				"or pass --abandon-identity-runs to promote it anyway", build))
+	case !ok:
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+			"release %s may not carry runs that use task identity (%s), and whether any are open cannot be counted: "+
+				"the cluster does not index them. Pass --abandon-identity-runs to promote it anyway (docs/UPGRADING.md)",
+			build, why))
+	case open == 0:
+		return nil
+	}
+	// A run on build itself counts too: one there could only have been
+	// started by an engine that carried it, and is stranded the same way.
+	runs := "runs that use task identity are"
+	if open == 1 {
+		runs = "run that uses task identity is"
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+		"%d %s open, and release %s cannot carry them (%s): they would stop until an engine that can carry "+
+			"them returns. Let them finish, or pass --abandon-identity-runs to promote it anyway (docs/UPGRADING.md)",
+		open, runs, build, why))
+}
+
+// enginesLackingIdentity is how many engine processes of build do not
+// advertise engine.CapabilityWorkloadIdentity, and why, in words; why is
+// also set when the engines could not be listed, which counts as lacking.
+func (s *Service) enginesLackingIdentity(ctx context.Context, build string) (int, string) {
+	if s.enginePresence == nil {
+		return 0, "this engine cannot list the engine processes to check"
+	}
+	engines, err := s.enginePresence.ObserveEngines(ctx)
+	if err != nil {
+		s.logger.Warn("promote release: the engine processes could not be listed", "build_id", build, "error", err)
+		return 0, "the engine processes could not be listed to check"
+	}
+	listed, lacking := 0, 0
+	for _, e := range engines {
+		if e.Description.BuildID != build {
+			continue
+		}
+		listed++
+		if !slices.Contains(engine.IdentityCapabilities(e.Identity), engine.CapabilityWorkloadIdentity) {
+			lacking++
+		}
+	}
+	switch {
+	case listed == 0:
+		// The cluster's view and the engines' presence are two reads; an
+		// engine not yet listed is not one known to carry them.
+		return 0, "no engine process of it is listed to check"
+	case lacking == 0:
+		return 0, ""
+	}
+	return lacking, engineProcessCount(lacking) + " of it lack task identity"
 }
 
 // RampRelease sends a share of new runs to one release that is not current.

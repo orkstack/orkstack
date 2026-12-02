@@ -47,3 +47,18 @@ func TestConformance_TheSuiteAgainstTheScriptedProvider(t *testing.T) {
 		Tokens:  p.Tokens,
 	})
 }
+
+// TestIssuedReport_AgainstTheScriptedProvider: the helper the integration
+// suites share issues through the engine, reports the credential once, and
+// leaves nothing its cleanup cannot remove.
+func TestIssuedReport_AgainstTheScriptedProvider(t *testing.T) {
+	p := scripted.New("kv", "vault.internal")
+	p.Admit("payments-app")
+	p.SetLifetime(30*time.Minute, 1)
+	token := func(context.Context) (string, time.Duration, error) { return "identity-token", time.Hour, nil }
+	r := providertest.IssuedReport(t, p, provider.Attempt{Namespace: "payments", RunID: "ork-1", TaskID: "migrate", Attempt: 1},
+		"payments-app", token, provider.Ref{Kind: provider.KindCredential, Locator: "creds/payments-rw"})
+	if r.Type != p.Type() {
+		t.Errorf("type = %q, want %q", r.Type, p.Type())
+	}
+}

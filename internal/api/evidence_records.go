@@ -39,7 +39,7 @@ func (e *evidenceExport) records(ctx context.Context, m *evidence.Manifest, run 
 	}
 	task, after := msg.GetTaskId(), ""
 	for {
-		rows, next, err := r.page(ctx, task, after, recordedPageMax)
+		rows, next, err := r.page(ctx, task, after, RecordedPageMax)
 		if err != nil {
 			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("run %q's records could not be listed: %w", run.GetId(), err))
 		}

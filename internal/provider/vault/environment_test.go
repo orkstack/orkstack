@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/testsupport/testpki"
@@ -27,7 +28,9 @@ const childEnv = "ORK_TEST_VAULT_ENVIRONMENT_CHILD"
 const inspectedEnv = "ORK_TEST_VAULT_INSPECTED"
 
 // tunnel is a proxy that keeps what it was asked for and carries each
-// connection to one address.
+// connection to one address. It is hand-written because the test needs one
+// that forwards every tunnel to an address of its own choosing, whatever the
+// client asked for, so the child's "vault.invalid" resolves nowhere else.
 type tunnel struct {
 	*httptest.Server
 	mu    sync.Mutex
@@ -47,13 +50,18 @@ func newTunnel(t *testing.T, to string) *tunnel {
 			return
 		}
 		defer func() { _ = up.Close() }()
-		w.WriteHeader(http.StatusOK)
-		down, _, err := http.NewResponseController(w).Hijack()
+		// The connection is taken before the answer is written, and what the
+		// server read ahead of the request is carried from its buffer: the
+		// client's first record may already be there.
+		down, buffered, err := http.NewResponseController(w).Hijack()
 		if err != nil {
 			return
 		}
 		defer func() { _ = down.Close() }()
-		go func() { _, _ = io.Copy(up, down) }()
+		if _, err := io.WriteString(down, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+			return
+		}
+		go func() { _, _ = io.Copy(up, buffered.Reader) }()
 		_, _ = io.Copy(down, up)
 	}))
 	t.Cleanup(p.Close)
@@ -149,5 +157,41 @@ func TestEnvironment_ProxyYesEveryVaultSettingNo(t *testing.T) {
 	child(inspecting, inspectedEnv+"=1")
 	if n := inspector.count(""); n != 0 || len(inspecting.asked) == 0 {
 		t.Errorf("a proxy that inspects TLS was asked %d requests over %d tunnels, want none over some", n, len(inspecting.asked))
+	}
+}
+
+// TestTunnel_CarriesWhatTheClientSentWithItsConnect: bytes that reach the
+// tunnel with the CONNECT, or before the server lets go of the connection,
+// are carried too. The server reads ahead of the request it parses, and under
+// the race detector a client's first TLS record can arrive while its
+// background read is still pending; dropping what it holds hands Vault a
+// ClientHello without its first byte.
+func TestTunnel_CarriesWhatTheClientSentWithItsConnect(t *testing.T) {
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = up.Close() })
+	tun := newTunnel(t, up.Addr().String())
+	down, err := net.Dial("tcp", tun.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = down.Close() })
+	const early = "\x16early bytes"
+	if _, err := io.WriteString(down, "CONNECT vault.invalid:8200 HTTP/1.1\r\nHost: vault.invalid:8200\r\n\r\n"+early); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := up.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(early))
+	if _, err := io.ReadFull(conn, got); err != nil || string(got) != early {
+		t.Fatalf("upstream got %q, %v; want %q", got, err, early)
 	}
 }

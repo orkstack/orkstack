@@ -32,11 +32,13 @@ type AttemptScope struct {
 // a lifecycle rule) reads as missing, exactly as ListAttempts treats it. Any
 // other read error fails the whole call; the first one in key order is
 // reported, so the error names a record deterministically. A run with no
-// records reads as an EMPTY map, never an error.
+// records reads as an EMPTY map, never an error. With scopes set, only the
+// records of those scopes are read (OfScopes); nil reads every scope.
 func ReadRunAttempts(
 	ctx context.Context,
 	reader RunAttemptReader,
 	runID string,
+	scopes map[AttemptScope]bool,
 	concurrency int,
 ) (map[AttemptScope][]*orkstackv1.TaskAttempt, error) {
 	if reader == nil {
@@ -49,6 +51,10 @@ func ReadRunAttempts(
 	if err != nil {
 		return nil, err
 	}
+	if scopes != nil {
+		refs = OfScopes(refs, scopes)
+	}
+	refs, cut := LimitAttemptRefs(refs)
 	records := make([]*orkstackv1.TaskAttempt, len(refs))
 	errs := make([]error, len(refs))
 
@@ -109,6 +115,14 @@ func ReadRunAttempts(
 		}
 		scope := AttemptScope{TaskID: ref.TaskID, Item: ref.Item}
 		grouped[scope] = append(grouped[scope], records[i])
+	}
+	for _, ref := range cut {
+		scope := AttemptScope{TaskID: ref.TaskID, Item: ref.Item}
+		key, err := AttemptKey(ref)
+		if err != nil {
+			return nil, err
+		}
+		grouped[scope] = append(grouped[scope], AttemptsOverLimit(ref, key).Record)
 	}
 	for _, scoped := range grouped {
 		sortAttempts(scoped)

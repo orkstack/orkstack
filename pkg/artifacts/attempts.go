@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -145,8 +146,13 @@ type AttemptDocument struct {
 	Key string
 	// Raw is the exact stored bytes.
 	Raw []byte
-	// Record is UnmarshalAttempt(Raw).
+	// Record is UnmarshalAttempt(Raw), or, when Problem is set, a
+	// placeholder at the key's coordinates (readAttemptDocument).
 	Record *orkstackv1.TaskAttempt
+	// Problem is "" for a record within its bounds, or the reason it is not
+	// served (ReasonAttemptRecordOverBound, ReasonAttemptRecordUnreadable);
+	// Raw is then nil.
+	Problem string
 }
 
 // AttemptDocumentReader is the raw half of AttemptStore, for a reader that
@@ -192,8 +198,10 @@ type RunAttemptReader interface {
 	// ListRunAttemptRefs returns the address of every record under
 	// RunAttemptPrefix(runID), in key order — task segment, then attempt
 	// ascending — by one prefix listing (paged on S3). A key ParseAttemptKey
-	// rejects, or one belonging to another run, is skipped. A run with no
-	// records reads EMPTY, never an error.
+	// rejects, or one belonging to another run, is skipped. Of a scope with
+	// more than AttemptRecordsPerScopeMax records it names the first ones
+	// and the one past them, as ListAttempts does. A run with no records
+	// reads EMPTY, never an error.
 	ListRunAttemptRefs(ctx context.Context, runID string) ([]AttemptRef, error)
 	// GetAttempt reads one record. A record that is gone — expired under a
 	// lifecycle rule or reclaimed between a listing and this read — is an
@@ -202,13 +210,21 @@ type RunAttemptReader interface {
 }
 
 // runAttemptRefs keeps the keys of one run's records, parsed and in key
-// order — the one filter every backend's run-wide listing applies.
+// order — the one filter every backend's run-wide listing applies. Of a
+// scope it keeps what a per-task listing answers: the first
+// AttemptRecordsPerScopeMax, and the one past them that its placeholder
+// stands at (AttemptsOverLimit), so the two listings never disagree.
 func runAttemptRefs(runID string, keys []string) []AttemptRef {
 	sort.Strings(keys)
 	refs := make([]AttemptRef, 0, len(keys))
+	per := map[AttemptScope]int{}
 	for _, key := range keys {
 		ref, ok := ParseAttemptKey(key)
 		if !ok || ref.RunID != runID {
+			continue
+		}
+		scope := AttemptScope{TaskID: ref.TaskID, Item: ref.Item}
+		if per[scope]++; per[scope] > AttemptRecordsPerScopeMax+1 {
 			continue
 		}
 		refs = append(refs, ref)
@@ -534,21 +550,25 @@ func (s *MemoryAttemptStore) ReadAttemptDocuments(
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := make([]AttemptDocument, 0, len(s.objects))
-	for key, stored := range s.objects {
+	var keys []string
+	for key := range s.objects {
 		if !strings.HasPrefix(key, prefix) {
 			continue
 		}
-		ref, ok := ParseAttemptKey(key)
-		if !ok || ref.RunID != runID || ref.TaskID != taskID || ref.Item != item {
-			continue
+		if ref, ok := ParseAttemptKey(key); ok && ref.RunID == runID && ref.TaskID == taskID && ref.Item == item {
+			keys = append(keys, key)
 		}
-		document := bytes.Clone(stored)
-		record, err := UnmarshalAttempt(document)
-		if err != nil {
-			return nil, fmt.Errorf("artifacts: memory task attempt %q: %w", key, err)
+	}
+	// Key order, which is attempt order, as a blob listing gives them.
+	slices.Sort(keys)
+	found := make([]AttemptDocument, 0, min(len(keys), AttemptRecordsPerScopeMax+1))
+	for i, key := range keys {
+		ref, _ := ParseAttemptKey(key)
+		if i == AttemptRecordsPerScopeMax {
+			found = append(found, AttemptsOverLimit(ref, key))
+			break
 		}
-		found = append(found, AttemptDocument{Ref: ref, Key: key, Raw: document, Record: record})
+		found = append(found, readMemoryAttempt(ref, key, s.objects[key]))
 	}
 	sortAttemptDocuments(found)
 	return found, nil
@@ -589,11 +609,21 @@ func (s *MemoryAttemptStore) GetAttempt(ctx context.Context, ref AttemptRef) (*o
 	if !ok {
 		return nil, fmt.Errorf("artifacts: memory task attempt %q: %w", key, ErrNotFound)
 	}
-	record, err := UnmarshalAttempt(document)
+	return readMemoryAttempt(ref, key, document).Record, nil
+}
+
+// PlantAttemptDocument stores raw as the record at ref, as anything holding
+// an Orker's storage credential could, which PutAttempt would refuse: for a
+// test of what a read makes of it. Test-only, like the store itself.
+func (s *MemoryAttemptStore) PlantAttemptDocument(ref AttemptRef, raw []byte) error {
+	key, err := AttemptKey(ref)
 	if err != nil {
-		return nil, fmt.Errorf("artifacts: memory task attempt %q: %w", key, err)
+		return err
 	}
-	return record, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects[key] = bytes.Clone(raw)
+	return nil
 }
 
 // DeleteRunAttempts removes every record of one run — what the cleanup
@@ -647,4 +677,13 @@ func sortAttempts(records []*orkstackv1.TaskAttempt) {
 	sort.SliceStable(records, func(i, j int) bool {
 		return records[i].GetAttempt() < records[j].GetAttempt()
 	})
+}
+
+// readMemoryAttempt is readAttemptDocument over a stored value, which it
+// copies only when it is within AttemptMaxBytes.
+func readMemoryAttempt(ref AttemptRef, key string, stored []byte) AttemptDocument {
+	if len(stored) > AttemptMaxBytes {
+		return readAttemptDocument(ref, key, nil, true)
+	}
+	return readAttemptDocument(ref, key, bytes.Clone(stored), false)
 }

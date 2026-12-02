@@ -587,3 +587,13 @@ func TestGroupFlakes_ResponseTotalsSumDispatchedIntoCompleteAndMissing(t *testin
 		}
 	}
 }
+
+// A placeholder a read stood in for a stored record it does not serve says
+// nothing of how its attempt ended, so it is not a sample.
+func TestSampleTask_DropsAPlaceholderRecord(t *testing.T) {
+	placeholder := &orkstackv1.TaskAttempt{Attempt: 1, Error: &orkstackv1.Error{Code: artifacts.ReasonAttemptRecordUnreadable}}
+	sample := flakeSample("ork-1", 0, "nightly", flakeTask("t", "main", 2), placeholder, succeededOn(2, "b"))
+	if len(sample.Records) != 1 || sample.Records[0].GetAttempt() != 2 {
+		t.Fatalf("Records = %v, want attempt 2 alone", sample.Records)
+	}
+}

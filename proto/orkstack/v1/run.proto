@@ -1140,9 +1140,33 @@ enum ConcurrencyWaitOutcome {
   CONCURRENCY_WAIT_OUTCOME_FENCED = 8;
 }
 
-// AttemptCredential is identity (E81)'s; it is empty until identity (E81) lands (v0.4.0 proto
-// batch).
-message AttemptCredential {}
+// AttemptCredential is what one credential of an attempt was issued, as its
+// Orker reported at the attempt's end: never a value, a lease id, a login or a
+// secret's path beyond its grant's. It is best-effort, as the record is: an
+// Orker that is killed writes none.
+message AttemptCredential {
+  // name is the credential's name in its task.
+  string name = 1;
+  // grant is the grant it was issued under.
+  string grant = 2;
+  // provider is the provider's declared name.
+  string provider = 3;
+  // type is the provider's type: "aws" or "vault".
+  string type = 4;
+  // issued is how many times it was put in place for the task: the first and
+  // each refresh that landed. One the provider returned that was never put in
+  // place, and one a setup that failed never reached, are not counted.
+  int32 issued = 5;
+  // last_expires_at is when the last one expires.
+  google.protobuf.Timestamp last_expires_at = 6;
+  // refresh is its refresh policy as the task spells it: "required" or
+  // "best_effort".
+  string refresh = 7;
+  // last_refresh is how its last refresh ended: "refreshed", "retried" (an
+  // error the loop tries again), "failed" or "stopped" (the attempt ended
+  // it); empty when it was never refreshed.
+  string last_refresh = 8;
+}
 
 // AttemptIdentity is what one identity of an attempt was issued, as its
 // Orker reported at the attempt's end: never a token. It is best-effort, as

@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -1215,5 +1217,96 @@ func TestInputsTask_ADamagedRecordIsDataLoss(t *testing.T) {
 	_, err := f.client.ListRunArtifacts(context.Background(), connect.NewRequest(&orkstackv1.ListRunArtifactsRequest{RunId: "ork-damaged"}))
 	if connect.CodeOf(err) != connect.CodeDataLoss || !strings.Contains(err.Error(), `artifact input "dataset"`) {
 		t.Fatalf("ListRunArtifacts = %v, want data_loss naming the input", err)
+	}
+}
+
+// A stored attempt record a read does not serve, over its bounds or not
+// decodable, is a rejected member with its reason and no bytes, its own
+// logs are not exported from what it says, and verify reports it.
+func TestExportRunEvidence_AnAttemptRecordOverItsBoundsIsRejected(t *testing.T) {
+	f := newEvidenceFixture(t)
+	out3 := f.put("stdout.log", []byte("three\n"))
+	ref := func(n int32) artifacts.AttemptRef {
+		return artifacts.AttemptRef{RunID: "ork-ev-b", TaskID: "t", Item: artifacts.NoItem, Attempt: n}
+	}
+	if err := f.attempts.PlantAttemptDocument(ref(1), []byte("{not json")); err != nil {
+		t.Fatal(err)
+	}
+	over := `{"runId":"ork-ev-b","taskId":"t","attempt":2,"outcome":"ATTEMPT_OUTCOME_FAILED","credentials":[` +
+		strings.TrimSuffix(strings.Repeat(`{"name":"db"},`, 9), ",") + `]}`
+	if err := f.attempts.PlantAttemptDocument(ref(2), []byte(over)); err != nil {
+		t.Fatal(err)
+	}
+	f.record("ork-ev-b", "t", 3, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED, false, out3)
+	f.finish(&orkstackv1.Run{Id: "ork-ev-b", Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: []*orkstackv1.TaskRun{
+		{TaskId: "t", Status: orkstackv1.Status_STATUS_FAILED, Attempt: 3, SystemArtifacts: []*orkstackv1.ArtifactRef{out3}},
+	}})
+	r := f.mustExport(&orkstackv1.ExportRunEvidenceRequest{RunId: "ork-ev-b"})
+	for path, reason := range map[string]string{
+		"tasks/t/attempts/1.json": evidence.ReasonAttemptRecordUnreadable,
+		"tasks/t/attempts/2.json": evidence.ReasonAttemptRecordOverBound,
+	} {
+		m := memberAt(t, r.manifest, path)
+		if m.State != evidence.StateRejected || m.Reason != reason || m.SHA256 != "" {
+			t.Errorf("%s = %+v, want rejected %s with no digest", path, m, reason)
+		}
+		if _, in := tarMembers(t, r.data)[path]; in {
+			t.Errorf("%s is in the tar", path)
+		}
+	}
+	if got := r.manifest.Tasks[0].Attempts; len(got) != 3 || got[0].State != evidence.StateRejected || got[1].State != evidence.StateRejected || got[2].State != evidence.StatePresent {
+		t.Fatalf("tasks[0].attempts = %+v", got)
+	}
+	report := verifyBundle(t, r.data)
+	if len(report.Rejected) != 2 || r.manifest.Counts.Rejected != 2 {
+		t.Fatalf("rejected = %d (counts %d), want 2", len(report.Rejected), r.manifest.Counts.Rejected)
+	}
+}
+
+// A record planted at the highest attempt a key can name is one member, not
+// two billion; more records than a read takes are one finding.
+func TestExportRunEvidence_APlantedHighAttemptIsOneMember(t *testing.T) {
+	f := newEvidenceFixture(t)
+	out2 := f.put("stdout.log", []byte("two\n"))
+	f.record("ork-ev-hi", "t", 2, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED, false, out2)
+	f.record("ork-ev-hi", "t", math.MaxInt32, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_SUCCEEDED, false)
+	f.finish(&orkstackv1.Run{Id: "ork-ev-hi", Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: []*orkstackv1.TaskRun{
+		{TaskId: "t", Status: orkstackv1.Status_STATUS_FAILED, Attempt: 2, SystemArtifacts: []*orkstackv1.ArtifactRef{out2}},
+	}})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	r := f.mustExport(&orkstackv1.ExportRunEvidenceRequest{RunId: "ork-ev-hi"})
+	runtime.ReadMemStats(&after)
+	attempts := r.manifest.Tasks[0].Attempts
+	fill := int(artifacts.AttemptFillMax(2))
+	planted := attempts[len(attempts)-1]
+	if len(attempts) != fill+1 || attempts[1].State != evidence.StatePresent || planted.Attempt != math.MaxInt32 || planted.State != evidence.StatePresent {
+		t.Fatalf("tasks[0].attempts = %+v, want %d filled and the planted one", attempts, fill)
+	}
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > 64<<20 {
+		t.Fatalf("the export allocated %d bytes", grew)
+	}
+	verifyBundle(t, r.data)
+}
+
+func TestExportRunEvidence_MoreAttemptRecordsThanAReadTakes(t *testing.T) {
+	f := newEvidenceFixture(t)
+	last := int32(artifacts.AttemptRecordsPerScopeMax + 2)
+	for n := int32(1); n <= last; n++ {
+		f.record("ork-ev-many", "t", n, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED, false)
+	}
+	f.finish(&orkstackv1.Run{Id: "ork-ev-many", Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: []*orkstackv1.TaskRun{
+		{TaskId: "t", Status: orkstackv1.Status_STATUS_FAILED, Attempt: last},
+	}})
+	r := f.mustExport(&orkstackv1.ExportRunEvidenceRequest{RunId: "ork-ev-many"})
+	path := fmt.Sprintf("tasks/t/attempts/%d.json", artifacts.AttemptRecordsPerScopeMax+1)
+	if m := memberAt(t, r.manifest, path); m.State != evidence.StateRejected || m.Reason != evidence.ReasonAttemptRecordsOverLimit {
+		t.Fatalf("%s = %+v, want rejected %s", path, m, evidence.ReasonAttemptRecordsOverLimit)
+	}
+	if m := memberAt(t, r.manifest, fmt.Sprintf("tasks/t/attempts/%d.json", last)); m.State != evidence.StateUnrecorded {
+		t.Fatalf("the record past the limit = %+v, want it not read", m)
+	}
+	if report := verifyBundle(t, r.data); len(report.Rejected) != 1 {
+		t.Fatalf("rejected = %d, want 1", len(report.Rejected))
 	}
 }

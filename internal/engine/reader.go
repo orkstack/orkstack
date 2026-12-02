@@ -293,6 +293,9 @@ type TemporalRunReader struct {
 	// queuedIndexed reports that the cluster indexes concurrency limits'
 	// attributes (OrkflowRunQueued among them).
 	queuedIndexed bool
+	// resultsRecordedIndexed reports that boot found OrkflowResultsRecorded
+	// usable, so the runs that use task identity can be counted.
+	resultsRecordedIndexed bool
 	// originIndexed reports that this cluster has the OrkflowOriginKind and
 	// OrkflowOriginId search attributes (task.EnsureRunOriginSearchAttributes),
 	// so an origin filter is a predicate the cluster applies. It is a separate
@@ -561,6 +564,14 @@ func (r *TemporalRunReader) WithPausedIndex(indexed bool) *TemporalRunReader {
 // not counted.
 func (r *TemporalRunReader) WithQueuedIndex(indexed bool) *TemporalRunReader {
 	r.queuedIndexed = indexed
+	return r
+}
+
+// WithResultsRecordedIndex records whether the cluster indexes the mark of a
+// run whose results the engine records (OrkflowResultsRecorded); off, the
+// open runs that use task identity are not counted and say so.
+func (r *TemporalRunReader) WithResultsRecordedIndex(indexed bool) *TemporalRunReader {
+	r.resultsRecordedIndexed = indexed
 	return r
 }
 
