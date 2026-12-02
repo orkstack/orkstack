@@ -395,6 +395,7 @@ identity:
     ttl: 1h  # ork
     min_ttl: 10m  # ork
     max_ttl: 12h  # ork
+    instance_max_ttl: 2h  # ork
   results:
     commit_wait: 15m  # ork
   issuance:

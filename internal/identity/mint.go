@@ -10,6 +10,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -45,6 +46,23 @@ const (
 	OutcomePermissionDenied  = "permission_denied"
 	OutcomeInvalid           = "invalid"
 	OutcomeResourceExhausted = "resource_exhausted"
+	// OutcomeWithdrawn is an instance's mint refused because a newer save
+	// withdrew an entry at once: the writer's withdrawal, which an honest
+	// Orker sends, counted apart from a request no save makes.
+	OutcomeWithdrawn = "withdrawn"
+)
+
+// RevokeRelayObserver counts the relays of a revoke the mint answered to
+// an event source's workflow (ork.identity.revoke_relay), by outcome.
+type RevokeRelayObserver interface {
+	RevokeRelayed(outcome string)
+}
+
+// What a revoke relay came to: a closed set.
+const (
+	RelayRelayed = "relayed"
+	RelayFailed  = "failed"
+	RelayUnwired = "unwired"
 )
 
 // MaxMintTokens bounds the tokens of one mint request.
@@ -81,6 +99,12 @@ type MintError struct {
 	EngineBuild string
 	// Task is the task REQUIRED_RESULT_NOT_RECORDED is of.
 	Task string
+	// Held is, for an event source's instance, which of the closed set an
+	// IDENTITY_UNAVAILABLE is (Held*): told in the answer's details, never
+	// in its message. Withdrawn is the newer save that withdrew an entry,
+	// for HeldRequestNotDeclared.
+	Held      string
+	Withdrawn string
 
 	cause error
 	// invalid says the step was answered with a record that cannot be used.
@@ -206,6 +230,16 @@ type Minter struct {
 	RecordIssuance bool
 	Now            func() time.Time
 	NewJTI         func() string
+
+	// What the mint for an event source's instance reads besides (§3.7):
+	// SourceStillAllowed at 7i, the save's admission records and the
+	// record of what was issued, the deployment's providers (a grant's
+	// login audience), and the instance's ceiling on a token's life,
+	// identity.token.instance_max_ttl.
+	Sources        *SourceChecker
+	SourceRecords  SourceMintRecords
+	Providers      func(name string) (provider.Provider, bool)
+	InstanceMaxTTL time.Duration
 }
 
 // Admit is step 2: the admission record the request names, read by the

@@ -258,7 +258,7 @@ Defined in `proto/orkstack/v1/identity_service.proto`.
 | `GetIssuer` | [`GetIssuerRequest`](#getissuerrequest) | [`GetIssuerResponse`](#getissuerresponse) | GetIssuer answers the issuer, its documents as this engine serves and exports them, and what this engine last read of the published keys and of the issuer URL. Needs identity.read at the deployment. |
 | `ListSigningKeys` | [`ListSigningKeysRequest`](#listsigningkeysrequest) | [`ListSigningKeysResponse`](#listsigningkeysresponse) | ListSigningKeys answers every published key and every key this engine holds. Needs identity.read at the deployment. |
 | `RetireSigningKey` | [`RetireSigningKeyRequest`](#retiresigningkeyrequest) | [`RetireSigningKeyResponse`](#retiresigningkeyresponse) | RetireSigningKey retires a key: no engine signs with it again, and it is no longer served. The key stays in the published keys. Retiring a retired key answers it as it is; marking it compromised from another instant than it was is FAILED_PRECONDITION. Needs identity.keys.retire at the deployment. |
-| `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. |
+| `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. With instance set it signs what an event source's instance holds instead, and needs eventsource.host and identity.token.mint at the source's pool. |
 | `ListIssuedTokens` | [`ListIssuedTokensRequest`](#listissuedtokensrequest) | [`ListIssuedTokensResponse`](#listissuedtokensresponse) | ListIssuedTokens lists what was issued for a run's attempts, in key order: who asked, and each token's claims, never a token. Needs run.read on the run's Orkflow. |
 | `ListProviders` | [`ListProvidersRequest`](#listprovidersrequest) | [`ListProvidersResponse`](#listprovidersresponse) | ListProviders answers the providers each pool's Orkers declare, read from each live Orker's own answer as ListOrkers reads them: per pool, each declared provider with every Orker that declares it, and the Orkers that did not answer. Needs identity.read at the deployment. |
 
@@ -3757,6 +3757,8 @@ it.
 | `spec_members` | map&lt;`string`, `string`&gt; | spec_members maps each member of the task's digest to its own digest, used only to say what differs. |
 | `resume_scope` | `uint64` | resume_scope is the resume the attempt runs under; 0 for none. |
 | `root_scope` | `uint64` | root_scope is the root run's resume scope, for a run below a root. |
+| `instance` | [`InstanceRef`](#instanceref) | instance names an event source's instance instead of a run's task: every field from run_id to root_scope is then unset. |
+| `service_spec_sha256` | `string` | service_spec_sha256 is the instance's service spec, as the Orker was confirmed with it; it must equal instance.service_digest. |
 
 ### MintAttemptTokensResponse
 

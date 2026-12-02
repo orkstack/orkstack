@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -332,5 +333,62 @@ func TestConfig_CommitWait(t *testing.T) {
 		if _, err := identityFromEnv(lookupFrom(map[string]string{"ORK_IDENTITY_RESULTS_COMMIT_WAIT": raw})); err == nil || !strings.Contains(err.Error(), "identity.results.commit_wait") {
 			t.Errorf("%s: %v", raw, err)
 		}
+	}
+}
+
+// TestConfig_InstanceMaxTTL: an event source's instance's token lives at
+// most identity.token.instance_max_ttl (2h by default), which boot refuses
+// below identity.token.min_ttl; and a source's readmit plus the hold-down
+// check's worst case (93 s) must stay within two thirds of min_ttl, which
+// the defaults pass (300 + 93 <= 400).
+func TestConfig_InstanceMaxTTL(t *testing.T) {
+	c, err := identityFromEnv(lookupFrom(nil))
+	if err != nil || c.instanceMaxTTL != 2*time.Hour {
+		t.Fatalf("default = %s, %v", c.instanceMaxTTL, err)
+	}
+	if err := checkInstanceTokenBounds(c, 5*time.Minute); err != nil {
+		t.Fatalf("the defaults are refused: %v", err)
+	}
+	c, err = identityFromEnv(lookupFrom(map[string]string{"ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL": "30m"}))
+	if err != nil || c.instanceMaxTTL != 30*time.Minute {
+		t.Fatalf("set = %s, %v", c.instanceMaxTTL, err)
+	}
+	for _, env := range []map[string]string{
+		{"ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL": "5m"},
+		{"ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL": "soon"},
+		{"ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL": "20m", "ORK_IDENTITY_TOKEN_MIN_TTL": "30m", "ORK_IDENTITY_TOKEN_TTL": "1h"},
+	} {
+		if _, err := identityFromEnv(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), "identity.token.instance_max_ttl") {
+			t.Errorf("%v: %v, want it to name identity.token.instance_max_ttl", env, err)
+		}
+	}
+	def, _ := identityFromEnv(lookupFrom(nil))
+	if err := checkInstanceTokenBounds(def, 5*time.Minute+8*time.Second); err == nil ||
+		!strings.Contains(err.Error(), "event_sources.readmit") || !strings.Contains(err.Error(), "identity.token.min_ttl") {
+		t.Fatalf("a readmit past two thirds of min_ttl less 93 s = %v", err)
+	}
+}
+
+// TestWireInstanceMint: a minter is given what an instance's mint reads,
+// with the setting's ceiling, only where the records and the access cache
+// exist; without them it is left to refuse every instance.
+func TestWireInstanceMint(t *testing.T) {
+	cfg := config{}
+	cfg.identity.instanceMaxTTL = 90 * time.Minute
+	quiet := slog.New(slog.DiscardHandler)
+	wireInstanceMint(quiet, nil, cfg, true, sourceStillReads{})
+	bare := &identity.Minter{}
+	wireInstanceMint(quiet, bare, cfg, true, sourceStillReads{})
+	if bare.Sources != nil || bare.SourceRecords != nil || bare.InstanceMaxTTL != 0 {
+		t.Fatalf("a minter with no reads was wired: %+v", bare)
+	}
+	records, err := artifacts.NewRecordStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &identity.Minter{}
+	wireInstanceMint(quiet, m, cfg, true, sourceStillReads{records: records, access: &api.PolicyCache{}})
+	if m.Sources == nil || m.SourceRecords == nil || m.Providers == nil || m.InstanceMaxTTL != 90*time.Minute {
+		t.Fatalf("wired = %+v", m)
 	}
 }

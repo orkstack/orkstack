@@ -72,7 +72,9 @@ type IdentityServiceClient interface {
 	// task holds, for the Orker that holds the attempt. Served only when
 	// callers are authenticated (auth.mode enforce). Needs
 	// identity.token.mint and task.result.commit at the task's pool, asked
-	// once the run's admission names the pool.
+	// once the run's admission names the pool. With instance set it signs
+	// what an event source's instance holds instead, and needs
+	// eventsource.host and identity.token.mint at the source's pool.
 	MintAttemptTokens(context.Context, *connect.Request[v1.MintAttemptTokensRequest]) (*connect.Response[v1.MintAttemptTokensResponse], error)
 	// ListIssuedTokens lists what was issued for a run's attempts, in key
 	// order: who asked, and each token's claims, never a token. Needs
@@ -194,7 +196,9 @@ type IdentityServiceHandler interface {
 	// task holds, for the Orker that holds the attempt. Served only when
 	// callers are authenticated (auth.mode enforce). Needs
 	// identity.token.mint and task.result.commit at the task's pool, asked
-	// once the run's admission names the pool.
+	// once the run's admission names the pool. With instance set it signs
+	// what an event source's instance holds instead, and needs
+	// eventsource.host and identity.token.mint at the source's pool.
 	MintAttemptTokens(context.Context, *connect.Request[v1.MintAttemptTokensRequest]) (*connect.Response[v1.MintAttemptTokensResponse], error)
 	// ListIssuedTokens lists what was issued for a run's attempts, in key
 	// order: who asked, and each token's claims, never a token. Needs

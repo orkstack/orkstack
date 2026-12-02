@@ -3,6 +3,7 @@ syntax = "proto3";
 package orkstack.v1;
 
 import "orkstack/v1/common.proto";
+import "orkstack/v1/event_source.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/identity.proto";
 import "orkstack/v1/activity.proto";
@@ -31,7 +32,9 @@ service IdentityService {
   // task holds, for the Orker that holds the attempt. Served only when
   // callers are authenticated (auth.mode enforce). Needs
   // identity.token.mint and task.result.commit at the task's pool, asked
-  // once the run's admission names the pool.
+  // once the run's admission names the pool. With instance set it signs
+  // what an event source's instance holds instead, and needs
+  // eventsource.host and identity.token.mint at the source's pool.
   rpc MintAttemptTokens(MintAttemptTokensRequest) returns (MintAttemptTokensResponse);
   // ListIssuedTokens lists what was issued for a run's attempts, in key
   // order: who asked, and each token's claims, never a token. Needs
@@ -65,7 +68,12 @@ message MintAttemptTokensRequest {
   uint64 resume_scope = 10;
   // root_scope is the root run's resume scope, for a run below a root.
   uint64 root_scope = 11;
-  reserved 12, 13;
+  // instance names an event source's instance instead of a run's task:
+  // every field from run_id to root_scope is then unset.
+  InstanceRef instance = 12;
+  // service_spec_sha256 is the instance's service spec, as the Orker was
+  // confirmed with it; it must equal instance.service_digest.
+  string service_spec_sha256 = 13;
 }
 
 message TokenRequest {

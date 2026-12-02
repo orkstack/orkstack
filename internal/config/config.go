@@ -583,6 +583,7 @@ var Schema = []Var{
 	{Path: "identity.token.ttl", Env: "ORK_IDENTITY_TOKEN_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenTTL)},
 	{Path: "identity.token.min_ttl", Env: "ORK_IDENTITY_TOKEN_MIN_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenMinTTL)},
 	{Path: "identity.token.max_ttl", Env: "ORK_IDENTITY_TOKEN_MAX_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenMaxTTL)},
+	{Path: "identity.token.instance_max_ttl", Env: "ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultInstanceMaxTTL)},
 	{Path: "identity.results.commit_wait", Env: "ORK_IDENTITY_RESULTS_COMMIT_WAIT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultCommitWait)},
 	{Path: "identity.issuance.records", Env: "ORK_IDENTITY_ISSUANCE_RECORDS", Binaries: usesOrk, Kind: KindString, Default: identity.IssuanceRequired},
 	{Path: "identity.unscoped_orkers", Env: "ORK_IDENTITY_UNSCOPED_ORKERS", Binaries: usesOrk, Kind: KindString, Default: identity.UnscopedRefuse},

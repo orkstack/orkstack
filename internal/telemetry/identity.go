@@ -19,12 +19,15 @@ type IdentityMetrics struct {
 	mints         metric.Int64Counter
 	commits       metric.Int64Counter
 	engineRefused metric.Int64Counter
+	revokeRelay   metric.Int64Counter
 }
 
 var (
 	_ identity.CopyObserver   = (*IdentityMetrics)(nil)
 	_ identity.MintObserver   = (*IdentityMetrics)(nil)
 	_ identity.CommitObserver = (*IdentityMetrics)(nil)
+
+	_ identity.RevokeRelayObserver = (*IdentityMetrics)(nil)
 )
 
 // mintReasons is the closed set of ork.identity.mints' reason label: a mint
@@ -34,8 +37,11 @@ var mintReasons = map[string]bool{
 	identity.OutcomeResourceExhausted: true, identity.ReasonUnavailable: true, identity.ReasonEngineRefused: true,
 	identity.ReasonNotAdmitted: true, identity.ReasonAttemptNotHeld: true, identity.ReasonTaskNotAsAdmitted: true,
 	identity.ReasonAttemptsExhausted: true, identity.ReasonAttemptExpired: true, identity.ReasonRevoked: true,
-	identity.ReasonRequiredResultNotRecorded: true,
+	identity.ReasonRequiredResultNotRecorded: true, identity.OutcomeWithdrawn: true,
 }
+
+// relayOutcomes is the closed set of ork.identity.revoke_relay's outcome.
+var relayOutcomes = map[string]bool{identity.RelayRelayed: true, identity.RelayFailed: true, identity.RelayUnwired: true}
 
 // commitReasons is the closed set of ork.identity.commits' reason label:
 // the mint's, whose checks a commit shares, and the commit's own.
@@ -75,7 +81,21 @@ func NewIdentityMetrics(p *Providers) (*IdentityMetrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &IdentityMetrics{stale: stale, mints: mints, commits: commits, engineRefused: refused}, nil
+	relay, err := meterFor(p).Int64Counter("ork.identity.revoke_relay",
+		metric.WithDescription("Revokes an instance's mint answered, relayed to the event source's workflow, by outcome: relayed, failed or unwired."),
+		metric.WithUnit("{relay}"))
+	if err != nil {
+		return nil, err
+	}
+	return &IdentityMetrics{stale: stale, mints: mints, commits: commits, engineRefused: refused, revokeRelay: relay}, nil
+}
+
+// RevokeRelayed counts one relay of a revoke under its outcome.
+func (m *IdentityMetrics) RevokeRelayed(outcome string) {
+	if !relayOutcomes[outcome] {
+		outcome = "other"
+	}
+	m.revokeRelay.Add(context.Background(), 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 }
 
 // Minted counts one mint's outcome under a reason of the closed set.

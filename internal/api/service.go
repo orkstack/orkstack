@@ -722,6 +722,11 @@ type Service struct {
 	// what confirmations judged.
 	sourceInstances sourceInstances
 	sourceWorkflows SourceWorkflows
+	// newestSave answers, from the memo the held check read, the source's
+	// newest save, which an instance's mint holds a withdraw-now save to;
+	// nil, or a nil answer, is not known, and that mint waits
+	// (held=record-missing) until the memo carries it.
+	newestSave      func(held.Result) *identity.SourceSave
 	sourceRecords   SourceRecords
 	sourceStatusOf  SourceStatusReader
 	sourceConfirms  func(ctx context.Context, a artifacts.InstanceAttempt) (artifacts.ConfirmRecord, bool, error)

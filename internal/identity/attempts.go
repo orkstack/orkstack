@@ -16,6 +16,13 @@ const (
 	DefaultTokenMaxTTL      = 12 * time.Hour
 	// MaxTokenTTL bounds identity.token.max_ttl.
 	MaxTokenTTL = 24 * time.Hour
+	// DefaultInstanceMaxTTL is identity.token.instance_max_ttl: the longest
+	// an event source's instance's token lives (O88).
+	DefaultInstanceMaxTTL = 2 * time.Hour
+	// HoldDownWorstCase is the source workflow's hold-down check at its
+	// worst: three attempts of 30 s with 1 s and 2 s between (E90's pinned
+	// defaults). A readmit plus it must stay within two thirds of min_ttl.
+	HoldDownWorstCase = 93 * time.Second
 	// DefaultCommitWait is identity.results.commit_wait: how long an Orker
 	// waits for an engine at a commit, longer than a rolling restart of the
 	// engines; MinCommitWait and MaxCommitWait bound it.

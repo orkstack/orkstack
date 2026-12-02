@@ -1729,3 +1729,35 @@ func TestAuthz_EveryListHasItsRule(t *testing.T) {
 		}
 	}
 }
+
+// TestPolicyCache_PolicyAt: the copy and the instant its read was sent are
+// answered together; with a time asked for, a read sent at or after it;
+// a store that does not answer past the stale limit answers neither.
+func TestPolicyCache_PolicyAt(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	cas := artifacts.NewMemoryCAS()
+	store := artifacts.NewAccessStoreOn(cas)
+	if _, err := store.Write(context.Background(), &orkstackv1.AccessDocument{SchemaVersion: 1, Bindings: []*orkstackv1.Binding{
+		{Name: "b", Role: authz.RoleViewer, Scope: "deployment", Subjects: []string{"user:corp:a"}}}}, nil, artifacts.AccessWrite{At: now}); err != nil {
+		t.Fatal(err)
+	}
+	c := NewPolicyCache(store, PolicyCacheOptions{Refresh: 10 * time.Second, StaleLimit: 5 * time.Minute, Now: func() time.Time { return now }})
+	ctx := context.Background()
+	p, at, err := c.PolicyAt(ctx, time.Time{})
+	if err != nil || p == nil || !at.Equal(now) {
+		t.Fatalf("first = %v, %s, %v; want the copy read at %s", p, at, err, now)
+	}
+	read := now
+	now = now.Add(time.Second)
+	if _, at, err = c.PolicyAt(ctx, time.Time{}); err != nil || !at.Equal(read) {
+		t.Fatalf("a fresh copy = %s, %v; want its own read %s", at, err, read)
+	}
+	if _, at, err = c.PolicyAt(ctx, now); err != nil || at.Before(now) {
+		t.Fatalf("after %s = %s, %v", now, at, err)
+	}
+	cas.SetFailure(errors.New("store down"))
+	now = now.Add(time.Minute)
+	if _, _, err = c.PolicyAt(ctx, now); !errors.Is(err, ErrPolicyUnavailable) {
+		t.Fatalf("a read after now with the store down = %v", err)
+	}
+}

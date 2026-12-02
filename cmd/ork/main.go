@@ -1458,6 +1458,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	warnEventSourceOptIn(logger, eventSourceSettings)
+	if cfg.identity.enabled() && eventSourceSettings.Enabled {
+		if err := checkInstanceTokenBounds(cfg.identity, eventSourceSettings.Readmit); err != nil {
+			return err
+		}
+	}
 	eventSourceStore, err := artifacts.NewEventSourceStore(ctx, artifacts.ConfigFromEnv())
 	if err != nil {
 		return fmt.Errorf("open event source store: %w", err)
@@ -2336,6 +2341,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	deployed.follow(auth.mode)
+	// An event source's instance's mint reads what a task's does not: wired
+	// here, where the access document's cache exists, before the API serves.
+	if auth.access != nil {
+		wireInstanceMint(logger, minter, cfg, eventSourceSettings.Enabled, sourceStillReads{specs: eventSourceStore, records: issuedRecords, namespaces: namespaces,
+			policies: incarnations, access: auth.access.Policies})
+	}
 	// This replica's one reader of the held check (internal/held), where
 	// callers are verified: the door's and the mint's reads, what is kept of
 	// them and their caps are one.

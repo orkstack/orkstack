@@ -26,6 +26,9 @@ import (
 func (s *Service) MintAttemptTokens(ctx context.Context, req *connect.Request[orkstackv1.MintAttemptTokensRequest]) (resp *connect.Response[orkstackv1.MintAttemptTokensResponse], err error) {
 	defer func() { s.countMint(err) }()
 	msg := req.Msg
+	if msg.GetInstance() != nil {
+		return s.mintInstance(ctx, msg)
+	}
 	caller := authn.FromContext(ctx)
 	// Step 1: this replica's own guard.
 	switch {
@@ -268,6 +271,8 @@ func (s *Service) countMint(err error) {
 		s.mintObserver.Minted(identity.OutcomeResourceExhausted)
 	case cerr.Code() == connect.CodePermissionDenied, cerr.Code() == connect.CodeUnauthenticated:
 		s.mintObserver.Minted(identity.OutcomePermissionDenied)
+	case cerr.Meta().Get(heldWithdrawnHeader) != "":
+		s.mintObserver.Minted(identity.OutcomeWithdrawn)
 	case cerr.Code() == connect.CodeUnavailable:
 		s.mintObserver.Minted(identity.ReasonUnavailable)
 	default:
