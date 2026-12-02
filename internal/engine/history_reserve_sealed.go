@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"reflect"
-
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 )
 
@@ -29,10 +27,13 @@ const sealedFailureLevels = 4
 // submitting engine pins it in a sealed run's plan, so it moves only new runs
 // and asks for no version gate.
 func (r HistoryReserve) Sealed() HistoryReserve {
-	v := reflect.ValueOf(&r).Elem()
-	for name, payloads := range sealedPayloads {
-		f := v.FieldByName(name)
-		f.SetInt(f.Int() + payloads*payloadcrypt.MaxOverhead)
-	}
+	grow := func(figure *int64, name string) { *figure += sealedPayloads[name] * payloadcrypt.MaxOverhead }
+	grow(&r.BytesPerEvent, "BytesPerEvent")
+	grow(&r.PerInFlightBytes, "PerInFlightBytes")
+	grow(&r.CommandBytes, "CommandBytes")
+	grow(&r.PublishBytes, "PublishBytes")
+	grow(&r.SessionBytes, "SessionBytes")
+	grow(&r.ChildStartBytes, "ChildStartBytes")
+	grow(&r.AwaitHandlerStartBytes, "AwaitHandlerStartBytes")
 	return r
 }

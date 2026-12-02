@@ -32,6 +32,10 @@ type sealedPublish struct {
 	sequence int64
 	typ      orkstackv1.EventType
 	scope    *payloadcrypt.Scope
+	// dedupe replaces the plaintext dedupe key "<run>#<sequence>"; garbage
+	// makes the event's payload plaintext bytes that do not decode.
+	dedupe  string
+	garbage bool
 }
 
 // highestSnapshots is a snapshot store that also says the highest sequence a
@@ -42,16 +46,15 @@ type highestSnapshots struct {
 	asked   int
 }
 
-func (s *highestSnapshots) HighestSnapshot(_ context.Context, _, runID string) (int64, error) {
+func (s *highestSnapshots) HighestSnapshotURI(_ context.Context, _, runID string) (int64, string, error) {
 	s.asked++
 	if runID != sealedArchiveRun {
-		return 0, fmt.Errorf("asked for %s", runID)
+		return 0, "", fmt.Errorf("asked for %s", runID)
 	}
-	return s.highest, nil
-}
-
-func (s *highestSnapshots) SnapshotURI(_, runID string, sequence int64) (string, error) {
-	return snapshotURIFor(runID, sequence), nil
+	if s.highest == 0 {
+		return 0, "", nil
+	}
+	return s.highest, snapshotURIFor(runID, s.highest), nil
 }
 
 // sealedArchiveFixture is a finished sealed run: started, with publishes as
@@ -93,8 +96,15 @@ func newSealedArchiveFixture(t *testing.T, publishes []sealedPublish, carry *ork
 			Status: orkstackv1.Status_STATUS_RUNNING, Input: marked(fmt.Sprintf("record %d", p.sequence))})
 		store.highest = max(store.highest, p.sequence)
 		input := args(s, &orkstackv1.Event{RunId: sealedArchiveRun, Sequence: p.sequence, Type: p.typ, Message: Canary, Timestamp: at}, uri)
-		dedupe, err := plain.ToPayload(fmt.Sprintf("%s#%d", sealedArchiveRun, p.sequence))
+		key := fmt.Sprintf("%s#%d", sealedArchiveRun, p.sequence)
+		if p.dedupe != "" {
+			key = p.dedupe
+		}
+		dedupe, err := plain.ToPayload(key)
 		must.OK(t, err)
+		if p.garbage {
+			input.Payloads[0] = &commonpb.Payload{Metadata: map[string][]byte{"encoding": []byte("json/plain")}, Data: []byte("{")}
+		}
 		input.Payloads = append(input.Payloads, dedupe)
 		events = append(events, &historypb.HistoryEvent{EventId: int64(len(events) + 1), EventTime: at,
 			EventType: enumspb.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED, Attributes: &historypb.HistoryEvent_ActivityTaskScheduledEventAttributes{
@@ -141,6 +151,26 @@ func (f *sealedArchiveFixture) archived(t *testing.T, lastResort bool) (*orkstac
 	return run, events, nil, nil
 }
 
+// archivedWithoutKey archives the run at its final pass, without the key no
+// engine holds, and reads it back.
+func (f *sealedArchiveFixture) archivedWithoutKey(t *testing.T) (*orkstackv1.Run, []*orkstackv1.Event, []EventGap, error) {
+	t.Helper()
+	ctx := context.Background()
+	archiver := newLocalArchiver(t)
+	if _, err := NewHistoryArchiver(f.reader, archiver).ArchiveWithoutKey(ctx, sealedArchiveRun); err != nil {
+		return nil, nil, nil, err
+	}
+	run, err := archiver.LoadRun(ctx, sealedArchiveRun)
+	must.OKf(t, err, "LoadRun")
+	events, err := archiver.LoadRunEvents(ctx, sealedArchiveRun)
+	var lost *ArchivedEventsLostError
+	if errors.As(err, &lost) {
+		return run, events, lost.Gaps, nil
+	}
+	must.OKf(t, err, "LoadRunEvents")
+	return run, events, nil, nil
+}
+
 func gapsOf(gaps []EventGap) string {
 	parts := make([]string, 0, len(gaps))
 	for _, g := range gaps {
@@ -167,13 +197,13 @@ func TestArchiveFromHistory_AnEventThatDoesNotOpenIsAGap(t *testing.T) {
 		gaps      string
 	}{
 		"between two that open": {
-			publishes: []sealedPublish{{1, orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, nil}, {2, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, foreignScope},
-				{3, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, foreignScope}, {4, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, nil}},
+			publishes: []sealedPublish{{sequence: 1, typ: orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, scope: nil}, {sequence: 2, typ: orkstackv1.EventType_EVENT_TYPE_TASK_LOG, scope: foreignScope},
+				{sequence: 3, typ: orkstackv1.EventType_EVENT_TYPE_TASK_LOG, scope: foreignScope}, {sequence: 4, typ: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, scope: nil}},
 			events: "[1:RUN_CREATED 4:RUN_FAILED]", gaps: "[2-3:PAYLOAD_UNREADABLE]",
 		},
 		"at its end": {
-			publishes: []sealedPublish{{1, orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, nil}, {2, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, nil},
-				{3, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, foreignScope}},
+			publishes: []sealedPublish{{sequence: 1, typ: orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, scope: nil}, {sequence: 2, typ: orkstackv1.EventType_EVENT_TYPE_TASK_LOG, scope: nil},
+				{sequence: 3, typ: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, scope: foreignScope}},
 			events: "[1:RUN_CREATED 2:TASK_LOG 4:RUN_FAILED]", gaps: "[3-3:PAYLOAD_UNREADABLE]",
 		},
 	} {
@@ -215,8 +245,8 @@ func withForeign(t *testing.T, ps []sealedPublish) []sealedPublish {
 // is plaintext: who it is, from its memo; its record, from its newest snapshot
 // in the bucket; and one gap line for its events, which name nothing of it.
 func TestArchiveFromHistory_ARunWhoseKeyNoEngineHolds(t *testing.T) {
-	publishes := []sealedPublish{{1, orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, nil}, {2, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, nil},
-		{3, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, nil}}
+	publishes := []sealedPublish{{sequence: 1, typ: orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, scope: nil}, {sequence: 2, typ: orkstackv1.EventType_EVENT_TYPE_TASK_LOG, scope: nil},
+		{sequence: 3, typ: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, scope: nil}}
 	f := newSealedArchiveFixture(t, publishes, nil, nil)
 	other, _ := payloadcrypt.NewKey(bytes.Repeat([]byte{3}, payloadcrypt.KeySize))
 	otherKeys, _ := payloadcrypt.NewEngineKeys(other)
@@ -227,8 +257,11 @@ func TestArchiveFromHistory_ARunWhoseKeyNoEngineHolds(t *testing.T) {
 		t.Fatalf("ArchiveFromHistory = %v, want an error naming a missing engines' key", err)
 	}
 
-	run, events, gaps, err := f.archived(t, true)
-	must.OKf(t, err, "ArchiveLastResort")
+	if _, _, _, err := f.archived(t, true); !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {
+		t.Fatalf("ArchiveLastResort = %v; want it refused until the run's final pass", err)
+	}
+	run, events, gaps, err := f.archivedWithoutKey(t)
+	must.OKf(t, err, "ArchiveWithoutKey")
 	if eventTypesOf(events) != "[4:RUN_FAILED]" || gapsOf(gaps) != "[1-3:PAYLOAD_KEY_UNAVAILABLE]" {
 		t.Fatalf("events = %s, gaps = %s; want one gap for all three and the close's own ending", eventTypesOf(events), gapsOf(gaps))
 	}
@@ -267,7 +300,7 @@ func TestArchiveFromHistory_AKeylessContinuedRunIsArchivedNow(t *testing.T) {
 // plaintext event and its record.
 func TestArchiveFromHistory_AKeylessRunsOneEvent(t *testing.T) {
 	plain := payloadcrypt.Unsealed()
-	f := newSealedArchiveFixture(t, []sealedPublish{{1, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, plain}}, nil, foreign)
+	f := newSealedArchiveFixture(t, []sealedPublish{{sequence: 1, typ: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, scope: plain}}, nil, foreign)
 	f.reader.WithPayloadKeys(f.keys)
 	run, events, gaps, err := f.archived(t, false)
 	must.OKf(t, err, "ArchiveFromHistory")
@@ -304,6 +337,51 @@ func FuzzDedupeSequence(f *testing.F) {
 		n := dedupeSequence(sealedArchiveRun, p)
 		if n < 0 || (n > 0 && fmt.Sprintf("%s#%d", sealedArchiveRun, n) != key) {
 			t.Fatalf("dedupeSequence(%q) = %d, not the key's own number", key, n)
+		}
+	})
+}
+
+// What bounds a gap of events that do not open is what the run itself
+// numbered: a publish of a number the archive already holds widens nothing,
+// a dedupe key past the events set aside is not believed, and a plaintext
+// event that does not decode is no gap but an error, even in a keyless run.
+func TestArchiveFromHistory_AGapIsBoundedByWhatTheRunNumbered(t *testing.T) {
+	logs := orkstackv1.EventType_EVENT_TYPE_TASK_LOG
+	created := orkstackv1.EventType_EVENT_TYPE_RUN_CREATED
+	for name, tc := range map[string]struct {
+		publishes []sealedPublish
+		events    string
+		gaps      string
+	}{
+		"a number the archive already holds": {
+			publishes: []sealedPublish{{sequence: 1, typ: created}, {sequence: 2, typ: logs},
+				{sequence: 2, typ: logs, scope: foreignScope}, {sequence: 3, typ: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED}},
+			events: "[1:RUN_CREATED 2:TASK_LOG 3:RUN_FAILED]", gaps: "[]",
+		},
+		"a dedupe key far past the events set aside": {
+			publishes: []sealedPublish{{sequence: 1, typ: created}, {sequence: 2, typ: logs, scope: foreignScope, dedupe: "ork-read#9223372036854775807"}},
+			events:    "[1:RUN_CREATED 3:RUN_FAILED]", gaps: "[2-2:PAYLOAD_UNREADABLE]",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSealedArchiveFixture(t, withForeign(t, tc.publishes), nil, nil)
+			f.store.highest = 0 // the bucket bounds nothing here
+			f.reader.WithPayloadKeys(f.keys)
+			_, events, gaps, err := f.archived(t, false)
+			must.OKf(t, err, "ArchiveFromHistory")
+			if got := eventTypesOf(events); got != tc.events {
+				t.Errorf("events = %s, want %s", got, tc.events)
+			}
+			if got := gapsOf(gaps); got != tc.gaps {
+				t.Errorf("gaps = %s, want %s", got, tc.gaps)
+			}
+		})
+	}
+	t.Run("a plaintext event that does not decode, in a keyless run", func(t *testing.T) {
+		f := newSealedArchiveFixture(t, []sealedPublish{{sequence: 1, typ: created, scope: payloadcrypt.Unsealed(), garbage: true}}, nil, foreign)
+		f.reader.WithPayloadKeys(f.keys)
+		if _, _, _, err := f.archived(t, false); err == nil {
+			t.Fatal("archived; want the decode's error")
 		}
 	})
 }

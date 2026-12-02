@@ -63,7 +63,7 @@ because something of it does not open. This holds for every run today
 | The archive sweep meets | It writes |
 |---|---|
 | events that do not open under the run's key | the archive now: every event that opened, its newest record from the bucket, and one gap line for the events that did not, reason `PAYLOAD_UNREADABLE` |
-| a run whose key no engine holds | nothing yet: the run is counted at risk with this cause, and the sweep logs it. At the run's last chance, before the cluster deletes it, it writes the archive from what is plaintext (who the run is, from its memo; its newest record, from the bucket) with one gap line, reason `PAYLOAD_KEY_UNAVAILABLE` |
+| a run whose key no engine holds | nothing yet, since another engine may hold the key: the run is counted at risk with this cause, and the sweep logs it. At the run's final pass, two cleanup intervals before the cluster deletes it, it writes the archive from what is plaintext (who the run is, from its memo; its newest record, from the bucket) with one gap line, reason `PAYLOAD_KEY_UNAVAILABLE` |
 | a run whose start does not open (`RUN_START_UNREADABLE`) | the archive now, from what is plaintext: its one event and its record, or, for a run that carried on into a new history, its newest record and one gap line, reason `RUN_START_UNREADABLE` |
 
 An evidence bundle of such a run names each gap, as for any gap

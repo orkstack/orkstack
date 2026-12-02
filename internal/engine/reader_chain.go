@@ -82,12 +82,22 @@ type scanState struct {
 	// readAsBase: the walk read the run from the base of such an execution.
 	readAsBase bool
 	// unread is the gap reason of events the archive's walk could not open
-	// and has not yet bounded (skipUnreadable), and unreadThrough the highest
-	// number their plaintext dedupe keys name. keyNotHeld: at its last
-	// chance, the run is archived without the key no engine holds.
+	// and has not yet bounded (skipUnreadable); unreadCount how many it set
+	// aside, unreadThrough the highest number their plaintext dedupe keys
+	// name, and unreadCarry that a carry did not open, so the numbers before
+	// this execution are unread too. withoutKey: the run's final pass, which
+	// archives it without the key no engine holds.
 	unread        string
+	unreadCount   int64
 	unreadThrough int64
-	keyNotHeld    bool
+	unreadCarry   bool
+	withoutKey    bool
+}
+
+// clearUnread forgets the events set aside: they are bounded, or have no
+// numbers left to claim.
+func (st *scanState) clearUnread() {
+	st.unread, st.unreadCount, st.unreadThrough, st.unreadCarry = "", 0, 0, false
 }
 
 // asBaseEnding is the close of an execution read as its base (endedAsBase).
@@ -123,13 +133,21 @@ func (st *scanState) noteSkipped(
 ) error {
 	first := st.lastSequence + 1
 	if through < first {
+		if st.tolerateLostSegments && st.unread != "" {
+			// The events set aside have no number left before this one.
+			slog.Error("archive: events of a run that do not open hold no number of their own; no gap is recorded for them",
+				"run_id", runID, "reason", st.unread, "set_aside", st.unreadCount)
+			st.clearUnread()
+		}
 		return nil
 	}
 	if st.tolerateLostSegments {
 		// Events set aside as unreadable are bounded by the next that opens.
 		reason := UnpublishedEventsReason
 		if st.unread != "" {
-			reason, st.unread, st.unreadThrough = st.unread, "", 0
+			reason = st.unread
+			logPayloadGap(runID, first, through, reason)
+			st.clearUnread()
 		}
 		st.gaps = append(st.gaps, EventGap{First: first, Last: through, Reason: reason})
 		return nil

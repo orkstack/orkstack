@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -21,7 +22,7 @@ const (
 	// key in hand, and never will.
 	PayloadUnreadableGapReason = "PAYLOAD_UNREADABLE: these events do not open under the run's key"
 	// PayloadKeyUnavailableGapReason: no engine holds the key the run is
-	// sealed under; written only at the run's last chance.
+	// sealed under; written only at the run's final pass.
 	PayloadKeyUnavailableGapReason = "PAYLOAD_KEY_UNAVAILABLE: no engine holds the key these events are sealed under"
 	// RunStartUnreadableGapReason: the run is keyless (its start is not its
 	// own), so nothing sealed of it is read.
@@ -31,22 +32,37 @@ const (
 // highestSnapshotStore is a snapshot store that can say the newest snapshot a
 // run has in the bucket, whose key is plaintext (artifacts.BlobRunSnapshotStore).
 type highestSnapshotStore interface {
-	HighestSnapshot(ctx context.Context, namespace, runID string) (int64, error)
-	SnapshotURI(namespace, runID string, sequence int64) (string, error)
+	HighestSnapshotURI(ctx context.Context, namespace, runID string) (int64, string, error)
+}
+
+// ArchiveWithoutKey archives a finished run at its final pass before the
+// cluster deletes it, as ArchiveLastResort does, and also one whose key no
+// engine holds: from what is plaintext, with a PAYLOAD_KEY_UNAVAILABLE gap
+// line for what is sealed. Before that pass such a run is an error matching
+// payloadcrypt.ErrEngineKeyMissing, so that an engine that lacks the file
+// writes no archive another could have written whole.
+func (h *HistoryArchiver) ArchiveWithoutKey(ctx context.Context, runID string) (unverified bool, err error) {
+	return h.archiveFromHistory(ctx, runID, true, true)
 }
 
 // unreadableReason is the gap reason for a payload of the run the archive walk
 // could not open, or "" where the failure is not one the gap rule covers: a
-// key that may yet be had, or bytes that are not sealed and do not decode.
+// key that may yet be had, or bytes that do not decode, which stay errors.
 func (st *scanState) unreadableReason(dc *runPayloads, err error) string {
 	switch {
 	case !st.forArchive || err == nil:
 		return ""
-	case st.keyNotHeld:
-		return PayloadKeyUnavailableGapReason
-	case dc.keyless != nil || errors.Is(err, payloadcrypt.ErrKeyless):
+	case errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+		if st.withoutKey {
+			return PayloadKeyUnavailableGapReason
+		}
+		return ""
+	case errors.Is(err, payloadcrypt.ErrKeyless):
 		return RunStartUnreadableGapReason
 	case errors.Is(err, payloadcrypt.ErrUnreadable):
+		if dc.keyless != nil {
+			return RunStartUnreadableGapReason
+		}
 		return PayloadUnreadableGapReason
 	}
 	return ""
@@ -54,25 +70,35 @@ func (st *scanState) unreadableReason(dc *runPayloads, err error) string {
 
 // skipUnreadable sets aside a publish whose event does not open, on the
 // archive's walk: its numbers become a gap, bounded by the next event that
-// opens or, at the end, by the run's newest snapshot (flushUnread). It reports
-// whether the publish was set aside.
+// opens or, at the end, by what the run numbered (flushUnread). It reports
+// whether the publish was set aside. A publish whose plaintext dedupe key
+// names a number the walk already passed is a repeat and claims nothing; a
+// key past every event set aside is not believed.
 func (st *scanState) skipUnreadable(dc *runPayloads, runID string, payloads []*commonpb.Payload, err error) bool {
 	reason := st.unreadableReason(dc, err)
 	if reason == "" {
 		return false
 	}
+	var n int64
+	if len(payloads) > 2 {
+		n = dedupeSequence(runID, payloads[2])
+	}
+	if n > 0 && n <= st.lastSequence {
+		return true
+	}
 	if st.unread == "" {
 		st.unread = reason
 	}
-	if len(payloads) > 2 {
-		st.unreadThrough = max(st.unreadThrough, dedupeSequence(runID, payloads[2]))
+	st.unreadCount++
+	if n > 0 && n <= st.lastSequence+st.unreadCount {
+		st.unreadThrough = max(st.unreadThrough, n)
 	}
 	return true
 }
 
 // dedupeSequence is the event number a publish's dedupe key names, which the
-// interpreter writes in plaintext ("<run id>#<sequence>"), or 0 for one that
-// names none of this run's.
+// interpreter writes in plaintext ("<run id>#<sequence>", payloadcrypt.PlainIn
+// in every publish), or 0 for one that names none of this run's.
 func dedupeSequence(runID string, p *commonpb.Payload) int64 {
 	if payloadcrypt.IsSealed(p) {
 		return 0
@@ -92,9 +118,11 @@ func dedupeSequence(runID string, p *commonpb.Payload) int64 {
 	return n
 }
 
-// flushUnread closes the gap of events set aside at the end of the archive's
-// walk: through the highest number they name, and through the run's newest
-// snapshot in the bucket, whose record the archive then takes. A store that
+// flushUnread closes the gap of what the archive's walk set aside, at the
+// run's close: the events through the highest number their dedupe keys name
+// (or, where none does, one number each), and, where a carry did not open,
+// every number through the run's newest snapshot in the bucket. The newest
+// snapshot past the events read is the record the archive takes. A store that
 // does not answer is an error: the archive is immutable, and the next pass
 // asks again.
 func (r *TemporalRunReader) flushUnread(ctx context.Context, runID string, st *scanState) error {
@@ -102,25 +130,43 @@ func (r *TemporalRunReader) flushUnread(ctx context.Context, runID string, st *s
 		return nil
 	}
 	projection := st.projection
-	last := max(st.unreadThrough, st.lastSequence+1)
-	if store, ok := r.snapshots.(highestSnapshotStore); ok {
+	last := st.unreadThrough
+	if last == 0 && st.unreadCount > 0 {
+		last = st.lastSequence + st.unreadCount
+	}
+	store, ok := r.snapshots.(highestSnapshotStore)
+	if !ok {
+		slog.Warn("archive: the snapshot store cannot name a run's newest record; the gap is bounded by the run's history alone",
+			"run_id", runID)
+	} else {
 		namespace := artifacts.ResolveNamespace(projection.run.GetNamespace())
-		highest, err := store.HighestSnapshot(ctx, namespace, runID)
+		highest, uri, err := store.HighestSnapshotURI(ctx, namespace, runID)
 		if err != nil {
 			return fmt.Errorf("engine: archive run %s: find its newest record: %w", runID, err)
 		}
-		if highest > st.lastSequence {
+		if st.unreadCarry {
 			last = max(last, highest)
-			uri, err := store.SnapshotURI(namespace, runID, highest)
-			if err != nil {
-				return fmt.Errorf("engine: archive run %s: name its newest record: %w", runID, err)
-			}
-			if uri != projection.snapshotURI {
-				projection.priorSnapshotURI, projection.snapshotURI = projection.snapshotURI, uri
-			}
+		}
+		if highest > st.lastSequence && uri != "" && uri != projection.snapshotURI {
+			projection.priorSnapshotURI, projection.snapshotURI = projection.snapshotURI, uri
 		}
 	}
+	if last <= st.lastSequence {
+		slog.Error("archive: events of a run that do not open hold no number of their own; no gap is recorded for them",
+			"run_id", runID, "reason", st.unread, "set_aside", st.unreadCount)
+		st.clearUnread()
+		return nil
+	}
+	logPayloadGap(runID, st.lastSequence+1, last, st.unread)
 	st.gaps = append(st.gaps, EventGap{First: st.lastSequence + 1, Last: last, Reason: st.unread})
-	st.lastSequence, st.unread, st.unreadThrough = last, "", 0
+	st.lastSequence = last
+	st.clearUnread()
 	return nil
+}
+
+// logPayloadGap says, once per gap, that a run is archived without events
+// that do not open.
+func logPayloadGap(runID string, first, last int64, reason string) {
+	slog.Warn("archive: a run is archived with a gap for events that do not open",
+		"run_id", runID, "first", first, "last", last, "reason", reason)
 }

@@ -97,6 +97,10 @@ type HistoryArchiver interface {
 	// verified now as just that, which unverified reports: the cluster is
 	// about to delete it, and no later pass may ask again.
 	ArchiveLastResort(ctx context.Context, runID string) (unverified bool, err error)
+	// ArchiveWithoutKey is ArchiveLastResort at a run's final pass that also
+	// archives a run whose key no engine holds, from what is plaintext, with
+	// a gap line for what is sealed (payload-encryption.md section 7).
+	ArchiveWithoutKey(ctx context.Context, runID string) (unverified bool, err error)
 }
 
 // ClusterRetention reads the cluster's own retention, which dates the risk.
@@ -124,6 +128,9 @@ type SweepResult struct {
 	// payload key no engine holds: each is archived, with a gap for what it
 	// cannot open, only at its last chance (payload-encryption.md section 7).
 	KeyUnavailable int
+	// ArchivedWithoutKey is how many of Archived were such runs, archived at
+	// their final pass with what is plaintext.
+	ArchivedWithoutKey int
 	// Expired is how many the cluster no longer held when this pass came to
 	// archive them: they were lost.
 	Expired int
@@ -344,7 +351,7 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 			if has {
 				return nil
 			}
-			s.archive(ctx, runID, closedAt, s.lastChance(closedAt, dated), &result, note, risk)
+			s.archive(ctx, runID, closedAt, dated, &result, note, risk)
 			return nil
 		})
 	if walkErr != nil {
@@ -386,10 +393,10 @@ func (s *Sweeper) sweepResumed(
 	case !run.closedAt.IsZero() && !run.closedAt.Before(s.now().Add(-s.config.Interval)):
 		// It closed a moment ago: its own terminal publish archives it.
 	case run.closedAt.IsZero():
-		s.archive(ctx, runID, listedAt, s.lastChance(listedAt, retention), result, note, risk)
+		s.archive(ctx, runID, listedAt, retention, result, note, risk)
 	default:
 		// The cluster deletes its newest execution, and what that holds, last.
-		s.archive(ctx, runID, run.closedAt, s.lastChance(run.closedAt, retention), result, note, risk)
+		s.archive(ctx, runID, run.closedAt, retention, result, note, risk)
 	}
 }
 
@@ -398,7 +405,7 @@ func (s *Sweeper) archive(
 	ctx context.Context,
 	runID string,
 	closedAt time.Time,
-	lastChance bool,
+	retention time.Duration,
 	result *SweepResult,
 	note func(error),
 	risk func(string, time.Time),
@@ -407,10 +414,19 @@ func (s *Sweeper) archive(
 	defer cancel()
 	var unverified bool
 	var err error
-	if lastChance {
+	if s.lastChance(closedAt, retention) {
 		unverified, err = s.history.ArchiveLastResort(runCtx, runID)
 	} else {
 		err = s.history.ArchiveFromHistory(runCtx, runID)
+	}
+	if errors.Is(err, payloadcrypt.ErrEngineKeyMissing) && s.finalPass(closedAt, retention) {
+		// No engine has held its key in time: archived from what is
+		// plaintext, with a gap line for what is sealed.
+		if unverified, err = s.history.ArchiveWithoutKey(runCtx, runID); err == nil {
+			result.ArchivedWithoutKey++
+			s.logger.Error("encrypted run archived without its key before the cluster deletes it: what is sealed is a gap in its archive",
+				"run_id", runID, "closed_at", closedAt)
+		}
 	}
 	switch {
 	case err == nil && unverified:
@@ -452,6 +468,18 @@ const sweepLastChance = 3
 // interval.
 func (s *Sweeper) lastChance(closedAt time.Time, retention time.Duration) bool {
 	return retention > 0 && !s.now().Before(closedAt.Add(max(retention-sweepLastChance*s.config.Interval, retention/2)))
+}
+
+// sweepFinalPass is how many cleanup intervals before the cluster deletes a
+// run its final pass begins: one whole pass to spare (payload-encryption.md
+// section 7).
+const sweepFinalPass = 2
+
+// finalPass reports whether the cluster deletes a run that closed at closedAt
+// within sweepFinalPass cleanup intervals: the pass that archives a run whose
+// key no engine holds, which no later pass can.
+func (s *Sweeper) finalPass(closedAt time.Time, retention time.Duration) bool {
+	return retention > 0 && !s.now().Before(closedAt.Add(max(retention-sweepFinalPass*s.config.Interval, retention/2)))
 }
 
 // clusterRetention reads the cluster's retention now, zero when it cannot. It

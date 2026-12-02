@@ -1279,7 +1279,7 @@ func (r *TemporalRunReader) scanWith(
 			}
 			execution = st.resetFrom
 			*st = scanState{projection: &runProjection{}, seen: map[int64]struct{}{},
-				tolerateLostSegments: st.tolerateLostSegments, forArchive: st.forArchive, lastResort: st.lastResort, readAsBase: true}
+				tolerateLostSegments: st.tolerateLostSegments, forArchive: st.forArchive, lastResort: st.lastResort, withoutKey: st.withoutKey, readAsBase: true}
 			continue
 		}
 		if st.stopped || successor == "" {
@@ -1464,17 +1464,22 @@ func (r *TemporalRunReader) scanExecution(
 			// switch that clears it.
 			projection.canceledBy, projection.cancelSeen = CanceledBy{}, false
 			if err := dc.holdStart(attrs); err != nil {
-				if !st.lastResort || !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {
+				if !st.withoutKey || !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {
 					return "", err
 				}
-				// Its last chance: archived from what is plaintext.
-				dc.keyless, st.keyNotHeld = err, true
+				// Its final pass: archived from what is plaintext.
+				slog.Error("archive: no engine holds the key of an encrypted run the cluster is about to delete; it is archived from what is plaintext",
+					"run_id", runID, "error", err)
+				dc.keyless = err
 			}
 			carry, err := decodeCarry(dc, attrs)
 			if reason := st.unreadableReason(dc, err); reason != "" {
 				// Its earlier histories are named by a carry that does not
 				// open: they are one gap, through its newest snapshot.
-				st.unread, carry, err = reason, nil, nil
+				if st.unread == "" {
+					st.unread = reason
+				}
+				st.unreadCarry, carry, err = true, nil, nil
 				st.carried = true
 			} else {
 				st.carried = carry != nil
