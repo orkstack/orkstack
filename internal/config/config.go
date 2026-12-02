@@ -169,6 +169,11 @@ var Schema = []Var{
 	// constants (ReadHeaderTimeout, MaxHeaderBytes). ORK_REQUEST_MAX_BYTES
 	// falls back to api.RequestMaxBytesFor(engine.orkflow_max_tasks), so it
 	// scales with the task ceiling, and cmd/ork refuses a value under that.
+	// The API listener's TLS (api.ListenerTLS): with a certificate the port
+	// serves HTTP/1.1 and HTTP/2 over TLS and no plaintext.
+	{Path: api.SettingTLSCertFile, Env: api.EnvTLSCertFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "empty serves plaintext; set with key_file"},
+	{Path: api.SettingTLSKeyFile, Env: api.EnvTLSKeyFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set with cert_file"},
+	{Path: api.SettingTLSClientCAFile, Env: api.EnvTLSClientCAFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set, a client certificate is requested, not required"},
 	{Path: "engine.http_idle_timeout", Env: "ORK_HTTP_IDLE_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultIdleTimeout)},
 	{Path: "engine.request_max_bytes", Env: "ORK_REQUEST_MAX_BYTES", Binaries: usesOrk, Kind: KindInt, Default: DerivedDefault,
 		DerivedNote: formatBytes(api.RequestBaseBytes) + " + " + formatBytes(api.RequestBytesPerTask) +

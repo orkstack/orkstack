@@ -49,6 +49,7 @@ import (
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/telemetry"
 	"github.com/orkstack/orkstack/internal/temporalconn"
+	"github.com/orkstack/orkstack/internal/tlsfiles"
 	"github.com/orkstack/orkstack/internal/webui"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
@@ -495,6 +496,26 @@ func composeMaxDepthFromEnv() (int32, error) {
 			"ORK_COMPOSE_MAX_DEPTH=%d is above the %d ceiling; it may only lower it", value, engine.MaxComposeDepth)
 	}
 	return value, nil
+}
+
+// apiListenerTLS reads the API listener's engine.tls.* settings, checks them
+// as boot does and builds its TLS: nil, plaintext, when no certificate is
+// set. With TLS on it watches the files for the process's life.
+func apiListenerTLS(ctx context.Context, sinks *telemetry.Sinks, logger *slog.Logger) (*api.ListenerTLS, error) {
+	settings, err := api.ListenerTLSSettingsFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	metrics, err := telemetry.NewTLSMetrics(sinks.Default(), logger)
+	if err != nil {
+		return nil, err
+	}
+	l, err := api.NewListenerTLS(settings, tlsfiles.Options{Logger: logger, Observer: metrics})
+	if err != nil || l == nil {
+		return nil, err
+	}
+	go l.Watch(ctx)
+	return l, nil
 }
 
 // temporalSecurity reads the connection's TLS and API key settings, checks
@@ -980,10 +1001,10 @@ func bindAndServe(server *http.Server, logger *slog.Logger, serverErr chan<- err
 	bound := ln.Addr().String()
 	logger.Info("api listener ready", "addr", bound)
 	go func() {
-		logger.Info("serving connect api (h2c), websocket bridge, webhooks and triggers",
-			"addr", bound, "webhooks", api.WebhookCollectionPath,
+		logger.Info("serving connect api, websocket bridge, webhooks and triggers",
+			"addr", bound, "tls", server.TLSConfig != nil, "webhooks", api.WebhookCollectionPath,
 			"triggers", api.TriggerInvokePath)
-		if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := api.Serve(server, ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 			return
 		}
@@ -2375,10 +2396,18 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	})
 	// The Host allowlist is outermost: a request it refuses reaches no route,
 	// the UI and the sockets included, and is not traced.
-	server := api.NewServerWith(cfg.httpAddr, cfg.listener.hosts.Guard(apiHandler(tcfg, sinks, mux), logger),
-		api.ServerOptions{IdleTimeout: cfg.listener.idleTimeout})
+	listenerTLS, err := apiListenerTLS(ctx, sinks, logger)
+	if err != nil {
+		return err
+	}
+	serverOptions := api.ServerOptions{IdleTimeout: cfg.listener.idleTimeout}
+	if listenerTLS != nil {
+		serverOptions.TLS = listenerTLS.Config
+	}
+	server := api.NewServerWith(cfg.httpAddr, cfg.listener.hosts.Guard(apiHandler(tcfg, sinks, mux), logger), serverOptions)
 	logger.Info("API listener",
 		"addr", cfg.httpAddr,
+		"tls", listenerTLS != nil,
 		"idle_timeout", cfg.listener.idleTimeout,
 		"request_max_bytes", cfg.listener.requestMaxBytes,
 		"allowed_hosts", cfg.listener.allowedHosts)

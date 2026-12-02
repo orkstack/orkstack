@@ -2,9 +2,11 @@ package api
 
 import (
 	"compress/gzip"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -434,6 +436,19 @@ func RequestMaxBytesFor(maxTasks int32) int64 {
 type ServerOptions struct {
 	// IdleTimeout is ORK_HTTP_IDLE_TIMEOUT; zero takes DefaultIdleTimeout.
 	IdleTimeout time.Duration
+	// TLS, when set, is the listener's TLS (ListenerTLS.Config): the server
+	// then serves HTTP/1.1 and HTTP/2 over TLS, and no plaintext.
+	TLS *tls.Config
+}
+
+// Serve serves server on ln: over TLS when the server has a TLS
+// configuration (ServerOptions.TLS), whose certificate it then takes from the
+// configuration rather than from files, and in plaintext otherwise.
+func Serve(server *http.Server, ln net.Listener) error {
+	if server.TLSConfig != nil {
+		return server.ServeTLS(ln, "", "")
+	}
+	return server.Serve(ln)
 }
 
 // NewServer is NewServerWith with every option at its default.
@@ -461,8 +476,13 @@ func NewServerWith(addr string, handler http.Handler, opts ServerOptions) *http.
 	}
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
-	protocols.SetUnencryptedHTTP2(true)
+	if opts.TLS != nil {
+		protocols.SetHTTP2(true)
+	} else {
+		protocols.SetUnencryptedHTTP2(true)
+	}
 	return &http.Server{
+		TLSConfig:         opts.TLS,
 		Addr:              addr,
 		Handler:           handler,
 		Protocols:         protocols,
