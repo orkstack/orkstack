@@ -60,7 +60,7 @@ def main():
             with open(ns_path, "w", encoding="utf-8") as f:
                 f.write(read_json(os.path.join(INPUT, "service.json"))["namespace"])
         if not os.path.exists(ns_path):
-            result({"schemaVersion": 1, "seq": 1, "ok": False, "error": {"class": "invalid", "code": "NO_SESSION_STATE"}})
+            result({"schemaVersion": 1, "seq": 1, "ok": False, "error": {"class": "invalid", "code": "NO_LOGIN_STATE"}})
             return
         with open(ns_path, encoding="utf-8") as f:
             namespace = f.read()

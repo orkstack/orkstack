@@ -81,7 +81,7 @@ func run() error {
 		}
 		ns, err := os.ReadFile(filepath.Join(state, "namespace"))
 		if err != nil {
-			return result(`{"schemaVersion":1,"seq":1,"ok":false,"error":{"class":"invalid","code":"NO_SESSION_STATE"}}`)
+			return result(`{"schemaVersion":1,"seq":1,"ok":false,"error":{"class":"invalid","code":"NO_LOGIN_STATE"}}`)
 		}
 		password := make([]byte, 18)
 		if _, err := rand.Read(password); err != nil {

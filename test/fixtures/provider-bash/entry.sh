@@ -2,8 +2,8 @@
 # The mandatory Bash provider fixture (docs/PROVIDER_CONTRACT.md, "A provider
 # in Bash"): one operation, files in, files out, an exit. Its "provider" is
 # the with: block: secrets keyed by the token's subject, and credentials it
-# makes up. A credential writes the session's namespace into the state mount
-# and a renew reads it back, which is how a test sees one session's state
+# makes up. A credential writes the login's namespace into the state mount
+# and a renew reads it back, which is how a test sees one login's state
 # reach its next operation and no other's. with.mode makes it misbehave, for
 # the Orker's failure paths.
 set -euo pipefail
@@ -55,7 +55,7 @@ case "$op" in
     answer "{\"schemaVersion\":1,\"seq\":1,\"ok\":true,\"lifetimeSeconds\":$lifetime,\"handle\":\"fixture/$count\",\"files\":[{\"name\":\"password\",\"secret\":true},{\"name\":\"namespace\",\"plain\":true}]}" ;;
   renew)
     if [ ! -s "$state/namespace" ]; then
-      answer '{"schemaVersion":1,"seq":1,"ok":false,"error":{"class":"invalid","code":"NO_SESSION_STATE"}}'
+      answer '{"schemaVersion":1,"seq":1,"ok":false,"error":{"class":"invalid","code":"NO_LOGIN_STATE"}}'
     else
       file file-01 "$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
       file file-02 "$(cat "$state/namespace")"
