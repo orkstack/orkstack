@@ -2,6 +2,7 @@ package eventsources
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,14 +21,20 @@ const (
 	InterfaceLabel = "org.orkstack.service.interface"
 	// ProfileEventSource is the profile a source image implements.
 	ProfileEventSource = "event-source"
+	// ProfileProvider is the profile a provider image implements
+	// (docs/PROVIDER_CONTRACT.md). It is named here beside the event
+	// source's because the labels are the family's, read by one reader.
+	ProfileProvider = "provider"
 	// MaxInterfaceLabelBytes bounds the packed interface.
 	MaxInterfaceLabelBytes = 64 << 10
 )
 
-// The contract and profile versions this release hosts.
+// The contract versions this release hosts, and each profile's versions.
 var (
 	supportedContracts = []int32{1}
 	supportedProfiles  = []int32{1}
+	// hostedProfiles is the closed set of profiles this release hosts.
+	hostedProfiles = map[string][]int32{ProfileEventSource: supportedProfiles, ProfileProvider: {1}}
 )
 
 // firstPartyNames are the names `uses:` reserves for the source images
@@ -64,32 +71,80 @@ func imageError(format string, args ...any) *Error {
 	return &Error{Reason: ReasonImageUnsupported, Field: "uses", Message: fmt.Sprintf(format, args...)}
 }
 
+// ProfileVersions is what an image's labels say of one profile: the
+// contract and profile versions it implements that this release hosts too,
+// highest first, and its packed interface when it carries one.
+type ProfileVersions struct {
+	Contracts    []int32
+	Profiles     []int32
+	Interface    string
+	HasInterface bool
+}
+
+// HostedProfileVersions is the versions of profile this release hosts, a
+// copy, and false for a profile it does not host. It is the one closed set
+// every reader of a profile's version asks.
+func HostedProfileVersions(profile string) ([]int32, bool) {
+	v, ok := hostedProfiles[profile]
+	return slices.Clone(v), ok
+}
+
+// ReadProfileLabels reads the family's labels of an image that must
+// implement profile: a contract version and a version of that profile this
+// release hosts. It refuses SERVICE_CONTRACT_UNSUPPORTED or
+// SERVICE_PROFILE_UNSUPPORTED; the interface is returned as it is, for the
+// profile to parse.
+func ReadProfileLabels(labels map[string]string, profile string) (ProfileVersions, error) {
+	v, e := readProfileLabels(labels, profile, "the image")
+	if e != nil {
+		return ProfileVersions{}, e
+	}
+	return v, nil
+}
+
+// readProfileLabels returns *Error, never a nil one wrapped in an error.
+func readProfileLabels(labels map[string]string, profile, what string) (ProfileVersions, *Error) {
+	hosted, known := hostedProfiles[profile]
+	if !known {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("this release hosts no profile %q", SafeText(profile, 64))}
+	}
+	var v ProfileVersions
+	contracts, ok := versions(labels[ContractLabel])
+	if !ok {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceContractUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image's %s label is missing or unreadable", ContractLabel)}
+	}
+	v.Contracts = common(contracts, supportedContracts)
+	if len(v.Contracts) == 0 {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceContractUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image implements Orker Service Contract %s; this release hosts %s", joinVersions(contracts), joinVersions(supportedContracts))}
+	}
+	name, rest, found := strings.Cut(labels[ProfileLabel], "/")
+	profiles, ok := versions(rest)
+	if !found || strings.TrimSpace(name) != profile || !ok {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image's %s label says %q; %s implements %s/1", ProfileLabel, SafeText(labels[ProfileLabel], 64), what, profile)}
+	}
+	v.Profiles = common(profiles, hosted)
+	if len(v.Profiles) == 0 {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image implements %s %s; this release hosts %s", profile, joinVersions(profiles), joinVersions(hosted))}
+	}
+	v.Interface, v.HasInterface = labels[InterfaceLabel]
+	return v, nil
+}
+
 // ReadServiceLabels reads a source image's labels: the contract and profile
 // versions it implements, of which this release must host one each, and
 // its interface, which must parse and declare what an image of its class
 // must.
 func ReadServiceLabels(labels map[string]string) (Image, error) {
-	var img Image
-	contracts, ok := versions(labels[ContractLabel])
-	if !ok {
-		return Image{}, imageError("%s: the image's %s label is missing or unreadable", ReasonServiceContractUnknown, ContractLabel)
+	v, e := readProfileLabels(labels, ProfileEventSource, "a source image")
+	if e != nil {
+		return Image{}, imageError("%s: %s", e.Reason, e.Message)
 	}
-	img.Contracts = common(contracts, supportedContracts)
-	if len(img.Contracts) == 0 {
-		return Image{}, imageError("%s: the image implements Orker Service Contract %s; this release hosts %s",
-			ReasonServiceContractUnknown, joinVersions(contracts), joinVersions(supportedContracts))
-	}
-	profile, rest, found := strings.Cut(labels[ProfileLabel], "/")
-	profiles, ok := versions(rest)
-	if !found || strings.TrimSpace(profile) != ProfileEventSource || !ok {
-		return Image{}, imageError("%s: the image's %s label says %q; a source image implements %s/1",
-			ReasonServiceProfileUnknown, ProfileLabel, SafeText(labels[ProfileLabel], 64), ProfileEventSource)
-	}
-	img.Profiles = common(profiles, supportedProfiles)
-	if len(img.Profiles) == 0 {
-		return Image{}, imageError("%s: the image implements %s %s; this release hosts %s",
-			ReasonServiceProfileUnknown, ProfileEventSource, joinVersions(profiles), joinVersions(supportedProfiles))
-	}
+	img := Image{Contracts: v.Contracts, Profiles: v.Profiles}
 	if raw, present := labels[InterfaceLabel]; present {
 		iface, err := ParseInterfaceLabel(raw)
 		if err != nil {

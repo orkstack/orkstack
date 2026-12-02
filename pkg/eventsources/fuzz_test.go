@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -257,4 +260,59 @@ func FuzzMessageMetadata(f *testing.F) {
 
 func protoEqual(a, b interface{ ProtoReflect() protoreflect.Message }) bool {
 	return proto.Equal(a, b)
+}
+
+// FuzzReadProfileLabels: any contract and profile label, for either hosted
+// profile, is read without a panic; a success names only versions this
+// release hosts, highest first, and a refusal names one of the two
+// SERVICE_*_UNSUPPORTED reasons.
+func FuzzReadProfileLabels(f *testing.F) {
+	for _, seed := range [][3]string{{"1", "provider/1", ProfileProvider}, {"1", "event-source/1", ProfileEventSource},
+		{"2, 1", "provider/1,3", ProfileProvider}, {"", "provider/", ProfileProvider}, {"1", "provider/1", "telemetry"},
+		{"0", "provider/-1", ProfileProvider}, {"1", "event-source/1", ProfileProvider}} {
+		f.Add(seed[0], seed[1], seed[2])
+	}
+	f.Fuzz(func(t *testing.T, contract, profileLabel, profile string) {
+		labels := map[string]string{ContractLabel: contract, ProfileLabel: profileLabel}
+		v, err := ReadProfileLabels(labels, profile)
+		if profile == ProfileEventSource {
+			// The source reader and the family's reader agree on every label.
+			img, srcErr := ReadServiceLabels(labels)
+			switch {
+			case (err == nil) != (srcErr == nil):
+				t.Fatalf("ReadProfileLabels = %v but ReadServiceLabels = %v", err, srcErr)
+			case err == nil && (!slices.Equal(img.Contracts, v.Contracts) || !slices.Equal(img.Profiles, v.Profiles)):
+				t.Fatalf("versions differ: %+v and %+v", v, img)
+			case err != nil && !strings.HasPrefix(srcErr.(*Error).Message, err.(*Error).Reason+": "):
+				t.Fatalf("refusals differ: %v and %v", err, srcErr)
+			}
+		}
+		if err != nil {
+			var e *Error
+			if !errors.As(err, &e) || (e.Reason != ReasonServiceContractUnknown && e.Reason != ReasonServiceProfileUnknown) {
+				t.Fatalf("refusal %v names no SERVICE_*_UNSUPPORTED reason", err)
+			}
+			return
+		}
+		name, _, _ := strings.Cut(profileLabel, "/")
+		if strings.TrimSpace(name) != profile {
+			t.Fatalf("label %q read as profile %q", profileLabel, profile)
+		}
+		hosted, _ := HostedProfileVersions(profile)
+		for _, list := range [][]int32{v.Contracts, v.Profiles} {
+			if len(list) == 0 || !sort.SliceIsSorted(list, func(i, j int) bool { return list[i] > list[j] }) {
+				t.Fatalf("versions %+v: empty or not highest first", v)
+			}
+		}
+		for _, c := range v.Contracts {
+			if !slices.Contains(supportedContracts, c) {
+				t.Fatalf("contract %d is not hosted", c)
+			}
+		}
+		for _, p := range v.Profiles {
+			if !slices.Contains(hosted, p) {
+				t.Fatalf("%s version %d is not hosted", profile, p)
+			}
+		}
+	})
 }
