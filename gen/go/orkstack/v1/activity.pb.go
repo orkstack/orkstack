@@ -5555,8 +5555,31 @@ type Orker struct {
 	EngineAttestor    string             `protobuf:"bytes,22,opt,name=engine_attestor,json=engineAttestor,proto3" json:"engine_attestor,omitempty"`
 	PrincipalId       string             `protobuf:"bytes,23,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
 	CredentialRefused *CredentialRefused `protobuf:"bytes,24,opt,name=credential_refused,json=credentialRefused,proto3" json:"credential_refused,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// identity_supported is whether this Orker serves task identity now.
+	IdentitySupported bool `protobuf:"varint,25,opt,name=identity_supported,json=identitySupported,proto3" json:"identity_supported,omitempty"`
+	// identity_unsupported_reason says why it does not; empty while
+	// identity_supported.
+	IdentityUnsupportedReason string `protobuf:"bytes,26,opt,name=identity_unsupported_reason,json=identityUnsupportedReason,proto3" json:"identity_unsupported_reason,omitempty"`
+	// identity_storage is where this Orker keeps identity token and
+	// credential files.
+	IdentityStorage IdentityStorage `protobuf:"varint,27,opt,name=identity_storage,json=identityStorage,proto3,enum=orkstack.v1.IdentityStorage" json:"identity_storage,omitempty"`
+	// store_scope is this Orker's verdict on its own storage credential;
+	// unspecified for an Orker that never ran the check.
+	StoreScope StoreScope `protobuf:"varint,28,opt,name=store_scope,json=storeScope,proto3,enum=orkstack.v1.StoreScope" json:"store_scope,omitempty"`
+	// store_scope_detail is the last round's result: the first prefix the
+	// credential reached, or the store's code for an unclear answer. It never
+	// holds a credential.
+	StoreScopeDetail string `protobuf:"bytes,29,opt,name=store_scope_detail,json=storeScopeDetail,proto3" json:"store_scope_detail,omitempty"`
+	// store_scope_confirmed_at is when a round of the scope check last ended
+	// scoped; unset when none has.
+	StoreScopeConfirmedAt *timestamppb.Timestamp `protobuf:"bytes,30,opt,name=store_scope_confirmed_at,json=storeScopeConfirmedAt,proto3" json:"store_scope_confirmed_at,omitempty"`
+	// results_scope is how far this Orker's storage credential reaches among
+	// results.
+	ResultsScope ResultsScope `protobuf:"varint,31,opt,name=results_scope,json=resultsScope,proto3,enum=orkstack.v1.ResultsScope" json:"results_scope,omitempty"`
+	// providers are the providers this Orker declares (ORK_PROVIDERS).
+	Providers     []*ProviderInfo `protobuf:"bytes,32,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Orker) Reset() {
@@ -5753,6 +5776,62 @@ func (x *Orker) GetPrincipalId() string {
 func (x *Orker) GetCredentialRefused() *CredentialRefused {
 	if x != nil {
 		return x.CredentialRefused
+	}
+	return nil
+}
+
+func (x *Orker) GetIdentitySupported() bool {
+	if x != nil {
+		return x.IdentitySupported
+	}
+	return false
+}
+
+func (x *Orker) GetIdentityUnsupportedReason() string {
+	if x != nil {
+		return x.IdentityUnsupportedReason
+	}
+	return ""
+}
+
+func (x *Orker) GetIdentityStorage() IdentityStorage {
+	if x != nil {
+		return x.IdentityStorage
+	}
+	return IdentityStorage_IDENTITY_STORAGE_UNSPECIFIED
+}
+
+func (x *Orker) GetStoreScope() StoreScope {
+	if x != nil {
+		return x.StoreScope
+	}
+	return StoreScope_STORE_SCOPE_UNSPECIFIED
+}
+
+func (x *Orker) GetStoreScopeDetail() string {
+	if x != nil {
+		return x.StoreScopeDetail
+	}
+	return ""
+}
+
+func (x *Orker) GetStoreScopeConfirmedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StoreScopeConfirmedAt
+	}
+	return nil
+}
+
+func (x *Orker) GetResultsScope() ResultsScope {
+	if x != nil {
+		return x.ResultsScope
+	}
+	return ResultsScope_RESULTS_SCOPE_UNSPECIFIED
+}
+
+func (x *Orker) GetProviders() []*ProviderInfo {
+	if x != nil {
+		return x.Providers
 	}
 	return nil
 }
@@ -8080,7 +8159,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"F\n" +
 	"\x10CordonOrkerInput\x12\x1a\n" +
 	"\bcordoned\x18\x01 \x01(\bR\bcordoned\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x97\t\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x85\r\n" +
 	"\x05Orker\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12\x12\n" +
 	"\x04pool\x18\x02 \x01(\tR\x04pool\x12\x19\n" +
@@ -8108,7 +8187,16 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x0fmetadata_probes\x18\x15 \x03(\v2\x1a.orkstack.v1.MetadataProbeR\x0emetadataProbes\x12'\n" +
 	"\x0fengine_attestor\x18\x16 \x01(\tR\x0eengineAttestor\x12!\n" +
 	"\fprincipal_id\x18\x17 \x01(\tR\vprincipalId\x12M\n" +
-	"\x12credential_refused\x18\x18 \x01(\v2\x1e.orkstack.v1.CredentialRefusedR\x11credentialRefused\"D\n" +
+	"\x12credential_refused\x18\x18 \x01(\v2\x1e.orkstack.v1.CredentialRefusedR\x11credentialRefused\x12-\n" +
+	"\x12identity_supported\x18\x19 \x01(\bR\x11identitySupported\x12>\n" +
+	"\x1bidentity_unsupported_reason\x18\x1a \x01(\tR\x19identityUnsupportedReason\x12G\n" +
+	"\x10identity_storage\x18\x1b \x01(\x0e2\x1c.orkstack.v1.IdentityStorageR\x0fidentityStorage\x128\n" +
+	"\vstore_scope\x18\x1c \x01(\x0e2\x17.orkstack.v1.StoreScopeR\n" +
+	"storeScope\x12,\n" +
+	"\x12store_scope_detail\x18\x1d \x01(\tR\x10storeScopeDetail\x12S\n" +
+	"\x18store_scope_confirmed_at\x18\x1e \x01(\v2\x1a.google.protobuf.TimestampR\x15storeScopeConfirmedAt\x12>\n" +
+	"\rresults_scope\x18\x1f \x01(\x0e2\x19.orkstack.v1.ResultsScopeR\fresultsScope\x127\n" +
+	"\tproviders\x18  \x03(\v2\x19.orkstack.v1.ProviderInfoR\tproviders\"D\n" +
 	"\x12EachArtifactSource\x12\x1a\n" +
 	"\bproducer\x18\x01 \x01(\tR\bproducer\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\xb8\x01\n" +
@@ -8592,43 +8680,48 @@ var file_orkstack_v1_activity_proto_depIdxs = []int32{
 	74,  // 114: orkstack.v1.Orker.service_host:type_name -> orkstack.v1.ServiceHost
 	65,  // 115: orkstack.v1.Orker.metadata_probes:type_name -> orkstack.v1.MetadataProbe
 	53,  // 116: orkstack.v1.Orker.credential_refused:type_name -> orkstack.v1.CredentialRefused
-	82,  // 117: orkstack.v1.EachLines.source:type_name -> orkstack.v1.ArtifactRef
-	82,  // 118: orkstack.v1.EachLines.index:type_name -> orkstack.v1.ArtifactRef
-	6,   // 119: orkstack.v1.EachLines.format:type_name -> orkstack.v1.EachLineFormat
-	82,  // 120: orkstack.v1.IndexEachLinesInput.source:type_name -> orkstack.v1.ArtifactRef
-	6,   // 121: orkstack.v1.IndexEachLinesInput.format:type_name -> orkstack.v1.EachLineFormat
-	82,  // 122: orkstack.v1.IndexEachLinesResult.index:type_name -> orkstack.v1.ArtifactRef
-	7,   // 123: orkstack.v1.IdentityRef.refresh:type_name -> orkstack.v1.RefreshPolicy
-	7,   // 124: orkstack.v1.CredentialRef.refresh:type_name -> orkstack.v1.RefreshPolicy
-	81,  // 125: orkstack.v1.CredentialRef.params:type_name -> orkstack.v1.CredentialRef.ParamsEntry
-	61,  // 126: orkstack.v1.IdentityContext.identities:type_name -> orkstack.v1.IdentityRef
-	62,  // 127: orkstack.v1.IdentityContext.credentials:type_name -> orkstack.v1.CredentialRef
-	64,  // 128: orkstack.v1.IdentityContext.grants:type_name -> orkstack.v1.IdentityGrant
-	9,   // 129: orkstack.v1.MetadataProbe.outcome:type_name -> orkstack.v1.MetadataProbeOutcome
-	11,  // 130: orkstack.v1.OrkerProfile.kind:type_name -> orkstack.v1.ProfileKind
-	67,  // 131: orkstack.v1.OrkerProfile.contracts:type_name -> orkstack.v1.OrkerProfileContract
-	85,  // 132: orkstack.v1.OrkerStopping.since:type_name -> google.protobuf.Timestamp
-	85,  // 133: orkstack.v1.OrkerStopping.grace_ends_at:type_name -> google.protobuf.Timestamp
-	16,  // 134: orkstack.v1.ProfileCordon.cause:type_name -> orkstack.v1.ProfileCordon.Cause
-	10,  // 135: orkstack.v1.ProfileCordon.reason:type_name -> orkstack.v1.ProfileCordonReason
-	85,  // 136: orkstack.v1.ProfileCordon.since:type_name -> google.protobuf.Timestamp
-	71,  // 137: orkstack.v1.ProfileRef.contracts:type_name -> orkstack.v1.ProfileContractPin
-	85,  // 138: orkstack.v1.RunContext.created_at:type_name -> google.protobuf.Timestamp
-	85,  // 139: orkstack.v1.RunContext.started_at:type_name -> google.protobuf.Timestamp
-	85,  // 140: orkstack.v1.RunContext.task_scheduled_at:type_name -> google.protobuf.Timestamp
-	85,  // 141: orkstack.v1.RunContext.run_deadline:type_name -> google.protobuf.Timestamp
-	75,  // 142: orkstack.v1.ServiceHost.profiles:type_name -> orkstack.v1.ServiceProfileVersions
-	18,  // 143: orkstack.v1.ServiceHost.max_request:type_name -> orkstack.v1.ResourceRequest
-	85,  // 144: orkstack.v1.ServiceHost.probed_at:type_name -> google.protobuf.Timestamp
-	18,  // 145: orkstack.v1.HostEventSourceInput.resources:type_name -> orkstack.v1.ResourceRequest
-	13,  // 146: orkstack.v1.HostEventSourceResult.end:type_name -> orkstack.v1.InstanceEnd
-	14,  // 147: orkstack.v1.HostEventSourceResult.class:type_name -> orkstack.v1.InstanceEndClass
-	85,  // 148: orkstack.v1.HostEventSourceResult.refused_since:type_name -> google.protobuf.Timestamp
-	149, // [149:149] is the sub-list for method output_type
-	149, // [149:149] is the sub-list for method input_type
-	149, // [149:149] is the sub-list for extension type_name
-	149, // [149:149] is the sub-list for extension extendee
-	0,   // [0:149] is the sub-list for field type_name
+	8,   // 117: orkstack.v1.Orker.identity_storage:type_name -> orkstack.v1.IdentityStorage
+	15,  // 118: orkstack.v1.Orker.store_scope:type_name -> orkstack.v1.StoreScope
+	85,  // 119: orkstack.v1.Orker.store_scope_confirmed_at:type_name -> google.protobuf.Timestamp
+	12,  // 120: orkstack.v1.Orker.results_scope:type_name -> orkstack.v1.ResultsScope
+	72,  // 121: orkstack.v1.Orker.providers:type_name -> orkstack.v1.ProviderInfo
+	82,  // 122: orkstack.v1.EachLines.source:type_name -> orkstack.v1.ArtifactRef
+	82,  // 123: orkstack.v1.EachLines.index:type_name -> orkstack.v1.ArtifactRef
+	6,   // 124: orkstack.v1.EachLines.format:type_name -> orkstack.v1.EachLineFormat
+	82,  // 125: orkstack.v1.IndexEachLinesInput.source:type_name -> orkstack.v1.ArtifactRef
+	6,   // 126: orkstack.v1.IndexEachLinesInput.format:type_name -> orkstack.v1.EachLineFormat
+	82,  // 127: orkstack.v1.IndexEachLinesResult.index:type_name -> orkstack.v1.ArtifactRef
+	7,   // 128: orkstack.v1.IdentityRef.refresh:type_name -> orkstack.v1.RefreshPolicy
+	7,   // 129: orkstack.v1.CredentialRef.refresh:type_name -> orkstack.v1.RefreshPolicy
+	81,  // 130: orkstack.v1.CredentialRef.params:type_name -> orkstack.v1.CredentialRef.ParamsEntry
+	61,  // 131: orkstack.v1.IdentityContext.identities:type_name -> orkstack.v1.IdentityRef
+	62,  // 132: orkstack.v1.IdentityContext.credentials:type_name -> orkstack.v1.CredentialRef
+	64,  // 133: orkstack.v1.IdentityContext.grants:type_name -> orkstack.v1.IdentityGrant
+	9,   // 134: orkstack.v1.MetadataProbe.outcome:type_name -> orkstack.v1.MetadataProbeOutcome
+	11,  // 135: orkstack.v1.OrkerProfile.kind:type_name -> orkstack.v1.ProfileKind
+	67,  // 136: orkstack.v1.OrkerProfile.contracts:type_name -> orkstack.v1.OrkerProfileContract
+	85,  // 137: orkstack.v1.OrkerStopping.since:type_name -> google.protobuf.Timestamp
+	85,  // 138: orkstack.v1.OrkerStopping.grace_ends_at:type_name -> google.protobuf.Timestamp
+	16,  // 139: orkstack.v1.ProfileCordon.cause:type_name -> orkstack.v1.ProfileCordon.Cause
+	10,  // 140: orkstack.v1.ProfileCordon.reason:type_name -> orkstack.v1.ProfileCordonReason
+	85,  // 141: orkstack.v1.ProfileCordon.since:type_name -> google.protobuf.Timestamp
+	71,  // 142: orkstack.v1.ProfileRef.contracts:type_name -> orkstack.v1.ProfileContractPin
+	85,  // 143: orkstack.v1.RunContext.created_at:type_name -> google.protobuf.Timestamp
+	85,  // 144: orkstack.v1.RunContext.started_at:type_name -> google.protobuf.Timestamp
+	85,  // 145: orkstack.v1.RunContext.task_scheduled_at:type_name -> google.protobuf.Timestamp
+	85,  // 146: orkstack.v1.RunContext.run_deadline:type_name -> google.protobuf.Timestamp
+	75,  // 147: orkstack.v1.ServiceHost.profiles:type_name -> orkstack.v1.ServiceProfileVersions
+	18,  // 148: orkstack.v1.ServiceHost.max_request:type_name -> orkstack.v1.ResourceRequest
+	85,  // 149: orkstack.v1.ServiceHost.probed_at:type_name -> google.protobuf.Timestamp
+	18,  // 150: orkstack.v1.HostEventSourceInput.resources:type_name -> orkstack.v1.ResourceRequest
+	13,  // 151: orkstack.v1.HostEventSourceResult.end:type_name -> orkstack.v1.InstanceEnd
+	14,  // 152: orkstack.v1.HostEventSourceResult.class:type_name -> orkstack.v1.InstanceEndClass
+	85,  // 153: orkstack.v1.HostEventSourceResult.refused_since:type_name -> google.protobuf.Timestamp
+	154, // [154:154] is the sub-list for method output_type
+	154, // [154:154] is the sub-list for method input_type
+	154, // [154:154] is the sub-list for extension type_name
+	154, // [154:154] is the sub-list for extension extendee
+	0,   // [0:154] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_activity_proto_init() }

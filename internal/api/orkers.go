@@ -206,6 +206,18 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	for _, cause := range described.GetProfileCordons() {
 		row.ProfileCordons = append(row.ProfileCordons, project(cause, profileCordonPublic))
 	}
+	row.IdentitySupported = described.GetIdentitySupported()
+	row.IdentityUnsupportedReason = described.GetIdentityUnsupportedReason()
+	row.IdentityStorage = described.GetIdentityStorage()
+	row.StoreScope = described.GetStoreScope()
+	row.StoreScopeDetail = described.GetStoreScopeDetail()
+	if at := described.GetStoreScopeConfirmedAt(); at != nil {
+		row.StoreScopeConfirmedAt = proto.CloneOf(at)
+	}
+	row.ResultsScope = described.GetResultsScope()
+	for _, provider := range described.GetProviders() {
+		row.Providers = append(row.Providers, project(provider, providerInfoPublic))
+	}
 	return row
 }
 
@@ -226,6 +238,10 @@ var (
 	orkerProfileContractControlOnly = map[string]bool{"identity_digest": true}
 	profileCordonPublic             = map[string]bool{"cause": true, "profile": true, "reason": true, "since": true}
 	profileCordonControlOnly        = map[string]bool{"detail": true}
+	// A provider is listed by what it is and the contracts it runs under;
+	// its settings stay in the Orker's configuration.
+	providerInfoPublic      = map[string]bool{"name": true, "type": true, "image_digest": true, "contracts": true}
+	providerInfoControlOnly = map[string]bool{}
 )
 
 // project is a copy of m holding only the fields public names.

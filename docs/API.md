@@ -3822,6 +3822,14 @@ Orker is one execution process, observed live.
 | `engine_attestor` | `string` | engine_attestor, principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. The listing shows `unknown` for an unset attestor. Not set by this release; set once Orker attestation ships. |
 | `principal_id` | `string` |  |
 | `credential_refused` | [`CredentialRefused`](#credentialrefused) |  |
+| `identity_supported` | `bool` | identity_supported is whether this Orker serves task identity now. |
+| `identity_unsupported_reason` | `string` | identity_unsupported_reason says why it does not; empty while identity_supported. |
+| `identity_storage` | [`IdentityStorage`](#identitystorage) | identity_storage is where this Orker keeps identity token and credential files. |
+| `store_scope` | [`StoreScope`](#storescope) | store_scope is this Orker's verdict on its own storage credential; unspecified for an Orker that never ran the check. |
+| `store_scope_detail` | `string` | store_scope_detail is the last round's result: the first prefix the credential reached, or the store's code for an unclear answer. It never holds a credential. |
+| `store_scope_confirmed_at` | `google.protobuf.Timestamp` | store_scope_confirmed_at is when a round of the scope check last ended scoped; unset when none has. |
+| `results_scope` | [`ResultsScope`](#resultsscope) | results_scope is how far this Orker's storage credential reaches among results. |
+| `providers` | repeated [`ProviderInfo`](#providerinfo) | providers are the providers this Orker declares (ORK_PROVIDERS). |
 
 ### OrkerProfile
 

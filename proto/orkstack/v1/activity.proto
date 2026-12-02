@@ -1282,6 +1282,34 @@ message Orker {
   string engine_attestor = 22;
   string principal_id = 23;
   CredentialRefused credential_refused = 24;
+
+  // The fields below are DescribeOrkerResult's, copied for each Orker so the
+  // inventory shows them per Orker (docs/TASK_IDENTITY.md). Each decides
+  // nothing here; they are unset for a row with unavailable_reason.
+
+  // identity_supported is whether this Orker serves task identity now.
+  bool identity_supported = 25;
+  // identity_unsupported_reason says why it does not; empty while
+  // identity_supported.
+  string identity_unsupported_reason = 26;
+  // identity_storage is where this Orker keeps identity token and
+  // credential files.
+  IdentityStorage identity_storage = 27;
+  // store_scope is this Orker's verdict on its own storage credential;
+  // unspecified for an Orker that never ran the check.
+  StoreScope store_scope = 28;
+  // store_scope_detail is the last round's result: the first prefix the
+  // credential reached, or the store's code for an unclear answer. It never
+  // holds a credential.
+  string store_scope_detail = 29;
+  // store_scope_confirmed_at is when a round of the scope check last ended
+  // scoped; unset when none has.
+  google.protobuf.Timestamp store_scope_confirmed_at = 30;
+  // results_scope is how far this Orker's storage credential reaches among
+  // results.
+  ResultsScope results_scope = 31;
+  // providers are the providers this Orker declares (ORK_PROVIDERS).
+  repeated ProviderInfo providers = 32;
 }
 
 // EachLineFormat is how a fan-out over an artifact's lines reads each line.

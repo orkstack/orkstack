@@ -722,6 +722,12 @@ a binding that is gone or a verdict that lapses ends support, logged at
 error. A credential that names no Orker, shared by a pool's Orkers
 (`orker_ids: any`), never serves it, and the engine records no result it
 hands over: give each such Orker a credential of its own.
+`ActivityService.ListOrkers` carries each Orker's own answer on its row:
+`identity_supported` with its reason, `identity_storage`, its storage
+credential's `store_scope` (with its detail and when it was last confirmed),
+`results_scope` and the `providers` it declares, to callers holding
+`orker.read`, as `DescribeOrker` does. A row of an Orker that did not answer
+carries none of them.
 The clock check is not yet part of the verdict. An Orker with no engine
 configured serves none. A submission of a run that holds an identity asks
 every uncordoned Orker of every pool the run, or any child it plans, runs a
