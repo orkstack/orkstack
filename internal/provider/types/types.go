@@ -5,6 +5,7 @@ package types
 import (
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/provider/aws"
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/internal/provider/vault"
 )
 
@@ -13,10 +14,12 @@ import (
 // runtime (AGENTS.md §5), never a plugin. To add a type, implement Type,
 // Provider and Session in internal/provider/<type>/, add one line here, and
 // pass providertest.Conformance (docs/PROVIDERS.md, "Adding a provider
-// type"). "image" (P17c) lands in its own change.
+// type"). "image" runs an operator's OCI image under the provider profile
+// (docs/PROVIDER_CONTRACT.md); it is still this one compiled-in type.
 func All() map[string]provider.Type {
 	return map[string]provider.Type{
 		aws.TypeName: aws.Type{},
 		"vault":      vault.Type{},
+		"image":      image.Type{},
 	}
 }

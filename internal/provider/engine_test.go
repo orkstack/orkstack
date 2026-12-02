@@ -1420,3 +1420,98 @@ func TestEngine_EveryCallSaysHowItEnded(t *testing.T) {
 		t.Fatalf("calls after the provider went down = %v; want the last one failed unavailable", calls[before:])
 	}
 }
+
+// violation is a provider image's answer that broke its contract.
+func violation(op string) error {
+	return &provider.Error{Class: provider.Unavailable, Op: op, Code: "SERVICE_CONTRACT_VIOLATION", Err: provider.ErrContractViolation}
+}
+
+// TestEngine_AContractViolationAtSetupEndsTheAttemptOnce: an answer that
+// broke its contract, before the task runs, fails the attempt
+// PROVIDER_CONTRACT_VIOLATION at once, not retried: the operator's image is
+// wrong, and asking again could not differ.
+func TestEngine_AContractViolationAtSetupEndsTheAttemptOnce(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	if err := r.engine.Open(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.p.Script("credential", violation("issue"))
+	err := r.engine.Issue(context.Background())
+	var f *provider.Failure
+	if !errors.As(err, &f) || f.Outcome != provider.OutcomeContractViolation || f.Retryable || !strings.Contains(f.Detail, "SERVICE_CONTRACT_VIOLATION") {
+		t.Fatalf("Issue = %v; want PROVIDER_CONTRACT_VIOLATION, not retried, naming the code", err)
+	}
+	if n := r.p.Issued(); n != 0 {
+		t.Errorf("%d credentials issued after a violation; it is asked once", n)
+	}
+}
+
+// TestEngine_AContractViolationAtARefreshEndsNothing: at a refresh, an
+// answer that broke its contract is not put in place and the credential is
+// asked for no more; the task goes on with what it holds, and a required
+// credential stops it only at expiry.
+func TestEngine_AContractViolationAtARefreshEndsNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.setup()
+	r.p.Script("credential", violation("issue"))
+	r.tickFor(13 * time.Minute)
+	r.notStopped()
+	if r.file("password") != "password-serial-0001-secret-0" {
+		t.Fatal("an answer that broke its contract replaced the credential")
+	}
+	if r.linesWith("refreshed no more") != 1 {
+		t.Errorf("no line said the credential is refreshed no more")
+	}
+	issued := r.p.Issued()
+	r.tickFor(10 * time.Minute)
+	if r.p.Issued() != issued {
+		t.Errorf("the loop asked again after a violation")
+	}
+	r.tickFor(10 * time.Minute)
+	if f, ok := r.stopped(); !ok || f.Reason != provider.ReasonCredentialRefreshFailed {
+		t.Fatalf("at expiry: %+v, %v; want CREDENTIAL_REFRESH_FAILED", f, ok)
+	}
+}
+
+// unusable is a provider image's credential that lives longer than its
+// max_lifetime: refused, and not to be asked for again.
+func unusable(op string) error {
+	return &provider.Error{Class: provider.Refused, Op: op, Code: "LIFETIME_OVER_MAX", Err: provider.ErrUnusableAnswer}
+}
+
+// TestEngine_AnUnusableAnswerAtSetupIsFinalAtOnce: an answer that cannot
+// be used fails the attempt by its class at once, CREDENTIAL_REFUSED for a
+// credential, without the wait that believes a refusal: asking again would
+// issue another such credential.
+func TestEngine_AnUnusableAnswerAtSetupIsFinalAtOnce(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	if err := r.engine.Open(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.p.Script("credential", unusable("issue"))
+	start := r.clock.Boot()
+	err := r.engine.Issue(context.Background())
+	var f *provider.Failure
+	if !errors.As(err, &f) || f.Reason != provider.ReasonCredentialRefused || r.clock.Boot() != start {
+		t.Fatalf("Issue = %v after %s; want CREDENTIAL_REFUSED at once", err, r.clock.Boot()-start)
+	}
+}
+
+// TestEngine_AnUnusableAnswerAtARefreshEndsNothing: at a refresh it is
+// not put in place, the credential is asked for no more, and the task goes
+// on until its expiry.
+func TestEngine_AnUnusableAnswerAtARefreshEndsNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.setup()
+	r.p.Script("credential", unusable("issue"))
+	r.tickFor(13 * time.Minute)
+	r.notStopped()
+	if r.linesWith("refreshed no more") != 1 {
+		t.Errorf("no line said the credential is refreshed no more")
+	}
+	issued := r.p.Issued()
+	r.tickFor(10 * time.Minute)
+	if r.p.Issued() != issued {
+		t.Errorf("the loop asked again after an unusable answer")
+	}
+}

@@ -441,6 +441,12 @@ func (e *Engine) setupEnded(ctx context.Context, last error, call Call, what str
 // setupAnswer decides what a failed call at setup does: wait and ask again,
 // or end the attempt.
 func (e *Engine) setupAnswer(confirm *RefusalConfirm, err error, call Call, attempt int, what string) (time.Duration, *Failure) {
+	if errors.Is(err, ErrContractViolation) {
+		return 0, &Failure{Outcome: OutcomeContractViolation, Detail: what + ": the provider's answer broke its contract: " + describe(err)}
+	}
+	if errors.Is(err, ErrUnusableAnswer) {
+		return 0, &Failure{Outcome: Classify(ClassOf(err), AtSetup, call), Detail: what + ": the provider's answer cannot be used: " + describe(err)}
+	}
 	class := ClassOf(err)
 	if class == Unavailable {
 		confirm.Observe(nil, time.Time{})
@@ -493,13 +499,30 @@ func (e *Engine) login(ctx context.Context, g *grantState) (Session, error) {
 // The limiter's slot is held until the call really returns, so an abandoned
 // call still counts against the bound. late, when not nil, receives a result
 // that arrived after the call was given up on.
+// callTimeout is the bound of one call to the named provider: its own, for
+// a provider that states one (CallBounder), else the Orker's.
+func (e *Engine) callTimeout(name string) time.Duration {
+	for _, g := range e.grants {
+		if g.grant.Provider.Name() != name {
+			continue
+		}
+		if b, ok := g.grant.Provider.(CallBounder); ok {
+			if d := b.CallTimeout(); d > 0 {
+				return d
+			}
+		}
+		break
+	}
+	return e.cfg.CallTimeout
+}
+
 func within[T any](ctx context.Context, e *Engine, provider string, call func(context.Context) (T, error), late func(T)) (T, error) {
 	var zero T
 	release, err := e.acquire(ctx, provider)
 	if err != nil {
 		return zero, err
 	}
-	callCtx, cancel := context.WithTimeout(ctx, e.cfg.CallTimeout)
+	callCtx, cancel := context.WithTimeout(ctx, e.callTimeout(provider))
 	type result struct {
 		v   T
 		err error
@@ -1274,6 +1297,11 @@ func (e *Engine) refreshFailed(c *credState, err error, what string) {
 	if refused, ok := tokenRefusal(err); ok {
 		e.refusedLocked(c, tokenOutcome(refused, e.cfg.Attempt.Instance), what+": the identity token was refused")
 		e.count(provider, "refused")
+		return
+	}
+	if errors.Is(err, ErrContractViolation) || errors.Is(err, ErrUnusableAnswer) {
+		e.unusableLocked(c, "the provider's answer cannot be put in place: "+describe(err))
+		e.count(provider, "unusable")
 		return
 	}
 	class := ClassOf(err)
