@@ -276,6 +276,9 @@ type session struct {
 	mu     sync.Mutex
 	logins []*login // the last is in use
 	closed bool
+	// issued are the certificates to revoke at the close, with
+	// revoke_issued.
+	issued []issued
 }
 
 func (s *session) current() (*login, error) {
@@ -401,6 +404,9 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 	}
 	if d.path == "" {
 		return s.loginCredential(ctx)
+	}
+	if d.write != "" {
+		return s.write(ctx, ref, d)
 	}
 	sent := s.p.now()
 	body, err := s.as(ctx, opIssue, http.MethodGet, d.path, nil)
@@ -606,6 +612,7 @@ func (s *session) Lifetime() time.Duration {
 func (s *session) Close(ctx context.Context) error {
 	s.closing.Lock()
 	defer s.closing.Unlock()
+	certErr := s.revokeAllIssued(ctx)
 	s.mu.Lock()
 	logins := s.logins
 	s.closed, s.logins = true, nil
@@ -627,5 +634,33 @@ func (s *session) Close(ctx context.Context) error {
 			}
 		}
 	}
+	if first == nil {
+		first = certErr
+	}
+	return first
+}
+
+// revokeAllIssued revokes, with revoke_issued, every certificate the session
+// issued, while its login can still act. One it could not revoke is logged by
+// its serial and kept, so a second Close tries it again while a login lives.
+func (s *session) revokeAllIssued(ctx context.Context) error {
+	s.mu.Lock()
+	certs := s.issued
+	s.issued = nil
+	s.mu.Unlock()
+	var first error
+	var kept []issued
+	for _, c := range certs {
+		if err := s.revokeIssued(ctx, c); err != nil {
+			slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", "its session closed", "mount", c.mount, "serial", c.serial, "error", err)
+			kept = append(kept, c)
+			if first == nil {
+				first = err
+			}
+		}
+	}
+	s.mu.Lock()
+	s.issued = append(kept, s.issued...)
+	s.mu.Unlock()
 	return first
 }
