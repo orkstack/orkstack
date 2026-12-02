@@ -1,9 +1,14 @@
 package authn
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/orkstack/orkstack/internal/jwt"
 )
 
 const k8sAttesting = `issuers:
@@ -132,6 +137,119 @@ func TestCheckAttesting(t *testing.T) {
 	} {
 		if err := CheckAttesting(tc.set, tc.ctx); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want an error naming %s", name, err, tc.want)
+		}
+	}
+}
+
+func attesting(t *testing.T, doc, name string) *Issuer {
+	t.Helper()
+	set, err := ParseIssuers([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := set.ByName(name)
+	return i
+}
+
+func pod(ns, name, uid string) map[string]any {
+	return map[string]any{"namespace": ns, "pod": map[string]any{"name": name, "uid": uid},
+		"serviceaccount": map[string]any{"name": "orker", "uid": "sa-1"}}
+}
+
+// TestPrincipal_Attestor: a pod-bound token is an attested principal of its
+// pod, with the per-pod principal and Orker ids; two pods of one account, and
+// two pods of one name with two uids, are two of each; a SPIFFE SVID's ids
+// come from its path under the prefix. Each token that does not attest is
+// refused, naming the rule.
+func TestPrincipal_Attestor(t *testing.T) {
+	cluster := attesting(t, k8sAttesting, "cluster")
+	const sa = "system:serviceaccount:orkstack-gpu:orker"
+	p, _, err := PrincipalFromClaims(cluster, verified(t, cluster, map[string]any{"sub": sa, "kubernetes.io": pod("orkstack-gpu", "orker-0", "6f1c")}), MethodJWT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Attestor != AttestsKubernetes || p.ID != "service:cluster:"+sa+"#6f1c" || p.OrkerID != "cluster/orkstack-gpu/orker-0/6f1c" {
+		t.Errorf("pod principal = %+v", p)
+	}
+	seen := map[string]bool{p.ID: true}
+	ids := map[string]bool{p.OrkerID: true}
+	for _, other := range []map[string]any{pod("orkstack-gpu", "orker-1", "7a2d"), pod("orkstack-gpu", "orker-0", "8b3e")} {
+		q, _, err := PrincipalFromClaims(cluster, verified(t, cluster, map[string]any{"sub": sa, "kubernetes.io": other}), MethodJWT)
+		if err != nil || seen[q.ID] || ids[q.OrkerID] {
+			t.Errorf("another pod: %+v %v", q, err)
+		}
+		seen[q.ID], ids[q.OrkerID] = true, true
+	}
+
+	spire := attesting(t, spireAttesting, "spire")
+	const id = "spiffe://orkers.acme.dev/orker/main/o1"
+	s, _, err := PrincipalFromClaims(spire, verified(t, spire, map[string]any{"sub": id}), MethodJWT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Attestor != AttestsSPIFFE || s.ID != "service:spire:"+id || s.OrkerID != "spire/main/o1" {
+		t.Errorf("svid principal = %+v", s)
+	}
+
+	long := strings.Repeat("p", 190)
+	for name, tc := range map[string]struct {
+		issuer *Issuer
+		claims map[string]any
+		want   string
+	}{
+		"no pod binding":             {cluster, map[string]any{"sub": sa, "kubernetes.io": map[string]any{"namespace": "orkstack-gpu"}}, "pod"},
+		"no kubernetes.io":           {cluster, map[string]any{"sub": sa}, "pod"},
+		"another namespace":          {cluster, map[string]any{"sub": sa, "kubernetes.io": pod("default", "orker-0", "6f1c")}, "pod_namespaces"},
+		"two audiences":              {cluster, map[string]any{"sub": sa, "aud": []string{"https://ork.acme.dev/orker", "vault"}, "kubernetes.io": pod("orkstack-gpu", "orker-0", "6f1c")}, "one audience"},
+		"an Orker id too long":       {cluster, map[string]any{"sub": sa, "kubernetes.io": pod("orkstack-gpu", long, "6f1c")}, "bytes"},
+		"an id outside the prefix":   {spire, map[string]any{"sub": "spiffe://orkers.acme.dev/other/o1"}, "spiffe_id_prefix"},
+		"an id under /ork/":          {spire, map[string]any{"sub": "spiffe://orkers.acme.dev/ork/ns/x"}, "spiffe_id_prefix"},
+		"a sub that is no SPIFFE ID": {spire, map[string]any{"sub": "orker-1"}, "SPIFFE ID"},
+		"the prefix alone":           {spire, map[string]any{"sub": "spiffe://orkers.acme.dev/orker/"}, "SPIFFE ID"},
+	} {
+		if _, _, err := PrincipalFromClaims(tc.issuer, verified(t, tc.issuer, tc.claims), MethodJWT); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want a refusal naming %q", name, err, tc.want)
+		}
+	}
+}
+
+// TestAuthenticate_StaticOrkerIDOfAnAttestedEntry: a static credential whose
+// Orker id begins with an attesting entry's name and "/" is refused at
+// authentication, so it never shares an attested Orker's control channel.
+// Control: another static Orker id is accepted.
+func TestAuthenticate_StaticOrkerIDOfAnAttestedEntry(t *testing.T) {
+	doc := k8sAttesting + `  ci:
+    issuer: https://ci.example
+    kind: service
+    dedicated: true
+    orker_id_claim: orker
+    audiences:
+      - orkstack
+    algorithms:
+      - ES256
+    max_lifetime: 10m
+`
+	set, err := ParseIssuers([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := newSigner(t)
+	keys, _ := jwt.StaticByThumbprint(signer.Public())
+	a := &Authenticator{Issuers: set, Keys: map[string]jwt.KeySource{"ci": keys}, Leeway: time.Minute, Now: func() time.Time { return now0 }}
+	for orker, refused := range map[string]bool{"cluster/orkstack-gpu/orker-0/6f1c": true, "edge-1": false, "clusterx/a": false} {
+		tok, err := signer.Sign("JWT", map[string]any{"iss": "https://ci.example", "sub": "build", "aud": "orkstack",
+			"iat": now0.Unix(), "exp": now0.Add(time.Minute).Unix(), "orker": orker})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/x", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		p, err := a.Authenticate(context.Background(), Request{HTTP: req})
+		if refused != (err != nil) {
+			t.Errorf("Orker id %q: %+v, %v; refused %v", orker, p, err, refused)
+		}
+		if refused && (err == nil || !strings.Contains(err.Error(), `"cluster/"`)) {
+			t.Errorf("Orker id %q: the refusal does not name the attested ids: %v", orker, err)
 		}
 	}
 }

@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/task"
 )
 
 // Attestor is the closed set of attestors whose own tokens an issuer's may be
@@ -199,4 +202,58 @@ func CheckAttesting(set Issuers, c AttestingContext) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// attest holds a verified token of an attesting issuer to its kind's row of
+// §3.3 and sets the attested principal's ids on p: a pod's own principal
+// (`service:<entry>:<sub>#<pod uid>`) and Orker id
+// (`<entry>/<namespace>/<pod>/<uid>`), or an SVID's principal and the Orker
+// id of its path under the prefix. A token that does not attest has no other
+// use at that issuer, so it is refused.
+func attest(i *Issuer, c *jwt.Claims, p *Principal) error {
+	if len(c.Audience) != 1 || c.Audience[0] != i.Audiences[0] {
+		return fmt.Errorf("%w: an attested token carries exactly one audience, %q", ErrClaims, i.Audiences[0])
+	}
+	switch i.Attests {
+	case AttestsKubernetes:
+		ns, okNS := single(c, "kubernetes.io", "namespace")
+		name, okName := single(c, "kubernetes.io", "pod", "name")
+		uid, okUID := single(c, "kubernetes.io", "pod", "uid")
+		if !okNS || !okName || !okUID {
+			return fmt.Errorf("%w: the token is bound to no pod (kubernetes.io.pod.name and .uid, and kubernetes.io.namespace)", ErrClaims)
+		}
+		if !slices.Contains(i.PodNamespaces, ns) {
+			return fmt.Errorf("%w: the pod's namespace %q is not in the issuer's pod_namespaces", ErrClaims, ns)
+		}
+		p.ID = ServiceID(i.Name, c.Subject) + "#" + uid
+		p.OrkerID = i.Name + "/" + ns + "/" + name + "/" + uid
+	case AttestsSPIFFE:
+		if _, _, err := parseSPIFFEID(c.Subject, false); err != nil {
+			return fmt.Errorf("%w: sub is no SPIFFE ID: %v", ErrClaims, err)
+		}
+		under, ok := strings.CutPrefix(c.Subject, i.SPIFFEIDPrefix)
+		if !ok || under == "" {
+			return fmt.Errorf("%w: the SPIFFE ID is not under the issuer's spiffe_id_prefix", ErrClaims)
+		}
+		p.OrkerID = i.Name + "/" + under
+	}
+	if err := checkID(p.ID); err != nil {
+		return fmt.Errorf("%w: %v", ErrClaims, err)
+	}
+	if err := task.ValidOrkerID(p.OrkerID); err != nil {
+		return fmt.Errorf("%w: the derived Orker id: %v", ErrClaims, err)
+	}
+	p.Attestor = i.Attests
+	return nil
+}
+
+// AttestingEntryOf returns the attesting issuer whose Orker ids orkerID's
+// form is: it begins with that entry's name and "/".
+func (s Issuers) AttestingEntryOf(orkerID string) (string, bool) {
+	entry, _, ok := strings.Cut(orkerID, "/")
+	if !ok {
+		return "", false
+	}
+	i, found := s.byName[entry]
+	return entry, found && i.Attests != ""
 }

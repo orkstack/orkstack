@@ -52,6 +52,9 @@ type Principal struct {
 	Claims  map[string]string // only the issuer's listed claims
 	Signin  string            // the sign-in's public id, for a cookie
 	OrkerID string            // the one Orker this credential names; empty otherwise
+	// Attestor is the attestor whose own token the credential was (an
+	// attesting issuer's, e63-design.md §3.3); empty for every other.
+	Attestor Attestor
 	// Expires is when the credential stops being valid; zero when it does
 	// not say. An open stream is closed then.
 	Expires time.Time

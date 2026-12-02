@@ -50,6 +50,11 @@ func PrincipalFromClaims(i *Issuer, c *jwt.Claims, method string) (p *Principal,
 	} else {
 		p.ID = UserID(i.Name, username)
 	}
+	if i.Attests != "" {
+		if err := attest(i, c, p); err != nil {
+			return nil, false, err
+		}
+	}
 	if err := checkID(p.ID); err != nil {
 		return nil, false, fmt.Errorf("%w: %v", ErrClaims, err)
 	}
@@ -82,7 +87,7 @@ func PrincipalFromClaims(i *Issuer, c *jwt.Claims, method string) (p *Principal,
 		}
 	}
 
-	if len(i.OrkerIDClaim) > 0 {
+	if len(i.OrkerIDClaim) > 0 && i.Attests == "" {
 		values, ok := c.Strings(i.OrkerIDClaim...)
 		if ok && len(values) == 1 && values[0] != "" && len(values[0]) <= MaxIDBytes {
 			p.OrkerID = values[0]
@@ -93,8 +98,8 @@ func PrincipalFromClaims(i *Issuer, c *jwt.Claims, method string) (p *Principal,
 
 // single returns a claim that holds exactly one non-empty string by the
 // matching rule of jwt.Claims.Strings.
-func single(c *jwt.Claims, name string) (string, bool) {
-	values, ok := c.Strings(name)
+func single(c *jwt.Claims, path ...string) (string, bool) {
+	values, ok := c.Strings(path...)
 	if !ok || len(values) != 1 || values[0] == "" {
 		return "", false
 	}

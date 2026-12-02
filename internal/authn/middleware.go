@@ -277,8 +277,21 @@ func (a *Authenticator) needsBody(r *http.Request) bool {
 
 // Authenticate verifies the request's credential. No credential is
 // ErrNoCredential; a credential presented and refused is a *Refusal, and
-// never falls through to another method.
+// never falls through to another method. A static credential whose Orker id
+// is an attesting entry's (e63-design.md §3.3) is refused: no static Orker
+// shares an attested one's control channel.
 func (a *Authenticator) Authenticate(ctx context.Context, req Request) (*Principal, error) {
+	p, err := a.authenticate(ctx, req)
+	if err != nil || p.Attestor != "" || p.OrkerID == "" {
+		return p, err
+	}
+	if entry, ok := a.Issuers.AttestingEntryOf(p.OrkerID); ok {
+		return nil, &Refusal{Err: fmt.Errorf("the credential names Orker %q, an id of the issuer %q's attested Orkers (%q); a static credential never does", p.OrkerID, entry, entry+"/")}
+	}
+	return p, nil
+}
+
+func (a *Authenticator) authenticate(ctx context.Context, req Request) (*Principal, error) {
 	token, err := bearer(req.HTTP)
 	if err != nil {
 		return nil, &Refusal{Err: err}
