@@ -16,6 +16,9 @@ import (
 // sleep takes whole seconds, and this is 68 years.
 func holderCommand() []string { return []string{"sleep", strconv.Itoa(1<<31 - 1)} }
 
+// holderMount is where a holder binds the volume it holds.
+const holderMount = "/held"
+
 // holderSpec is the container that keeps a provider session's state volume
 // mounted between the session's operations (provider-contract.md D1).
 //
@@ -39,7 +42,7 @@ func holderSpec(volume string, labels map[string]string) ContainerSpec {
 		Command:             holderCommand(),
 		WorkDir:             "/",
 		Network:             NetworkNone,
-		StateVolume:         &StateVolumeMount{Name: volume, Destination: "/state", ReadOnly: true},
+		Volumes:             []StateVolumeMount{{Name: volume, Destination: holderMount, ReadOnly: true}},
 		CPUs:                "0.05",
 		Memory:              "8Mi",
 		PidsLimit:           4,
@@ -69,8 +72,13 @@ type stateRuntime interface {
 	ContainerPid(ctx context.Context, id ContainerID) (int, error)
 }
 
-// stateOpen is what opening a session's state mount takes.
+// stateOpen is what opening a session's state mount, or an operation's
+// answer mount (D1a), takes.
 type stateOpen struct {
+	// Kind names the volume, ork-<kind>-…: "state" (the default) or "answer".
+	Kind string
+	// Inodes bounds its files; zero is the state mount's 64.
+	Inodes int
 	// OrkerID labels the volume and its holder, which is how the boot reap
 	// and the container count find them.
 	OrkerID string
@@ -104,6 +112,13 @@ func openStateMount(ctx context.Context, rt stateRuntime, o stateOpen) (_ *state
 	if o.OrkerID == "" || o.Bytes <= 0 {
 		return nil, errors.New("a state volume is labelled with its Orker and has a size")
 	}
+	kind, inodes := o.Kind, o.Inodes
+	if kind == "" {
+		kind = "state"
+	}
+	if inodes == 0 {
+		inodes = stateInodes
+	}
 	var suffix [8]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
 		return nil, fmt.Errorf("name a state volume: %w", err)
@@ -113,8 +128,8 @@ func openStateMount(ctx context.Context, rt stateRuntime, o stateOpen) (_ *state
 		labels = map[string]string{}
 	}
 	labels["ork.orker"] = o.OrkerID
-	m := &stateMount{rt: rt, owe: o.Owe, volume: "ork-state-" + hex.EncodeToString(suffix[:])}
-	spec := StateVolumeSpec{Bytes: o.Bytes, Inodes: stateInodes, UID: os.Getuid(), GID: os.Getgid()}
+	m := &stateMount{rt: rt, owe: o.Owe, volume: "ork-" + kind + "-" + hex.EncodeToString(suffix[:])}
+	spec := StateVolumeSpec{Bytes: o.Bytes, Inodes: inodes, UID: os.Getuid(), GID: os.Getgid()}
 	if err := rt.CreateStateVolume(ctx, m.volume, spec, labels); err != nil {
 		// One whose create was not answered may yet be made: it carries the
 		// Orker's label, so the boot reap removes it.
@@ -147,6 +162,10 @@ func openStateMount(ctx context.Context, rt stateRuntime, o stateOpen) (_ *state
 // Volume is the state volume's name, which each operation's container
 // binds.
 func (m *stateMount) Volume() string { return m.volume }
+
+// Holder is the container that holds the volume mounted, whose root the
+// Orker reads an answer volume through (D1a).
+func (m *stateMount) Holder() ContainerID { return m.holder }
 
 // Alive reports, before an operation binds the volume, that its holder
 // still runs. One that is gone took the state with it (errStateLost): the

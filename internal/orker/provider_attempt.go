@@ -24,6 +24,7 @@ import (
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // credentialsMountPath is where a task's credentials are in its container.
@@ -60,6 +61,13 @@ func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 			if on {
 				info.AwsSessionTags.Keys = slices.Clone(artifacts.SessionTagKeys)
 			}
+		}
+		if ip, ok := p.(*image.Provider); ok {
+			// The image, by digest, and the provider profile's versions this
+			// Orker runs it under (docs/PROVIDER_CONTRACT.md, "Versioning").
+			info.ImageDigest = ip.Image()
+			hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
+			info.Contracts = hosted
 		}
 		out = append(out, info)
 	}
@@ -271,6 +279,7 @@ func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, 
 	}
 	pa.engine = engine
 	pa.log = mask.attemptLog()
+	pa.log.CheckImage = func(ctx context.Context, uses string) error { return d.checkProviderImage(ctx, in, uses) }
 	budget, cancel := context.WithDeadline(image.WithAttempt(ctx, pa.log), deadline)
 	defer cancel()
 	if err := engine.Open(budget); err != nil {

@@ -56,6 +56,10 @@ type AttemptLog struct {
 	// IsSecret reports whether text is, or holds, one of the attempt's own
 	// secret values, which a handle must never be.
 	IsSecret func(text string) bool
+	// CheckImage judges the provider's image against the policy the run
+	// pinned at submit, at every operation (provider-contract.md D4); nil
+	// for a run that pinned none.
+	CheckImage func(ctx context.Context, image string) error
 }
 
 type attemptKey struct{}
@@ -122,6 +126,9 @@ type Operation struct {
 	// last; Token and Ciphertext are sensitive steps.
 	Token, Ciphertext Sensitive
 	Grant, Request    []byte
+	// Mask is the attempt's masker, for what the Orker logs of a helper's
+	// output (D6).
+	Mask func(string) string
 }
 
 // ContextValues are what the provider profile puts in service.json.
@@ -369,6 +376,14 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 	fail := func(class provider.Class, code string, err error) error {
 		return &provider.Error{Class: class, Op: op, Code: code, Err: err}
 	}
+	if s.log.CheckImage != nil {
+		if err := s.log.CheckImage(ctx, s.p.image); err != nil {
+			// The run's own policy refuses the operator's image: no attempt of
+			// this run could differ.
+			return Result{}, nil, false, &provider.Error{Class: provider.Unavailable, Op: op, Code: "IMAGE_NOT_PERMITTED",
+				Err: fmt.Errorf("%w: %v", provider.ErrContractViolation, err)}
+		}
+	}
 	if err := s.state.Alive(ctx); err != nil {
 		return Result{}, nil, false, fail(provider.Unavailable, "STATE_LOST", err)
 	}
@@ -396,7 +411,7 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 			return Result{}, nil, false, fail(provider.Unavailable, "TRACE_UNSTORED", err)
 		}
 	}
-	operation := Operation{Provider: s.p, State: s.state.Volume(), Token: Sensitive(token), Grant: s.grant, Ciphertext: Sensitive(ref.Ciphertext), Request: request,
+	operation := Operation{Provider: s.p, State: s.state.Volume(), Token: Sensitive(token), Grant: s.grant, Ciphertext: Sensitive(ref.Ciphertext), Request: request, Mask: s.log.Mask,
 		Context: ContextValues{Namespace: s.who.Namespace, RunID: s.who.RunID, Task: s.who.TaskID, Attempt: s.who.Attempt, Operation: n, RetryOf: retryOf,
 			Limits: s.p.limits()}}
 	var (

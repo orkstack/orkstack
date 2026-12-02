@@ -100,13 +100,17 @@ func TestVerifyStateVolume(t *testing.T) {
 // mount options of the caller's choosing is refused.
 func TestSpec_StateVolumeMount(t *testing.T) {
 	spec := validSpec()
-	spec.StateVolume = &StateVolumeMount{Name: "ork-state-a1b2", Destination: "/orkstack/service/state"}
+	spec.Volumes = []StateVolumeMount{{Name: "ork-state-a1b2", Destination: "/orkstack/service/state"}, {Name: "ork-answer-c3", Destination: "/orkstack/service/answer"}}
 	flags, err := dockerContainerFlags(spec, "ork-op", dockerDialect)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if line := strings.Join(flags, " "); !strings.Contains(line, "--mount type=volume,source=ork-state-a1b2,destination=/orkstack/service/state,volume-nocopy") {
-		t.Fatalf("no state mount: %s", line)
+	line := strings.Join(flags, " ")
+	for _, want := range []string{"--mount type=volume,source=ork-state-a1b2,destination=/orkstack/service/state,volume-nocopy",
+		"--mount type=volume,source=ork-answer-c3,destination=/orkstack/service/answer,volume-nocopy"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("lacks %q: %s", want, line)
+		}
 	}
 	podman := dialect{cli: CLIPodman, engine: CLIPodman}
 	if got := podman.stateVolumeMount(StateVolumeMount{Name: "ork-state-a", Destination: "/s", ReadOnly: true}); got != "type=volume,source=ork-state-a,destination=/s,nocopy,readonly" {
@@ -117,9 +121,10 @@ func TestSpec_StateVolumeMount(t *testing.T) {
 		{Name: "other", Destination: "/s"},
 		{Name: "ork-state-a", Destination: "s"},
 		{Name: "ork-state-a", Destination: "/s,volume-opt=x"},
+		{Name: "ork-other-a", Destination: "/s"},
 	} {
 		spec := validSpec()
-		spec.StateVolume = &bad
+		spec.Volumes = []StateVolumeMount{bad}
 		if _, err := dockerContainerFlags(spec, "ork-op", dockerDialect); err == nil {
 			t.Errorf("%+v rendered", bad)
 		}
@@ -139,8 +144,8 @@ func TestHolderSpec(t *testing.T) {
 		t.Errorf("network %q", spec.Network)
 	case len(spec.Env) != 0 || len(spec.Mounts) != 0:
 		t.Errorf("given env %v or mounts %v", spec.Env, spec.Mounts)
-	case spec.StateVolume == nil || spec.StateVolume.Name != "ork-state-a1b2" || !spec.StateVolume.ReadOnly:
-		t.Errorf("state %+v", spec.StateVolume)
+	case len(spec.Volumes) != 1 || spec.Volumes[0].Name != "ork-state-a1b2" || !spec.Volumes[0].ReadOnly:
+		t.Errorf("volumes %+v", spec.Volumes)
 	case spec.Labels["ork.orker"] != "o-1" || spec.Labels[StateHolderLabel] != "ork-state-a1b2":
 		t.Errorf("labels %v", spec.Labels)
 	case !spec.RunAsOrker || !spec.NoSwap || !spec.NoCoreDumps || spec.PidsLimit > 4:
@@ -226,8 +231,8 @@ func TestStateMount_Lifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !stateVolumeNamePattern.MatchString(m.Volume()) || rt.holder.StateVolume.Name != m.Volume() {
-		t.Fatalf("volume %q, holder %+v", m.Volume(), rt.holder.StateVolume)
+	if !stateVolumeNamePattern.MatchString(m.Volume()) || rt.holder.Volumes[0].Name != m.Volume() {
+		t.Fatalf("volume %q, holder %+v", m.Volume(), rt.holder.Volumes)
 	}
 	if rt.holder.Labels["ork.orker"] != "o-1" || rt.holder.Labels["ork.provider"] != "gcp" {
 		t.Fatalf("holder labels %v", rt.holder.Labels)

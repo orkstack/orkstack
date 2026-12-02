@@ -664,7 +664,7 @@ func (a *Activities) probed(r servicehost.ProbeResult, at time.Time) {
 // listener (host:port, "" for none) and cluster the cluster frontend's
 // address, which the probe asks about.
 func (a *Activities) RunReachProbes(ctx context.Context, adminAddr, cluster string) {
-	if !a.sourceHost.HostsSources() {
+	if !a.hostsServices() {
 		return
 	}
 	adminPort := addressPort(adminAddr)

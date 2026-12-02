@@ -687,11 +687,13 @@ func dockerContainerFlags(spec ContainerSpec, name string, spoken dialect) ([]st
 	for _, key := range sortedKeys(spec.Env) {
 		args = append(args, "--env", key+"="+spec.Env[key])
 	}
-	if v := spec.StateVolume; v != nil {
-		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) {
-			return nil, errors.New("create container: a state volume is named ork-state-… and bound at a plain absolute path")
+	destinations := map[string]bool{}
+	for _, v := range spec.Volumes {
+		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) || destinations[v.Destination] {
+			return nil, errors.New("create container: a provider volume is named ork-state-… or ork-answer-… and bound at a plain absolute path of its own")
 		}
-		args = append(args, "--mount", spoken.stateVolumeMount(*v))
+		destinations[v.Destination] = true
+		args = append(args, "--mount", spoken.stateVolumeMount(v))
 	}
 	for _, m := range spec.Mounts {
 		if err := checkMount(m); err != nil {
@@ -2785,9 +2787,11 @@ const (
 	StateHolderLabel = "ork.state.volume"
 )
 
-// stateVolumeNamePattern is a state volume's name: the Orker makes it, so
-// it holds no character a mount's option list or the CLI could read as more.
-var stateVolumeNamePattern = regexp.MustCompile(`^ork-state-[a-z0-9-]{1,100}$`)
+// stateVolumeNamePattern is a provider volume's name, a session's state
+// (ork-state-…) or an operation's answer (ork-answer-…): the Orker makes it,
+// so it holds no character a mount's option list or the CLI could read as
+// more.
+var stateVolumeNamePattern = regexp.MustCompile(`^ork-(state|answer)-[a-z0-9-]{1,100}$`)
 
 // stateVolumeArgs is `volume create` for a provider session's state mount
 // (provider-contract.md D1): a tmpfs of the local driver, bounded in bytes

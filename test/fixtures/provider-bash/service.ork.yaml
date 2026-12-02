@@ -1,0 +1,16 @@
+apiVersion: orkstack/v1
+kind: ServiceInterface
+profile: provider
+with:
+  secrets:
+    type: object
+  lifetimeSeconds:
+    type: number
+    default: 3600
+  mode:
+    type: string
+provider:
+  secrets: true
+  credentials: true
+  renew: true
+  close: true

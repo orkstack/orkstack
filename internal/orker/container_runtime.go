@@ -186,9 +186,10 @@ type ContainerSpec struct {
 	// ServiceNetworkID is the id of the service network (64 hex digits) a
 	// NetworkService container is attached to; empty with any other mode.
 	ServiceNetworkID string
-	// StateVolume is a provider session's state mount, a tmpfs volume bound
-	// by name (provider-contract.md D1); nil for every other container.
-	StateVolume *StateVolumeMount
+	// Volumes are a provider operation's tmpfs volumes, bound by name: the
+	// session's state mount (provider-contract.md D1) and the operation's
+	// answer filesystem (D1a); empty for every other container.
+	Volumes []StateVolumeMount
 	// ServiceTmpfs is a service's bounded answer filesystem
 	// (docs/ORKER_SERVICE_CONTRACT.md): a memory filesystem of its own with a
 	// size and an inode count, owned by the Orker's uid. Nil for a task.

@@ -49,7 +49,7 @@ func TestIntegration_StateVolume_HolderKeepsStateBetweenContainers(t *testing.T)
 		spec := orker.ContainerSpec{
 			Image: orker.BindProbeImage, Command: []string{"sh", "-c", script}, WorkDir: "/",
 			Network: orker.NetworkNone, CPUs: "0.5", Memory: "64Mi", PidsLimit: 64, RunAsOrker: true,
-			StateVolume:    &orker.StateVolumeMount{Name: m.Volume(), Destination: "/orkstack/service/state"},
+			Volumes:        []orker.StateVolumeMount{{Name: m.Volume(), Destination: "/orkstack/service/state"}},
 			Labels:         map[string]string{"ork.orker": owner, "ork.task": "statevol-" + name},
 			ReadOnlyRootfs: true, DropAllCapabilities: true, NoNewPrivileges: true, SeccompProfile: orker.SeccompBuiltin, Init: true,
 		}

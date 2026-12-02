@@ -11,7 +11,7 @@ import (
 // files are in, or, where it serves no identity, the one they would be. An Orker
 // with none boots, and is unfit to host.
 func (a *Activities) bootServiceStorage(ctx context.Context, root string) {
-	if !a.sourceHost.HostsSources() {
+	if !a.hostsServices() {
 		return
 	}
 	d := a.dispatcher

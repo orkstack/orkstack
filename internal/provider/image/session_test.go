@@ -26,6 +26,7 @@ type fakeRunner struct {
 	closed    bool
 	secrets   []string
 	onRun     func()
+	policy    error
 }
 
 type fakeAnswer struct {
@@ -59,7 +60,8 @@ func (r *fakeRunner) Run(_ context.Context, op Operation, read func(Answer) erro
 	return Exit{}, nil
 }
 func (r *fakeRunner) log() AttemptLog {
-	return AttemptLog{Trace: r.Trace, Mask: r.Mask, IsSecret: r.IsSecret}
+	return AttemptLog{Trace: r.Trace, Mask: r.Mask, IsSecret: r.IsSecret,
+		CheckImage: func(context.Context, string) error { return r.policy }}
 }
 
 func (r *fakeRunner) Trace(_ context.Context, line string) error {
@@ -282,6 +284,14 @@ func TestSession_WhatAnAnswerCanMean(t *testing.T) {
 			var pe *provider.Error
 			if !errors.As(err, &pe) || pe.Code != "TRACE_UNSTORED" {
 				t.Fatalf("%v; want TRACE_UNSTORED", err)
+			}
+		}},
+		"an image the run's policy refuses": {func(r *fakeRunner) {
+			r.policy = errors.New("registry ghcr.io is not allowed")
+		}, func(t *testing.T, err error) {
+			var pe *provider.Error
+			if !errors.Is(err, provider.ErrContractViolation) || !errors.As(err, &pe) || pe.Code != "IMAGE_NOT_PERMITTED" {
+				t.Fatalf("%v; want IMAGE_NOT_PERMITTED, not retried", err)
 			}
 		}},
 		"a dead holder": {func(r *fakeRunner) {
