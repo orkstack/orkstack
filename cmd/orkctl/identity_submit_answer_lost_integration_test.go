@@ -62,6 +62,12 @@ func (s *identityStack) background(args ...string) *watcher {
 // answers, that very run id, and no other. The positive controls are the
 // claim or the run seen in the cluster when the link went down, and the
 // submission that ended without an answer.
+//
+// An engine whose link was just restored may refuse the next submission
+// under the key as unavailable, "submit again under the same key", while
+// its workers reconnect (the cluster answers the claim's query "no poller
+// seen for task queue recently"): the key still names its one run, and the
+// test submits again as told, within two minutes, and logs how often.
 func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	root, err := dextest.RepoRoot(".")
 	must.OK(t, err)
