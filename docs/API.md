@@ -5077,6 +5077,7 @@ Run is one execution of an Orkflow.
 | `dispatch_hold` | [`RunDispatchHold`](#rundispatchhold) | dispatch_hold is why the run itself is holding back work it could start, as of the last time it looked: it is at its in-flight limit, or it is carrying on. Unspecified when nothing is held, and while the run is paused (pause says why). A task waiting behind this hold reads PENDING. |
 | `force_cancel_record` | `string` | force_cancel_record is the record of the force cancel that ended this run (RUN_FORCE_CANCELED), as the engine that ended it signed it, or unsigned where the deployment signs nothing. Only the archive's own body carries it, and so an evidence bundle's run.jsonl: who ended the run can be checked after the run's history is gone, and a read of the archive answers canceled_by as verified only where this record verifies. It is unset on every run an API call, a list or a webhook answers. |
 | `traceparent` | `string` | traceparent is the W3C trace context the run was started in, whose span is its run span's parent; for a child run that is its parent's run span. Only a read of the run carries it: a response to a submit or a cancel, and a webhook body, do not. Empty when the submission was not traced. |
+| `results_recorded` | `bool` | results_recorded is whether the engine records this run's results: the run, or a run of its tree, holds a task identity. It is what ListRuns' `results_recorded` filter matches. |
 
 ### RunArtifact
 

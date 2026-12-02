@@ -668,7 +668,8 @@ orkctl run records -n NS --not-applied
 ```
 
 It lists the namespace's runs whose results the engine records (the
-`results_recorded=true` run filter: the open ones, and with `--include-ended`
+`results_recorded=true` run filter, which a run's `results_recorded` field
+says the same of: the open ones, and with `--include-ended`
 those that ended since `--since`, 24 hours ago unless given), at most
 `--max-runs` of them (200 unless given), which it says before it starts. For
 each it prints one line a record not applied: the run, the task, who gave it,

@@ -71,6 +71,7 @@ func TestSpec_AnIndexedDeclarationIsHeldToItsRules(t *testing.T) {
 		{"valuerule", &orkstackv1.FilterableField{Path: "x", Label: "X", Operators: EQ, Indexed: true, ValueRule: orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAME}, "an indexed field cannot declare requires, kept_when_unavailable, allowed_values or value_rule"},
 		{"nooperator", &orkstackv1.FilterableField{Path: "x", Label: "X", Indexed: true}, "an indexed field takes equals only"},
 		{"shadowscalar", &orkstackv1.FilterableField{Path: "orkflow_name", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
+		{"shadowbool", &orkstackv1.FilterableField{Path: "pausable", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
 		{"shadowtime", &orkstackv1.FilterableField{Path: "created_at", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
 	}
 	for _, c := range cases {
@@ -78,6 +79,11 @@ func TestSpec_AnIndexedDeclarationIsHeldToItsRules(t *testing.T) {
 		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
 			t.Errorf("%s: declaration error %v, want one ending %q", c.name, err, c.want)
 		}
+	}
+	// A flag may share the name of a bool field of the resource: the row says
+	// what the index holds, as Run.results_recorded does.
+	if err := declare(t, "flagoverbool", &orkstackv1.FilterableField{Path: "pausable", Label: "X", Operators: EQ, Indexed: true, Flag: true}); err != nil {
+		t.Errorf("an indexed flag over a bool field of the resource was refused: %v", err)
 	}
 	if err := declare(t, "fine", &orkstackv1.FilterableField{Path: "anything", Label: "A", Operators: EQ, Indexed: true}); err != nil {
 		t.Errorf("a plain indexed field was refused: %v", err)

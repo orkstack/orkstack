@@ -5,6 +5,9 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	commonpb "go.temporal.io/api/common/v1"
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -230,5 +233,44 @@ func TestRunStartSearchAttributes_MarksARunWhoseResultsAreRecorded(t *testing.T)
 		if got, ok := marked(plan); ok {
 			t.Errorf("%s: stamped %q, want no mark", name, got)
 		}
+	}
+}
+
+// TestRunResultsRecorded_FieldAndFilterAgree: a run's results_recorded is the
+// plan's own answer, the one RunStartSearchAttributes stamps and the
+// results_recorded list filter selects on; a snapshot, a listing row and the
+// filter's mark say the same thing for a run that records and one that does
+// not.
+func TestRunResultsRecorded_FieldAndFilterAgree(t *testing.T) {
+	wf := &orkstackv1.Orkflow{Name: "leaf", Version: "1"}
+	reader := newRunReader(&fakeReadClient{}, nil)
+	for _, tc := range []struct {
+		name string
+		plan RunPlan
+		want bool
+	}{
+		{"a plan that records results", RunPlan{Identity: &IdentityPlan{Indexed: true}}, true},
+		{"a plan with no identity", RunPlan{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &runState{runID: "ork-1", plan: tc.plan, wf: wf}
+			if got := s.snapshot().GetResultsRecorded(); got != tc.want {
+				t.Errorf("snapshot results_recorded = %v, want %v", got, tc.want)
+			}
+			// The listing row is built from the record the plan's stamp made.
+			info := visibilityRecord(t, "ork-1", "leaf", "1", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)
+			mark, stamped := temporal.NewSearchAttributes(RunStartSearchAttributes(wf, tc.plan, true, true)...).GetKeyword(task.SearchKeyOrkflowResultsRecorded)
+			if stamped != tc.want {
+				t.Fatalf("the stamp says %v, want %v", stamped, tc.want)
+			}
+			if stamped {
+				payload, err := converter.GetDefaultDataConverter().ToPayload(mark)
+				must.OK(t, err)
+				info.SearchAttributes = &commonpb.SearchAttributes{IndexedFields: map[string]*commonpb.Payload{task.SearchAttrOrkflowResultsRecorded: payload}}
+			}
+			if got := reader.listedRun(info).GetResultsRecorded(); got != tc.want {
+				t.Errorf("listed results_recorded = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

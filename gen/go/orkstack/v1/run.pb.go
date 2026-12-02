@@ -3547,9 +3547,13 @@ type Run struct {
 	// is its run span's parent; for a child run that is its parent's run span.
 	// Only a read of the run carries it: a response to a submit or a cancel,
 	// and a webhook body, do not. Empty when the submission was not traced.
-	Traceparent   string `protobuf:"bytes,38,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Traceparent string `protobuf:"bytes,38,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
+	// results_recorded is whether the engine records this run's results: the
+	// run, or a run of its tree, holds a task identity. It is what ListRuns'
+	// `results_recorded` filter matches.
+	ResultsRecorded bool `protobuf:"varint,40,opt,name=results_recorded,json=resultsRecorded,proto3" json:"results_recorded,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -3846,6 +3850,13 @@ func (x *Run) GetTraceparent() string {
 		return x.Traceparent
 	}
 	return ""
+}
+
+func (x *Run) GetResultsRecorded() bool {
+	if x != nil {
+		return x.ResultsRecorded
+	}
+	return false
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the
@@ -6764,7 +6775,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"identities\x12@\n" +
 	"\vcredentials\x18\x19 \x03(\v2\x1e.orkstack.v1.AttemptCredentialR\vcredentials\x12-\n" +
 	"\x12masked_occurrences\x18\x1a \x01(\x03R\x11maskedOccurrencesB\a\n" +
-	"\x05_item\"\xd2\x0e\n" +
+	"\x05_item\"\xfd\x0e\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\forkflow_name\x18\x02 \x01(\tR\vorkflowName\x12'\n" +
@@ -6811,7 +6822,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\atimeout\x18# \x01(\v2\x17.orkstack.v1.RunTimeoutR\atimeout\x12A\n" +
 	"\rdispatch_hold\x18$ \x01(\x0e2\x1c.orkstack.v1.RunDispatchHoldR\fdispatchHold\x12.\n" +
 	"\x13force_cancel_record\x18% \x01(\tR\x11forceCancelRecord\x12 \n" +
-	"\vtraceparent\x18& \x01(\tR\vtraceparent\"w\n" +
+	"\vtraceparent\x18& \x01(\tR\vtraceparent\x12)\n" +
+	"\x10results_recorded\x18( \x01(\bR\x0fresultsRecorded\"w\n" +
 	"\x10RunCancelRequest\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\x05R\x06format\x12\x1c\n" +
 	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12-\n" +

@@ -3670,6 +3670,9 @@ func (s *runState) snapshot() *orkstackv1.Run {
 	// The trace the run belongs to; empty when its submission was not traced
 	// (the plan is replay-pinned).
 	run.TraceId, run.Traceparent = s.plan.Trace.ids()
+	// Whether the engine records the run's results: the plan's own answer, the
+	// one the run's start stamps for the results_recorded list filter.
+	run.ResultsRecorded = s.plan.Identity != nil
 	for _, id := range s.order {
 		row := s.taskRuns[id]
 		settleDispatchHeld(row, s.eaches[id] != nil)

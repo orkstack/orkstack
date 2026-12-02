@@ -1923,6 +1923,9 @@ func (r *TemporalRunReader) listedRun(info *workflowpb.WorkflowExecutionInfo) *o
 	if info.GetCloseTime() != nil && !isContinuedAsNew(info) {
 		run.FinishedAt = cloneTime(info.GetCloseTime())
 	}
+	// The mark the results_recorded filter selects on, so the row and the
+	// filter cannot disagree.
+	run.ResultsRecorded = indexedResultsRecorded(info)
 	// A live record whose OrkflowRunPaused is "true" is PAUSED; a closed one
 	// keeps the value it had when the run ended and is not. Only an Indexed
 	// run writes the attribute, so elsewhere a paused run lists as RUNNING.

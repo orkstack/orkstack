@@ -872,6 +872,10 @@ message Run {
   // Only a read of the run carries it: a response to a submit or a cancel,
   // and a webhook body, do not. Empty when the submission was not traced.
   string traceparent = 38;
+  // results_recorded is whether the engine records this run's results: the
+  // run, or a run of its tree, holds a task identity. It is what ListRuns'
+  // `results_recorded` filter matches.
+  bool results_recorded = 40;
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the
