@@ -40,9 +40,8 @@ const (
 // when it starts and carried; this bounds what one may be set to.
 const gateOrdinalWire = 1 << 32
 
-// The strategies a limit declares (§3). P2's gate decides queue, refuse and
-// skip; cancel_oldest and replace are refused by the validator until the
-// gate supersedes (E88 P8).
+// The strategies a limit declares (§3). cancel_oldest and replace are a
+// run's alone: the gate supersedes for them (§6, E88 P8).
 const (
 	gateStrategyQueue        = "queue"
 	gateStrategyRefuse       = "refuse"
@@ -252,6 +251,12 @@ type gateEntry struct {
 	// slot back and took it again. The gate keeps at most one entry per
 	// (run, seq_base, task_ix), of one ordinal.
 	N int64 `json:"n,omitempty"`
+	// Targeted: a holder a cancel_oldest arrival has superseded (§6.1); it
+	// holds its slot until it ends, and is never targeted again.
+	Targeted bool `json:"targeted,omitempty"`
+	// Superseding: a queued cancel_oldest entry that has a victim, so it
+	// waits in the line's superseding group (§6.1).
+	Superseding bool `json:"superseding,omitempty"`
 }
 
 func (e gateEntry) same(run string, seqBase int64, taskIx int) bool {
@@ -316,6 +321,28 @@ type gateState struct {
 	ResetAt        time.Time    `json:"reset_at,omitzero"`
 	LastPassAt     time.Time    `json:"last_pass_at,omitzero"`
 	Tunables       GateTunables `json:"tunables"`
+	// Supersedes are the supersedes the gate has still to deliver (§6): a
+	// cancel_oldest victim, which still holds its slot, and a replace
+	// victim, which left the line. Holders, the line and these together
+	// are at most max_entries, so the carry stays within its bound.
+	Supersedes []gateSupersede `json:"supersedes,omitempty"`
+}
+
+// gateSupersede is one supersede the gate has still to deliver to Run's
+// slot (run, seq_base, task_ix at ordinal n, its seq): from SupersededBy,
+// under the victim's Strategy.
+type gateSupersede struct {
+	Run          string `json:"run"`
+	SeqBase      int64  `json:"seq_base"`
+	TaskIx       int    `json:"task_ix"`
+	Seq          int64  `json:"seq"`
+	N            int64  `json:"n,omitempty"`
+	SupersededBy string `json:"by"`
+	Strategy     string `json:"strategy"`
+}
+
+func supersedeOf(e gateEntry, by, strategy string) gateSupersede {
+	return gateSupersede{Run: e.Run, SeqBase: e.SeqBase, TaskIx: e.TaskIx, Seq: e.Seq, N: e.N, SupersededBy: by, Strategy: strategy}
 }
 
 // gateAcquire is an acquire's payload (§5.1.4). ArrivedAt and Seq are set
@@ -359,7 +386,13 @@ type gateAnswer struct {
 
 // gateStrategyDecided reports a strategy this gate decides.
 func gateStrategyDecided(s string) bool {
-	return s == gateStrategyQueue || s == gateStrategyRefuse || s == gateStrategySkip
+	return s == gateStrategyQueue || s == gateStrategyRefuse || s == gateStrategySkip || gateStrategySupersedes(s)
+}
+
+// gateStrategySupersedes reports a strategy that supersedes other runs, a
+// run's alone (§6).
+func gateStrategySupersedes(s string) bool {
+	return s == gateStrategyCancelOldest || s == gateStrategyReplace
 }
 
 // gateRejection is a validator's refusal: Protocol is never retried,
@@ -386,6 +419,8 @@ func (g *gateState) validateAcquire(req gateAcquire, now time.Time) error {
 		return &gateRejection{Protocol: true, Reason: fmt.Sprintf("acquire names no protocol (%d)", req.Proto)}
 	case !gateStrategyDecided(req.Strategy):
 		return &gateRejection{Protocol: true, Reason: fmt.Sprintf("strategy %q is not decided by this gate", req.Strategy)}
+	case gateStrategySupersedes(req.Strategy) && req.TaskIx != gateRunLevel:
+		return &gateRejection{Protocol: true, Reason: fmt.Sprintf("strategy %q is a run's; task %d may not ask for it", req.Strategy, req.TaskIx)}
 	case len(req.Run) > gateWorstRunIDBytes:
 		return &gateRejection{Protocol: true, Reason: fmt.Sprintf("acquire's run id is %d bytes; at most %d are carried", len(req.Run), gateWorstRunIDBytes)}
 	case gateEncodedLen(req.Label) > gateWorstLabelBytes:
@@ -584,7 +619,7 @@ func (g *gateState) decideArrival(req gateAcquire, now time.Time, afterPass, rea
 	admissible := len(g.Holders) < g.capacity(req.Limit) && !g.grantsOff(now)
 	// 6. A re-assert takes its place in the line, then step 7.
 	if reassert {
-		if admissible && g.placeOf(req.ArrivedAt, req.Seq) == 0 {
+		if admissible && g.placeFor(req.ArrivedAt, req.Seq) == 0 {
 			return g.grant(req, now, req.ArrivedAt, req.Seq)
 		}
 		return g.enqueue(req, now, true)
@@ -597,22 +632,127 @@ func (g *gateState) decideArrival(req gateAcquire, now time.Time, afterPass, rea
 	if !afterPass && len(g.Holders) >= g.capacity(req.Limit) && g.checkDue(now) {
 		return gateDecision{WantsPass: true}
 	}
-	// 9. Still full.
+	// 9. Still full. A replace arrival removes the queued replace entries
+	// first (§6.2).
 	if req.Strategy == gateStrategyRefuse || req.Strategy == gateStrategySkip {
 		return answer(gateAnswerFull)
+	}
+	if req.Strategy == gateStrategyReplace {
+		g.removeReplaced(req.Run, now)
 	}
 	return g.enqueue(req, now, false)
 }
 
-// placeOf is where an entry arriving at (arrivedAt, seq) goes in the line.
-func (g *gateState) placeOf(arrivedAt time.Time, seq int64) int {
+// removeReplaced removes every queued replace entry, in line order, for a
+// replace arrival by: each is fenced as removed by it and left to deliver
+// (§6.2). Holders are never its targets.
+func (g *gateState) removeReplaced(by string, now time.Time) {
+	var removed []gateEntry
+	g.Queue = slices.DeleteFunc(g.Queue, func(q gateEntry) bool {
+		if q.Strategy != gateStrategyReplace || q.Run == by {
+			return false
+		}
+		removed = append(removed, q)
+		return true
+	})
+	for _, q := range removed {
+		g.addTomb(gateTomb{Key: slotTombKey(q.Run, q.SeqBase, q.TaskIx), Until: now.Add(g.Tunables.tombstoneLife()), RemovedBy: by, N: q.N}, now)
+		g.Supersedes = append(g.Supersedes, supersedeOf(q, by, gateStrategyReplace))
+	}
+}
+
+// entries is how many of max_entries the gate uses.
+func (g *gateState) entries() int { return len(g.Holders) + len(g.Queue) + len(g.Supersedes) }
+
+// victimFor is the index of the holder a cancel_oldest entry of run would
+// target: the oldest that arrived with cancel_oldest, is not targeted yet and
+// was not adopted unknown (§6.1), by granted_at, then seq, then run id; -1
+// for none, and while the supersede it would need has no room in
+// max_entries.
+func (g *gateState) victimFor(run string) int {
+	if g.entries() >= g.Tunables.MaxEntries {
+		return -1
+	}
+	best := -1
+	for i, h := range g.Holders {
+		if h.Strategy != gateStrategyCancelOldest || h.Targeted || h.Adopted || h.Run == run {
+			continue
+		}
+		if best < 0 {
+			best = i
+			continue
+		}
+		b := g.Holders[best]
+		switch {
+		case !h.GrantedAt.Equal(b.GrantedAt):
+			if h.GrantedAt.Before(b.GrantedAt) {
+				best = i
+			}
+		case h.Seq != b.Seq:
+			if h.Seq < b.Seq {
+				best = i
+			}
+		case h.Run < b.Run:
+			best = i
+		}
+	}
+	return best
+}
+
+// supersedingEnd is where the line's superseding group ends: the first
+// entry that targets no victim.
+func (g *gateState) supersedingEnd() int {
 	for i, q := range g.Queue {
-		if !q.before(arrivedAt, seq) {
+		if !q.Superseding {
 			return i
 		}
 	}
 	return len(g.Queue)
 }
+
+// target makes the queued cancel_oldest entry at i supersede the holder at
+// h, and moves it to the end of the superseding group. It answers the
+// entry's new index.
+func (g *gateState) target(i, h int) int {
+	e := g.Queue[i]
+	e.Superseding = true
+	g.Holders[h].Targeted = true
+	g.Supersedes = append(g.Supersedes, supersedeOf(g.Holders[h], e.Run, gateStrategyCancelOldest))
+	g.Queue = slices.Delete(g.Queue, i, i+1)
+	at := g.supersedingEnd()
+	g.Queue = slices.Insert(g.Queue, at, e)
+	return at
+}
+
+// retarget gives each victimless cancel_oldest entry, oldest first, the
+// oldest untargeted holder, while there is one (D15). The gate calls it at
+// each grant.
+func (g *gateState) retarget() {
+	for i := 0; i < len(g.Queue); i++ {
+		q := g.Queue[i]
+		if q.Strategy != gateStrategyCancelOldest || q.Superseding {
+			continue
+		}
+		h := g.victimFor(q.Run)
+		if h < 0 {
+			return
+		}
+		g.target(i, h)
+	}
+}
+
+// placeFor is where an entry with no victim arriving at (arrivedAt, seq)
+// goes: by arrival, behind the superseding group (§6.1).
+func (g *gateState) placeFor(arrivedAt time.Time, seq int64) int {
+	end := g.supersedingEnd()
+	for i, q := range g.Queue[end:] {
+		if !q.before(arrivedAt, seq) {
+			return end + i
+		}
+	}
+	return len(g.Queue)
+}
+
 
 func (g *gateState) grant(req gateAcquire, now, arrivedAt time.Time, seq int64) gateDecision {
 	g.Holders = append(g.Holders, gateEntry{
@@ -633,18 +773,26 @@ func (g *gateState) grant(req gateAcquire, now, arrivedAt time.Time, seq int64) 
 func (g *gateState) enqueue(req gateAcquire, now time.Time, reassert bool) gateDecision {
 	arrivedAt, seq := req.ArrivedAt, req.Seq
 	if !reassert {
-		if len(g.Holders)+len(g.Queue) >= g.Tunables.MaxEntries {
+		if g.entries() >= g.Tunables.MaxEntries {
 			return gateDecision{Answer: gateAnswer{Proto: gateProto, Answer: gateAnswerFullBound, Epoch: g.Epoch}}
 		}
 		arrivedAt, seq = gateArrival(now), g.Seq+1
 	}
-	at := g.placeOf(arrivedAt, seq)
+	at := g.placeFor(arrivedAt, seq)
 	g.Queue = slices.Insert(g.Queue, at, gateEntry{
 		Run: req.Run, TaskIx: req.TaskIx, SeqBase: req.SeqBase, Limit: req.Limit,
 		Strategy: req.Strategy, Proto: req.Proto, LabelIx: g.labelIx(req.Label),
 		ArrivedAt: arrivedAt, Seq: seq, WaitUntil: req.WaitUntil, N: req.N,
 	})
 	g.Seq = max(g.Seq, seq)
+	// A cancel_oldest arrival takes its victim now. One that re-inserts a
+	// lost entry is a new arrival to this rule: the victim it had is still
+	// targeted, and it takes another while there is one (§6.1).
+	if req.Strategy == gateStrategyCancelOldest {
+		if h := g.victimFor(req.Run); h >= 0 {
+			at = g.target(at, h)
+		}
+	}
 	return g.queuedAnswer(at)
 }
 
@@ -670,6 +818,9 @@ func (g *gateState) admitHeads(now time.Time) []gateEntry {
 		h.VerifyPending = now.Before(g.FenceDegradedUntil)
 		g.Holders = append(g.Holders, h)
 		granted = append(granted, h)
+	}
+	if len(granted) > 0 {
+		g.retarget()
 	}
 	return granted
 }
@@ -889,6 +1040,7 @@ func worstCaseGateBytes(t GateTunables) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("encode the worst-case gate entry: %w", err)
 	}
+	entryOrSupersede := len(entry)
 	tomb, err := stablejson.Marshal(g.Tombstones[0])
 	if err != nil {
 		return 0, fmt.Errorf("encode the worst-case gate tombstone: %w", err)
@@ -897,10 +1049,17 @@ func worstCaseGateBytes(t GateTunables) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("encode the worst-case gate label: %w", err)
 	}
+	supersede, err := stablejson.Marshal(g.Supersedes[0])
+	if err != nil {
+		return 0, fmt.Errorf("encode the worst-case gate supersede: %w", err)
+	}
+	// Entries and supersedes share max_entries: the larger of the two
+	// stands for each further one.
+	entryOrSupersede = max(entryOrSupersede, len(supersede))
 	// Each further element adds itself and a comma; the one queued entry
 	// of the base state stands for a queue that may be empty.
 	extra := func(n, size int) int64 { return int64(max(0, n-1)) * int64(size+1) }
-	total := int64(len(base)) + extra(t.MaxEntries, len(entry)) + extra(t.MaxTombstones, len(tomb)) + extra(t.MaxLabels, len(label))
+	total := int64(len(base)) + extra(t.MaxEntries, entryOrSupersede) + extra(t.MaxTombstones, len(tomb)) + extra(t.MaxLabels, len(label))
 	if total > 1<<31 {
 		return 1 << 31, nil
 	}
@@ -923,10 +1082,15 @@ func worstCaseGateState(t GateTunables) gateState {
 	}
 	full := gateEntry{Run: runID, TaskIx: 1 << 20, SeqBase: 1 << 62, Limit: 1 << 30, Strategy: gateStrategyCancelOldest,
 		Proto: gateProto, LabelIx: t.MaxLabels, ArrivedAt: at, Seq: 1 << 62, WaitUntil: at, GrantedAt: at,
-		VerifyPending: true, Adopted: true, GrantPending: true, MissingSince: at, Stalled: true, N: gateOrdinalWire - 1}
+		VerifyPending: true, Adopted: true, GrantPending: true, MissingSince: at, Stalled: true, N: gateOrdinalWire - 1,
+		Targeted: true, Superseding: true}
 	g.Holders = append(g.Holders, full)
 	for range max(1, t.MaxEntries-1) {
 		g.Queue = append(g.Queue, full)
+	}
+	for range max(1, t.MaxEntries-len(g.Queue)-1) {
+		g.Supersedes = append(g.Supersedes, gateSupersede{Run: runID, SeqBase: 1 << 62, TaskIx: 1 << 20, Seq: 1 << 62, N: gateOrdinalWire - 1,
+			SupersededBy: runID, Strategy: gateStrategyCancelOldest})
 	}
 	for range t.MaxTombstones {
 		g.Tombstones = append(g.Tombstones, gateTomb{Key: strings.Repeat("k", 16), RunLevel: true, Below: 1 << 62, Until: at, RemovedBy: runID, N: gateOrdinalWire - 1})

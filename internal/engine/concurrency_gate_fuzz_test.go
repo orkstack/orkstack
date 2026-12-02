@@ -42,7 +42,7 @@ func FuzzGateState(f *testing.F) {
 		// A small modulus, so a short run of ops wraps the ordinal.
 		g.Tunables.OrdinalModulus = 6
 		now := gateT0
-		strategies := []string{gateStrategyQueue, gateStrategyRefuse, gateStrategySkip}
+		strategies := []string{gateStrategyQueue, gateStrategyRefuse, gateStrategySkip, gateStrategyCancelOldest, gateStrategyReplace}
 		answers := map[string]gateAnswer{}
 		released := map[string]time.Time{}
 		ords := map[string]int64{} // each slot's latest ordinal asked for
@@ -52,7 +52,7 @@ func FuzzGateState(f *testing.F) {
 			seqBase := int64(1 + (arg>>3)%2)
 			switch op {
 			case 0, 1: // acquire, or retry it, at the slot's current ordinal
-				req := acq(run, 1+(arg>>4)%3, strategies[(arg>>2)%3], now)
+				req := acq(run, 1+(arg>>4)%3, strategies[(arg>>2)%5], now)
 				req.SeqBase = seqBase
 				if n := ords[slotTombKey(run, seqBase, gateRunLevel)]; n > 0 {
 					req.N, req.Proto = n, gateProtoOrdinal
@@ -113,7 +113,11 @@ func FuzzGateState(f *testing.F) {
 					t.Fatalf("step %d: granted %v while frozen or settling", i, granted)
 				}
 				g.FrozenUntil, g.Rebuild = time.Time{}, gateRebuild{}
-			case 7:
+			case 7: // a supersede delivered, or none
+				if len(g.Supersedes) > 0 {
+					g.Supersedes = g.Supersedes[1:]
+					g.retarget()
+				}
 				g.admitHeads(now)
 			case 8: // a give-back's re-acquire, arriving before its release
 				key := slotTombKey(run, seqBase, gateRunLevel)
@@ -148,7 +152,7 @@ func FuzzGateState(f *testing.F) {
 				}
 				g.admitHeads(now)
 			}
-			checkGateInvariants(t, g, i)
+			checkGateInvariants(t, g, i, now)
 		}
 		data, err := stablejson.Marshal(g)
 		if err != nil {
@@ -165,16 +169,40 @@ func FuzzGateState(f *testing.F) {
 	})
 }
 
-func checkGateInvariants(t *testing.T, g *gateState, step int) {
+func checkGateInvariants(t *testing.T, g *gateState, step int, now time.Time) {
 	t.Helper()
 	for _, h := range g.Holders {
 		if len(g.Holders) > h.Limit {
 			t.Fatalf("step %d: %d holders, but %s's limit is %d", step, len(g.Holders), h.Run, h.Limit)
 		}
 	}
+	// The superseding group leads the line (§6.1); each part keeps its
+	// arrival order.
 	for i := 1; i < len(g.Queue); i++ {
-		if !g.Queue[i-1].before(g.Queue[i].ArrivedAt, g.Queue[i].Seq) {
-			t.Fatalf("step %d: line out of order at %d: %+v then %+v", step, i, g.Queue[i-1], g.Queue[i])
+		prev, cur := g.Queue[i-1], g.Queue[i]
+		switch {
+		case cur.Superseding && !prev.Superseding:
+			t.Fatalf("step %d: superseding %s queued behind %s, which has no victim", step, cur.Run, prev.Run)
+		case cur.Superseding != prev.Superseding:
+		case !prev.before(cur.ArrivedAt, cur.Seq):
+			t.Fatalf("step %d: line out of order at %d: %+v then %+v", step, i, prev, cur)
+		}
+	}
+	for _, e := range slices.Concat(g.Holders, g.Queue) {
+		if (e.Targeted || e.Superseding) && e.Strategy != gateStrategyCancelOldest {
+			t.Fatalf("step %d: %s (%s) is targeted or superseding", step, e.Run, e.Strategy)
+		}
+	}
+	// A replaced slot is fenced while its tombstone lives: the line takes it
+	// again only at a newer ordinal, or once the fence has passed.
+	for _, s := range g.Supersedes {
+		if s.Strategy != gateStrategyReplace {
+			continue
+		}
+		if q := g.queueIx(s.Run, s.SeqBase, s.TaskIx); q >= 0 && g.Queue[q].N == s.N {
+			if _, fenced := g.tombFor(s.Run, s.SeqBase, s.TaskIx, s.N, now); fenced {
+				t.Fatalf("step %d: %s is replaced, fenced and still in the line", step, s.Run)
+			}
 		}
 	}
 	seen := map[string]bool{}
@@ -259,6 +287,9 @@ func FuzzGateCarry(f *testing.F) {
 	f.Add([]byte(`["r1",-1,1,2,"queue",1,0,0,3,0,0,0,99]`))
 	f.Add([]byte(`["k",7,1,0,""]`))
 	f.Add([]byte(`[null,-1,1,2,"queue",1,0,0,3,0,0,0,0]`))
+	sup, _ := stablejson.Marshal(gateSupersede{Run: "r1", TaskIx: gateRunLevel, SeqBase: 1, Seq: 3, SupersededBy: "r2", Strategy: gateStrategyReplace, N: 2})
+	f.Add(sup)
+	f.Add([]byte(`["r1",-1,1,3,"r2",2]`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		var entry gateEntry
 		if err := json.Unmarshal(raw, &entry, stablejson.DurationAsNano); err == nil {
@@ -269,6 +300,17 @@ func FuzzGateCarry(f *testing.F) {
 			var back gateEntry
 			if err != nil || json.Unmarshal(again, &back, stablejson.DurationAsNano) != nil || !reflect.DeepEqual(back, entry) {
 				t.Fatalf("entry round trip %+v → %s → %+v", entry, again, back)
+			}
+		}
+		var sup gateSupersede
+		if err := json.Unmarshal(raw, &sup, stablejson.DurationAsNano); err == nil {
+			if sup.Run == "" || sup.SupersededBy == "" || !gateStrategySupersedes(sup.Strategy) {
+				t.Fatalf("accepted supersede %+v", sup)
+			}
+			again, err := stablejson.Marshal(sup)
+			var back gateSupersede
+			if err != nil || json.Unmarshal(again, &back, stablejson.DurationAsNano) != nil || !reflect.DeepEqual(back, sup) {
+				t.Fatalf("supersede round trip %+v → %s → %+v", sup, again, back)
 			}
 		}
 		var tomb gateTomb
