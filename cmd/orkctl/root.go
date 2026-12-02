@@ -385,6 +385,9 @@ func (g *globalFlags) httpClient() *http.Client {
 		transport.Protocols.SetUnencryptedHTTP2(true)
 	}
 	var rt http.RoundTripper = connectionEndTransport{Transport: transport}
+	if g.creds.presented != nil {
+		rt = &clientCertNotice{Base: rt, presented: g.creds.presented, server: g.server, warn: g.warnWriter()}
+	}
 	if c := g.creds; c.signer != nil && c.clientCert == "" && c.tokenFile == "" {
 		rt = &authn.AssertionTransport{Base: rt, Signer: c.signer, Account: c.serviceAccount,
 			Audience: strings.TrimSuffix(g.server, "/"), Reason: c.reason}

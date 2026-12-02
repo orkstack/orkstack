@@ -4339,9 +4339,10 @@ Health checks stay on the admin listener, which does not serve TLS.
 
 `orkctl` reaches an engine serving TLS with an `https://` server, verified
 against the system's roots or `--ca-file` (`ORK_CA_FILE`), and presents a
-certificate with `--client-cert` and `--client-key`. It offers its
-certificate only when the engine names that certificate's issuer, as any
-Go client does: one of another CA is not sent at all. An Orker reaches it
+certificate with `--client-cert` and `--client-key`. It presents that
+certificate whenever the engine asks for one, whatever issuers the engine
+names, so one the engine does not trust fails the handshake rather than
+being left out; an engine that asks for none is said, once, on stderr. An Orker reaches it
 with `orker.engine.ca_file` and, for mutual TLS, `orker.engine.auth.cert_file`
 and `orker.engine.auth.key_file`.
 

@@ -5,9 +5,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/jwt"
@@ -42,6 +46,9 @@ type cliCredentials struct {
 	serviceAccountKey string
 	reason            string
 	signer            *jwt.Signer
+	// presented records that a server asked for the client certificate and
+	// was given it, at least once.
+	presented *atomic.Bool
 	// tls is the client TLS configuration an https server gets; nil means
 	// the system's roots and no client certificate.
 	tls *tls.Config
@@ -91,7 +98,17 @@ func (g *globalFlags) resolveCredentials() error {
 		if err != nil {
 			return fmt.Errorf("--client-cert and --client-key: %w", err)
 		}
-		cfg.Certificates = []tls.Certificate{pair}
+		// Presented whenever the server asks, whatever issuers it names: a
+		// Go client given Certificates offers none the server's list does not
+		// name, and the request would then go without it, silently. Given to
+		// the server, a certificate it does not trust fails the handshake,
+		// which says so.
+		presented := new(atomic.Bool)
+		c.presented = presented
+		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			presented.Store(true)
+			return &pair, nil
+		}
 	}
 	c.tls = cfg
 	return nil
@@ -152,4 +169,34 @@ func loopbackServer(server string) bool {
 		return false
 	}
 	return authn.LoopbackHost(u.Hostname())
+}
+
+// clientCertNotice says, once, on stderr, that a server answered over TLS
+// without asking for the client certificate --client-cert gave: the request
+// then went without it, which the user would otherwise not see.
+type clientCertNotice struct {
+	Base      http.RoundTripper
+	presented *atomic.Bool
+	server    string
+	warn      io.Writer
+	once      sync.Once
+}
+
+func (n *clientCertNotice) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := n.Base.RoundTrip(request)
+	if err == nil && response.TLS != nil && !n.presented.Load() {
+		n.once.Do(func() {
+			fmt.Fprintf(n.warn, "warning: %s did not ask for a client certificate, so --client-cert was not presented "+
+				"(an engine asks for one when engine.tls.client_ca_file is set)\n", n.server)
+		})
+	}
+	return response, err
+}
+
+// warnWriter is where a warning goes: Execute's stderr, or os.Stderr when unset.
+func (g *globalFlags) warnWriter() io.Writer {
+	if g.stderr != nil {
+		return g.stderr
+	}
+	return os.Stderr
 }

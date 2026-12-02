@@ -259,3 +259,52 @@ func TestCredentials_ACAFileFromTheEnvironment(t *testing.T) {
 		t.Fatalf("admin info over plaintext loopback with %s set = %d: %s", caFileEnvVar, code, errOut.String())
 	}
 }
+
+// TestCredentials_AClientCertificateIsNeverDroppedSilently: a certificate given
+// with --client-cert is presented whether or not the server names its issuer,
+// so one of another CA is refused at the handshake rather than left out and
+// the request sent without it; and a server that asks for none is said to
+// have asked for none, on stderr, while the command goes on.
+func TestCredentials_AClientCertificateIsNeverDroppedSilently(t *testing.T) {
+	ca, _, _, _ := testCertificate(t, nil, nil, true, "engine-clients")
+	other, otherKey, _, _ := testCertificate(t, nil, nil, true, "another-ca")
+	_, _, certPEM, keyPEM := testCertificate(t, other, otherKey, false, "stranger")
+	certFile, keyFile := writeFile(t, "client.pem", string(certPEM)), writeFile(t, "client.key", string(keyPEM))
+	t.Setenv(serverEnvVar, "")
+	t.Setenv(namespaceEnvVar, "")
+	t.Setenv(principalEnvVar, "")
+	t.Setenv(tokenFileEnvVar, "")
+	t.Setenv(caFileEnvVar, "")
+	t.Setenv(configEnvVar, t.TempDir()+"/config.json")
+
+	serve := func(clientCAs *x509.CertPool) (*httptest.Server, string) {
+		mux := http.NewServeMux()
+		mux.Handle(orkstackv1connect.NewSystemServiceHandler(&recordingEngine{}))
+		server := httptest.NewUnstartedServer(mux)
+		if clientCAs != nil {
+			server.TLS = &tls.Config{ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: clientCAs}
+		}
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		return server, writeFile(t, "server-ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})))
+	}
+
+	pool := x509.NewCertPool()
+	pool.AddCert(ca)
+	asking, askingCA := serve(pool)
+	var out, errOut strings.Builder
+	if code := Execute([]string{"admin", "info", "--server", asking.URL, "--ca-file", askingCA,
+		"--client-cert", certFile, "--client-key", keyFile}, &out, &errOut); code == exitOK {
+		t.Fatal("a client certificate the server does not trust was left out and the request sent without it")
+	}
+
+	quiet, quietCA := serve(nil)
+	errOut.Reset()
+	if code := Execute([]string{"admin", "info", "--server", quiet.URL, "--ca-file", quietCA,
+		"--client-cert", certFile, "--client-key", keyFile}, &out, &errOut); code != exitOK {
+		t.Fatalf("admin info against a server that asks for no certificate = %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "did not ask for a client certificate") {
+		t.Fatalf("no warning that --client-cert was not presented: %q", errOut.String())
+	}
+}
