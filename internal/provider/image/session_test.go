@@ -404,6 +404,24 @@ func TestSession_CloseIsOnceAndAfterOperations(t *testing.T) {
 	}
 }
 
+// TestSession_ACloseAnsweredAsASecretIsAViolation: a close the image
+// answers with a secret's shape (one file, named value) breaks its contract,
+// and the session still discards its state. An integration run found this
+// shape by accident, in a fixture that answered every operation alike.
+func TestSession_ACloseAnsweredAsASecretIsAViolation(t *testing.T) {
+	r := &fakeRunner{iface: Interface{Credentials: true, Close: true}, answers: []fakeAnswer{
+		{result: `{"schemaVersion":1,"seq":1,"ok":true,"files":[{"name":"value"}]}`, files: map[string]string{"file-01": "x"}}}}
+	s := newSession(t, r, time.Hour)
+	err := s.Close(context.Background())
+	var pe *provider.Error
+	if !errors.Is(err, provider.ErrContractViolation) || !errors.As(err, &pe) || pe.Code != CodeViolation || !r.closed {
+		t.Fatalf("Close = %v, state closed %v; want SERVICE_CONTRACT_VIOLATION and the state discarded", err, r.closed)
+	}
+	if !strings.Contains(strings.Join(r.trace, "\n"), `provider "gcp" close failed`) {
+		t.Fatalf("trace %q", r.trace)
+	}
+}
+
 func TestProvider_BindAndLogin(t *testing.T) {
 	p := &Provider{name: "gcp", timeout: time.Minute}
 	if err := p.Bind(&fakeRunner{}, 10*time.Second); err == nil {

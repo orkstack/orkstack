@@ -20,17 +20,18 @@ case "$mode" in
   fail) echo "the fixture fails as asked" >&2; exit 3 ;;
   bad-seq) answer '{"schemaVersion":1,"seq":2,"ok":true}'; exit 0 ;;
   reach)
-    # What it can open from where it runs, answered as a secret's value: one
-    # line a target, "open" or "closed". Any other operation is answered as
-    # it would be (a close, at the end of the session).
-    [ "$op" = secret ] || { [ "$op" = close ] && answer '{"schemaVersion":1,"seq":1,"ok":true}'; exit 0; }
-    out=""
-    for target in $(jq -r '.reach[]' "$config"); do
-      if nc -z -w 3 "${target%:*}" "${target##*:}" 2>/dev/null; then out+="$target open"$'\n'; else out+="$target closed"$'\n'; fi
-    done
-    file file-01 "$out"
-    answer '{"schemaVersion":1,"seq":1,"ok":true,"files":[{"name":"value"}]}'
-    exit 0 ;;
+    # A secret is answered with what it can open from where it runs: one
+    # line a target, "open" or "closed". Every other operation is answered
+    # as in the ordinary mode, below.
+    if [ "$op" = secret ]; then
+      out=""
+      for target in $(jq -r '.reach[]' "$config"); do
+        if nc -z -w 3 "${target%:*}" "${target##*:}" 2>/dev/null; then out+="$target open"$'\n'; else out+="$target closed"$'\n'; fi
+      done
+      file file-01 "$out"
+      answer '{"schemaVersion":1,"seq":1,"ok":true,"files":[{"name":"value"}]}'
+      exit 0
+    fi ;;
 esac
 payload=$(cut -d. -f2 "$ask/token" | tr '_-' '/+')
 case $(( ${#payload} % 4 )) in 2) payload="$payload==" ;; 3) payload="$payload=" ;; esac
