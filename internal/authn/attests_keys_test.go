@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/jwt"
 )
 
@@ -177,8 +178,12 @@ func TestAuthenticate_NeverLogsBearer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			bound, err := CompileAttested([]authz.OrkerEntry{{Subject: "claims:cluster:sub=" + sa, Pool: "gpu", Attested: "kubernetes"}}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
 			auth := &Authenticator{Issuers: set, Keys: map[string]jwt.KeySource{"cluster": tc.keys}, Leeway: time.Minute,
-				Now: func() time.Time { return now0 }}
+				Now: func() time.Time { return now0 }, Attested: bound}
 			mux := http.NewServeMux()
 			mux.Handle("/api/{x}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 			h := Middleware(mux, MiddlewareOptions{Mode: ModeEnforce, Mux: mux, Authenticator: auth, Logger: logger})

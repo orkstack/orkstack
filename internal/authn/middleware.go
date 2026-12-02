@@ -113,6 +113,9 @@ type Authenticator struct {
 	// ServiceAccounts accepts the access document's service accounts'
 	// request-bound assertions; nil accepts none.
 	ServiceAccounts *ServiceAccounts
+	// Attested are auth.orkers' attested: subjects: an attesting issuer's
+	// token whose sub matches none is refused; nil refuses every one.
+	Attested AttestedSubjects
 
 	// BodyTimeout replaces AssertionBodyTimeout when set.
 	BodyTimeout time.Duration
@@ -282,8 +285,17 @@ func (a *Authenticator) needsBody(r *http.Request) bool {
 // shares an attested one's control channel.
 func (a *Authenticator) Authenticate(ctx context.Context, req Request) (*Principal, error) {
 	p, err := a.authenticate(ctx, req)
-	if err != nil || p.Attestor != "" || p.OrkerID == "" {
+	if err != nil {
 		return p, err
+	}
+	if p.Attestor != "" {
+		if err := matchAttested(a.Attested, p); err != nil {
+			return nil, &Refusal{Err: err}
+		}
+		return p, nil
+	}
+	if p.OrkerID == "" {
+		return p, nil
 	}
 	if entry, ok := a.Issuers.AttestingEntryOf(p.OrkerID); ok {
 		return nil, &Refusal{Err: fmt.Errorf("the credential names Orker %q, an id of the issuer %q's attested Orkers (%q); a static credential never does", p.OrkerID, entry, entry+"/")}

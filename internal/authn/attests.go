@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/jwt"
 	"github.com/orkstack/orkstack/internal/task"
 )
@@ -246,8 +247,122 @@ func attest(i *Issuer, c *jwt.Claims, p *Principal) error {
 	if err := task.ValidOrkerID(p.OrkerID); err != nil {
 		return fmt.Errorf("%w: the derived Orker id: %v", ErrClaims, err)
 	}
-	p.Attestor = i.Attests
+	p.Attestor, p.attestedSub = i.Attests, c.Subject
 	return nil
+}
+
+// AttestedSubjects are auth.orkers' attested: subjects, by the attesting
+// issuer they name: a token of that issuer is a principal only when its sub
+// matches one of them (§3.3).
+type AttestedSubjects map[string][]authz.Selector
+
+// CompileAttested holds each attested: entry of auth.orkers to §4.1's boot
+// refusals, naming the entry, and returns the subjects by issuer.
+func CompileAttested(entries []authz.OrkerEntry, set Issuers) (AttestedSubjects, error) {
+	out := AttestedSubjects{}
+	var errs []error
+	for n, e := range entries {
+		if e.Attested == "" {
+			continue
+		}
+		fail := func(format string, args ...any) {
+			errs = append(errs, fmt.Errorf("auth.orkers[%d]: attested: %s", n, fmt.Sprintf(format, args...)))
+		}
+		kind := Attestor(e.Attested)
+		if kind != AttestsKubernetes && kind != AttestsSPIFFE {
+			fail("%q is not kubernetes or spiffe", e.Attested)
+			continue
+		}
+		if e.OrkerIDsAny {
+			fail("an attested credential names its Orker, so orker_ids: any does not apply")
+		}
+		if !slices.ContainsFunc(set.Names(), func(name string) bool { i, _ := set.ByName(name); return i.Attests == kind }) {
+			fail("no auth.issuers entry attests %s", kind)
+			continue
+		}
+		parse := authz.ParseSubject
+		if kind == AttestsSPIFFE {
+			parse = authz.ParseAttestedSubject // bound below: under the prefix, at a path boundary
+		}
+		sel, err := parse(e.Subject)
+		if err != nil {
+			fail("%v", err)
+			continue
+		}
+		name, isClaims := sel.ClaimsOf()
+		i, found := set.ByName(name)
+		if !isClaims || !found || i.Attests != kind {
+			fail("the subject %q is not claims:<an issuer that attests %s>:sub=…; %q does not attest %s", e.Subject, kind, name, kind)
+			continue
+		}
+		sub, wildcard, ok := sel.ClaimPattern("sub")
+		if !ok {
+			fail("the subject %q selects on no sub=", e.Subject)
+			continue
+		}
+		switch kind {
+		case AttestsKubernetes:
+			rest, isSA := strings.CutPrefix(sub, "system:serviceaccount:")
+			ns, _, fixed := strings.Cut(rest, ":")
+			switch {
+			case !isSA:
+				fail("sub %q is not a service account's, system:serviceaccount:<namespace>:<name>", sub)
+				continue
+			case !fixed:
+				fail("sub %q does not fix its namespace (system:serviceaccount:<namespace>:), so it could span pod namespaces", sub)
+				continue
+			case !slices.Contains(i.PodNamespaces, ns):
+				fail("sub %q is of namespace %q, not one of issuer %q's pod_namespaces", sub, ns, name)
+				continue
+			}
+		case AttestsSPIFFE:
+			if err := checkAttestedSPIFFE(sub, wildcard, i.SPIFFEIDPrefix); err != nil {
+				fail("sub %q of issuer %q: %v", sub, name, err)
+				continue
+			}
+		}
+		out[name] = append(out[name], sel)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// checkAttestedSPIFFE holds an attested: spiffe entry's sub to its issuer's
+// prefix: under it, with at least one non-empty segment beyond it, and, when
+// it ends in `*`, with its literal part ending at a path boundary, so
+// …/main/* never selects …/mainx/….
+func checkAttestedSPIFFE(literal string, wildcard bool, prefix string) error {
+	under, ok := strings.CutPrefix(literal, prefix)
+	if !ok {
+		return fmt.Errorf("not under the spiffe_id_prefix %q", prefix)
+	}
+	if wildcard && under != "" && !strings.HasSuffix(under, "/") {
+		return fmt.Errorf("its `*` does not follow a path boundary (%q ends in no /), so it would also select a sibling path", literal)
+	}
+	path := strings.TrimSuffix(under, "/")
+	if path == "" || slices.Contains(strings.Split(path, "/"), "") {
+		return fmt.Errorf("it names no non-empty path segment beyond the spiffe_id_prefix %q", prefix)
+	}
+	if !wildcard {
+		if _, _, err := parseSPIFFEID(literal, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// matchAttested refuses an attested principal whose sub matches no attested:
+// entry naming its issuer.
+func matchAttested(subjects AttestedSubjects, p *Principal) error {
+	s := &authz.Subject{ID: ServiceID(p.Issuer, p.attestedSub), Kind: string(KindService), Issuer: p.Issuer, Claims: p.Claims}
+	for _, sel := range subjects[p.Issuer] {
+		if sel.Matches(s) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: sub %q matches no attested: entry of auth.orkers naming issuer %q", ErrClaims, p.attestedSub, p.Issuer)
 }
 
 // AttestingEntryOf returns the attesting issuer whose Orker ids orkerID's

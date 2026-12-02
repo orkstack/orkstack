@@ -221,12 +221,39 @@ type claimSelector struct {
 // String is the subject as written.
 func (s Selector) String() string { return s.raw }
 
+// ClaimsOf reports a claims: subject's issuer; ok is false for any other kind.
+func (s Selector) ClaimsOf() (issuer string, ok bool) {
+	return s.issuer, s.kind == subjectClaims
+}
+
+// ClaimPattern is the selector a claims: subject holds for claim name: its
+// literal part and whether it ends in `*`; ok is false when it selects on
+// no such claim.
+func (s Selector) ClaimPattern(name string) (literal string, prefix, ok bool) {
+	for _, c := range s.claims {
+		if c.name == name {
+			return c.value.value, c.value.prefix, true
+		}
+	}
+	return "", false, false
+}
+
 // ParseSubject reads one subject: `user:<issuer>:<name>`,
 // `group:<issuer>:<group>`, `claims:<issuer>:<k>=<v>,…`,
 // `serviceaccount:<name>` or `cert:<name>`. A value is literal, or ends in
 // one `*` that matches any remainder; a value of only `*`, or a `*` anywhere
 // but the end, is refused, and so is a `claims:` subject with no selector.
-func ParseSubject(s string) (Selector, error) {
+func ParseSubject(s string) (Selector, error) { return parseSubject(s, false) }
+
+// ParseAttestedSubject is ParseSubject for configuration's attested: spiffe
+// entry of auth.orkers alone, which may select on wildcards only: a pool of
+// per-pod SPIFFE IDs is bound by its path (e63-design.md §4.1). The caller
+// holds the literal part under the issuer's spiffe_id_prefix, at a path
+// boundary (authn.CompileAttested); no binding of the access document is
+// ever parsed so.
+func ParseAttestedSubject(s string) (Selector, error) { return parseSubject(s, true) }
+
+func parseSubject(s string, wildcardsOnly bool) (Selector, error) {
 	if len(s) > MaxSubjectBytes {
 		return Selector{}, fmt.Errorf("subject is %d bytes, more than %d", len(s), MaxSubjectBytes)
 	}
@@ -275,7 +302,7 @@ func ParseSubject(s string) (Selector, error) {
 			}
 			sel.claims = append(sel.claims, claimSelector{name: name, value: p})
 		}
-		if !slices.ContainsFunc(sel.claims, func(c claimSelector) bool { return !c.value.prefix }) {
+		if !wildcardsOnly && !slices.ContainsFunc(sel.claims, func(c claimSelector) bool { return !c.value.prefix }) {
 			return Selector{}, fmt.Errorf("subject %q: every selector is a wildcard; at least one must be literal", s)
 		}
 		return sel, nil
@@ -504,7 +531,14 @@ type OrkerEntry struct {
 	Subject     string
 	Pool        string
 	OrkerIDsAny bool
+	// Attested is the attestor (kubernetes or spiffe) the subject must come
+	// from, or empty (e63-design.md §4.1).
+	Attested string
 }
+
+// attestedSPIFFE is the attested: kind whose entry may bind by a
+// wildcard-only subject (ParseAttestedSubject).
+const attestedSPIFFE = "spiffe"
 
 // ConfigOrkersRule prefixes the rule a decision admitted by an auth.orkers
 // entry records: config:orkers/<index>.
@@ -523,7 +557,11 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 	}
 	seenOrker := map[OrkerEntry]bool{}
 	for i, o := range c.Orkers {
-		sel, err := ParseSubject(o.Subject)
+		parse := ParseSubject
+		if o.Attested == attestedSPIFFE {
+			parse = ParseAttestedSubject
+		}
+		sel, err := parse(o.Subject)
 		if err != nil {
 			return nil, fmt.Errorf("auth.orkers[%d]: %w", i, err)
 		}
