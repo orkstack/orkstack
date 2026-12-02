@@ -3,15 +3,20 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
 
 	"github.com/orkstack/orkstack/internal/engine"
@@ -19,6 +24,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
 	"github.com/orkstack/orkstack/internal/testsupport/toxiproxytest"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // background runs orkctl args against the stack's replica, as its admin, and
@@ -153,6 +159,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		return first
 	}
 
+	var finished string
 	t.Run("the claim's answer", func(t *testing.T) {
 		s.t = t
 		const key = "lost-claim-answer"
@@ -167,6 +174,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		if ids := runsOf(); !slices.Equal(ids, []string{want}) {
 			t.Fatalf("runs %v; want exactly %s", ids, want)
 		}
+		finished = want
 	})
 
 	t.Run("the start's answer", func(t *testing.T) {
@@ -196,6 +204,67 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		}
 		if ids := runsOf(); !slices.Equal(ids, append([]string{want}, before...)) && !slices.Equal(ids, append(slices.Clone(before), want)) {
 			t.Fatalf("runs %v; want %v and exactly %s", ids, before, want)
+		}
+	})
+
+	// AGENTS.md §11's run id an engine admitted, started by something else
+	// before its real start: the key's claim names an id no engine started,
+	// and whoever may write to the cluster's namespace starts it, with
+	// another run's start made this id's. It holds no identity; the records
+	// the engine wrote for the id stay; and the next submission under the key
+	// moves it to an id of its own, which does.
+	t.Run("an admitted id started by something else first", func(t *testing.T) {
+		s.t = t
+		if finished == "" {
+			t.Skip("needs the first subtest's run")
+		}
+		const key = "admitted-then-forged"
+		lose(key, claimOf(key))
+		admitted := claimed(key)
+		records := func(id string) []string {
+			var out []string
+			for _, k := range s.recorded("metadata/snapshots", "default", id) {
+				if strings.HasPrefix(k, "identity/") {
+					out = append(out, k)
+				}
+			}
+			return out
+		}
+		kept := records(admitted)
+		if len(kept) == 0 {
+			t.Fatalf("the engine wrote no identity records for %s before its claim", admitted)
+		}
+		first := s.historyOf(finished)[0].GetWorkflowExecutionStartedEventAttributes()
+		input := &commonpb.Payloads{}
+		for _, p := range first.GetInput().GetPayloads() {
+			input.Payloads = append(input.Payloads, &commonpb.Payload{Metadata: p.GetMetadata(),
+				Data: bytes.ReplaceAll(p.GetData(), []byte(finished), []byte(admitted))})
+		}
+		started, err := s.temporal.WorkflowService().StartWorkflowExecution(s.ctx, &workflowservice.StartWorkflowExecutionRequest{
+			Namespace: s.namespace, WorkflowId: admitted, WorkflowType: first.GetWorkflowType(), TaskQueue: first.GetTaskQueue(),
+			Input: input, WorkflowRunTimeout: first.GetWorkflowRunTimeout(), Identity: "cluster-writer",
+			RequestId: fmt.Sprintf("forged-%s", admitted)})
+		must.OKf(t, err, "start %s from the cluster", admitted)
+		s.await("the forged execution to end", func() (bool, string) {
+			d, err := describeExecution(s.temporal, s.ctx, admitted, started.GetRunId())
+			if err != nil {
+				return false, err.Error()
+			}
+			status := d.GetWorkflowExecutionInfo().GetStatus()
+			return status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING, status.String()
+		})
+		if got := s.issued("default", admitted); len(got) != 0 {
+			t.Fatalf("the id started by something else was issued %v", got)
+		}
+		if got := s.recorded(artifacts.AttestedPrefix, "default", admitted); len(got) != 0 {
+			t.Fatalf("the engine recorded %v for the id started by something else", got)
+		}
+		if got := records(admitted); !slices.Equal(got, kept) {
+			t.Fatalf("the admitted id's records are %v, were %v", got, kept)
+		}
+		// The key moves to an id of its own, whose run holds its identity.
+		if got := again(key); got == admitted {
+			t.Fatalf("the key answered the id something else started, %s", admitted)
 		}
 	})
 }
