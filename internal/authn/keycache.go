@@ -96,7 +96,7 @@ func NewKeyCache(i *Issuer, client *http.Client, now func() time.Time) (*KeyCach
 		if err != nil {
 			return nil, fmt.Errorf("issuer %q: jwks_file: %w", i.Name, err)
 		}
-		set, err := parseFileKeySet(raw)
+		set, err := k.parseFileKeySet(raw)
 		if err != nil {
 			return nil, fmt.Errorf("issuer %q: jwks_file: %w", i.Name, err)
 		}
@@ -155,10 +155,25 @@ func readKeySetFile(path string) ([]byte, error) {
 	return readAllBounded(f, path, jwt.MaxKeySetBytes)
 }
 
+// parseKeySet reads a key set as the issuer publishes it. An attests: spiffe
+// entry's set is read as SPIFFE keeps it, in the trust domain of its
+// spiffe_id_prefix: spiffe-helper's JWT bundle file or a SPIFFE bundle, whose
+// x509-svid keys never verify a token (§3.4).
+func (k *KeyCache) parseKeySet(raw []byte) (jwt.KeySet, error) {
+	if k.issuer.Attests != AttestsSPIFFE {
+		return jwt.ParseKeySet(raw)
+	}
+	td, _, err := parseSPIFFEID(k.issuer.SPIFFEIDPrefix, true)
+	if err != nil {
+		return jwt.KeySet{}, fmt.Errorf("spiffe_id_prefix %q: %w", k.issuer.SPIFFEIDPrefix, err)
+	}
+	return jwt.ParseSPIFFEKeySet(raw, td)
+}
+
 // parseFileKeySet is a jwks_file's set: one with no key that verifies is a
 // failure, never a set to serve.
-func parseFileKeySet(raw []byte) (jwt.KeySet, error) {
-	set, err := jwt.ParseKeySet(raw)
+func (k *KeyCache) parseFileKeySet(raw []byte) (jwt.KeySet, error) {
+	set, err := k.parseKeySet(raw)
 	if err == nil && set.Len() == 0 {
 		err = errors.New("the key set holds no key that verifies a token")
 	}
@@ -296,7 +311,7 @@ func (k *KeyCache) lookAtFile(now time.Time, done chan struct{}) {
 	same := err == nil && digest == k.fileDigest
 	k.mu.Unlock()
 	if err == nil && !same {
-		set, err = parseFileKeySet(raw)
+		set, err = k.parseFileKeySet(raw)
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -397,7 +412,11 @@ func (k *KeyCache) fetchAndStore(ctx context.Context, jwksURI string) error {
 	}
 	k.lastFailure, k.lastErr = time.Time{}, nil
 	k.set, k.have = set, true
-	k.freshUntil = now.Add(keySetAge(header))
+	age := keySetAge(header)
+	if k.issuer.Attests != "" {
+		age = min(age, MaxAttestingKeySetAge)
+	}
+	k.freshUntil = now.Add(age)
 	if k.issuer.JWKSURI == "" {
 		k.jwksURI = uri
 	}
@@ -420,7 +439,7 @@ func (k *KeyCache) fetch(ctx context.Context, jwksURI string) (jwt.KeySet, http.
 	if err != nil {
 		return jwt.KeySet{}, nil, "", err
 	}
-	set, err := jwt.ParseKeySet(raw)
+	set, err := k.parseKeySet(raw)
 	if err != nil {
 		return jwt.KeySet{}, nil, "", fmt.Errorf("key set: %w", err)
 	}

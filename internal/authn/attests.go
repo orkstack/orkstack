@@ -28,6 +28,9 @@ const (
 const (
 	MaxAttestingLifetime = time.Hour
 	MaxAttestingStale    = 15 * time.Minute
+	// MaxAttestingKeySetAge caps how long an attesting issuer's fetched key
+	// set is fresh, whatever its Cache-Control says (§3.4).
+	MaxAttestingKeySetAge = 15 * time.Minute
 )
 
 // podNamespacePattern is a Kubernetes namespace: an RFC 1123 label.
