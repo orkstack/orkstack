@@ -111,7 +111,7 @@ func startOrkerWithEnv(
 	temporalClient client.Client,
 	orkerPath, temporalAddr, temporalNamespace, queue string,
 	extra ...string,
-) *os.Process {
+) launched {
 	t.Helper()
 	env := append([]string{
 		"ORK_TEMPORAL_ADDRESS=" + temporalAddr,
@@ -120,9 +120,9 @@ func startOrkerWithEnv(
 		"ORK_ORKER_WORKDIR=" + bindableOrkerWorkRoot(t),
 		"ORK_ARTIFACT_BACKEND=s3",
 	}, extra...)
-	process, _ := startProcessHandle(ctx, t, "orker", orkerPath, env...)
+	p := launch(ctx, t, "orker", orkerPath, env...)
 	awaitActivityPoller(ctx, t, temporalClient, queue)
-	return process
+	return p
 }
 
 // cli runs the real orkctl against one replica, records the command and what

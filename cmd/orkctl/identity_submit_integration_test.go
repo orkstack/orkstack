@@ -64,7 +64,7 @@ type identityStack struct {
 	// orkerID and queue name the stack's one Orker and its channel, and
 	// orker is its process.
 	orkerID, queue string
-	orker          *os.Process
+	orker          launched
 	// parent is the whole test's, for a process that outlives a subtest.
 	parent *testing.T
 }

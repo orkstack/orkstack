@@ -85,7 +85,7 @@ func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	must.OK(t, vs.orker.Kill())
+	must.OK(t, vs.orker.process.Kill())
 
 	container := func() string {
 		out, err := exec.CommandContext(vs.ctx, "docker", "ps", "-q", "--filter", "label=ork.run="+id).Output()
