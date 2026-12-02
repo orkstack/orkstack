@@ -175,6 +175,7 @@ Lists that take filters: `ListNamespaces`, `ListOrkflows`, `ListWebhooks`,
 `ListReleases`, `ListDeliveries`, `ListAuditRecords`, `ListConcurrencyLimits` and
 `ListRuns`. Child listings of one parent
 (`ListOrkflowVersions`, `ListRunArtifacts`, `ListTaskAttempts`, `ListIssuedTokens`,
+`ListNamespaceIdentityRevisions`,
 `ListRecordedResults`, whose `task_id` names one task of its run and whose
 `unapplied_only` asks what the run did with a record), the `ListOrkflowCallers` and `ListProviders` reports (one `pool` narrows the
 latter) and `ListTelemetrySinks` take no filters.

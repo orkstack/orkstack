@@ -871,8 +871,10 @@ var accessRows = map[string]accessRow{
 	orkstackv1connect.AutomationServiceExportAutomationProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermAutomationPlan)},
 
 	// NamespaceService
-	orkstackv1connect.NamespaceServiceGetNamespaceProcedure: {res: inNamespace("name"), checks: perms(authz.PermNamespaceRead)},
-	orkstackv1connect.NamespaceServiceListPoolsProcedure:    {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceGetNamespaceProcedure:                   {res: inNamespace("name"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceListNamespaceIdentityRevisionsProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceGetNamespaceIdentityRevisionProcedure:   {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceListPoolsProcedure:                      {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
 	orkstackv1connect.NamespaceServiceListNamespacesProcedure: {res: deployment, checks: perms(authz.PermNamespaceRead),
 		list: &listRule{rows: "namespaces", rowResource: rowOwnNamespace("name", ""), filterField: "name", filterResource: filterNamespace}},
 	orkstackv1connect.NamespaceServiceUpdateNamespaceProcedure: {res: namespaceDocument, checks: []check{

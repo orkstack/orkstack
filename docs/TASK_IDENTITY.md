@@ -341,7 +341,13 @@ a namespace made again under the name starts with none.
 An `UpdateNamespace` that changes the policy changes nothing else: it names
 the policy's own `identity.etag` and needs `namespace.policy.update`. An
 update whose policy is as stored leaves it alone. Each change writes an
-immutable revision (`docs/STORAGE.md`). An audience is allowed by a
+immutable revision (`docs/STORAGE.md`) that names the one it replaced and
+the namespace's id. `NamespaceService.ListNamespaceIdentityRevisions` lists
+the history newest first, with who wrote each and when, and
+`GetNamespaceIdentityRevision` reads one with the policy it held; both need
+`namespace.read`. History is followed back from the policy held now, so a
+write that lost its race and an earlier namespace of the same name are
+never in it, and a revision a bucket's lifecycle rule removed ends it there. An audience is allowed by a
 pattern equal to it or one whose trailing `*` matches any rest; a policy that
 lists none allows none. An Orkflow whose task asks for an audience its
 namespace does not allow is refused `IDENTITY_NOT_PERMITTED` when it is

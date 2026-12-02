@@ -30,6 +30,8 @@ type NamespacePolicyStore interface {
 	NamespacePolicy(ctx context.Context, namespace string, createdAt time.Time) (artifacts.NamespacePolicy, bool, error)
 	SetNamespacePolicy(ctx context.Context, namespace string, createdAt time.Time, p artifacts.NamespacePolicy, ifGeneration int64, by artifacts.PolicyWriter) (artifacts.NamespacePolicy, error)
 	ClearNamespacePolicy(ctx context.Context, namespace string, createdAt time.Time) error
+	NamespacePolicyHead(ctx context.Context, namespace string, createdAt time.Time) (artifacts.PolicyRevision, bool, error)
+	NamespacePolicyRevision(ctx context.Context, namespace string, generation int64, sha, namespaceID string) (artifacts.PolicyRevision, bool, error)
 }
 
 var _ NamespacePolicyStore = (*artifacts.IncarnationStore)(nil)

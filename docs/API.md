@@ -281,6 +281,8 @@ Defined in `proto/orkstack/v1/namespace_service.proto`.
 | `UpdateNamespace` | [`UpdateNamespaceRequest`](#updatenamespacerequest) | [`UpdateNamespaceResponse`](#updatenamespaceresponse) | UpdateNamespace replaces a namespace's mutable fields.<br><br>It is a compare-and-swap on Namespace.etag: the token a read handed back. A stale token is FailedPrecondition, so two operators editing at once cannot silently clobber each other — the loser re-reads and re-applies. |
 | `DeleteNamespace` | [`DeleteNamespaceRequest`](#deletenamespacerequest) | [`DeleteNamespaceResponse`](#deletenamespaceresponse) | DeleteNamespace removes a namespace that holds no orkflows.<br><br>It refuses while any orkflow is still stored in it, and says how many: deleting the registry entry would not delete the definitions, so they would survive under a namespace nothing lists. The default namespace is refused unconditionally — every orkflow that names none is in it. |
 | `ListPools` | [`ListPoolsRequest`](#listpoolsrequest) | [`ListPoolsResponse`](#listpoolsresponse) | ListPools reports every pool a namespace may dispatch onto, each with the number of Orkers serving it right now.<br><br>The answer is read from the cluster, never from process memory, so any replica answers — including one that started nothing.<br><br>It NARROWS rather than refusing. A source that cannot be reached costs this read what that source knew and nothing else: a pool the cluster did not answer for is still listed, carrying Pool.unavailable_reason instead of a count; an orkflow store that cannot be read narrows the answer to the pools the namespace document itself names. An admin read is opened when something is already wrong, and a refusal hides the healthy pools beside the broken one. |
+| `ListNamespaceIdentityRevisions` | [`ListNamespaceIdentityRevisionsRequest`](#listnamespaceidentityrevisionsrequest) | [`ListNamespaceIdentityRevisionsResponse`](#listnamespaceidentityrevisionsresponse) | ListNamespaceIdentityRevisions lists the namespace's identity policy history newest first, followed back from the policy it holds now by each revision's link to the one before it: a write that lost its race and an earlier namespace of the same name are never in it. A revision a bucket's lifecycle rule removed ends the history there. Needs namespace.read in the namespace. |
+| `GetNamespaceIdentityRevision` | [`GetNamespaceIdentityRevisionRequest`](#getnamespaceidentityrevisionrequest) | [`GetNamespaceIdentityRevisionResponse`](#getnamespaceidentityrevisionresponse) | GetNamespaceIdentityRevision reads one revision of that history, with the policy it held; one behind a removed revision is FAILED_PRECONDITION. Needs namespace.read in the namespace. |
 
 ### OrkflowService
 
@@ -1390,7 +1392,6 @@ value.
 | `refresh` | [`RefreshPolicy`](#refreshpolicy) | refresh says what a refresh that keeps failing does to the attempt. |
 | `params` | map&lt;`string`, `string`&gt; | params are the literal parameters of a path the provider writes rather than reads: never templated, at most 16 keys and 4 KiB. |
 
-<<<<<<< HEAD
 ### CredentialRefused
 
 CredentialRefused is the cordon cause "credential refused": the engine
@@ -1415,7 +1416,7 @@ of the schedule's consecutive fire times.
 | `end_local` | `string` |  |
 | `start_date` | `string` | start_date and end_date are the bounds' local dates, YYYY-MM-DD. |
 | `end_date` | `string` |  |
-=======
+
 ### DeclaredProvider
 
 DeclaredProvider is one provider name as a pool's Orkers declare it.
@@ -1426,7 +1427,6 @@ DeclaredProvider is one provider name as a pool's Orkers declare it.
 | `type` | `string` | type is the type the most Orkers of the pool declare it with; the first by name on a tie. |
 | `orkers` | repeated [`OrkerProvider`](#orkerprovider) | orkers are the Orkers of the pool that declare it, by id, each as it declares it. |
 | `differs` | `bool` | differs is set when an Orker of the pool that answered lacks it, or declares it otherwise than another: any field of ProviderInfo but what the provider did last, which never makes it differ. |
->>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
 
 ### DeleteBindingRequest
 
@@ -2561,6 +2561,19 @@ No fields.
 | `live_key_ids` | repeated `string` |  |
 | `live_error` | `string` |  |
 
+### GetNamespaceIdentityRevisionRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+| `revision` | `int64` | revision is the revision to read, 1 or more, at most 4096 behind the policy the namespace holds now. |
+
+### GetNamespaceIdentityRevisionResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | [`NamespaceIdentityRevision`](#namespaceidentityrevision) |  |
+
 ### GetNamespaceRequest
 
 | Field | Type | Description |
@@ -3143,6 +3156,21 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | `records` | repeated [`IssuedTokenRecord`](#issuedtokenrecord) |  |
 | `next_page_token` | `string` | next_page_token continues the list; empty at its end. |
 
+### ListNamespaceIdentityRevisionsRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+| `page_size` | `int32` | page_size is at most 500; 0 is 50. |
+| `page_token` | `string` |  |
+
+### ListNamespaceIdentityRevisionsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `revisions` | repeated [`NamespaceIdentityRevision`](#namespaceidentityrevision) |  |
+| `next_page_token` | `string` |  |
+
 ### ListNamespacesRequest
 
 | Field | Type | Description |
@@ -3261,7 +3289,19 @@ No fields.
 | `next_page_token` | `string` |  |
 | `window_start` | `google.protobuf.Timestamp` | window_start is the earliest instant the answer read. |
 
-<<<<<<< HEAD
+### ListProvidersRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` | pool narrows the answer to one pool; empty answers every pool a live Orker serves. |
+
+### ListProvidersResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `pools` | repeated [`PoolProviders`](#poolproviders) | pools are the pools live Orkers serve, by name. |
+| `read_at` | `google.protobuf.Timestamp` | read_at is when this engine finished reading the fleet, on its own clock. |
+
 ### ListReceiptsRequest
 
 | Field | Type | Description |
@@ -3278,20 +3318,6 @@ No fields.
 |---|---|---|
 | `receipts` | repeated [`Receipt`](#receipt) | receipts are newest first. A DEAD_LETTERED receipt is marked superseded when a later ACCEPTED or DUPLICATE of the same message is among them. |
 | `next_page_token` | `string` |  |
-=======
-### ListProvidersRequest
-
-| Field | Type | Description |
-|---|---|---|
-| `pool` | `string` | pool narrows the answer to one pool; empty answers every pool a live Orker serves. |
-
-### ListProvidersResponse
-
-| Field | Type | Description |
-|---|---|---|
-| `pools` | repeated [`PoolProviders`](#poolproviders) | pools are the pools live Orkers serve, by name. |
-| `read_at` | `google.protobuf.Timestamp` | read_at is when this engine finished reading the fleet, on its own clock. |
->>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
 
 ### ListRecordedResultsRequest
 
@@ -3770,6 +3796,20 @@ nothing else (docs/TASK_IDENTITY.md).
 | `namespace_id` | `string` | namespace_id is the namespace's immutable id: a namespace deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). `default` is always `ns_default`. Empty when none was made yet: one is made on first need, never by a read. Opaque: nothing parses it, and no request takes it where it takes a name. Output only. |
 | `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only, and only where identity is answered: by GetNamespace and by an UpdateNamespace that changes the policy, never by ListNamespaces, CreateNamespace or an update of the document alone. |
 
+### NamespaceIdentityRevision
+
+NamespaceIdentityRevision is one revision of a namespace's identity
+policy.
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | `int64` | revision is its number, NamespaceIdentity.revision when it was written. |
+| `sha256` | `string` | sha256 is the SHA-256 of its stored bytes, which name it. |
+| `written_at` | `google.protobuf.Timestamp` | written_at is when the engine that wrote it swapped it in, on its clock. |
+| `written_by` | `string` | written_by is who wrote it, as the request recorded the caller: verified when written_by_verified, else asserted by a gateway; empty when nothing named the caller. |
+| `written_by_verified` | `bool` |  |
+| `identity` | [`NamespaceIdentity`](#namespaceidentity) | identity is the policy it held: set by GetNamespaceIdentityRevision and left out of a list. Its etag is never set; its revision and namespace_id are this revision's. |
+
 ### OfferMessageRequest
 
 | Field | Type | Description |
@@ -3891,16 +3931,6 @@ identity_digest travels only on the Orker's own answer to the engine.
 | `identity_digest` | `string` | identity_digest is the SHA-256 (hex) of this contract's structural identity. |
 | `accepts` | repeated `string` | accepts are the other labels this contract also serves: the operator's assertion that a run pinned to one of them may run under this one. |
 
-<<<<<<< HEAD
-### OrkerRefusal
-
-OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
-
-| Field | Type | Description |
-|---|---|---|
-| `pool` | `string` | pool is the pool refused; empty means every pool. |
-| `reason` | `string` | reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`. |
-=======
 ### OrkerProvider
 
 OrkerProvider is one Orker's declaration of a provider.
@@ -3909,7 +3939,15 @@ OrkerProvider is one Orker's declaration of a provider.
 |---|---|---|
 | `orker_id` | `string` |  |
 | `info` | [`ProviderInfo`](#providerinfo) |  |
->>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
+
+### OrkerRefusal
+
+OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` | pool is the pool refused; empty means every pool. |
+| `reason` | `string` | reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`. |
 
 ### OrkerStopping
 

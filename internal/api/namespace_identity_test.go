@@ -21,7 +21,13 @@ import (
 // are kept by one local store, with `payments` registered.
 func policyService(t *testing.T) (*Service, *policyRegistry, *artifacts.IncarnationStore) {
 	t.Helper()
-	ids, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+	return policyServiceAt(t, t.TempDir())
+}
+
+// policyServiceAt is policyService keeping its objects under dir.
+func policyServiceAt(t *testing.T, dir string) (*Service, *policyRegistry, *artifacts.IncarnationStore) {
+	t.Helper()
+	ids, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

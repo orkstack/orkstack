@@ -87,6 +87,12 @@ type NamespacePolicy struct {
 	ChangedBy         string    `json:"changed_by,omitzero"`
 	ChangedByVerified bool      `json:"changed_by_verified,omitzero"`
 	ChangedAt         time.Time `json:"changed_at"`
+	// Previous is the SHA-256 of the revision this generation replaced,
+	// empty for its incarnation's first, and NamespaceID the id of the
+	// incarnation it was written for: the links its history is followed
+	// back by (NamespacePolicyRevision).
+	Previous    string `json:"previous,omitzero"`
+	NamespaceID string `json:"namespace_id,omitzero"`
 }
 
 // Grant is a named principal a namespace's tasks may act as, the
@@ -164,11 +170,15 @@ func (s *IncarnationStore) SetNamespacePolicy(ctx context.Context, namespace str
 		}
 		next := p
 		next.Generation, next.ChangedBy, next.ChangedByVerified, next.ChangedAt = generation+1, by.Principal, by.Verified, s.now().UTC()
+		next.Previous, next.NamespaceID = "", rec.ID
+		if len(rec.Policy) > 0 {
+			next.Previous = hexDigest(rec.Policy)
+		}
 		raw, err := encodePolicy(next)
 		if err != nil {
 			return NamespacePolicy{}, err
 		}
-		revision := fmt.Sprintf("%s/namespaces/%s/revisions/%012d-%s.json", IncarnationPrefix, namespace, next.Generation, hexDigest(raw))
+		revision := policyRevisionKey(namespace, next.Generation, hexDigest(raw))
 		if err := s.b.create(ctx, revision, "application/json", raw); err != nil && !errors.Is(err, errBlobExists) {
 			return NamespacePolicy{}, fmt.Errorf("artifacts: write %s: %w", s.b.uri(revision), err)
 		}
@@ -239,9 +249,17 @@ func (s *IncarnationStore) ClearNamespacePolicy(ctx context.Context, namespace s
 			if policyIsEmpty(current) {
 				return nil
 			}
-			empty := NamespacePolicy{Generation: current.Generation + 1, ChangedAt: s.now().UTC()}
+			// The cleared generation is on the history like any other: it
+			// names what it replaced and has a revision of its own, so a
+			// policy put back over it keeps its history.
+			empty := NamespacePolicy{Generation: current.Generation + 1, ChangedAt: s.now().UTC(),
+				Previous: hexDigest(rec.Policy), NamespaceID: rec.ID}
 			if cleared, err = encodePolicy(empty); err != nil {
 				return err
+			}
+			revision := policyRevisionKey(namespace, empty.Generation, hexDigest(cleared))
+			if err := s.b.create(ctx, revision, "application/json", cleared); err != nil && !errors.Is(err, errBlobExists) {
+				return fmt.Errorf("artifacts: write %s: %w", s.b.uri(revision), err)
 			}
 		}
 		rec.Policy = cleared
@@ -318,6 +336,12 @@ func decodePolicy(raw []byte) (NamespacePolicy, error) {
 
 // checkPolicy says why p cannot be stored, or "".
 func checkPolicy(p NamespacePolicy) string {
+	if p.Previous != "" && !shaPattern.MatchString(p.Previous) {
+		return "previous is not a SHA-256"
+	}
+	if !plainText(p.NamespaceID, false) {
+		return "namespace_id is not plain text"
+	}
 	if len(p.Audiences) > MaxAudiences {
 		return fmt.Sprintf("%d audiences is more than %d", len(p.Audiences), MaxAudiences)
 	}
