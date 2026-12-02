@@ -20,6 +20,10 @@
 export const CSRF_HEADER = 'Ork-CSRF';
 export const SIGNIN_STALE = 'SIGNIN_STALE';
 export const SIGNIN_ENDED = 'SIGNIN_ENDED';
+export const SIGNIN_CSRF = 'SIGNIN_CSRF';
+/** How long a write refused for want of the token waits for the sign-in to
+ * be read at all, when nothing has started reading it yet. */
+export const CSRF_WAIT_MS = 5_000;
 const REFRESH_PATH = '/orkstack.v1.AuthService/RefreshSignin';
 const LOCK_NAME = 'orkstack-signin-refresh';
 /** How long a tab waits for another's refresh, or its own, before giving up. */
@@ -29,11 +33,21 @@ let csrfToken = '';
 let ended: (() => void) | null = null;
 let inTab: Promise<RefreshOutcome> | null = null;
 let held: Promise<void> | null = null;
+// read is whether this tab has read its sign-in (a hold released, or a token
+// set); readers wait for that once, for a write that left before it.
+let read = false;
+let readers: (() => void)[] = [];
+function markRead(): void {
+	read = true;
+	for (const r of readers) r();
+	readers = [];
+}
 const GETSIGNIN_PATH = '/orkstack.v1.AuthService/GetSignin';
 
 /** The CSRF token GetSignin answered; empty when not signed in by cookie. */
 export function setCsrfToken(token: string): void {
 	csrfToken = token;
+	markRead();
 }
 
 /** forgetCsrfToken makes the next write read the token again: after a new
@@ -54,6 +68,7 @@ export function holdCsrfToken(): () => void {
 	return () => {
 		if (held === hold) held = null;
 		release();
+		markRead();
 	};
 }
 
@@ -138,6 +153,7 @@ export function signinFetch(base: typeof fetch): typeof fetch {
 	return async (input, init) => {
 		const method = methodOf(input, init);
 		if (held && method !== 'GET' && method !== 'HEAD' && pathOf(input) !== GETSIGNIN_PATH) await held;
+		const sentWithout = !csrfToken && method !== 'GET' && method !== 'HEAD';
 		const res = await base(input, withCsrf(init, method));
 		const refusal = await refusalOf(res);
 		if (refusal === SIGNIN_STALE) {
@@ -149,8 +165,40 @@ export function signinFetch(base: typeof fetch): typeof fetch {
 			return again;
 		}
 		if (refusal === SIGNIN_ENDED) ended?.();
+		// A page's load can leave before the layout holds the token, and is
+		// refused SIGNIN_CSRF before it does anything: once the sign-in is
+		// read, it goes again, once, with the token. A write that carried a
+		// token, or one with no token to come, is answered as it was.
+		if (sentWithout && res.status === 403 && (await csrfRefused(res))) {
+			await signinRead();
+			if (held) await held;
+			if (!csrfToken) return res;
+			return base(input, withCsrf(init, method));
+		}
 		return res;
 	};
+}
+
+/** signinRead resolves once this tab has read its sign-in, or after
+ * CSRF_WAIT_MS when nothing reads it. */
+function signinRead(): Promise<void> {
+	if (read) return Promise.resolve();
+	return new Promise((resolve) => {
+		const timer = setTimeout(resolve, CSRF_WAIT_MS);
+		readers.push(() => {
+			clearTimeout(timer);
+			resolve();
+		});
+	});
+}
+
+async function csrfRefused(res: Response): Promise<boolean> {
+	try {
+		const body = (await res.clone().json()) as { message?: unknown };
+		return typeof body.message === 'string' && body.message.startsWith(SIGNIN_CSRF);
+	} catch {
+		return false;
+	}
 }
 
 /** The path a sign-in returns to: this page, as the engine will accept it. */
