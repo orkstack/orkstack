@@ -1638,7 +1638,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	q := queuesFor(cfg)
 	runWorker := worker.New(temporalClient, q.run, runWorkerOptions(cfg))
 	engine.RegisterWorkflows(runWorker)
-	snapshotActivities := engine.NewSnapshotActivities(snapshots).WithBaseCache(snapshotBases)
+	snapshotActivities := engine.NewSnapshotActivities(snapshots).WithBaseCache(snapshotBases).
+		// A reset run whose base ended with no terminal snapshot ends from
+		// the base's archived ending (WriteResumeEnding).
+		WithArchivedEndings(archive)
 	// The run's own local activities are registered together, once every
 	// part exists (engine.RegisterRunActivities, below): its snapshots and
 	// continuation objects; a fan-out's count, over the same store
