@@ -96,6 +96,10 @@ asserted binder is never recorded as a verified one. A `--rebind` of what the
 schedule already submits records you only once the cluster has accepted the
 save, so a refused one leaves the binder as it was; one that names nobody (no
 `Ork-Principal` in `asserted` mode) is refused `failed_precondition`.
+`orkctl schedule get` shows the binder (`Bound by:`, marked verified or
+asserted), and `Schedule.created_by` and `Schedule.created_by_verified` carry
+it: the binder recorded for what the cluster holds, never whoever reads it,
+and unset when the record cannot be read or holds no entry for it.
 
 With the binder the API records a **consent**: the digest of what the
 schedule's Orkflow asks for, given to the digest you were shown (`c1:` and 64

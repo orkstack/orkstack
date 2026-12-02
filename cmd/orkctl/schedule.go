@@ -807,6 +807,7 @@ func renderSchedule(out io.Writer, s *orkstackv1.Schedule) error {
 	spec := s.GetSpec()
 	line("Runs", s.GetOrkflowName()+"@"+triggerVersionLabel(s.GetOrkflowVersion()))
 	line("Description", orDash(s.GetDescription()))
+	line("Bound by", binderLabel(s.GetCreatedBy(), s.GetCreatedByVerified()))
 	line("Consent", consentLabel(s.GetConsented(), s.GetAsksFor()))
 	line("When", whenLabel(spec, "  "))
 	line("Overlap", overlapLabel(spec.GetOverlap()))

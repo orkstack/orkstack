@@ -53,7 +53,10 @@ changed the version it starts, or rebound it with
 `orkctl trigger update ID --rebind`. A new name or description binds nobody.
 The binder is kept in the trigger's own record with how it was known
 (verified, or asserted by your gateway in `asserted` mode, never recorded
-as verified) and a consent: the
+as verified) and a consent. `orkctl trigger list` shows the binder
+(`BOUND BY`, marked verified or asserted), and `Trigger.created_by` and
+`Trigger.created_by_verified` carry it, always from the record and never
+from whoever reads it. The consent is the
 digest of what the trigger's Orkflow asks for, given to the digest you were
 shown (`c1:` and 64 hexadecimal digits). A create, and an update that changes
 the version it starts, need `--consent=DIGEST` when the Orkflow asks for an

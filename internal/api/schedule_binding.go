@@ -246,15 +246,38 @@ func (s *Service) priorScheduleConsent(ctx context.Context, ns, id string, was a
 	return consentRecord{}
 }
 
-// scheduleConsent fills a schedule's consent, what it asks for and whether
-// that consent is stale: the consent recorded with the entry that submits
-// what the cluster holds, and consent projection 1 of the version the
+// scheduleConsent fills a schedule's binder, its consent, what it asks for
+// and whether that consent is stale. The binder and the consent are those
+// recorded with the entry that submits what the cluster holds, never the
+// caller's; what it asks for is consent projection 1 of the version the
 // schedule follows now, read once per version through memo (nil reads every
-// time). Nothing is set unless both could be read, so a reader can tell
-// "could not tell" from "none recorded".
+// time). The consent is set only when both could be read, so a reader can
+// tell "could not tell" from "none recorded"; the binder needs only the
+// record.
 func (s *Service) scheduleConsent(ctx context.Context, memo asksMemo, view engine.ScheduleView, out *orkstackv1.Schedule) {
 	if view.Record == nil || out.GetUnavailableReason() != "" {
 		return
+	}
+	var consented *orkstackv1.ConsentView
+	if s.scheduleBindings != nil {
+		held, err := scheduleSubmission(view.Record)
+		if err != nil {
+			s.logger.Warn("what a schedule submits could not be digested; its binder and consent are not shown",
+				slog.String("namespace", view.Namespace), slog.String("schedule", view.Name), slog.String("error", err.Error()))
+			return
+		}
+		doc, err := s.scheduleBindings.Get(ctx, view.Namespace, view.ID)
+		if err != nil {
+			if ctx.Err() == nil {
+				s.logger.Warn("a schedule's binding record could not be read; its binder and consent are not shown",
+					slog.String("namespace", view.Namespace), slog.String("schedule", view.Name), slog.String("error", err.Error()))
+			}
+			return
+		}
+		if entry, ok := doc.Find(held); ok {
+			out.CreatedBy, out.CreatedByVerified = entry.Binder, entry.BinderVerified
+			consented = scheduleConsentOf(entry).view()
+		}
 	}
 	asks, err := s.asksForMemo(ctx, memo, view.Namespace, view.Record.GetOrkflowName(), view.Record.GetOrkflowVersion())
 	if err != nil {
@@ -263,24 +286,6 @@ func (s *Service) scheduleConsent(ctx context.Context, memo asksMemo, view engin
 				slog.String("namespace", view.Namespace), slog.String("schedule", view.Name), slog.String("error", err.Error()))
 		}
 		return
-	}
-	var consented *orkstackv1.ConsentView
-	if s.scheduleBindings != nil {
-		held, err := scheduleSubmission(view.Record)
-		if err != nil {
-			return
-		}
-		doc, err := s.scheduleBindings.Get(ctx, view.Namespace, view.ID)
-		if err != nil {
-			if ctx.Err() == nil {
-				s.logger.Warn("a schedule's binding record could not be read; its consent is not shown",
-					slog.String("namespace", view.Namespace), slog.String("schedule", view.Name), slog.String("error", err.Error()))
-			}
-			return
-		}
-		if entry, ok := doc.Find(held); ok {
-			consented = scheduleConsentOf(entry).view()
-		}
 	}
 	out.AsksFor = &orkstackv1.AsksFor{Digest: asks.Digest, Audiences: asks.Audiences, Grants: asks.Grants}
 	out.Consented = consented

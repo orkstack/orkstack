@@ -5302,8 +5302,8 @@ the cluster's live state, merged for this one read and never stored.
 | `created_at` | `google.protobuf.Timestamp` |  |
 | `updated_at` | `google.protobuf.Timestamp` |  |
 | `unavailable_reason` | `string` | unavailable_reason is set on a LIST row whose live state the cluster did not answer for. The identity fields (1–4) are then from the list entry and fields 5–17 are unset — never zero, never a guess. A GetSchedule that cannot describe is an error instead, because it would have nothing to return. |
-| `created_by` | `string` | created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `created_by_verified` | `bool` | created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `created_by` | `string` | created_by is output only: the schedule's binder, the principal recorded with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a schedule runs as"), never the caller of the read. Empty when the record cannot be read, holds no entry for it, or names nobody. |
+| `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
 | `overlap_skipped` | `int64` | overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch). |
 | `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
@@ -6064,8 +6064,8 @@ A zero duration is only ever a value somebody measured.
 | `description` | `string` | optional operator label |
 | `created_at` | `google.protobuf.Timestamp` |  |
 | `name` | `string` | name is the operator's handle for this trigger: a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), unique among the named triggers of its namespace. Empty means unnamed, which every trigger created before this field existed is; an unnamed trigger is outside every automation document. The name is not part of the invoke URL and never selects what a run starts: the stored namespace and orkflow do, as before. |
-| `created_by` | `string` | created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `created_by_verified` | `bool` | created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `created_by` | `string` | created_by is output only: the trigger's binder, as its record holds it (docs/ORKFLOW_TRIGGERS.md), never the caller of the read. Empty for a trigger nobody has bound. |
+| `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
 | `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
 | `asks_for` | [`AsksFor`](#asksfor) | asks_for is what the Orkflow asks for now, as a consent digest; output only. |
