@@ -93,7 +93,8 @@ func Config(otlpPort, healthPort int) string {
 	for _, s := range Signals {
 		fmt.Fprintf(&b, "  file/%s:\n    path: /out/%s.jsonl\n    flush_interval: 1s\n", s, s)
 	}
-	b.WriteString("service:\n  extensions:\n    - health_check\n  pipelines:\n")
+	// Its own metrics would take a port of the host's network; it keeps none.
+	b.WriteString("service:\n  telemetry:\n    metrics:\n      level: none\n  extensions:\n    - health_check\n  pipelines:\n")
 	for _, s := range Signals {
 		fmt.Fprintf(&b, "    %s:\n      receivers:\n        - otlp\n      exporters:\n        - file/%s\n", s, s)
 	}
@@ -156,10 +157,11 @@ func Start(ctx context.Context, root, dir, proofID, owner string) (*Collector, e
 }
 
 // RunArgs is the `docker` command line that starts the Collector: the pinned
-// image, pulled before, removed when stopped, on the host's network, with
-// config and the output directory mounted.
+// image, pulled before, on the host's network, with config and the output
+// directory mounted. It is kept when it exits, so a start that fails still
+// has its log; Stop removes it.
 func RunArgs(image, config, out, proofID, owner string) []string {
-	args := []string{"run", "-d", "--rm", "--pull", "never", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+	args := []string{"run", "-d", "--pull", "never", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--network", "host", "--label", "orkstack.otelcol=1",
 		"-v", config + ":/etc/otelcol/config.yaml:ro", "-v", out + ":/out"}
 	if owner != "" {
@@ -168,10 +170,13 @@ func RunArgs(image, config, out, proofID, owner string) []string {
 	return append(args, image, "--config=/etc/otelcol/config.yaml")
 }
 
-// Stop stops the Collector; --rm removes it.
+// Stop stops the Collector and removes it.
 func (c *Collector) Stop(ctx context.Context) error {
 	if out, err := exec.CommandContext(ctx, "docker", "stop", "-t", "5", c.ID).CombinedOutput(); err != nil {
 		return fmt.Errorf("otelcoltest: docker stop %s: %v: %s", c.ID, err, strings.TrimSpace(string(out)))
+	}
+	if out, err := exec.CommandContext(ctx, "docker", "rm", "-f", c.ID).CombinedOutput(); err != nil {
+		return fmt.Errorf("otelcoltest: docker rm %s: %v: %s", c.ID, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

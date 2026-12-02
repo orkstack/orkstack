@@ -96,11 +96,18 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	// the submission has given up.
 	lose := func(t *testing.T, key string, landed func() (bool, string)) {
 		t.Helper()
-		// Below the deadline a submission gives its read of the Orker
-		// inventory, through the same link, and still a window the
-		// describe below sees a landing in.
-		const held = 3 * time.Second
+		// Below the deadlines a submission gives the reads it makes before
+		// its claim, through the same link, and still a window the describe
+		// below, every 50 ms, sees a landing in.
+		const held = time.Second
 		must.OK(t, tp.Slow(s.ctx, link, held))
+		// However this ends, the link is up and fast for what follows.
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_ = tp.Up(ctx, link)
+			_ = tp.Fast(ctx, link)
+		})
 		sub := s.background("-n", "default", "--timeout", "40s", "run", "submit", "deploy", "--idempotency-key", key)
 		deadline := time.Now().Add(3 * time.Minute)
 		for {

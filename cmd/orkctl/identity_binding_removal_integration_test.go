@@ -89,17 +89,32 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 		return stdout, stderr, code
 	}
 
-	reader := filepath.Join(filepath.Dir(s.token), "reader.token")
-	if _, stderr, code := runBinary(s.ctx, t, testbin.Path(t, "./test/tools/devtoken"), s.root, "sign", "-dir", filepath.Dir(s.token),
-		"-iss", "orkstack-dev", "-aud", "orkstack", "-sub", "reader", "-ttl", "1h", "-out", reader); code != 0 {
-		t.Fatalf("devtoken: exit %d: %s", code, stderr)
+	sign := func(sub string) string {
+		t.Helper()
+		path := filepath.Join(filepath.Dir(s.token), sub+".token")
+		if _, stderr, code := runBinary(s.ctx, t, testbin.Path(t, "./test/tools/devtoken"), s.root, "sign", "-dir", filepath.Dir(s.token),
+			"-iss", "orkstack-dev", "-aud", "orkstack", "-sub", sub, "-ttl", "1h", "-out", path); code != 0 {
+			t.Fatalf("devtoken: exit %d: %s", code, stderr)
+		}
+		return path
 	}
+	// reader's binding is removed; keeper's stays, and is the document's
+	// alone: it is what a replica that cannot read the document refuses.
+	reader, keeper := sign("reader"), sign("keeper")
 	s.create("default", "held", orkflowHeader("held", "")+"  - id: approval\n    await:\n      timeout_seconds: 900\n")
 	id := s.awaiting("held")
 	if _, errOut, code := on(a, s.token, "admin", "binding", "create", "readers", "--role", "viewer", "--scope", "namespace:default",
 		"--subject", "claims:dev:sub=reader"); code != 0 {
 		t.Fatalf("bind the reader on replica a: %s", errOut)
 	}
+	if _, errOut, code := on(a, s.token, "admin", "binding", "create", "keepers", "--role", "viewer", "--scope", "namespace:default",
+		"--subject", "claims:dev:sub=keeper"); code != 0 {
+		t.Fatalf("bind the keeper on replica a: %s", errOut)
+	}
+	s.await("replica b to grant the keeper", func() (bool, string) {
+		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
+		return code == 0, errOut
+	})
 	s.await("replica b to grant the reader", func() (bool, string) {
 		_, errOut, code := on(b, reader, "-n", "default", "run", "get", id)
 		return code == 0, errOut
@@ -138,24 +153,30 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 	}
 
 	// A replica that cannot read its access document decides from its copy
-	// for the stale limit, then refuses, then recovers once it can read.
+	// for the stale limit, then from configuration alone, and recovers once
+	// it can read. A refusal of the run's own read of the store ("read
+	// namespace") is the handler's, past the access decision: the caller was
+	// admitted.
+	handler := func(errOut string) bool { return strings.Contains(errOut, "read namespace") }
 	fault.awayNow()
 	away := time.Now()
-	// A handler's own read of the store fails at once; the refusal that is
-	// the access decision failing closed names the access document.
-	s.await("replica b to fail closed", func() (bool, string) {
-		_, errOut, code := on(b, s.token, "-n", "default", "run", "get", id)
-		return code != 0 && strings.Contains(errOut, "access document could not be read"), errOut
+	s.await("replica b to refuse the keeper, whose grant the document alone holds", func() (bool, string) {
+		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
+		return code != 0 && !handler(errOut), errOut
 	})
 	if since := time.Since(away); since < staleLimit-refresh {
-		t.Fatalf("replica b refused %s after the store went away, inside its stale limit of %s", since, staleLimit)
+		t.Fatalf("replica b refused the keeper %s after the store went away, inside its stale limit of %s", since, staleLimit)
+	}
+	// The fallback: the admin configuration names is still admitted.
+	if _, errOut, code := on(b, s.token, "-n", "default", "run", "get", id); code != 0 && !handler(errOut) {
+		t.Fatalf("with the document unreadable, the admin auth.admins names was refused: %s", errOut)
 	}
 	if fault.refusedCount() == 0 {
 		t.Fatal("the store refused nothing while it was away")
 	}
 	fault.back()
 	s.await("replica b to recover by itself", func() (bool, string) {
-		_, errOut, code := on(b, s.token, "-n", "default", "run", "get", id)
+		_, errOut, code := on(b, keeper, "-n", "default", "run", "get", id)
 		return code == 0, errOut
 	})
 	s.approve(id, "dana")

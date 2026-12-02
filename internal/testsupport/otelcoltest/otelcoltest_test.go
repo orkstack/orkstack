@@ -50,7 +50,7 @@ func TestImageFrom(t *testing.T) {
 
 func TestConfig_OneFileASignal(t *testing.T) {
 	c := Config(4318, 13133)
-	for _, want := range []string{"endpoint: 127.0.0.1:4318", "endpoint: 127.0.0.1:13133", "path: /out/traces.jsonl", "path: /out/logs.jsonl", "path: /out/metrics.jsonl"} {
+	for _, want := range []string{"level: none", "endpoint: 127.0.0.1:4318", "endpoint: 127.0.0.1:13133", "path: /out/traces.jsonl", "path: /out/logs.jsonl", "path: /out/metrics.jsonl"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("the configuration lacks %q:\n%s", want, c)
 		}

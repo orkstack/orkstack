@@ -31,7 +31,9 @@ var generationDir = regexp.MustCompile(`/credentials/db/(\.v[0-9]+)$`)
 // positive controls are the kill made while the new generation was being
 // put in place, and the reads counted after it.
 func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
-	vs := newVaultStack(t)
+	// The credential's files under the Orker's work root, which the test
+	// watches, not its memory-backed identity directory.
+	vs := newVaultStack(t, "orker:ORK_ORKER_IDENTITY_DIR=workroot")
 	// A lease the mount will not extend past a minute: each refresh reads
 	// the secret again.
 	vs.do("POST", "sys/mounts/kv/tune", map[string]any{"max_lease_ttl": "60s", "default_lease_ttl": "60s"})

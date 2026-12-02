@@ -17,8 +17,9 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// logins counts the logins Vault's audit device, written to its stdout,
-// recorded since the audit began: those it refused, and those it answered.
+// logins counts the logins and login renewals Vault's audit device, written
+// to its stdout, recorded since the audit began: those it refused, and those
+// it answered.
 func (vs *vaultStack) logins() (refused, answered int) {
 	vs.t.Helper()
 	ctx, cancel := context.WithTimeout(vs.ctx, 30*time.Second)
@@ -35,7 +36,10 @@ func (vs *vaultStack) logins() (refused, answered int) {
 				Path string `json:"path"`
 			} `json:"request"`
 		}
-		if json.Unmarshal(lines.Bytes(), &entry) != nil || entry.Type != "response" || entry.Request.Path != "auth/jwt/login" {
+		// A refresh renews its login, and logs in again only when it cannot:
+		// a role taken away is refused at either.
+		if json.Unmarshal(lines.Bytes(), &entry) != nil || entry.Type != "response" ||
+			(entry.Request.Path != "auth/jwt/login" && entry.Request.Path != "auth/token/renew-self") {
 			continue
 		}
 		if entry.Error != "" {
