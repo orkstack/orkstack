@@ -38,8 +38,16 @@ const BANNED = [
 	'superseded'
 ];
 
+// The product's own phrases that hold a banned device word: a run a
+// concurrency limit's cancel_oldest or replace superseded is "Superseded by"
+// its successor (AGENTS.md §7, "Concurrency limit"; `run get` prints the
+// same). Only the whole phrase is the product's: SUPERSEDED alone, the
+// redesign's stamp, stays banned.
+const PRODUCT_PHRASES = ['superseded by'];
+
 export function bannedWords(text: string): string[] {
-	const t = text.toLowerCase();
+	let t = text.toLowerCase();
+	for (const p of PRODUCT_PHRASES) t = t.replaceAll(p, ' ');
 	return BANNED.filter((w) => new RegExp(`(?<![\\w-])${w.replace(/ /g, '\\s+')}(?![\\w-])`).test(t));
 }
 
@@ -65,7 +73,7 @@ test('the checker catches each banned word and passes plain English and identifi
 	for (const s of ['Skip to the sheet', 'Sheet details', 'SHEET', 'Drawing', 'REV 0.4.2', 'Revision cloud', 'the task queue', 'SUPERSEDED', 'Title block']) {
 		expect(bannedWords(s).length > 0).toBe(true);
 	}
-	for (const s of ['Draw all', 'drawn by hand', 'Skip to content', 'Page summary', 'Page details', 'Laying out the task map…', 'Version 0.4.2', 'Origin']) {
+	for (const s of ['Draw all', 'drawn by hand', 'Skip to content', 'Page summary', 'Page details', 'Laying out the task map…', 'Version 0.4.2', 'Origin', 'Superseded by']) {
 		expect(bannedWords(s)).toEqual([]);
 	}
 	expect(renderedStrings('<script>const x = "sheet";</script><p data-testid="run-drawing-unavailable" class="sheet">Hello {a ? \'Draw all\' : "x"}</p>')).toEqual(['Hello', 'Draw all', 'x']);
