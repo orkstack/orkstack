@@ -88,6 +88,10 @@ func (r *TemporalRunReader) FirstStartAdmission(ctx context.Context, runID, firs
 
 // startPlan reads the plan execution's start carried. engineStart is false
 // for a start that carried no plan: one an engine did not make.
+// errStartPlanUnreadable is a run's first start whose plan can never be read:
+// its bytes do not decode. A history read that failed is not it.
+var errStartPlanUnreadable = errors.New("its plan does not decode")
+
 func (r *TemporalRunReader) startPlan(ctx context.Context, runID, execution string) (RunPlan, bool, error) {
 	history := r.client.GetWorkflowHistory(ctx, runID, execution, false,
 		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
@@ -115,7 +119,7 @@ func (r *TemporalRunReader) startPlan(ctx context.Context, runID, execution stri
 	}
 	var plan RunPlan
 	if err := dc.FromPayload(payloads[3], &plan); err != nil {
-		return RunPlan{}, false, fmt.Errorf("decode the first start's plan of run %s: %w", runID, err)
+		return RunPlan{}, false, fmt.Errorf("decode the first start's plan of run %s: %w: %w", runID, errStartPlanUnreadable, err)
 	}
 	return plan, true, nil
 }

@@ -246,7 +246,7 @@ func TestSynthesizedTerminalEvent_SaysWhatTheCloseSaid(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, run := SynthesizedTerminalEvent(tc.last, "ork-r", RunClose{Status: orkstackv1.Status_STATUS_FAILED,
-				Cause: tc.cause, LastFailedTask: tc.failedTask, At: closedAt}, 8)
+				Cause: tc.cause, FailedTask: tc.failedTask, At: closedAt}, 8)
 			if !proto.Equal(run.GetError(), tc.wantError) {
 				t.Errorf("error = %v, want %v", run.GetError(), tc.wantError)
 			}
@@ -303,7 +303,7 @@ func TestSynthesizedTerminalEvent_RecordedRunKeepsItsOwnFailure(t *testing.T) {
 			legacy := &orkstackv1.Error{Code: "RUN_FAILED", Message: failureConverter.ErrorToFailure(causeOf[task]).GetMessage()}
 			_, run := SynthesizedTerminalEvent(&orkstackv1.Run{Id: "ork-r", TaskRuns: rows}, "ork-r", RunClose{
 				Status: orkstackv1.Status_STATUS_FAILED, Cause: legacy, Failure: failure, Plan: PlanRecorded,
-				LastFailedTask: task, At: closedAt}, 8)
+				FailedTask: task, At: closedAt}, 8)
 			// What the run writes itself, from the error it held.
 			want := &orkstackv1.Error{Code: "RUN_FAILED", Message: causeOf[task].Error(), Details: `task "` + task + `"`}
 			if task == "child" {
@@ -334,8 +334,8 @@ func TestSynthesizedTerminalEvent_RecordedRunKeepsItsOwnFailure(t *testing.T) {
 	legacy := &orkstackv1.Error{Code: "RUN_FAILED", Message: "activity error"}
 	for name, closed := range map[string]RunClose{
 		"recorded, with no task failure recorded": {Plan: PlanRecorded},
-		"recorded, its plan unread":               {Plan: PlanUnread, LastFailedTask: "build"},
-		"not recorded":                            {Plan: PlanNotRecorded, LastFailedTask: "build"},
+		"recorded, its plan unread":               {Plan: PlanUnread, FailedTask: "build"},
+		"not recorded":                            {Plan: PlanNotRecorded, FailedTask: "build"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			closed.Status, closed.Cause, closed.At = orkstackv1.Status_STATUS_FAILED, legacy, closedAt
@@ -425,4 +425,70 @@ func FuzzBoundErrorCauses(f *testing.F) {
 			t.Fatalf("bounding changed more than causes: %v became %v", before, run)
 		}
 	})
+}
+
+// TestSynthesizedTerminalEvent_RebuildsOnlyThePlainPath: the failure a
+// recorded run would have written is rebuilt only where runFailureFor writes
+// it plainly; a task whose row is not FAILED (a sibling canceled as the run
+// failed), a pinned task, a run still reading back a resumed run's results,
+// and a cancellation keep the close's own reason and name no task.
+func TestSynthesizedTerminalEvent_RebuildsOnlyThePlainPath(t *testing.T) {
+	closedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	legacy := &orkstackv1.Error{Code: "RUN_FAILED", Message: "activity error"}
+	failed := func() *orkstackv1.TaskRun {
+		return &orkstackv1.TaskRun{TaskId: "build", Status: orkstackv1.Status_STATUS_FAILED,
+			Error: &orkstackv1.Error{Code: "ACTIVITY_FAILED", Message: "exit 1"}}
+	}
+	for name, tc := range map[string]struct {
+		rows    func() []*orkstackv1.TaskRun
+		failure error
+	}{
+		"a canceled sibling": {rows: func() []*orkstackv1.TaskRun {
+			r := failed()
+			r.Status = orkstackv1.Status_STATUS_CANCELED
+			return []*orkstackv1.TaskRun{r}
+		}},
+		"a pinned task": {rows: func() []*orkstackv1.TaskRun {
+			r := failed()
+			r.Pin = "workspace"
+			return []*orkstackv1.TaskRun{r}
+		}},
+		"a run reading back": {rows: func() []*orkstackv1.TaskRun {
+			return []*orkstackv1.TaskRun{failed(), {TaskId: "kept", Status: orkstackv1.Status_STATUS_RUNNING, ReadingBack: true}}
+		}},
+		"a cancellation": {rows: func() []*orkstackv1.TaskRun { return []*orkstackv1.TaskRun{failed()} },
+			failure: temporal.NewCanceledError()},
+		"a task with no row": {rows: func() []*orkstackv1.TaskRun { return nil }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failure := tc.failure
+			if failure == nil {
+				failure = closedWith(t, activityFailure(temporal.NewApplicationError("exit 1", "ACTIVITY_FAILED")))
+			}
+			_, run := SynthesizedTerminalEvent(&orkstackv1.Run{Id: "ork-r", TaskRuns: tc.rows()}, "ork-r", RunClose{
+				Status: orkstackv1.Status_STATUS_FAILED, Cause: legacy, Failure: failure, Plan: PlanRecorded,
+				FailedTask: "build", At: closedAt}, 8)
+			if !proto.Equal(run.GetError(), legacy) {
+				t.Errorf("error = %v, want the close's own %v", run.GetError(), legacy)
+			}
+		})
+	}
+}
+
+// TestSynthesizedTerminalEvent_StopsItemsAndKeepsNoTime: an unfinished
+// fan-out item says it stopped as its task does, and a close with no time
+// ends the run with none, as before.
+func TestSynthesizedTerminalEvent_StopsItemsAndKeepsNoTime(t *testing.T) {
+	item := int32(0)
+	last := &orkstackv1.Run{Id: "ork-r", TaskRuns: []*orkstackv1.TaskRun{{TaskId: "spread", Status: orkstackv1.Status_STATUS_RUNNING,
+		Items: []*orkstackv1.TaskRun{{TaskId: "spread", Item: &item, Status: orkstackv1.Status_STATUS_RUNNING},
+			{TaskId: "spread", Status: orkstackv1.Status_STATUS_SUCCEEDED}}}}}
+	event, run := SynthesizedTerminalEvent(last, "ork-r", RunClose{Status: orkstackv1.Status_STATUS_FAILED}, 2)
+	items := run.GetTaskRuns()[0].GetItems()
+	if items[0].GetPendingReason() != StoppedAtRunEnd || items[1].GetPendingReason() != "" {
+		t.Errorf("items = %v, want the running one stopped and the ended one untouched", items)
+	}
+	if run.GetFinishedAt() != nil || event.GetTimestamp() != nil {
+		t.Errorf("a close with no time ended at %v / %v", run.GetFinishedAt(), event.GetTimestamp())
+	}
 }

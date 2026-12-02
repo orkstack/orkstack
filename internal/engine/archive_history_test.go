@@ -9,6 +9,8 @@ import (
 
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
+	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -517,5 +519,46 @@ func TestReader_ARunningRowOfAnEndedRunSaysItStopped(t *testing.T) {
 			rows[0].GetStatus() != orkstackv1.Status_STATUS_RUNNING || rows[0].GetPendingReason() != StoppedAtRunEnd {
 			t.Errorf("%s: run %s with rows %v; want FAILED with its RUNNING row saying %q", name, run.GetStatus(), rows, StoppedAtRunEnd)
 		}
+	}
+}
+
+// planReadDown is a cluster whose history reads after the first fail as an
+// outage would: the reader's walk succeeds, and the read of the run's plan
+// its ending needs does not.
+type planReadDown struct {
+	*fakeReadClient
+	reads int
+}
+
+func (p *planReadDown) GetWorkflowHistory(ctx context.Context, workflowID, execution string, isLongPoll bool,
+	filter enumspb.HistoryEventFilterType) client.HistoryEventIterator {
+	p.reads++
+	if p.reads > 1 {
+		return &fakeHistory{err: serviceerror.NewUnavailable("frontend unavailable")}
+	}
+	return p.fakeReadClient.GetWorkflowHistory(ctx, workflowID, execution, isLongPoll, filter)
+}
+
+// TestReader_AnEndingWhosePlanReadMayHealIsNotGuessed: a run that ended with
+// no terminal event, whose plan cannot be read because the cluster did not
+// answer, is not read, live or for its archive: an ending built without its
+// plan could be the wrong one, and an archive would keep it.
+func TestReader_AnEndingWhosePlanReadMayHealIsNotGuessed(t *testing.T) {
+	ctx := context.Background()
+	runID := "ork-plan-down"
+	events, store := helloRunEndingWith(t, runID, failedClose(""))
+	_, fake := readerOver(events, runID)
+	down := &planReadDown{fakeReadClient: fake}
+	reader := newRunReader(down, converter.GetDefaultDataConverter()).WithSnapshotStore(store)
+	if _, err := reader.GetRun(ctx, runID); err == nil || !strings.Contains(err.Error(), "frontend unavailable") {
+		t.Fatalf("GetRun = %v, want the outage", err)
+	}
+	down.reads = 0
+	archiver := newLocalArchiver(t)
+	if err := NewHistoryArchiver(reader, archiver).ArchiveFromHistory(ctx, runID); err == nil {
+		t.Fatal("the run was archived from a guessed ending")
+	}
+	if _, err := archiver.LoadRun(ctx, runID); err == nil {
+		t.Fatal("an archive was written")
 	}
 }

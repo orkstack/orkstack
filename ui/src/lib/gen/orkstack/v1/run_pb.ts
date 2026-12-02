@@ -1726,9 +1726,9 @@ export type Run = Message<"orkstack.v1.Run"> & {
 
   /**
    * last_failure is, for a run that ended without recording its own ending,
-   * the last failure it did record: the error of the task whose failure was
-   * its last such event. Where the run was already failing, it is that
-   * original reason. Unset for every other run.
+   * the last failure it did record: the error of the task it failed at.
+   * Where the run was already failing, it is that original reason. Unset
+   * for every other run.
    *
    * @generated from field: orkstack.v1.Error last_failure = 39;
    */

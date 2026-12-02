@@ -1531,6 +1531,7 @@ func (r *TemporalRunReader) scanExecution(
 		if failed := historyEvent.GetWorkflowTaskFailedEventAttributes(); failed != nil {
 			if failed.GetCause() == enumspb.WORKFLOW_TASK_FAILED_CAUSE_RESET_WORKFLOW {
 				st.resetFrom, st.publishedSinceReset = failed.GetBaseRunId(), false
+				st.failedTask = ""
 			}
 			if err := r.adoptReset(ctx, runID, historyEvent, fromSequence, wantRun, send, st); err != nil {
 				return "", err
@@ -1559,8 +1560,11 @@ func (r *TemporalRunReader) scanExecution(
 			if isTerminalRunEvent(event) {
 				projection.sawTerminal = true
 			}
-			if event.GetType() == orkstackv1.EventType_EVENT_TYPE_TASK_FAILED {
-				st.lastFailedTask = event.GetTaskId()
+			// A sibling canceled as the run fails announces TASK_FAILED too,
+			// CANCELED: only a task that failed is one the run failed at.
+			if event.GetType() == orkstackv1.EventType_EVENT_TYPE_TASK_FAILED &&
+				event.GetStatus() == orkstackv1.Status_STATUS_FAILED && st.failedTask == "" {
+				st.failedTask = event.GetTaskId()
 			}
 			if isRunLevelEvent(event) && event.GetStatus() != orkstackv1.Status_STATUS_UNSPECIFIED {
 				projection.lastRunStatus = event.GetStatus()
@@ -1627,11 +1631,15 @@ func (r *TemporalRunReader) scanExecution(
 					return "", err
 				}
 			}
-			closed := RunClose{Status: status, Cause: cause, Forced: forced,
-				At: historyEvent.GetEventTime().AsTime(), LastFailedTask: st.lastFailedTask}
+			closed := RunClose{Status: status, Cause: cause, Forced: forced, FailedTask: st.failedTask}
+			if at := historyEvent.GetEventTime(); at != nil {
+				closed.At = at.AsTime()
+			}
 			if (wantRun || st.forArchive) && !projection.sawTerminal && !forced.built() &&
 				status == orkstackv1.Status_STATUS_FAILED {
-				closed.Failure, closed.Plan = r.closedFailure(ctx, runID, execution, closing)
+				if closed.Failure, closed.Plan, err = r.closedFailure(ctx, runID, execution, closing); err != nil {
+					return "", err
+				}
 			}
 			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
 			if st.forArchive || st.recordLoss != "" {
@@ -1721,23 +1729,28 @@ func (r *TemporalRunReader) closeRun(
 // closedFailure is what a run that closed failed with no terminal event of
 // its own needs for its ending: the failure its execution closed with, read
 // back as an error, and whether its plan has the engine record its results.
-// A plan that cannot be read is PlanUnread, and the ending then names no
-// task (SynthesizedTerminalEvent); it never fails the read.
-func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent) (error, RecordedPlan) {
-	var failure error
+// A plan that can never be read (no key, or it does not decode) is
+// PlanUnread, and the ending then names no task (SynthesizedTerminalEvent).
+// A read that may heal is an error, and nothing is decided from it: an
+// archive written from a guess would keep it.
+func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent) (failure error, plan RecordedPlan, err error) {
 	if f := closing.GetWorkflowExecutionFailedEventAttributes().GetFailure(); f != nil {
 		failure = failureConverter.FailureToError(f)
 	}
-	plan, engineStart, err := r.startPlan(ctx, runID, execution)
+	started, engineStart, readErr := r.startPlan(ctx, runID, execution)
 	switch {
-	case err != nil:
-		slog.Warn("reading a run that ended with no terminal event: its plan cannot be read, so its ending names no task",
-			"run_id", runID, "error", err)
-		return failure, PlanUnread
-	case engineStart && plan.Identity != nil && plan.Identity.ValueRecords > 0:
-		return failure, PlanRecorded
+	case readErr == nil:
+	case ctx.Err() != nil:
+		return nil, PlanNotRecorded, ctx.Err()
+	case errors.Is(readErr, errStartPlanUnreadable) || errors.Is(readErr, payloadcrypt.ErrKeyless):
+		return failure, PlanUnread, nil
+	default:
+		return nil, PlanNotRecorded, fmt.Errorf("engine: read the ending of run %s: %w", runID, readErr)
 	}
-	return failure, PlanNotRecorded
+	if engineStart && started.Identity != nil && started.Identity.ValueRecords > 0 {
+		return failure, PlanRecorded, nil
+	}
+	return failure, PlanNotRecorded, nil
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle

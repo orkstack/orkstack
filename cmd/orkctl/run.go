@@ -499,7 +499,8 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 			fmt.Fprintf(header, "Cause:\t%s\n", errorLine(cause))
 		}
 	}
-	if last := run.GetLastFailure(); last != nil {
+	if last := run.GetLastFailure(); last != nil &&
+		(last.GetCode() != run.GetError().GetCode() || last.GetMessage() != run.GetError().GetMessage()) {
 		fmt.Fprintf(header, "Last failure:\t%s\n", errorLine(last))
 	}
 	if by := run.GetCanceledBy(); by != "" {

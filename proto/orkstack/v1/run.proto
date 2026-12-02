@@ -893,9 +893,9 @@ message Run {
   // and a webhook body, do not. Empty when the submission was not traced.
   string traceparent = 38;
   // last_failure is, for a run that ended without recording its own ending,
-  // the last failure it did record: the error of the task whose failure was
-  // its last such event. Where the run was already failing, it is that
-  // original reason. Unset for every other run.
+  // the last failure it did record: the error of the task it failed at.
+  // Where the run was already failing, it is that original reason. Unset
+  // for every other run.
   Error last_failure = 39;
 
   // results_recorded is whether the engine records this run's results: the

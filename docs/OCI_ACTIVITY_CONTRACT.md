@@ -2099,13 +2099,16 @@ Every read of such a run, live, archived or in an evidence bundle, builds its
 ending the same way: the run as it last recorded it, ended with its close's
 status at the close's instant. Its error is the one it had already recorded
 when it was failing, else its close's; for a run whose results the engine
-records, a failure at a task reads as the run would have written it itself
-(`RUN_FAILED`, the task, and the task's own code in `task_code`), and never
-names a task when its history names none or its plan cannot be read. Beside
+records, a plain failure at a task reads as the run would have written it
+itself (`RUN_FAILED`, the task, and the task's own code in `task_code`). It
+keeps the close's own reason, naming no task, when its history announces no
+task failed, when the task was pinned or canceled, while the run was reading
+back a resumed run's results, and when its plan can never be read; a read of
+the plan that may heal fails the read, and nothing is archived from it. Beside
 it, `Error.cause` is what the close itself said, where that differs, and
 `Run.last_failure` the last failure the run recorded. Each row that had not
-ended keeps its status and says, in `pending_reason`, that it stopped when the
-run ended, as of an earlier event. An error's cause is one level deep: a
+ended, fan-out items included, keeps its status and says, in `pending_reason`,
+that it stopped when the run ended, as of an earlier event. An error's cause is one level deep: a
 cause read from storage with a cause of its own is read without it.
 
 Codes that belong to one construct — pins (`PIN_HOST_LOST`,

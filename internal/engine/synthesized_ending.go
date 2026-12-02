@@ -26,9 +26,9 @@ type RunClose struct {
 	Forced ForceCancelClose
 	// At is when the execution closed.
 	At time.Time
-	// LastFailedTask is the task of the run's last TASK_FAILED event, "" when
-	// it published none.
-	LastFailedTask string
+	// FailedTask is the task the run failed at: the first task its history,
+	// since its newest reset, announces FAILED; "" when it announced none.
+	FailedTask string
 	// Failure is the failure the execution closed with, read back as an
 	// error; nil for a close that is not a failure.
 	Failure error
@@ -70,11 +70,11 @@ func SynthesizedTerminalEvent(last *orkstackv1.Run, runID string, closed RunClos
 	}
 	run := proto.Clone(last).(*orkstackv1.Run)
 	run.Status = closed.Status
-	run.FinishedAt = timestamppb.New(closed.At)
+	run.FinishedAt = timeOrNil(closed.At)
 	own := last.GetError() // the run was already failing, for this reason
 	switch {
 	case own != nil:
-	case closed.rebuildsFailure():
+	case closed.rebuildsFailure(run):
 		run.Error = closed.recordedFailure(run)
 	case closed.Cause != nil:
 		run.Error = proto.Clone(closed.Cause).(*orkstackv1.Error)
@@ -82,11 +82,9 @@ func SynthesizedTerminalEvent(last *orkstackv1.Run, runID string, closed RunClos
 	if run.GetError() != nil && closed.Cause != nil && !sameReason(run.GetError(), closed.Cause) {
 		run.Error.Cause = &orkstackv1.Error{Code: closed.Cause.GetCode(), Message: closed.Cause.GetMessage()}
 	}
-	run.LastFailure = lastFailure(own, run, closed.LastFailedTask)
+	run.LastFailure = lastFailure(own, run, closed.FailedTask)
 	for _, row := range run.GetTaskRuns() {
-		if !isTerminal(row.GetStatus()) {
-			row.PendingReason = StoppedAtRunEnd
-		}
+		stopUnfinished(row)
 	}
 	BoundErrorCauses(run)
 	message := "run ended without a lifecycle event"
@@ -99,19 +97,54 @@ func SynthesizedTerminalEvent(last *orkstackv1.Run, runID string, closed RunClos
 		Type:      terminalEventFor(closed.Status),
 		Status:    closed.Status,
 		Message:   message,
-		Timestamp: timestamppb.New(closed.At),
+		Timestamp: timeOrNil(closed.At),
 	}, run
 }
 
+// stopUnfinished says, on row and each of its fan-out items that had not
+// ended, that it stopped when the run ended.
+func stopUnfinished(row *orkstackv1.TaskRun) {
+	if !isTerminal(row.GetStatus()) {
+		row.PendingReason = StoppedAtRunEnd
+	}
+	for _, item := range row.GetItems() {
+		stopUnfinished(item)
+	}
+}
+
+// timeOrNil is at as a timestamp, nil for the zero time: a close whose history
+// event carries no time ends with none.
+func timeOrNil(at time.Time) *timestamppb.Timestamp {
+	if at.IsZero() {
+		return nil
+	}
+	return timestamppb.New(at)
+}
+
 // rebuildsFailure reports a close whose run would have written its own
-// failure at a task (runFailureFor), had its terminal event been stored: a
-// run whose results the engine records, failed, at a task its history names,
-// with a failure its close carries. Any other close keeps its own reason and
-// names no task: a run with no task failure recorded, and one whose plan
-// could not be read, are never given one.
-func (c RunClose) rebuildsFailure() bool {
-	return c.Plan == PlanRecorded && c.Status == orkstackv1.Status_STATUS_FAILED &&
-		c.LastFailedTask != "" && c.Failure != nil && c.Cause.GetCode() == "RUN_FAILED"
+// failure at a task (runFailureFor), had its terminal event been stored, on
+// its plain path: a run whose results the engine records, failed with a
+// failure its close carries, at a task its history names that its last
+// recorded state shows FAILED. The paths runFailureFor words otherwise are
+// not rebuilt, and keep the close's own reason: a pinned task (a lost pin's
+// sentence), a run still reading back a resumed run's results (a read-back's
+// sentence), and a cancellation. So does a run with no task failure
+// recorded, and one whose plan could not be read: neither is given a task.
+func (c RunClose) rebuildsFailure(run *orkstackv1.Run) bool {
+	if c.Plan != PlanRecorded || c.Status != orkstackv1.Status_STATUS_FAILED || c.Failure == nil ||
+		c.Cause.GetCode() != "RUN_FAILED" || categoryOf(c.Failure).canceled {
+		return false
+	}
+	row := endedRowOf(run, c.FailedTask)
+	if row.GetStatus() != orkstackv1.Status_STATUS_FAILED || row.GetPin() != "" {
+		return false
+	}
+	for _, other := range run.GetTaskRuns() {
+		if other.GetReadingBack() {
+			return false
+		}
+	}
+	return true
 }
 
 // recordedFailure is the failure the run would have written itself
@@ -119,7 +152,7 @@ func (c RunClose) rebuildsFailure() bool {
 // fan-out's or composed task's own sentence for one of those, and the task
 // with its own code and category.
 func (c RunClose) recordedFailure(run *orkstackv1.Run) *orkstackv1.Error {
-	task := c.LastFailedTask
+	task := c.FailedTask
 	failure := &orkstackv1.Error{Code: "RUN_FAILED", Message: c.Failure.Error(), Details: fmt.Sprintf("task %q", task)}
 	row := endedRowOf(run, task)
 	if row.GetEach() != nil || row.GetChild() != nil {
@@ -136,8 +169,8 @@ func (c RunClose) recordedFailure(run *orkstackv1.Run) *orkstackv1.Error {
 }
 
 // lastFailure is the last failure a run recorded: its own reason where it
-// was already failing, else the error of the task whose failure was its last
-// such event; nil when it recorded none.
+// was already failing, else the error of the task it failed at; nil when it
+// recorded none.
 func lastFailure(own *orkstackv1.Error, run *orkstackv1.Run, task string) *orkstackv1.Error {
 	last := own
 	if last == nil {
@@ -173,14 +206,24 @@ func sameReason(a, b *orkstackv1.Error) bool {
 // one cause deep: a cause has no cause of its own. Every reader of a run from
 // storage applies it, whatever wrote the bytes.
 func BoundErrorCauses(run *orkstackv1.Run) {
-	bound := func(e *orkstackv1.Error) {
-		if e.GetCause() != nil {
-			e.Cause.Cause = nil
-		}
-	}
-	bound(run.GetError())
-	bound(run.GetLastFailure())
+	BoundErrorCause(run.GetError())
+	BoundErrorCause(run.GetLastFailure())
 	for _, row := range run.GetTaskRuns() {
-		bound(row.GetError())
+		boundRowCauses(row)
+	}
+}
+
+// boundRowCauses bounds row's error and its fan-out items'.
+func boundRowCauses(row *orkstackv1.TaskRun) {
+	BoundErrorCause(row.GetError())
+	for _, item := range row.GetItems() {
+		boundRowCauses(item)
+	}
+}
+
+// BoundErrorCause keeps e at most one cause deep.
+func BoundErrorCause(e *orkstackv1.Error) {
+	if e.GetCause() != nil {
+		e.Cause.Cause = nil
 	}
 }

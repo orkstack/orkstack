@@ -3581,9 +3581,9 @@ type Run struct {
 	// and a webhook body, do not. Empty when the submission was not traced.
 	Traceparent string `protobuf:"bytes,38,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
 	// last_failure is, for a run that ended without recording its own ending,
-	// the last failure it did record: the error of the task whose failure was
-	// its last such event. Where the run was already failing, it is that
-	// original reason. Unset for every other run.
+	// the last failure it did record: the error of the task it failed at.
+	// Where the run was already failing, it is that original reason. Unset
+	// for every other run.
 	LastFailure *Error `protobuf:"bytes,39,opt,name=last_failure,json=lastFailure,proto3" json:"last_failure,omitempty"`
 	// results_recorded is whether the engine records this run's results: the
 	// run, or a run of its tree, holds a task identity. It is what ListRuns'
