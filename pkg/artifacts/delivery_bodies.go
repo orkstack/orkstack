@@ -30,7 +30,9 @@ var ErrDeliveryBodyAltered = errors.New("delivery body does not match its digest
 type DeliveryBodyStore interface {
 	// PutDeliveryBody stores body create-only under its delivery and its
 	// SHA-256, which it returns. The same bytes already there are success.
-	PutDeliveryBody(ctx context.Context, deliveryID string, body []byte) (sha256hex string, err error)
+	// created says this call wrote the object: only its writer may delete a
+	// body another caller could be queuing too.
+	PutDeliveryBody(ctx context.Context, deliveryID string, body []byte) (sha256hex string, created bool, err error)
 	// GetDeliveryBody reads a body back and checks it against its digest. A
 	// missing body matches ErrNotFound; altered bytes ErrDeliveryBodyAltered.
 	GetDeliveryBody(ctx context.Context, deliveryID, sha256hex string) ([]byte, error)
@@ -78,26 +80,26 @@ func NewLocalDeliveryBodyStore(dir string) (*BlobDeliveryBodyStore, error) {
 }
 
 // PutDeliveryBody stores body create-only at its content address.
-func (s *BlobDeliveryBodyStore) PutDeliveryBody(ctx context.Context, deliveryID string, body []byte) (string, error) {
+func (s *BlobDeliveryBodyStore) PutDeliveryBody(ctx context.Context, deliveryID string, body []byte) (string, bool, error) {
 	sum := sha256.Sum256(body)
 	digest := hex.EncodeToString(sum[:])
 	key, err := DeliveryBodyKey(deliveryID, digest)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	err = s.b.create(ctx, key, DeliveryBodyContentType, body)
 	if err == nil {
-		return digest, nil
+		return digest, true, nil
 	}
 	if !errors.Is(err, errBlobExists) {
-		return "", fmt.Errorf("artifacts: put delivery body %q: %w", s.b.uri(key), err)
+		return "", false, fmt.Errorf("artifacts: put delivery body %q: %w", s.b.uri(key), err)
 	}
 	// A retried queue of the same delivery: the bytes already there must be
 	// these bytes, which the key's digest lets a read prove.
 	if _, err := s.GetDeliveryBody(ctx, deliveryID, digest); err != nil {
-		return "", fmt.Errorf("artifacts: put delivery body %q: an object is already at the key: %w", s.b.uri(key), err)
+		return "", false, fmt.Errorf("artifacts: put delivery body %q: an object is already at the key: %w", s.b.uri(key), err)
 	}
-	return digest, nil
+	return digest, false, nil
 }
 
 // GetDeliveryBody reads a body back, verified against its digest.

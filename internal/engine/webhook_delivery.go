@@ -2,8 +2,6 @@ package engine
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -518,13 +516,10 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be encoded", Code: webhooks.NotQueuedBodyUnencodable, Err: err}
 	}
-	// Whether the body is there already: a delivery queued again (an ending
-	// the archive sweep queues on another pass) must not lose the body its
-	// workflow sends, nor leave one behind that no workflow will.
-	digest := sha256.Sum256(body)
-	_, readErr := l.bodies.GetDeliveryBody(ctx, delivery.ID, hex.EncodeToString(digest[:]))
-	created := errors.Is(readErr, artifacts.ErrNotFound)
-	sum, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
+	// created: this call wrote the body. A delivery queued again (an ending
+	// the archive sweep queues on another pass or replica) must not lose the
+	// body its workflow sends, nor leave one behind that no workflow will.
+	sum, created, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be stored", Code: webhooks.NotQueuedBodyUnstored, Err: err}
 	}

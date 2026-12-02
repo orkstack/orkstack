@@ -150,7 +150,7 @@ func (h *deliveryHarness) queue(t *testing.T, url string) (engine.WebhookDeliver
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum, err := h.bodies.PutDeliveryBody(context.Background(), id, body)
+	sum, _, err := h.bodies.PutDeliveryBody(context.Background(), id, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestWebhookLauncher_ADeliveryStartedBeforeIsQueued(t *testing.T) {
 	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
 	body, _ := delivery.Body()
 	// The workflow that is sending it stored its body first.
-	if _, err := bodies.PutDeliveryBody(context.Background(), delivery.ID, body); err != nil {
+	if _, _, err := bodies.PutDeliveryBody(context.Background(), delivery.ID, body); err != nil {
 		t.Fatal(err)
 	}
 	if err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery); err != nil {
