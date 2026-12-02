@@ -95,6 +95,20 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		return listedIDs(t, s.cli("-n", "default", "--json", "run", "list", "--filter", "orkflow_name=deploy"))
 	}
 
+	// claimID is the claim workflow of key, submitted by the stack's admin:
+	// under enforce a key is its caller's, and its claim's coordinate is the
+	// canonical JSON of its namespace, principal and key
+	// (internal/api/claim_key.go, ownedClaim).
+	claimID := func(key string) string {
+		coord, err := stablejson.Marshal(struct {
+			V         int    `json:"v"`
+			Namespace string `json:"namespace"`
+			Principal string `json:"principal,omitempty"`
+			Key       string `json:"key"`
+		}{V: 1, Namespace: "default", Principal: "service:dev:admin", Key: key})
+		must.OK(t, err)
+		return engine.ClaimWorkflowID(string(coord))
+	}
 	// lose submits under key, waits for landed to see the request in the
 	// cluster, and loses its answer: the link goes down and stays down until
 	// the submission has given up.
@@ -135,24 +149,23 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		}
 		must.OK(t, tp.Up(s.ctx, link))
 		must.OK(t, tp.Fast(s.ctx, link))
-		s.await("the engine to reach the cluster again", func() (bool, string) {
-			out, errOut, code := s.try("-n", "default", "orkflow", "get", "deploy")
-			return code == 0, out + errOut
-		})
-	}
-	// claimID is the claim workflow of key, submitted by the stack's admin:
-	// under enforce a key is its caller's, and its claim's coordinate is the
-	// canonical JSON of its namespace, principal and key
-	// (internal/api/claim_key.go, ownedClaim).
-	claimID := func(key string) string {
-		coord, err := stablejson.Marshal(struct {
-			V         int    `json:"v"`
-			Namespace string `json:"namespace"`
-			Principal string `json:"principal,omitempty"`
-			Key       string `json:"key"`
-		}{V: 1, Namespace: "default", Principal: "service:dev:admin", Key: key})
-		must.OK(t, err)
-		return engine.ClaimWorkflowID(string(coord))
+		// The engine's own workers are back once one answers a query of the
+		// key's claim, which exists by now: a read of the cluster made
+		// through them, never a submission made again. Until then the only
+		// error allowed is that no worker answers yet; within two minutes.
+		back := time.Now().Add(2 * time.Minute)
+		for {
+			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			_, err := s.temporal.QueryWorkflow(call, claimID(key), "", engine.ClaimQueryName)
+			cancel()
+			if err == nil {
+				break
+			}
+			if !(transportError(err) || strings.Contains(err.Error(), "no poller seen")) || time.Now().After(back) || s.ctx.Err() != nil {
+				t.Fatalf("the engine's workers did not answer the claim of %s again: %v", key, err)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
 	}
 	claimOf := func(key string) func() (bool, string) {
 		return func() (bool, string) {
