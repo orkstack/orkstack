@@ -223,8 +223,8 @@ test.beforeAll(async () => {
 		ORK_ORKER_ENGINE_AUTH_TOKEN_FILE: path.join(dir, 'orker.token')
 	});
 	await waitFor('an Orker of main', async () => {
-		const r = await call<{ orkers?: { id: string }[] }>('ActivityService/ListOrkers', {}).catch(() => ({ orkers: [] }));
-		return (r.orkers ?? []).some((o) => o.id === ORKER_ID);
+		const r = await call<{ orkers?: { orkerId: string }[] }>('ActivityService/ListOrkers', {});
+		return (r.orkers ?? []).some((o) => o.orkerId === ORKER_ID);
 	}, 120_000);
 	const keysNow = await call<{ keys?: { keyId: string; active?: boolean }[] }>('IdentityService/ListSigningKeys', {});
 	keyB = (keysNow.keys ?? []).find((k) => !k.active)?.keyId ?? '';
