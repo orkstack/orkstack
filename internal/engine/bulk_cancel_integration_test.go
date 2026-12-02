@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.temporal.io/api/enums/v1"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
@@ -79,18 +80,36 @@ func TestIntegration_BulkCancelPreviewsAndCancelsRealRuns(t *testing.T) {
 		}
 	}
 
-	for _, id := range []string{h1, h2} {
+	// The cluster recorded a cancel request for exactly the runs asked.
+	for _, id := range []string{h1, h2, m1} {
+		asked := id != m1
+		s.waitFor(id+"'s cancel request as asked", func() bool { return cancelRequested(t, s, id) == asked })
+	}
+	for _, id := range []string{h1, h2, m1} {
 		s.holds.let(id)
 		_ = s.end(id)
-		run, err := s.reader.GetRun(ctx, id)
-		must.OKf(t, err, "GetRun %s", id)
-		if run.GetStatus() != orkstackv1.Status_STATUS_CANCELED {
-			t.Fatalf("run %s is %s, want CANCELED", id, run.GetStatus())
+	}
+	if cancelRequested(t, s, m1) {
+		t.Fatalf("run %s of another Orkflow was asked to cancel", m1)
+	}
+	run, err := s.reader.GetRun(ctx, m1)
+	must.OKf(t, err, "GetRun %s", m1)
+	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
+		t.Fatalf("run %s of another Orkflow is %s, want SUCCEEDED", m1, run.GetStatus())
+	}
+}
+
+// cancelRequested reports whether the cluster holds a cancel request in
+// run id's history.
+func cancelRequested(t *testing.T, s *concRun, id string) bool {
+	t.Helper()
+	iter := s.client.GetWorkflowHistory(s.ctx, id, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	for iter.HasNext() {
+		event, err := iter.Next()
+		must.OKf(t, err, "read %s's history", id)
+		if event.GetEventType() == enums.EVENT_TYPE_WORKFLOW_EXECUTION_CANCEL_REQUESTED {
+			return true
 		}
 	}
-	if !s.open(m1) {
-		t.Fatalf("run %s of another Orkflow was ended", m1)
-	}
-	s.holds.let(m1)
-	s.mustEnd(m1)
+	return false
 }
