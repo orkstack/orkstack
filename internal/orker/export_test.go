@@ -347,11 +347,14 @@ func NewImageProviderHost(t *testing.T, rt *DockerRuntime, orkerID, storage stri
 	return &ImageProviderHost{a: a}
 }
 
+// ImageProviderCallTimeout is the call timeout BindProviders binds with.
+const ImageProviderCallTimeout = 30 * time.Second
+
 // BindProviders binds each provider image to this host's runner.
 func (h *ImageProviderHost) BindProviders(ps ...*image.Provider) error {
 	r := newImageRunner(h.a, "proof")
 	for _, p := range ps {
-		if err := p.Bind(r, 30*time.Second); err != nil {
+		if err := p.Bind(r, ImageProviderCallTimeout); err != nil {
 			return err
 		}
 	}

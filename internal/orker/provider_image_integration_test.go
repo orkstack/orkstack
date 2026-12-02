@@ -57,17 +57,9 @@ func providerFixture(ctx context.Context, t *testing.T, owner string) string {
 // given, in YAML block style.
 func declareFixture(t *testing.T, uses, network, with string) *image.Provider {
 	t.Helper()
-	doc := "providers:\n  fixture:\n    type: image\n    uses: " + uses + "\n    audience: fixture\n    network: " + network + "\n    timeout: 20s\n"
-	if with != "" {
-		doc += "    with:\n"
-		for _, line := range strings.Split(strings.TrimRight(with, "\n"), "\n") {
-			doc += "      " + line + "\n"
-		}
-	}
-	set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+	p, err := parseFixture(fixtureDoc(uses, network, fixtureTimeout, with))
 	must.OKf(t, err, "declare the fixture")
-	p, _ := set.ByName("fixture")
-	return p.(*image.Provider)
+	return p
 }
 
 // fixtureToken is a token for the fixture: it reads only the subject from
@@ -489,18 +481,9 @@ func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	}
 	var providers []*image.Provider
 	for _, c := range cases {
-		with := "secrets:\n  app:\n    db: pw\n"
-		if c.mode != "" {
-			with += "mode: " + c.mode + "\n"
-		}
-		doc := "providers:\n  fixture:\n    type: image\n    uses: " + uses + "\n    audience: fixture\n    network: none\n    timeout: 2s\n    with:\n"
-		for _, line := range strings.Split(strings.TrimRight(with, "\n"), "\n") {
-			doc += "      " + line + "\n"
-		}
-		set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+		p, err := parseFixture(misbehavingDoc(uses, c.mode))
 		must.OKf(t, err, "declare the fixture in mode %q", c.mode)
-		p, _ := set.ByName("fixture")
-		providers = append(providers, p.(*image.Provider))
+		providers = append(providers, p)
 	}
 	fixtureHost(ctx, t, owner, providers...)
 	for i, c := range cases {
@@ -568,14 +551,10 @@ func runHeldProvider(path string) int {
 	if err := json.Unmarshal(body, &spec); err != nil {
 		return fail("decode the spec", err)
 	}
-	doc := "providers:\n  fixture:\n    type: image\n    uses: " + spec.Uses + "\n    audience: fixture\n    network: none\n    timeout: 2m\n" +
-		"    with:\n      secrets:\n        app:\n          db: pw\n      mode: hang\n"
-	set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+	ip, err := parseFixture(heldProviderDoc(spec.Uses))
 	if err != nil {
 		return fail("declare the fixture", err)
 	}
-	p, _ := set.ByName("fixture")
-	ip := p.(*image.Provider)
 	host := orker.NewImageProviderHostAt(orker.NewDockerRuntime(), spec.OrkerID, spec.WorkRoot, spec.Storage)
 	if err := host.BindProviders(ip); err != nil {
 		return fail("bind", err)
