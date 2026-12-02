@@ -71,6 +71,8 @@ func validateAttests(i *Issuer, d issuerDocument, issURL *url.URL, urlErr error,
 	}
 	if len(d.Audiences) != 1 {
 		fail("an attesting issuer names exactly one audience, the Orkers' own; this one names %d", len(d.Audiences))
+	} else if u, err := url.Parse(d.Audiences[0]); err == nil && u.Host != "" && defaultClusterIssuer(u.Hostname()) {
+		fail("audience %q is the cluster's API server's: every pod's default token carries it", d.Audiences[0])
 	}
 	switch attests {
 	case AttestsKubernetes:
@@ -229,6 +231,9 @@ func attest(i *Issuer, c *jwt.Claims, p *Principal) error {
 		if !slices.Contains(i.PodNamespaces, ns) {
 			return fmt.Errorf("%w: the pod's namespace %q is not in the issuer's pod_namespaces", ErrClaims, ns)
 		}
+		if !strings.HasPrefix(c.Subject, "system:serviceaccount:"+ns+":") {
+			return fmt.Errorf("%w: sub %q is not a service account of the pod's namespace %q", ErrClaims, c.Subject, ns)
+		}
 		p.ID = ServiceID(i.Name, c.Subject) + "#" + uid
 		p.OrkerID = i.Name + "/" + ns + "/" + name + "/" + uid
 	case AttestsSPIFFE:
@@ -262,11 +267,20 @@ func CompileAttested(entries []authz.OrkerEntry, set Issuers) (AttestedSubjects,
 	out := AttestedSubjects{}
 	var errs []error
 	for n, e := range entries {
-		if e.Attested == "" {
-			continue
-		}
 		fail := func(format string, args ...any) {
 			errs = append(errs, fmt.Errorf("auth.orkers[%d]: attested: %s", n, fmt.Sprintf(format, args...)))
+		}
+		if e.Attested == "" {
+			// An attesting issuer's Orkers are bound as attested, never by an
+			// entry that would grant them orker_ids: any or outlive E63b's rule.
+			if sel, err := authz.ParseSubject(e.Subject); err == nil {
+				if name, isClaims := sel.ClaimsOf(); isClaims {
+					if i, found := set.ByName(name); found && i.Attests != "" {
+						fail("the subject %q is of issuer %q, which attests %s: bind it with attested: %s", e.Subject, name, i.Attests, i.Attests)
+					}
+				}
+			}
+			continue
 		}
 		kind := Attestor(e.Attested)
 		if kind != AttestsKubernetes && kind != AttestsSPIFFE {
@@ -345,10 +359,8 @@ func checkAttestedSPIFFE(literal string, wildcard bool, prefix string) error {
 	if path == "" || slices.Contains(strings.Split(path, "/"), "") {
 		return fmt.Errorf("it names no non-empty path segment beyond the spiffe_id_prefix %q", prefix)
 	}
-	if !wildcard {
-		if _, _, err := parseSPIFFEID(literal, false); err != nil {
-			return err
-		}
+	if _, _, err := parseSPIFFEID(literal, wildcard); err != nil {
+		return fmt.Errorf("a path segment: %w", err)
 	}
 	return nil
 }
@@ -356,7 +368,7 @@ func checkAttestedSPIFFE(literal string, wildcard bool, prefix string) error {
 // matchAttested refuses an attested principal whose sub matches no attested:
 // entry naming its issuer.
 func matchAttested(subjects AttestedSubjects, p *Principal) error {
-	s := &authz.Subject{ID: ServiceID(p.Issuer, p.attestedSub), Kind: string(KindService), Issuer: p.Issuer, Claims: p.Claims}
+	s := &authz.Subject{ID: p.ID, Kind: string(KindService), Issuer: p.Issuer, Claims: p.Claims, AttestedSub: p.attestedSub}
 	for _, sel := range subjects[p.Issuer] {
 		if sel.Matches(s) {
 			return nil

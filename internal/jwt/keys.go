@@ -166,15 +166,20 @@ const spiffeJWTUse = "jwt-svid"
 // as SPIRE's bundle endpoint serves it), or the JWT bundle file spiffe-helper
 // writes, a JSON object of trust domain to the standard base64 of a JWK set
 // (spiffe-helper 0.12.1; its README describes another shape). A key counts
-// when its use is "jwt-svid", "sig" or absent; one that says "x509-svid", or
-// any other use, never does. In the wrapper only trustDomain's member is
+// when its use is "jwt-svid" or "sig", or, in spiffe-helper's file alone,
+// absent; one that says "x509-svid", or any other use, never does. A bundle
+// names no trust domain, so it must be this issuer's own. In the wrapper only trustDomain's member is
 // read: another trust domain's keys are a federation's, not this issuer's.
 // The bounds and refusals of ParseKeySet hold for the decoded set too.
 func ParseSPIFFEKeySet(data []byte, trustDomain string) (KeySet, error) {
 	if trustDomain == "" {
 		return KeySet{}, errors.New("no SPIFFE trust domain to read the key set for")
 	}
-	keep := func(use string) bool { return use == "" || use == "sig" || use == spiffeJWTUse }
+	// A SPIFFE bundle's keys say their use, so a key with none is not taken
+	// for a JWT authority; spiffe-helper's file holds JWT authorities only,
+	// with no use.
+	inBundle := func(use string) bool { return use == "sig" || use == spiffeJWTUse }
+	inHelperFile := func(use string) bool { return use == "" || inBundle(use) }
 	if len(data) > MaxKeySetBytes {
 		return KeySet{}, fmt.Errorf("key set is %d bytes; at most %d", len(data), MaxKeySetBytes)
 	}
@@ -183,7 +188,7 @@ func ParseSPIFFEKeySet(data []byte, trustDomain string) (KeySet, error) {
 		return KeySet{}, fmt.Errorf("key set is not one JSON object: %w", err)
 	}
 	if _, bundle := members["keys"]; bundle {
-		return parseKeySet(data, keep)
+		return parseKeySet(data, inBundle)
 	}
 	encoded, present, err := stringMember(members, trustDomain)
 	if err != nil {
@@ -196,7 +201,7 @@ func ParseSPIFFEKeySet(data []byte, trustDomain string) (KeySet, error) {
 	if err != nil {
 		return KeySet{}, fmt.Errorf("JWT bundle of trust domain %q is not standard base64: %w", trustDomain, err)
 	}
-	set, err := parseKeySet(inner, keep)
+	set, err := parseKeySet(inner, inHelperFile)
 	if err != nil {
 		return KeySet{}, fmt.Errorf("JWT bundle of trust domain %q: %w", trustDomain, err)
 	}

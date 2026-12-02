@@ -440,6 +440,9 @@ func (k *KeyCache) fetch(ctx context.Context, jwksURI string) (jwt.KeySet, http.
 		return jwt.KeySet{}, nil, "", err
 	}
 	set, err := k.parseKeySet(raw)
+	if err == nil && set.Len() == 0 {
+		err = errors.New("the key set holds no key that verifies a token")
+	}
 	if err != nil {
 		return jwt.KeySet{}, nil, "", fmt.Errorf("key set: %w", err)
 	}

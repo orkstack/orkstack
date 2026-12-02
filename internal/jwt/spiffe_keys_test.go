@@ -61,6 +61,10 @@ func TestParseSPIFFEKeySet(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			wantKept := wantKept
+			if !strings.Contains(name, "wrapper") {
+				wantKept = []string{"jwt", "sig"} // a bundle's key says its use
+			}
 			if set.Len() != len(wantKept) {
 				t.Fatalf("kept %v; want %v", set.KeyIDs(), wantKept)
 			}
@@ -139,7 +143,8 @@ func FuzzParseSPIFFEKeySet(f *testing.F) {
 		if err != nil {
 			t.Fatalf("accepted a document that is not one object: %v", err)
 		}
-		if _, bundle := members["keys"]; !bundle {
+		_, bundle := members["keys"]
+		if !bundle {
 			encoded, _, err := stringMember(members, td)
 			if err != nil {
 				t.Fatal(err)
@@ -164,7 +169,7 @@ func FuzzParseSPIFFEKeySet(f *testing.F) {
 			}
 			kid, _, _ := stringMember(fields, "kid")
 			use, _, uErr := stringMember(fields, "use")
-			if uErr != nil || (use != "" && use != "sig" && use != "jwt-svid") {
+			if uErr != nil || (use != "" && use != "sig" && use != "jwt-svid") || (bundle && use == "") {
 				continue
 			}
 			var jwk jose.JSONWebKey
@@ -192,4 +197,30 @@ func FuzzParseSPIFFEKeySet(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestParseSPIFFEKeySet_Uses: a SPIFFE bundle's keys say their use, so in the
+// bundle form a key with none is not a JWT authority (an x509 authority with
+// its use stripped never verifies a token); spiffe-helper's wrapper holds JWT
+// authorities only, with no use. A use that is not a string is never kept.
+func TestParseSPIFFEKeySet_Uses(t *testing.T) {
+	noUse := withUse(jwkEntry(t, "none", ""), "")
+	jwtSVID := withUse(jwkEntry(t, "jwt", ""), "jwt-svid")
+	bundle := `{"keys":[` + noUse + "," + jwtSVID + `]}`
+	set, err := ParseSPIFFEKeySet([]byte(bundle), "example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := set.Lookup("none"); ok || set.Len() != 1 {
+		t.Fatalf("bundle form kept %v; want only jwt", set.KeyIDs())
+	}
+	set, err = ParseSPIFFEKeySet([]byte(wrapped("example.org", bundle)), "example.org")
+	if err != nil || set.Len() != 2 {
+		t.Fatalf("wrapper form kept %v, %v; want both", set.KeyIDs(), err)
+	}
+	odd := strings.Replace(jwkEntry(t, "odd", ""), `"use":"sig"`, `"use":7`, 1)
+	plain, err := ParseKeySet([]byte(`{"keys":[` + odd + `]}`))
+	if err != nil || plain.Len() != 0 {
+		t.Fatalf("a use that is not a string: kept %v, %v", plain.KeyIDs(), err)
+	}
 }

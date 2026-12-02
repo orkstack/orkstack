@@ -480,7 +480,9 @@ The engine refuses to start, naming the entry, when an attesting entry:
   `kubernetes` or `spiffe`;
 - allows `max_lifetime` above 1 hour or `max_stale` above 15 minutes (it
   defaults to 15 minutes, not an hour);
-- has not exactly one audience, or its audience is `auth.public_url`;
+- has not exactly one audience, or its audience is `auth.public_url` or the
+  cluster's API server's (`https://kubernetes.default.svc` in any spelling),
+  which every pod's default token carries;
 - is `kubernetes` with no `pod_namespaces`, or an issuer that is not an
   `https` URL of a dotted host, or is a cluster's default issuer
   (`https://kubernetes.default.svc` in any spelling, or any `.svc` host);
@@ -492,7 +494,7 @@ A token of an attesting issuer is verified as any other, and must also:
 | Attestor | The token must also | Principal | Orker id |
 |---|---|---|---|
 | both | carry exactly one audience, the configured one | | |
-| `kubernetes` | be bound to a pod (`kubernetes.io` → `pod` → `name`, `uid`) of a namespace in `pod_namespaces` | `service:<entry>:<sub>#<pod uid>` | `<entry>/<namespace>/<pod>/<pod uid>` |
+| `kubernetes` | be bound to a pod (`kubernetes.io` → `pod` → `name`, `uid`) of a namespace in `pod_namespaces`, with a `sub` that is a service account of that namespace | `service:<entry>:<sub>#<pod uid>` | `<entry>/<namespace>/<pod>/<pod uid>` |
 | `spiffe` | have a `sub` that is a SPIFFE ID under `spiffe_id_prefix` | `service:<entry>:<SPIFFE ID>` | `<entry>/<its path under the prefix>` |
 
 and its `sub` must match an `attested:` entry of `auth.orkers` naming that
@@ -521,7 +523,10 @@ fix `system:serviceaccount:<namespace>:` with a namespace of its issuer's
 `spiffe_id_prefix` with a path segment beyond it. An `attested: spiffe`
 entry alone may select by a wildcard only, and then its `*` must follow a
 `/`: `…/orker/main/*` binds the pool's Orkers and never `…/orker/mainx/…`.
-No binding of the access document takes that form.
+No binding of the access document takes that form. An `auth.orkers` entry
+without `attested:` whose subject is an attesting issuer's is refused too.
+An attested pod is matched as its service account (its `sub`), while its
+principal id keeps the pod's uid in audit records and refusals.
 
 Keys: an attesting issuer's fetched key set is fresh for at most 15 minutes,
 whatever its `Cache-Control` says, so a retired attestor key verifies for at
@@ -529,7 +534,12 @@ most that plus `max_stale`. An `attests: spiffe` entry reads its
 `jwks_file` (or fetched set) as SPIFFE keeps it: the JWT bundle file
 spiffe-helper writes (a JSON object of trust domain to a base64 key set; its
 README describes another shape) or a SPIFFE bundle, in the trust domain of
-its `spiffe_id_prefix`. A key marked `x509-svid` never verifies a token.
+its `spiffe_id_prefix`. A key marked `x509-svid` never verifies a token; in
+a SPIFFE bundle a key verifies only when it says `jwt-svid` (or `sig`), and
+the bundle must be this trust domain's own, never a federated peer's. A
+fetched set that holds no key that verifies a token is a failed fetch: the
+last good set is served for `max_stale`, then the issuer's tokens are
+refused as unavailable.
 [DEPLOY.md](./DEPLOY.md) ("Attested Orkers", "Per-pod Orker ids") says how to
 keep the keys current and give each pod its id.
 

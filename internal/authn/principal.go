@@ -63,6 +63,10 @@ type Principal struct {
 	Expires time.Time
 }
 
+// AttestedSub is the sub of a principal verified through an attesting
+// issuer, without the pod uid its id carries; empty for any other.
+func (p *Principal) AttestedSub() string { return p.attestedSub }
+
 // UserID is a person's principal id: user:<issuer>:<username>.
 func UserID(issuer, username string) string { return "user:" + issuer + ":" + username }
 

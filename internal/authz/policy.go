@@ -54,6 +54,11 @@ type Subject struct {
 	Issuer string // the trusted issuer's name, "serviceaccount", "cert" or "config"
 	Groups []string
 	Claims map[string]string
+	// AttestedSub is the sub of a principal verified through an attesting
+	// issuer, whose id carries its pod's uid too (service:<issuer>:<sub>#<uid>);
+	// a claims: binding's sub= reads it. Empty for every other principal,
+	// whose sub is its id's (e63-design.md §3.3).
+	AttestedSub string
 }
 
 // Resource is what a request acts on, as narrow as the request names it. An
@@ -352,6 +357,9 @@ func (s Selector) Matches(sub *Subject) bool {
 // its id is made of (service:<issuer>:<sub>).
 func claimValue(sub *Subject, name string) (string, bool) {
 	if name == "sub" {
+		if sub.AttestedSub != "" {
+			return sub.AttestedSub, true
+		}
 		prefix := "service:" + sub.Issuer + ":"
 		if strings.HasPrefix(sub.ID, prefix) {
 			return strings.TrimPrefix(sub.ID, prefix), true
@@ -556,6 +564,9 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 			Subjects: []Selector{sel}, Rule: BreakGlassRule, FromConfiguration: true})
 	}
 	seenOrker := map[OrkerEntry]bool{}
+	// An attested: spiffe entry is parsed with ParseAttestedSubject, whose
+	// wildcards authn.CompileAttested bounds; whoever compiles auth.orkers
+	// compiles both.
 	for i, o := range c.Orkers {
 		parse := ParseSubject
 		if o.Attested == attestedSPIFFE {

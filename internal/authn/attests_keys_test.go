@@ -96,6 +96,30 @@ func TestKeyCache_SPIFFEKeySet(t *testing.T) {
 	})
 }
 
+// A fetched set with no key that verifies a token is a failed fetch, never a
+// set to serve: it is reported as one, not as an unknown kid.
+func TestKeyCache_FetchedSetWithNoUsableKey(t *testing.T) {
+	x509Key := newSigner(t).Public()
+	f := newFakeIssuer(t)
+	f.mu.Lock()
+	f.jwks = []byte(`{"keys":[` + jwkWithUse(t, x509Key, "x509", "x509-svid") + `]}`)
+	f.mu.Unlock()
+	i := spiffeIssuer("")
+	i.Issuer = f.srv.URL
+	k, err := NewKeyCache(i, f.srv.Client(), newClock().now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := k.Key(context.Background(), "x509")
+	said := false
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		said = said || strings.Contains(e.Error(), "no key that verifies")
+	}
+	if ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable || !said {
+		t.Fatalf("got %v, %v; want unavailable, caused by a set holding no key that verifies", ok, err)
+	}
+}
+
 // An attesting issuer's fetched set is fresh for at most 15 min whatever its
 // Cache-Control says, so a retired attestor key verifies for at most that plus
 // max_stale (§3.4); another issuer's keeps the hour.

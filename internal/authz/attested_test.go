@@ -37,3 +37,28 @@ func TestAttestedSPIFFEWildcard(t *testing.T) {
 		t.Fatal("an access-document binding took the attested: wildcard")
 	}
 }
+
+// TestAttestedSub: an attested principal's sub, without its pod's uid, is
+// what a claims: binding's sub= reads; the id keeps the uid. A principal not
+// attested reads sub from its id as before, so a sub holding `#` can never
+// pass for an attested one.
+func TestAttestedSub(t *testing.T) {
+	sel, err := authz.ParseSubject("claims:cluster:sub=system:serviceaccount:orkstack-gpu:orker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "service:cluster:system:serviceaccount:orkstack-gpu:orker#6f1c"
+	attested := &authz.Subject{ID: id, Kind: "service", Issuer: "cluster", AttestedSub: "system:serviceaccount:orkstack-gpu:orker"}
+	if !sel.Matches(attested) {
+		t.Fatal("an attested pod does not match its service account's binding")
+	}
+	for name, s := range map[string]*authz.Subject{
+		"the same id, not attested": {ID: id, Kind: "service", Issuer: "cluster"},
+		"a sub ending in the uid":   {ID: "service:cluster:system:serviceaccount:orkstack-gpu:orker#", Kind: "service", Issuer: "cluster"},
+		"another account, attested": {ID: id, Kind: "service", Issuer: "cluster", AttestedSub: "system:serviceaccount:orkstack-gpu:other"},
+	} {
+		if sel.Matches(s) {
+			t.Errorf("%s matched", name)
+		}
+	}
+}
