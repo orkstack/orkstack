@@ -73,8 +73,8 @@ type ActivityServiceClient interface {
 	// returns at most one row: it is what `orkctl orker get` and
 	// the drain loop send, so a drain costs one activity per poll and not one
 	// per Orker of the fleet. Every other filter is applied to the inventory;
-	// an unreachable row is kept under a pool, build_id or cordoned filter,
-	// since none of those was measured on it. A malformed orker_id in an
+	// an unreachable row is kept under a pool, build_id, cordoned or attestor
+	// filter, since none of those was measured on it. A malformed orker_id in an
 	// equals, not-equals or in filter is INVALID_ARGUMENT before any read.
 	ListOrkers(context.Context, *connect.Request[v1.ListOrkersRequest]) (*connect.Response[v1.ListOrkersResponse], error)
 	// CordonOrker sets or clears ONE Orker's cordon: a process-local flag
@@ -197,8 +197,8 @@ type ActivityServiceHandler interface {
 	// returns at most one row: it is what `orkctl orker get` and
 	// the drain loop send, so a drain costs one activity per poll and not one
 	// per Orker of the fleet. Every other filter is applied to the inventory;
-	// an unreachable row is kept under a pool, build_id or cordoned filter,
-	// since none of those was measured on it. A malformed orker_id in an
+	// an unreachable row is kept under a pool, build_id, cordoned or attestor
+	// filter, since none of those was measured on it. A malformed orker_id in an
 	// equals, not-equals or in filter is INVALID_ARGUMENT before any read.
 	ListOrkers(context.Context, *connect.Request[v1.ListOrkersRequest]) (*connect.Response[v1.ListOrkersResponse], error)
 	// CordonOrker sets or clears ONE Orker's cordon: a process-local flag

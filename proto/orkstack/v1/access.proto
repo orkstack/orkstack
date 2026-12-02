@@ -92,6 +92,10 @@ message Binding {
   // (auth.admins, auth.orkers), not from the document; it is shown, never
   // written. Output only: a write that sets it is refused.
   bool from_configuration = 9;
+  // attested is the attestor (`kubernetes` or `spiffe`) an auth.orkers entry
+  // requires of its subject's credential (`attested:`), empty for every other
+  // binding. Output only: a write that sets it is refused.
+  string attested = 10;
 }
 
 // ServiceAccountKey is one public key a service account signs its

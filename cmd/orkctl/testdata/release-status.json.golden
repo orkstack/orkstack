@@ -15,14 +15,14 @@
           "buildId": "2026.08.16-a1b2c3d",
           "runningTasks": 1,
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         },
         {
           "orkerId": "orker-g1",
           "pool": "gpu",
           "buildId": "2026.08.16-a1b2c3d",
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         },
         {
           "orkerId": "orker-91c0",
@@ -30,7 +30,7 @@
           "buildId": "2026.08.16-a1b2c3d",
           "runningTasks": 2,
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         }
       ],
       "poolsServed": [
@@ -51,14 +51,14 @@
           "pool": "gpu",
           "buildId": "2026.08.23-c4d5e6f",
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         },
         {
           "orkerId": "orker-c1",
           "pool": "main",
           "buildId": "2026.08.23-c4d5e6f",
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         }
       ],
       "poolsServed": [
@@ -94,14 +94,14 @@
               "expiresAt": "2026-09-24T09:56:40Z"
             }
           ],
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         },
         {
           "orkerId": "orker-p1",
           "pool": "main",
           "buildId": "2026.08.09-9f8e7d6",
           "lastSeen": "2026-09-24T09:15:38Z",
-          "engineAttestor": "unknown"
+          "attestor": "unknown"
         }
       ],
       "poolsServed": [
@@ -179,14 +179,14 @@
       "orkerId": "orker-d002",
       "pool": "gpu",
       "lastSeen": "2026-09-24T09:15:38Z",
-      "engineAttestor": "unknown"
+      "attestor": "unknown"
     },
     {
       "orkerId": "orker-old",
       "pool": "main",
       "buildId": "2026.07.01-0000000",
       "lastSeen": "2026-09-24T09:15:40Z",
-      "engineAttestor": "unknown"
+      "attestor": "unknown"
     }
   ],
   "revision": "r1|2026.08.16-a1b2c3d||0",

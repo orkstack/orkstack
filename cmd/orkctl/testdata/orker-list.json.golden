@@ -24,7 +24,7 @@
           "expiresAt": "2026-09-22T11:26:40Z"
         }
       ],
-      "engineAttestor": "kubernetes",
+      "attestor": "kubernetes",
       "principalId": "service:cluster:system:serviceaccount:build:orker#7f3a"
     },
     {
@@ -41,7 +41,7 @@
         "cpu": 2.5,
         "memoryBytes": "2684354560"
       },
-      "engineAttestor": "none",
+      "attestor": "none",
       "principalId": "serviceaccount:orker-91c0"
     },
     {
@@ -50,7 +50,7 @@
       "buildId": "2026.08.09-9f8e",
       "runningTasks": 3,
       "lastSeen": "2026-09-22T09:14:01Z",
-      "engineAttestor": "unknown"
+      "attestor": "unknown"
     }
   ],
   "readAt": "2026-09-22T09:14:05Z"

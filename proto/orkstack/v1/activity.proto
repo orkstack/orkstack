@@ -1281,14 +1281,14 @@ message Orker {
   // metadata_probes is DescribeOrkerResult's: what this Orker's metadata
   // probe found at boot, empty when none ran.
   repeated MetadataProbe metadata_probes = 21;
-  // engine_attestor, principal_id and credential_refused are
-  // DescribeOrkerResult's, as this Orker reported them: the Orker's own
-  // report, display only, never a decision. engine_attestor is `kubernetes`,
+  // attestor (DescribeOrkerResult's engine_attestor), principal_id and
+  // credential_refused are DescribeOrkerResult's, as this Orker reported them:
+  // the Orker's own report, display only, never a decision. attestor is `kubernetes`,
   // `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
   // that reported nothing or another value; empty for an Orker that could not
   // be asked, which the listing shows as `unknown`. credential_refused is not
   // set by this release; it is set once Orker attestation ships.
-  string engine_attestor = 22;
+  string attestor = 22;
   string principal_id = 23;
   CredentialRefused credential_refused = 24;
 

@@ -5561,14 +5561,14 @@ type Orker struct {
 	// metadata_probes is DescribeOrkerResult's: what this Orker's metadata
 	// probe found at boot, empty when none ran.
 	MetadataProbes []*MetadataProbe `protobuf:"bytes,21,rep,name=metadata_probes,json=metadataProbes,proto3" json:"metadata_probes,omitempty"`
-	// engine_attestor, principal_id and credential_refused are
-	// DescribeOrkerResult's, as this Orker reported them: the Orker's own
-	// report, display only, never a decision. engine_attestor is `kubernetes`,
+	// attestor (DescribeOrkerResult's engine_attestor), principal_id and
+	// credential_refused are DescribeOrkerResult's, as this Orker reported them:
+	// the Orker's own report, display only, never a decision. attestor is `kubernetes`,
 	// `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
 	// that reported nothing or another value; empty for an Orker that could not
 	// be asked, which the listing shows as `unknown`. credential_refused is not
 	// set by this release; it is set once Orker attestation ships.
-	EngineAttestor    string             `protobuf:"bytes,22,opt,name=engine_attestor,json=engineAttestor,proto3" json:"engine_attestor,omitempty"`
+	Attestor          string             `protobuf:"bytes,22,opt,name=attestor,proto3" json:"attestor,omitempty"`
 	PrincipalId       string             `protobuf:"bytes,23,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
 	CredentialRefused *CredentialRefused `protobuf:"bytes,24,opt,name=credential_refused,json=credentialRefused,proto3" json:"credential_refused,omitempty"`
 	// identity_supported is whether this Orker serves task identity now.
@@ -5775,9 +5775,9 @@ func (x *Orker) GetMetadataProbes() []*MetadataProbe {
 	return nil
 }
 
-func (x *Orker) GetEngineAttestor() string {
+func (x *Orker) GetAttestor() string {
 	if x != nil {
-		return x.EngineAttestor
+		return x.Attestor
 	}
 	return ""
 }
@@ -8393,7 +8393,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"F\n" +
 	"\x10CordonOrkerInput\x12\x1a\n" +
 	"\bcordoned\x18\x01 \x01(\bR\bcordoned\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x85\r\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xf8\f\n" +
 	"\x05Orker\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12\x12\n" +
 	"\x04pool\x18\x02 \x01(\tR\x04pool\x12\x19\n" +
@@ -8418,8 +8418,8 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\bprofiles\x18\x12 \x03(\v2\x19.orkstack.v1.OrkerProfileR\bprofiles\x12C\n" +
 	"\x0fprofile_cordons\x18\x13 \x03(\v2\x1a.orkstack.v1.ProfileCordonR\x0eprofileCordons\x12;\n" +
 	"\fservice_host\x18\x14 \x01(\v2\x18.orkstack.v1.ServiceHostR\vserviceHost\x12C\n" +
-	"\x0fmetadata_probes\x18\x15 \x03(\v2\x1a.orkstack.v1.MetadataProbeR\x0emetadataProbes\x12'\n" +
-	"\x0fengine_attestor\x18\x16 \x01(\tR\x0eengineAttestor\x12!\n" +
+	"\x0fmetadata_probes\x18\x15 \x03(\v2\x1a.orkstack.v1.MetadataProbeR\x0emetadataProbes\x12\x1a\n" +
+	"\battestor\x18\x16 \x01(\tR\battestor\x12!\n" +
 	"\fprincipal_id\x18\x17 \x01(\tR\vprincipalId\x12M\n" +
 	"\x12credential_refused\x18\x18 \x01(\v2\x1e.orkstack.v1.CredentialRefusedR\x11credentialRefused\x12-\n" +
 	"\x12identity_supported\x18\x19 \x01(\bR\x11identitySupported\x12>\n" +

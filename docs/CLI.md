@@ -2793,7 +2793,8 @@ List every live Orker of the deployment, narrowed by --filter
 The list comes from the cluster (who is polling) and from each Orker's own
 answer, so any replica answers the same. An Orker that could not be asked is
 listed as `unknown (unreachable)` with the reason under the table: its load
-is unknown, never zero, and a filter on pool, build_id or cordoned keeps it.
+is unknown, never zero, and a filter on pool, build_id, cordoned or attestor
+keeps it.
 An Orker that stopped reads this way for up to 90 seconds, because the cluster
 still remembers it polling.
 STATE names every cause that holds a cordon, an operator's first:
@@ -2820,6 +2821,7 @@ Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
+  attestor   = != =a,b       text; an unreachable row is kept
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
 

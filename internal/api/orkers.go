@@ -38,8 +38,8 @@ var errNoFleet = errors.New("this engine is not wired to a temporal client, so i
 // rule) is INVALID_ARGUMENT before anything is read. An orker_id EQUALS
 // filter is a pushdown: only that Orker is asked, on its own channel, which
 // is what `orkctl orker get` and the drain loop send. Every filter is then
-// applied to the rows read; an unreachable row is kept under pool, build_id
-// and cordoned, none of which was measured on it.
+// applied to the rows read; an unreachable row is kept under pool, build_id,
+// cordoned and attestor, none of which was measured on it.
 func (s *Service) ListOrkers(
 	ctx context.Context,
 	req *connect.Request[orkstackv1.ListOrkersRequest],
@@ -199,7 +199,7 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	row.MaxRequest = described.GetMaxRequest()
 	row.MetadataProbes = described.GetMetadataProbes()
 	row.ServiceHost = described.GetServiceHost()
-	row.EngineAttestor = reportedAttestor(described.GetEngineAttestor())
+	row.Attestor = reportedAttestor(described.GetEngineAttestor())
 	row.PrincipalId = reportedPrincipal(described.GetPrincipalId())
 	for _, profile := range described.GetProfiles() {
 		listed := project(profile, orkerProfilePublic)

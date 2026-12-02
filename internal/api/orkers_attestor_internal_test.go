@@ -32,15 +32,15 @@ func TestOrkerRow_CarriesTheAttestor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			row := orkerRow(engine.OrkerPresence{Identity: "o1"}, &orkstackv1.DescribeOrkerResult{OrkerId: "o1",
 				EngineAttestor: tc.attestor, PrincipalId: tc.principal}, nil)
-			if row.GetEngineAttestor() != tc.wantAttestor || row.GetPrincipalId() != tc.wantPrincipal {
-				t.Fatalf("row attestor %q principal %q; want %q and %q", row.GetEngineAttestor(), row.GetPrincipalId(),
+			if row.GetAttestor() != tc.wantAttestor || row.GetPrincipalId() != tc.wantPrincipal {
+				t.Fatalf("row attestor %q principal %q; want %q and %q", row.GetAttestor(), row.GetPrincipalId(),
 					tc.wantAttestor, tc.wantPrincipal)
 			}
 		})
 	}
 	row := orkerRow(engine.OrkerPresence{Identity: "o1"}, nil, errors.New("did not answer"))
-	if row.GetEngineAttestor() != "" || row.GetPrincipalId() != "" {
+	if row.GetAttestor() != "" || row.GetPrincipalId() != "" {
 		t.Fatalf("an Orker that did not answer carries %q and %q: not measured is never a value",
-			row.GetEngineAttestor(), row.GetPrincipalId())
+			row.GetAttestor(), row.GetPrincipalId())
 	}
 }

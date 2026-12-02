@@ -98,7 +98,8 @@ func newOrkerListCommand(g *globalFlags) *cobra.Command {
 			"The list comes from the cluster (who is polling) and from each Orker's own\n" +
 			"answer, so any replica answers the same. An Orker that could not be asked is\n" +
 			"listed as `unknown (unreachable)` with the reason under the table: its load\n" +
-			"is unknown, never zero, and a filter on pool, build_id or cordoned keeps it.\n" +
+			"is unknown, never zero, and a filter on pool, build_id, cordoned or attestor\n" +
+			"keeps it.\n" +
 			"An Orker that stopped reads this way for up to 90 seconds, because the cluster\n" +
 			"still remembers it polling.\n" +
 			"STATE names every cause that holds a cordon, an operator's first:\n" +
@@ -706,7 +707,7 @@ func orkerCount(n int) string { return orkerPlural(n, "orker", "orkers") }
 // before Orker attestation, or one that could not be asked). The Orker's own
 // report, for display and the attestor filter, never a decision.
 func orkerCredential(row *orkstackv1.Orker) string {
-	if a := row.GetEngineAttestor(); a != "" {
+	if a := row.GetAttestor(); a != "" {
 		return a
 	}
 	return "unknown"

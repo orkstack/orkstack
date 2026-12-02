@@ -157,6 +157,29 @@ func TestListOrkers_PoolFilterKeepsUnreachableRows(t *testing.T) {
 	}
 }
 
+// TestListOrkers_AttestorFilterKeepsUnreachableRows: the gate before an
+// attested pool is enforced (e63-design.md §5 step 6) lists every Orker that
+// is not attested by kubernetes: one that said none, one from before Orker
+// attestation (unknown), and one that could not be asked, which the filter
+// keeps as it keeps it for pool.
+func TestListOrkers_AttestorFilterKeepsUnreachableRows(t *testing.T) {
+	fleet := threeOrkerFleet()
+	fleet.described["orker-g1"].EngineAttestor = "kubernetes"
+	fleet.described["orker-91c0"].EngineAttestor = "none"
+	svc := api.NewService(api.Config{Fleet: fleet})
+	for filter, want := range map[string]string{
+		"attestor!=kubernetes":  "orker-c001,orker-7f3a,orker-91c0",
+		"attestor=kubernetes":   "orker-c001,orker-g1",
+		"attestor=unknown":      "orker-c001,orker-7f3a",
+		"attestor=none":         "orker-c001,orker-91c0",
+		"attestor=none,unknown": "orker-c001,orker-7f3a,orker-91c0",
+	} {
+		if got := orkerIDs(listOrkers(t, svc, orkersWhere(t, filter))); got != want {
+			t.Errorf("%s: rows %s; want %s", filter, got, want)
+		}
+	}
+}
+
 func TestListOrkers_OrkerIDEqualityAsksOnlyThatOrker(t *testing.T) {
 	fleet := threeOrkerFleet()
 	svc := api.NewService(api.Config{Fleet: fleet})

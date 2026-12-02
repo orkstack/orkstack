@@ -4,5 +4,6 @@ Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
+  attestor   = != =a,b       text; an unreachable row is kept
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
