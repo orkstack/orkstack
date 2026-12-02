@@ -386,9 +386,10 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 	var (
 		reason string
 		force  forceCancelFlags
+		bulk   bulkCancelFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "cancel <run-id>",
+		Use:   "cancel [<run-id> | --filter EXPR]",
 		Short: "Request cancellation of a run",
 		Long: "cancel requests cancellation of a run of the namespace this command acts\n" +
 			"in. A run of another namespace is not found here: cancelling is a write,\n" +
@@ -398,9 +399,15 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 			"A run this request cancels records who asked: the Ork-Principal your\n" +
 			"gateway asserts, or $ORK_PRINCIPAL when this CLI talks to the engine\n" +
 			"directly. It is an assertion, never authenticated; `run get` and\n" +
-			"`run list` show it as asserted." + forceCancelHelp,
-		Args: cobra.ExactArgs(1),
+			"`run list` show it as asserted." + forceCancelHelp + bulkCancelHelp,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := bulk.check(cmd, g, args, reason, force.force); err != nil {
+				return err
+			}
+			if bulk.given() {
+				return runBulkCancel(cmd, g, reason, &bulk)
+			}
 			if err := force.check(cmd); err != nil {
 				return err
 			}
@@ -425,6 +432,8 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "human readable cancellation reason")
 	force.register(cmd)
+	bulk.register(cmd)
+	bulk.texts = addFilterFlag(cmd, &orkstackv1.ListRunsRequest{})
 	return cmd
 }
 

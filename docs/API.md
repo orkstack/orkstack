@@ -324,6 +324,7 @@ Defined in `proto/orkstack/v1/run_service.proto`.
 | `CancelRun` | [`CancelRunRequest`](#cancelrunrequest) | [`CancelRunResponse`](#cancelrunresponse) |  |
 | `ForceCancelRun` | [`ForceCancelRunRequest`](#forcecancelrunrequest) | [`ForceCancelRunResponse`](#forcecancelrunresponse) | ForceCancelRun ends an open run an ordinary cancel does not end. The run is asked to cancel as CancelRun asks it, and is ended only once it has made no progress for the grace, or still has not ended at the deployment's ceiling. Nothing of a run ended that way runs afterwards: no failure handler, no output; its tasks read as of its last event, and it ends CANCELED with RUN_FORCE_CANCELED (docs/REASONS.md). Its child runs are only asked to cancel, unless the request cascades.<br><br>It answers once the force cancel has been started, or one of the run in flight joined, not once the run has ended: read the run for that. A request made again joins, or finishes, what an earlier one left, and two force cancels that were given their whole time and left the run open are followed by its direct end. |
 | `GetForceCancel` | [`GetForceCancelRequest`](#getforcecancelrequest) | [`GetForceCancelResponse`](#getforcecancelresponse) | GetForceCancel reads one force cancel of a run: where it stands while it runs, and what it did once it is over. The run's own status and error say how the run ended; this says what the force cancel reports of itself. |
+| `CancelRuns` | [`CancelRunsRequest`](#cancelrunsrequest) | [`CancelRunsResponse`](#cancelrunsresponse) | CancelRuns cancels the open runs of one namespace that a filter matches, in two steps. A preview (confirm false) lists them, newest first, up to max_runs, and answers a digest of what it listed; nothing is cancelled. A confirm acts on exactly the run_ids of a preview whose digest it carries, never on a run the caller did not see: each is checked again and asked to cancel as CancelRun asks it. A child run is never acted on: cancelling its root reaches it. Best-effort: every run has its own outcome, and the call succeeds whenever it acted (docs/OPERATIONS.md, "Ending runs"). |
 | `PauseRun` | [`PauseRunRequest`](#pauserunrequest) | [`PauseRunResponse`](#pauserunresponse) | PauseRun stops a running run starting anything new, failure handlers included, and pauses its running child runs too; the one exception is what an already-open pin needs to finish. Work it already started finishes under its own rules, and every clock keeps running: a task's or the run's timeout, an await's deadline and a sleep's wake-up are not stretched. The run's status is PAUSED from its RUN_PAUSED event until RUN_UNPAUSED or its end. A pause lasts at most its timeout (the deployment's default when the request names none): a run that is not failing then ends FAILED with RUN_PAUSE_TIMEOUT, and a failing run ends with its own reason, its held failure handlers never started.<br><br>It answers once the run has recorded the request, not once it has applied it: the RUN_PAUSED event carrying the response's request_id says it did, read from after_sequence. The checks before sending read the run as the read model has it and refuse FAILED_PRECONDITION with a reason (docs/REASONS.md, "Pausing a run"); in a race the run's own decision is final. A request that recording would take past the run's history limit is not applied: the run stops RUN_HISTORY_LIMIT naming the request, or, a run already failing, drops the request, records no event for it and ends with its own reason. A pause cannot be changed: unpause and pause again. |
 | `UnpauseRun` | [`UnpauseRunRequest`](#unpauserunrequest) | [`UnpauseRunResponse`](#unpauserunresponse) | UnpauseRun lifts a run's own pause, and the pauses of its child runs that it caused; a child paused on its own stays paused. The run then starts what it held, in the order it would have with no pause. The RUN_UNPAUSED event carrying the response's request_id says it applied (pause_transition NOT_PAUSED when the run was not paused). A run paused because its parent run is paused is refused RUN_PAUSE_INHERITED: unpause the parent. |
 | `StreamEvents` | [`StreamEventsRequest`](#streameventsrequest) | stream [`Event`](#event) | StreamEvents server-streams realtime events for a run. from_sequence allows resuming after a disconnect (0 = from start): the stream continues after that event, so a client that passes the last sequence it received sees nothing repeated and nothing skipped, from any replica. A stream that ends Unavailable is resumed that way; `orkctl run watch` and the UI's run page do it, a bounded number of times in a row. Numbers the run never published (an event whose record object storage refused) read two ways. Read live, the stream serves a STREAM_GAP event naming them and goes on to the run's terminal event. Read from the archive, they are a gap in the run's events, as are events lost from object storage before the run was archived: the stream ends DataLoss, after the events before the gap, naming the range and its cause. A live read that meets lost events ends Unavailable. Resuming past a DataLoss gap's last number serves what follows it. |
@@ -1041,6 +1042,41 @@ runs: every TaskRun (and fan-out item) whose cache.outcome is set.
 | Field | Type | Description |
 |---|---|---|
 | `run` | [`Run`](#run) |  |
+
+### CancelRunsRequest
+
+CancelRunsRequest is a preview, or the confirm of one.
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is required: a bulk cancel names the tenant it acts in. |
+| `filters` | repeated [`FieldFilter`](#fieldfilter) | filters selects the runs, in ListRuns' grammar; at least one is required. Only open runs (PENDING, RUNNING, PAUSED) are ever listed. |
+| `reason` | `string` | reason is required: at most 512 bytes, with no control or invisible characters. Each run cancelled records it. |
+| `max_runs` | `int32` | max_runs bounds how many runs a preview lists: 0 is the deployment's engine.runs.bulk_cancel_default_max, and above engine.runs.bulk_cancel_max is refused BULK_CANCEL_TOO_MANY. |
+| `confirm` | `bool` | confirm acts on run_ids; false previews. |
+| `run_ids` | repeated `string` | run_ids and preview_digest are a preview's, unchanged; a confirm requires them. The digest binds a confirm to the preview it names, so drift between the two is refused; it is no proof the server listed those ids, and each run is checked again before it is acted on. |
+| `preview_digest` | `string` |  |
+
+### CancelRunsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `matched` | `int32` | matched is how many runs a preview listed as would_cancel; on a confirm, how many ids it was given. |
+| `scanned` | `int32` | scanned is how many open runs a preview read, child runs included. |
+| `truncated` | `bool` | truncated says a preview stopped before it had read every open run the filter matches: at max_runs, at its scan bound, or at its time bound. |
+| `preview_digest` | `string` | preview_digest names a preview's namespace, filters and listed runs; a confirm carries it back. |
+| `results` | repeated [`CancelRunsResult`](#cancelrunsresult) |  |
+| `request_id` | `string` | request_id names a confirm in the audit trail: each run's run.cancel record and the run.cancel.bulk summary carry it. |
+
+### CancelRunsResult
+
+| Field | Type | Description |
+|---|---|---|
+| `run_id` | `string` |  |
+| `orkflow` | `string` |  |
+| `status` | [`Status`](#status) |  |
+| `outcome` | [`CancelRunsOutcome`](#cancelrunsoutcome) |  |
+| `message` | `string` | message says why, for skipped_changed, failed and not_reached. |
 
 ### CapacityWait
 
@@ -6615,6 +6651,19 @@ CacheScope is who may reuse a cached task's memo (docs/DSL.md "Caching").
 | `CACHE_SCOPE_UNSPECIFIED` | 0 | Never stored: the compiler writes ORKFLOW when `scope:` is absent. |
 | `CACHE_SCOPE_ORKFLOW` | 1 | Runs of the same Orkflow, in the same namespace. |
 | `CACHE_SCOPE_NAMESPACE` | 2 | Runs of any Orkflow of the same namespace whose task of the same id computes the same key. The Orkflow's name is then not part of the key. |
+
+### CancelRunsOutcome
+
+| Value | Number | Description |
+|---|---|---|
+| `CANCEL_RUNS_OUTCOME_UNSPECIFIED` | 0 |  |
+| `CANCEL_RUNS_OUTCOME_WOULD_CANCEL` | 1 | A preview: a confirm of it would ask this run to cancel. |
+| `CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD` | 2 | A preview: a child run, never acted on; cancelling its root reaches it. |
+| `CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED` | 3 | A confirm: the run was asked to cancel. It stays open until it ends. |
+| `CANCEL_RUNS_OUTCOME_ALREADY_ENDED` | 4 | A confirm: the run had already ended. |
+| `CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED` | 5 | A confirm: the run no longer matches the filter, is no longer in the namespace, or is a child run. |
+| `CANCEL_RUNS_OUTCOME_FAILED` | 6 | A confirm: asking it to cancel failed. |
+| `CANCEL_RUNS_OUTCOME_NOT_REACHED` | 7 | A confirm: its time bound ended before it was asked. |
 
 ### ConcurrencyQueueCause
 

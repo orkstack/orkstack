@@ -337,6 +337,12 @@ var Schema = []Var{
 	{Path: "engine.runs.force_cancel_cascade_poll", Env: "ORK_FORCE_CANCEL_CASCADE_POLL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().Poll)},
 	{Path: "engine.runs.force_cancel_cascade_list_timeout", Env: "ORK_FORCE_CANCEL_CASCADE_LIST_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().ListTimeout)},
 	{Path: "engine.runs.force_cancel_cascade_settle_slack", Env: "ORK_FORCE_CANCEL_CASCADE_SETTLE_SLACK", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().SettleSlack)},
+	{Path: "engine.runs.bulk_cancel_default_max", Env: "ORK_BULK_CANCEL_DEFAULT_MAX", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().DefaultMax)},
+	{Path: "engine.runs.bulk_cancel_max", Env: "ORK_BULK_CANCEL_MAX", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().Max)},
+	{Path: "engine.runs.bulk_cancel_scan_factor", Env: "ORK_BULK_CANCEL_SCAN_FACTOR", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().ScanFactor)},
+	{Path: "engine.runs.bulk_cancel_parallel", Env: "ORK_BULK_CANCEL_PARALLEL", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().Parallel)},
+	{Path: "engine.runs.bulk_cancel_list_timeout", Env: "ORK_BULK_CANCEL_LIST_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultBulkCancelSettings().ListTimeout)},
+	{Path: "engine.runs.bulk_cancel_timeout", Env: "ORK_BULK_CANCEL_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultBulkCancelSettings().Timeout)},
 	// ORK_COMPOSE_MAX_DEPTH's fallback is engine.DefaultComposeMaxDepth, the
 	// built-in ceiling (engine.MaxComposeDepth) it may lower and never raise.
 	{Path: "engine.compose_max_depth", Env: "ORK_COMPOSE_MAX_DEPTH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultComposeMaxDepth))},

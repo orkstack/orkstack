@@ -509,6 +509,12 @@ type Config struct {
 	RunPauseTimeout, RunPauseTimeoutMax time.Duration
 	// ForceCancels answers ForceCancelRun; nil refuses it.
 	ForceCancels ForceCanceler
+	// BulkCancel is engine.runs.bulk_cancel_*: how CancelRuns lists and acts.
+	// A zero field is its default (DefaultBulkCancelSettings).
+	BulkCancel BulkCancelSettings
+	// BulkCancelCounter counts each run a confirm acted on, by outcome; nil
+	// counts nothing.
+	BulkCancelCounter BulkCancelCounter
 	// RunPauseIndexed is whether boot found OrkflowRunPaused usable
 	// (task.EnsureRunPausedSearchAttribute). It is pinned as
 	// engine.PausePlan.Indexed: only such a run writes the attribute, so the
@@ -873,6 +879,10 @@ type Service struct {
 	runFollows followsMemo
 	// forceCancels is cfg.ForceCancels.
 	forceCancels ForceCanceler
+	// bulkCancel is cfg.BulkCancel with its defaults; bulkCancelCounter is
+	// cfg.BulkCancelCounter.
+	bulkCancel        BulkCancelSettings
+	bulkCancelCounter BulkCancelCounter
 	// definitionByReference is Config.DefinitionByReference, only with
 	// continuation on; definitionObjects is Config.DefinitionObjects.
 	definitionByReference bool
@@ -997,6 +1007,8 @@ func NewService(cfg Config) *Service {
 		interruptions:            cfg.Interruptions,
 		runTimeoutGraceSeconds:   max(0, int64(cfg.RunTimeoutHandlerGrace/time.Second)),
 		forceCancels:             cfg.ForceCancels,
+		bulkCancel:               cfg.BulkCancel.withDefaults(),
+		bulkCancelCounter:        cfg.BulkCancelCounter,
 		pausePlan:                pausePlanOf(cfg.RunPauseTimeout, cfg.RunPauseTimeoutMax, cfg.RunPauseIndexed),
 		resultsRecordedIndexed:   cfg.ResultsRecordedIndexed,
 		historyMaxBytes:          positiveOr(cfg.HistoryMaxBytes, engine.DefaultHistoryMaxBytes),
@@ -3640,23 +3652,32 @@ func (s *Service) CancelRun(
 	if err != nil {
 		return nil, err
 	}
-	binding, err := s.locate(ctx, req.Msg.GetRunId())
-	if err != nil {
-		return nil, err
-	}
-	if binding.Starter == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("no run starter configured"))
-	}
 	asked := authn.Recorded(ctx, req.Header())
 	request := engine.CancelRequest{
 		Reason:    req.Msg.GetReason(),
 		Principal: boundOriginAssertion(asked.ID),
 		Verified:  asked.Verified,
 	}
-	if err := binding.Starter.CancelRun(ctx, req.Msg.GetRunId(), request); err != nil {
-		return nil, connect.NewError(cancelErrorCode(ctx, err), err)
+	if err := s.requestCancel(ctx, req.Msg.GetRunId(), request); err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(&orkstackv1.CancelRunResponse{Run: withoutTraceparent(run)}), nil
+}
+
+// requestCancel asks one run, already resolved in its namespace, to cancel:
+// CancelRun's path, and each run a bulk cancel acts on.
+func (s *Service) requestCancel(ctx context.Context, runID string, request engine.CancelRequest) error {
+	binding, err := s.locate(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if binding.Starter == nil {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("no run starter configured"))
+	}
+	if err := binding.Starter.CancelRun(ctx, runID, request); err != nil {
+		return connect.NewError(cancelErrorCode(ctx, err), err)
+	}
+	return nil
 }
 
 // cancelErrorCode is the code a refused cancellation answers with: a cluster

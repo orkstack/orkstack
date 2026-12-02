@@ -35,6 +35,15 @@ service RunService {
   // runs, and what it did once it is over. The run's own status and error say
   // how the run ended; this says what the force cancel reports of itself.
   rpc GetForceCancel(GetForceCancelRequest) returns (GetForceCancelResponse);
+  // CancelRuns cancels the open runs of one namespace that a filter matches,
+  // in two steps. A preview (confirm false) lists them, newest first, up to
+  // max_runs, and answers a digest of what it listed; nothing is cancelled. A
+  // confirm acts on exactly the run_ids of a preview whose digest it carries,
+  // never on a run the caller did not see: each is checked again and asked to
+  // cancel as CancelRun asks it. A child run is never acted on: cancelling its
+  // root reaches it. Best-effort: every run has its own outcome, and the call
+  // succeeds whenever it acted (docs/OPERATIONS.md, "Ending runs").
+  rpc CancelRuns(CancelRunsRequest) returns (CancelRunsResponse);
   // PauseRun stops a running run starting anything new, failure handlers
   // included, and pauses its running child runs too; the one exception is
   // what an already-open pin needs to finish. Work it already started
@@ -1288,6 +1297,76 @@ message CancelRunRequest {
 }
 
 message CancelRunResponse { Run run = 1; }
+
+// CancelRunsRequest is a preview, or the confirm of one.
+message CancelRunsRequest {
+  // namespace is required: a bulk cancel names the tenant it acts in.
+  string namespace = 1;
+  // filters selects the runs, in ListRuns' grammar; at least one is required.
+  // Only open runs (PENDING, RUNNING, PAUSED) are ever listed.
+  repeated FieldFilter filters = 2;
+  // reason is required: at most 512 bytes, with no control or invisible
+  // characters. Each run cancelled records it.
+  string reason = 3;
+  // max_runs bounds how many runs a preview lists: 0 is the deployment's
+  // engine.runs.bulk_cancel_default_max, and above engine.runs.bulk_cancel_max
+  // is refused BULK_CANCEL_TOO_MANY.
+  int32 max_runs = 4;
+  // confirm acts on run_ids; false previews.
+  bool confirm = 5;
+  // run_ids and preview_digest are a preview's, unchanged; a confirm requires
+  // them. The digest binds a confirm to the preview it names, so drift
+  // between the two is refused; it is no proof the server listed those ids,
+  // and each run is checked again before it is acted on.
+  repeated string run_ids = 6;
+  string preview_digest = 7;
+}
+
+message CancelRunsResponse {
+  // matched is how many runs a preview listed as would_cancel; on a confirm,
+  // how many ids it was given.
+  int32 matched = 1;
+  // scanned is how many open runs a preview read, child runs included.
+  int32 scanned = 2;
+  // truncated says a preview stopped before it had read every open run the
+  // filter matches: at max_runs, at its scan bound, or at its time bound.
+  bool truncated = 3;
+  // preview_digest names a preview's namespace, filters and listed runs; a
+  // confirm carries it back.
+  string preview_digest = 4;
+  repeated CancelRunsResult results = 5;
+  // request_id names a confirm in the audit trail: each run's run.cancel
+  // record and the run.cancel.bulk summary carry it.
+  string request_id = 6;
+}
+
+message CancelRunsResult {
+  string run_id = 1;
+  string orkflow = 2;
+  Status status = 3;
+  CancelRunsOutcome outcome = 4;
+  // message says why, for skipped_changed, failed and not_reached.
+  string message = 5;
+}
+
+enum CancelRunsOutcome {
+  CANCEL_RUNS_OUTCOME_UNSPECIFIED = 0;
+  // A preview: a confirm of it would ask this run to cancel.
+  CANCEL_RUNS_OUTCOME_WOULD_CANCEL = 1;
+  // A preview: a child run, never acted on; cancelling its root reaches it.
+  CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD = 2;
+  // A confirm: the run was asked to cancel. It stays open until it ends.
+  CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED = 3;
+  // A confirm: the run had already ended.
+  CANCEL_RUNS_OUTCOME_ALREADY_ENDED = 4;
+  // A confirm: the run no longer matches the filter, is no longer in the
+  // namespace, or is a child run.
+  CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED = 5;
+  // A confirm: asking it to cancel failed.
+  CANCEL_RUNS_OUTCOME_FAILED = 6;
+  // A confirm: its time bound ended before it was asked.
+  CANCEL_RUNS_OUTCOME_NOT_REACHED = 7;
+}
 
 message ForceCancelRunRequest {
   string run_id = 1;

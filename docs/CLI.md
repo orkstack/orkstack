@@ -3711,17 +3711,49 @@ Exit codes with --force:
   5  refused
   6  the cascade was accepted and still runs (without --wait)
 
+--filter cancels the open runs of the namespace that match, in two steps.
+Without --yes it previews them: newest first, up to --max, child runs listed
+but never acted on (cancelling their root reaches them), and a digest of
+what it listed; nothing is cancelled. --yes previews and then confirms that
+exact preview: only the runs it listed are asked to cancel, each checked
+again first. A run asked stays open until it ends; preview again once the
+cancelled runs have closed. --filter needs a namespace, --reason, and the
+run.cancel.bulk and run.read permissions in the namespace.
+
+Exit codes with --filter:
+  0  previewed, or every listed run was acted on
+  1  some run was skipped, failed or not reached
+  5  the request was refused
+
+Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
+  FIELD                OPERATORS       VALUES
+  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  status               = != =a,b       PENDING RUNNING PAUSED SUCCEEDED FAILED CANCELED SKIPPED
+  created_at           >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
+  origin.kind          =               SUBMIT TRIGGER SCHEDULE PARENT_RUN RUN_AGAIN EVENT_SOURCE
+  origin.id            =               text; needs origin.kind=
+  origin.root_run_id   =               text
+  queued               =               true; a row that has ended never matches
+  queued_on            =               text; a row that has ended never matches
+  holding              =               text; a row that has ended never matches
+  results_recorded     =               true; a row that has ended matches too
+Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
+A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
+
 Flags:
 
 - `--cascade` — with --force: also force-cancel every open run below it
 - `--dry-run` — with --cascade: list the open runs below it and do nothing
+- `-F, --filter STRINGARRAY` — keep only rows where FIELD OP VALUE holds (repeatable; every filter must hold; --filter help lists the fields)
 - `--force` — end the run even if an ordinary cancel does not (needs --reason)
 - `--grace DURATION` — with --force: how long the run may make no progress before it is ended (default: the least allowed)
+- `--max INT32` — with --filter: the most runs to list (0 = the deployment's default)
 - `--reason STRING` — human readable cancellation reason
 - `--request-id STRING` — with --force: names this request to whoever repeats it, so the same id is the same request
 - `--stop` — with --force: stop the run's newest cascade; those it started go on
 - `--wait` — with --force: wait until it is over
 - `--wait-timeout DURATION` (default `1h0m0s`) — with --force: how long --wait waits
+- `--yes` — with --filter: confirm the preview and cancel the runs it lists
 
 Inherited flags:
 

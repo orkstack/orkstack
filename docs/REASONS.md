@@ -479,6 +479,17 @@ No build resumes runs yet: `ResumeRun` answers `failed_precondition`, "this engi
 | `id_occupied` | — | A run below whose force cancel could not be started: something else took each id tried. | Force-cancel it by itself, and find out who starts workflows on the cluster. |
 | `too_many_runs`, `took_too_long`, `could_not_read` | — | Why a cascade could not confirm that nothing below is open. | Make the same request again with the cascade, from the tree's root where the tree is large. |
 
+## Bulk cancel
+
+`CancelRuns` (`orkctl run cancel -F`) refuses a request with one of these reasons leading the message; nothing was listed or cancelled by it. A confirm that was not refused reports each run's outcome instead: `cancel_requested`, `already_ended`, `skipped_changed`, `failed` or `not_reached`.
+
+| Reason | Category | Meaning | What to do |
+|---|---|---|---|
+| `BULK_CANCEL_FILTER_REQUIRED` | — | `invalid_argument`. The request names no namespace, or no filter: a bulk cancel never acts on a whole namespace by default. | Name the namespace and at least one filter. |
+| `BULK_CANCEL_TOO_MANY` | — | `invalid_argument`. `max_runs`, or a confirm's run ids, are more than `engine.runs.bulk_cancel_max`, or `max_runs` is negative. | Ask for fewer, and cancel the rest in a second pass. |
+| `BULK_CANCEL_PREVIEW_REQUIRED` | — | `invalid_argument`. A confirm carries no run ids or no preview digest. | Preview first, then confirm that preview's run ids and digest (`--yes` does both). |
+| `BULK_CANCEL_PREVIEW_MISMATCH` | — | `failed_precondition`. The digest is not that of these run ids, this namespace and these filters: the confirm is not of the preview it names. | Preview again and confirm what it lists. |
+
 ## The DSL at validate and create
 
 These are refusals of an Orkflow document. They come from validate and create, when `uses:` values are resolved. A failed resolution is an error, never a silent fallback to a tag ([OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md#43-where-resolution-runs), "§4.3").

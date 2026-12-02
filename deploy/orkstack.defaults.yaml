@@ -169,6 +169,12 @@ engine:
     force_cancel_cascade_poll: 10s  # ork
     force_cancel_cascade_list_timeout: 30s  # ork
     force_cancel_cascade_settle_slack: 30s  # ork
+    bulk_cancel_default_max: 100  # ork
+    bulk_cancel_max: 500  # ork
+    bulk_cancel_scan_factor: 4  # ork
+    bulk_cancel_parallel: 8  # ork
+    bulk_cancel_list_timeout: 20s  # ork
+    bulk_cancel_timeout: 1m  # ork
   compose_max_depth: 4  # ork
   cache_max_ttl: 168h  # ork
   usage_cache_ttl: 5m  # ork

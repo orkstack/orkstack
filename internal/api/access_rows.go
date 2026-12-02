@@ -760,6 +760,9 @@ var accessRows = map[string]accessRow{
 	}},
 	orkstackv1connect.RunServiceCancelRunProcedure:      {res: runIn("run_id"), checks: perms(authz.PermRunCancel), notFound: true},
 	orkstackv1connect.RunServiceGetForceCancelProcedure: {res: runIn("run_id"), checks: perms(authz.PermRunRead), notFound: true},
+	// A bulk cancel names its namespace, and its runs may be of any Orkflow
+	// of it (§22.4: both permissions at N).
+	orkstackv1connect.RunServiceCancelRunsProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermRunCancelBulk, authz.PermRunRead)},
 	orkstackv1connect.RunServiceForceCancelRunProcedure: {res: runIn("run_id"), notFound: true, checks: []check{
 		{perm: authz.PermRunCancelForce, when: not(reachesBelow)},
 		{perm: authz.PermRunRead, when: not(reachesBelow)},

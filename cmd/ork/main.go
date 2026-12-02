@@ -152,6 +152,8 @@ type config struct {
 	concurrency    engine.ConcurrencySettings
 	// forceCancel is engine.runs.force_cancel_* (forceCancelSettingsFromEnv).
 	forceCancel engine.ForceCancelSettings
+	// bulkCancel is engine.runs.bulk_cancel_* (bulkCancelSettingsFromEnv).
+	bulkCancel api.BulkCancelSettings
 	// definitionByReference is engine.definition_by_reference's effective
 	// value (definitionByReferenceFromEnv), and definitionByReferenceSet
 	// whether the key was set; the boot logs both.
@@ -230,6 +232,7 @@ func loadConfig() config {
 	runPauseTimeout, runPauseTimeoutMax, runPauseErr := runPauseTimeoutsFromEnv()
 	gateTunables, censusSettings, concurrencySettings, concurrencyErr := concurrencySettingsFromEnv()
 	forceCancel, forceCancelErr := forceCancelSettingsFromEnv()
+	bulkCancel, bulkCancelErr := bulkCancelSettingsFromEnv()
 	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight)
 	snapshotOverlays, overlaysErr := snapshotOverlaysFromEnv()
 	cacheMaxTTL, cacheErr := envPositiveDuration("ORK_CACHE_MAX_TTL", engine.DefaultCacheMaxTTL)
@@ -265,6 +268,7 @@ func loadConfig() config {
 		censusSettings:                censusSettings,
 		concurrency:                   concurrencySettings,
 		forceCancel:                   forceCancel,
+		bulkCancel:                    bulkCancel,
 		definitionByReference:         byReference,
 		definitionByReferenceSet:      byReferenceSet,
 		snapshotOverlays:              snapshotOverlays,
@@ -274,7 +278,7 @@ func loadConfig() config {
 		limitsErr: errors.Join(resumeErr, valuesErr, artifactCountErr, artifactBytesErr,
 			logErr, commitErr, transferErr, throughputErr, eachErr, tasksErr, composeErr, cacheErr, historyErr,
 			continuationErr, inFlightErr, pinCreationErr, runTimeoutGraceErr, runPauseErr, byReferenceErr, overlaysErr,
-			interruptionsErr, poolMetricsErr, concurrencyErr, forceCancelErr),
+			interruptionsErr, poolMetricsErr, concurrencyErr, forceCancelErr, bulkCancelErr),
 		deployment:       task.DeploymentFromEnv(),
 		registryAuthFile: env("ORK_REGISTRY_AUTH_FILE", ""),
 		cleanup:          archivecleanup.CleanupConfigFromEnv(),
@@ -1772,6 +1776,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err != nil {
 		return fmt.Errorf("force cancel metrics: %w", err)
 	}
+	bulkCancelInstruments, err := telemetry.NewBulkCancelInstruments(sinks.Default())
+	if err != nil {
+		return fmt.Errorf("bulk cancel metrics: %w", err)
+	}
 	// What a force cancel could not record through an outage is written as its
 	// run is archived.
 	forceCancelRecords := engine.NewForceCancelActivities(engine.ForceCancelDeps{Client: temporalClient, ClusterNamespace: cfg.temporalNamespace,
@@ -2250,6 +2258,8 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		RunPauseTimeout:               cfg.runPauseTimeout,
 		RunPauseTimeoutMax:            cfg.runPauseTimeoutMax,
 		ForceCancels:                  engine.NewForceCancelStarter(forceCancelDeps, cfg.forceCancel),
+		BulkCancel:                    cfg.bulkCancel,
+		BulkCancelCounter:             bulkCancelInstruments,
 		RunPauseIndexed:               index.Paused,
 		ResultsRecordedIndexed:        index.ResultsRecorded,
 		DefinitionByReference:         cfg.definitionByReference,
