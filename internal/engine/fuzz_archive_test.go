@@ -2,6 +2,7 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -32,25 +33,36 @@ func FuzzRunArchive_ABodyThatReadsIsOneTheWriterRenders(f *testing.F) {
 		`{"kind":"event","event":{}}`, `{"kind":"gap","gap":{"first":1,"last":0}}`, `{"kind":"gap"}`, `{"kind":"other"}`, `{`, `[]`, `{"kind":"run"}`,
 		`{"kind":"run","run":{"id":"x"}}` + "\n" + `{"kind":"gap","gap":{"first":2,"last":3,"reason":"r"}}`, "{\"kind\":\"run\",\"run\":{\"id\":\"\xff\"}}",
 		`{"kind":"run","run":{"id":"x"}}{"kind":"run","run":{"id":"y"}}`,
+		`{"kind":"run","run":{"id":"x","error":{"code":"A","cause":{"code":"B","cause":{"code":"C"}}}}}`,
+		`{"kind":"run","run":{"id":"x"}}` + "\n" + `{"kind":"loss","loss":"the plan was lost"}`, `{"kind":"run","run":{"id":"x"}}` + "\n" + `{"kind":"loss","loss":""}`,
 	} {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		run, events, err := UnmarshalRunArchive(body)
 		gaps, gapErr := UnmarshalRunArchiveGaps(body)
+		losses, lossErr := UnmarshalRunArchiveLosses(body)
 		if err != nil {
 			if run != nil || events != nil || err.Error() == "" {
 				t.Fatalf("UnmarshalRunArchive(%q) = %v, %v, %v", body, run, events, err)
 			}
 			return
 		}
-		if run.GetId() == "" || gapErr != nil {
+		for _, e := range []*orkstackv1.Error{run.GetError(), run.GetLastFailure()} {
+			if depthOf(e) > 1 {
+				t.Fatalf("a run read back with an error %d levels deep", depthOf(e))
+			}
+		}
+		if run.GetId() == "" || gapErr != nil || lossErr != nil {
 			return // the reader is more lenient than the writer about a run with no id and about a malformed gap line
 		}
-		written, err := MarshalRunArchive(run, events, gaps...)
+		written, err := MarshalRunArchiveStating(run, events, losses, gaps...)
 		must.OKf(t, err, "a body that read, %q, cannot be written", body)
 		again, againEvents, err := UnmarshalRunArchive(written)
 		againGaps, gapsErr := UnmarshalRunArchiveGaps(written)
+		if againLosses, err := UnmarshalRunArchiveLosses(written); err != nil || !slices.Equal(againLosses, losses) {
+			t.Fatalf("the losses %q were written and read as %q, %v", losses, againLosses, err)
+		}
 		if err != nil || gapsErr != nil || !proto.Equal(again, run) || len(againEvents) != len(events) {
 			t.Fatalf("an archive did not survive being written: %v, %v, %v", err, gapsErr, written)
 		}

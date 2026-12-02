@@ -57,3 +57,15 @@ func TestClusterAddresses(t *testing.T) {
 		})
 	}
 }
+
+// TestProbeCommand_IsTheEntrypointsArguments: the reach probe's containers
+// run the orker image's own entrypoint (deploy/Dockerfile's orker target is
+// ENTRYPOINT ["/usr/local/bin/orker"]) with `probe reach …`, as the view and
+// unit probes do. A command naming the binary would reach that entrypoint as
+// an argument it does not know, and every probe container would exit at once.
+func TestProbeCommand_IsTheEntrypointsArguments(t *testing.T) {
+	got := probeCommand("listen", reachProbePort)
+	if want := []string{"probe", "reach", "listen", reachProbePort}; !slices.Equal(got, want) {
+		t.Fatalf("probeCommand = %q; want %q", got, want)
+	}
+}

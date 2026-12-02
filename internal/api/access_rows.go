@@ -395,6 +395,15 @@ var eventSourceNamed = resolver{
 	},
 }
 
+// issuedSourceNamed is the stored source a ListIssuedTokens request names
+// by event_source: its Orkflow.
+var issuedSourceNamed = resolver{
+	shallow: inNamespace("namespace").shallow,
+	deep: func(ctx context.Context, s *Service, msg proto.Message) (authz.Resource, error) {
+		return s.storedSourceResource(ctx, strField(msg, "namespace"), strField(msg, "event_source"))
+	},
+}
+
 // storedSourceResource is a stored source's Orkflow; a source that is not
 // there is decided at its namespace, and its handler answers it.
 func (s *Service) storedSourceResource(ctx context.Context, namespace, name string) (authz.Resource, error) {
@@ -599,7 +608,7 @@ func whenTrue(names ...string) func(proto.Message) bool {
 // namespacePolicyFields are UpdateNamespace's fields that change what a
 // namespace may reach (docs/ACCESS.md, "Namespace fields").
 var namespacePolicyFields = []string{"allowed_pools", "allowed_secrets", "require_signed_by", "max_running",
-	"budget", "fair_share_weight", "identity"}
+	"budget", "fair_share_weight"}
 
 // policyChange reports whether an UpdateNamespace changes a policy field of
 // the stored document; a namespace that cannot be read is treated as one
@@ -613,12 +622,24 @@ func (s *Service) policyChange(ctx context.Context, msg proto.Message) bool {
 	if err != nil {
 		return true
 	}
-	return namespacePolicyDiffers(next, stored)
+	if namespacePolicyDiffers(next, stored) {
+		return true
+	}
+	// The identity field is compared as the policy it would store: what
+	// GetNamespace adds to it (the bound, the revision, the etag, the id) is
+	// output only and no change.
+	current, err := s.namespacePolicy(ctx, stored)
+	if err != nil {
+		return true
+	}
+	return !samePolicy(policyOf(next.GetIdentity()), current)
 }
 
 // namespacePolicyDiffers reports whether next changes a policy field of
 // stored. The interceptor asks it of the namespace it reads; the handler,
-// which decides, asks it of the exact document its write replaces.
+// which decides, asks it of the exact document its write replaces. It reads
+// the document's own fields: the identity policy lives in its own record and
+// is compared by the caller (policyChange, updateNamespacePolicy).
 func namespacePolicyDiffers(next, stored *orkstackv1.Namespace) bool {
 	// The namespace's id is output only: a document read and sent back
 	// carries it, and that is no change of policy.
@@ -748,6 +769,9 @@ var accessRows = map[string]accessRow{
 	}},
 	orkstackv1connect.RunServiceCancelRunProcedure:      {res: runIn("run_id"), checks: perms(authz.PermRunCancel), notFound: true},
 	orkstackv1connect.RunServiceGetForceCancelProcedure: {res: runIn("run_id"), checks: perms(authz.PermRunRead), notFound: true},
+	// A bulk cancel names its namespace, and its runs may be of any Orkflow
+	// of it (§22.4: both permissions at N).
+	orkstackv1connect.RunServiceCancelRunsProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermRunCancelBulk, authz.PermRunRead)},
 	orkstackv1connect.RunServiceForceCancelRunProcedure: {res: runIn("run_id"), notFound: true, checks: []check{
 		{perm: authz.PermRunCancelForce, when: not(reachesBelow)},
 		{perm: authz.PermRunRead, when: not(reachesBelow)},
@@ -859,8 +883,10 @@ var accessRows = map[string]accessRow{
 	orkstackv1connect.AutomationServiceExportAutomationProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermAutomationPlan)},
 
 	// NamespaceService
-	orkstackv1connect.NamespaceServiceGetNamespaceProcedure: {res: inNamespace("name"), checks: perms(authz.PermNamespaceRead)},
-	orkstackv1connect.NamespaceServiceListPoolsProcedure:    {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceGetNamespaceProcedure:                   {res: inNamespace("name"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceListNamespaceIdentityRevisionsProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceGetNamespaceIdentityRevisionProcedure:   {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
+	orkstackv1connect.NamespaceServiceListPoolsProcedure:                      {res: inNamespace("namespace"), checks: perms(authz.PermNamespaceRead)},
 	orkstackv1connect.NamespaceServiceListNamespacesProcedure: {res: deployment, checks: perms(authz.PermNamespaceRead),
 		list: &listRule{rows: "namespaces", rowResource: rowOwnNamespace("name", ""), filterField: "name", filterResource: filterNamespace}},
 	orkstackv1connect.NamespaceServiceUpdateNamespaceProcedure: {res: namespaceDocument, checks: []check{
@@ -892,6 +918,7 @@ var accessRows = map[string]accessRow{
 	// (docs/TASK_IDENTITY.md, "Administering the issuer").
 	orkstackv1connect.IdentityServiceGetIssuerProcedure:        {res: deployment, checks: perms(authz.PermIdentityRead)},
 	orkstackv1connect.IdentityServiceListSigningKeysProcedure:  {res: deployment, checks: perms(authz.PermIdentityRead)},
+	orkstackv1connect.IdentityServiceListProvidersProcedure:    {res: deployment, checks: perms(authz.PermIdentityRead)},
 	orkstackv1connect.IdentityServiceRetireSigningKeyProcedure: {res: deployment, checks: perms(authz.PermIdentityKeysRetire)},
 	// The mint asks its two permissions at the pool the run's admission
 	// names, which only its handler reads (docs/TASK_IDENTITY.md). Until the
@@ -899,7 +926,11 @@ var accessRows = map[string]accessRow{
 	// both at the deployment, which no Orker's pool binding holds.
 	orkstackv1connect.IdentityServiceMintAttemptTokensProcedure: {res: deployment, decidedByHandler: true,
 		checks: perms(authz.PermIdentityTokenMint, authz.PermTaskResultCommit)},
-	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {res: runIn("run_id"), checks: perms(authz.PermRunRead), notFound: true},
+	// A run's tokens are read as the run is; a source's instances' as the
+	// source is, at its Orkflow.
+	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {res: runIn("run_id"), notFound: true, checks: []check{
+		{perm: authz.PermRunRead, when: func(m proto.Message) bool { return strField(m, "event_source") == "" }},
+		{perm: authz.PermEventSourceRead, res: &issuedSourceNamed, named: true, when: func(m proto.Message) bool { return strField(m, "event_source") != "" }}}},
 	// AttemptService: an Orker's calls for an attempt it holds. The commit
 	// asks task.result.commit at the pool the run's admission names, which
 	// only its handler reads (attempt_commit.go).

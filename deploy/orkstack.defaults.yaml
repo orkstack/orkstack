@@ -29,6 +29,7 @@ temporal:
     key_file: ""  # set with cert_file
     server_name: ""  # empty is the address's host
   api_key_file: ""  # a file holding the key, never the key
+  manage_namespace: true
 
 deployment:
   name: orkstack
@@ -56,6 +57,10 @@ storage:
 engine:
   http_addr: :8080  # ork
   ws_allowed_origins: []  # ork
+  tls:
+    cert_file: ""  # ork; empty serves plaintext; set with key_file
+    key_file: ""  # ork; set with cert_file
+    client_ca_file: ""  # ork; set, a client certificate is requested, not required
   http_idle_timeout: 15m  # ork
   # request_max_bytes: ""  # ork; 1 MiB + 4 KiB × engine.orkflow_max_tasks, 17432576 at the default ceiling; never set under that
   allowed_hosts: []  # ork; an IP address, localhost and *.localhost, a name without a dot, and the host ORK_HTTP_ADDR names are always admitted
@@ -110,6 +115,7 @@ engine:
     verify_await: 10s  # ork
     verify_parallel: 16  # ork
     verify_batch: 64  # ork
+    supersede_batch: 50  # ork
     verify_timeout: 30s  # ork
     task_ack_grace: 2m  # ork
     task_confirm_batch: 8  # ork
@@ -169,6 +175,12 @@ engine:
     force_cancel_cascade_poll: 10s  # ork
     force_cancel_cascade_list_timeout: 30s  # ork
     force_cancel_cascade_settle_slack: 30s  # ork
+    bulk_cancel_default_max: 100  # ork
+    bulk_cancel_max: 500  # ork
+    bulk_cancel_scan_factor: 4  # ork
+    bulk_cancel_parallel: 8  # ork
+    bulk_cancel_list_timeout: 20s  # ork
+    bulk_cancel_timeout: 1m  # ork
   compose_max_depth: 4  # ork
   cache_max_ttl: 168h  # ork
   usage_cache_ttl: 5m  # ork
@@ -383,6 +395,7 @@ identity:
     ttl: 1h  # ork
     min_ttl: 10m  # ork
     max_ttl: 12h  # ork
+    instance_max_ttl: 2h  # ork
   results:
     commit_wait: 15m  # ork
   issuance:

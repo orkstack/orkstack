@@ -142,6 +142,7 @@ func (s *runState) keepFanOut(ctx workflow.Context, id string) {
 		row.FinishedAt = timestamppb.New(workflow.Now(ctx))
 	}
 	row.Error = nil
+	row.UnrecordedUpstream = ""
 	row.Status = orkstackv1.Status_STATUS_SUCCEEDED
 	row.ReadingBack, row.Adopted = false, true
 }

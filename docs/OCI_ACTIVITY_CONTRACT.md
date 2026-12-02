@@ -1973,7 +1973,7 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 
 | Reason code | Category | Retryable | Trigger |
 |---|---|---|---|
-| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number; the message says when the kernel OOM-killed the container at its memory limit |
+| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number; the message says when the kernel OOM-killed the container at its memory limit, and, when the runtime could not say, that this is unknown, with the runtime's words; it is never read as "not OOM-killed" |
 | `CONTAINER_TIMEOUT` | TimedOut | **no** (§8.1) | Orker killed the container at `timeout_seconds` |
 | `RUNTIME_REFUSED` | InfrastructureError | yes | `Create` or `Start` returned an error, so the container never ran; or `Wait` did, because the daemon went away under a running container |
 | `CONTAINER_STOPPED_BY_RUNTIME` | InfrastructureError | yes | the container ran, and before it ended its runtime reported it was being stopped from outside: its daemon shutting down, or someone stopping or killing it through the runtime. Its exit code, 0 included, says nothing about the workload, and its output is not committed. Told apart from what the runtime observed, never from the number (below) |
@@ -2094,6 +2094,26 @@ run's own. When it stops before its first task, it publishes `RUN_CREATED` at
 A run that publishes no terminal event, as in the last two, is archived from
 its history by the archive sweep (`docs/DEPLOY.md` §1, "The archive sweep"), so
 it can still be read once it is retired.
+
+Every read of such a run, live, archived or in an evidence bundle, builds its
+ending the same way: the run as it last recorded it, ended with its close's
+status at the close's instant. Its error is the one it had already recorded
+when it was failing, else its close's; for a run whose results the engine
+records, a plain failure at a task reads as the run would have written it
+itself (`RUN_FAILED`, the task, and the task's own code in `task_code`). It
+keeps the close's own reason, naming no task, when its history announces no
+task failed, when the task was pinned or canceled, while the run was reading
+back a resumed run's results, and when its plan can never be read, its
+history gone from the cluster included: the run's error then says the plan
+was lost, in the archive body and in any evidence bundle exported from it. A
+read of the plan that may heal fails the read, and nothing is archived from
+it, until the archive sweep's last chance before the cluster deletes the run,
+which archives it saying the plan could not be read. Beside
+it, `Error.cause` is what the close itself said, where that differs, and
+`Run.last_failure` the last failure the run recorded. Each row that had not
+ended, fan-out items included, keeps its status and says, in `pending_reason`,
+that it stopped when the run ended, as of an earlier event. An error's cause is one level deep: a
+cause read from storage with a cause of its own is read without it.
 
 Codes that belong to one construct — pins (`PIN_HOST_LOST`,
 `PIN_UNAVAILABLE`, `PIN_TIMEOUT`, …), joins (`CONDITION_FAILED`), awaits,
@@ -2608,7 +2628,7 @@ held by the Orker's unit and integration suites.
 
 ```bash
 orkctl task run --from-run RUN -t TASK [-f FILE.ork.yaml] [-i k=v]…
-orkctl task run -f FILE.ork.yaml -t TASK [-o TASK=JSON]… [--artifact TASK/NAME=PATH]…
+orkctl task run -f FILE.ork.yaml -t TASK [-o TASK=JSON]… [--artifact TASK/NAME=PATH]… [--context RUN.json]
 ```
 
 answers the question §10.3 does not: *why did this task, in this document,
@@ -2631,6 +2651,14 @@ parent is not the root the root's `origin` has no `principal`,
 `--from-run`, for a run whose tasks were given no context or that never
 started, and where the record does not say the whole lineage, or when the task
 or item that ran was scheduled.
+
+`--context FILE`, with `--file` and no `--from-run`, gives the task the run
+context of the run `FILE` holds: the JSON `orkctl run get RUN -j` prints, a
+`GetRunResponse`, read exactly as `--from-run` reads the run it fetches. It is
+how a task is tried against a run it never belonged to, or against one edited
+by hand (a scheduled run's fire, a child's lineage), with no deployment
+involved. An unknown key in it is refused, never ignored, and so is a run that
+would give the task no context, rather than running the task `unavailable`.
 
 **What it shares with an Orker.** The dispatcher is the Orker's, built by the
 Orker's constructor, on this machine's runtime; the renderer is the Orker's,

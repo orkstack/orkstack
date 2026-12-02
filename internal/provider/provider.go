@@ -127,6 +127,10 @@ type Attempt struct {
 	// MaxLogin is, for an instance, identity.token.instance_max_ttl: the
 	// longest login to ask for. The refresh engine fills it in.
 	MaxLogin time.Duration
+	// Unrevoked counts one thing the provider issued that outlives what it
+	// may and that it could not revoke (ork.provider.unrevoked), by kind
+	// ("pki", "ssh"). The refresh engine fills it in; nil counts nothing.
+	Unrevoked func(kind string)
 }
 
 // Kind says what a reference asks for.

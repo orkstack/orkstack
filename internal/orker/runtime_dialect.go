@@ -426,6 +426,23 @@ func (x dialect) cgroupLeaf(id, parent, seg string) bool {
 	return seg == "docker-"+id+".scope" || (parent == "docker" && seg == id)
 }
 
+// stateVolumeMount spells a provider session's state volume as a --mount:
+// by name, never copying the image's files at the destination into it (the
+// docker CLI's volume-nocopy, the podman CLI's nocopy), and read-only where
+// asked.
+func (x dialect) stateVolumeMount(v StateVolumeMount) string {
+	mount := "type=volume,source=" + v.Name + ",destination=" + v.Destination
+	if x.cli == CLIPodman {
+		mount += ",nocopy"
+	} else {
+		mount += ",volume-nocopy"
+	}
+	if v.ReadOnly {
+		mount += ",readonly"
+	}
+	return mount
+}
+
 // answerTmpfsOptions spells a service's answer filesystem for this CLI. The
 // docker CLI takes the inode count and the owner as mount options. The podman
 // CLI refuses both as unknown options: it gives the mount to the container's

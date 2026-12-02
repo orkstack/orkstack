@@ -84,6 +84,16 @@ func (b *resumeHistory) publish(typ orkstackv1.EventType, seq int64, taskID stri
 
 // failedHistory is a generation 0 that ran tasks and closed FAILED.
 func failedHistory(t testing.TB, tasks ...string) []*historypb.HistoryEvent {
+	return baseHistory(t, true, tasks...)
+}
+
+// unendedHistory is failedHistory's run, closed failed with no ending of its
+// own: its last state could not be stored, so it scheduled no terminal event.
+func unendedHistory(t testing.TB, tasks ...string) []*historypb.HistoryEvent {
+	return baseHistory(t, false, tasks...)
+}
+
+func baseHistory(t testing.TB, endedOwn bool, tasks ...string) []*historypb.HistoryEvent {
 	b := &resumeHistory{t: t}
 	in := b.payloads("ork-r", &orkstackv1.Orkflow{}, &orkstackv1.Payload{}, engine.RunPlan{})
 	b.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED, func(ev *historypb.HistoryEvent) {
@@ -96,6 +106,9 @@ func failedHistory(t testing.TB, tasks ...string) []*historypb.HistoryEvent {
 	for _, id := range tasks {
 		b.completed(b.schedule(task.ActivityExecuteTask, &orkstackv1.ExecuteTaskInput{TaskId: id, CancellationGracePeriodSeconds: 30}))
 		b.workflowTask()
+	}
+	if endedOwn {
+		b.publish(orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, 9, "")
 	}
 	b.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, nil)
 	return b.events
@@ -695,4 +708,35 @@ func (f *resumeFixture) recordCommit(t *testing.T, key string, c *orkstackv1.Act
 		t.Fatal(err)
 	}
 	f.commits.PutRaw(resumeCommitRoot+"/"+attested, raw)
+}
+
+// TestResumeRun_ABaseWithNoEndingOfItsOwn: a run that closed failed without
+// an ending of its own (its last state could not be stored) is resumed
+// whatever its close said, with nothing chosen, running again what it had
+// not ended; the same close with an ending of its own is a failure resuming
+// cannot fix.
+func TestResumeRun_ABaseWithNoEndingOfItsOwn(t *testing.T) {
+	unwritable := func(f *resumeFixture) {
+		f.run.Error = &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: "write snapshot for event 9: store unavailable"}
+		f.run.TaskRuns[1] = &orkstackv1.TaskRun{TaskId: "b", Status: orkstackv1.Status_STATUS_RUNNING, PendingReason: engine.StoppedAtRunEnd}
+	}
+	f := newResumeFixture(t, func(f *resumeFixture) {
+		unwritable(f)
+		f.cluster.histories["exec-1"] = unendedHistory(t, "a", "b")
+	})
+	got, err := f.resume(&orkstackv1.ResumeRunRequest{DryRun: true})
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	rerun := map[string]bool{}
+	for _, task := range got.GetTasks() {
+		rerun[task.GetTaskId()] = strings.Contains(task.GetCategory().String(), "RERUN")
+	}
+	if !rerun["b"] || rerun["a"] || got.GetRerunCount() != 1 {
+		t.Fatalf("tasks %v, want b alone run again", got.GetTasks())
+	}
+
+	f = newResumeFixture(t, unwritable)
+	_, err = f.resume(&orkstackv1.ResumeRunRequest{DryRun: true})
+	refusedAs(t, err, "NOT_A_TASK_FAILURE", orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_PERMANENT)
 }

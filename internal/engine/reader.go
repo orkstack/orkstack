@@ -68,6 +68,11 @@ const (
 	// them. Absent on a run with no root recorded. It selects nothing: it has
 	// no search attribute, and it is on the memo only for the listing row.
 	MemoOriginRootRunID = "orkflow_origin_root_run_id"
+	// MemoResultsRecorded is "true" on a run whose plan holds a task identity,
+	// so its listing row says the engine records its results (Run.results_recorded)
+	// whether or not the cluster indexes the filter's mark. Absent otherwise,
+	// and on a run started before it.
+	MemoResultsRecorded = "orkflow_results_recorded"
 	// MemoOrkflowOwner is the namespace that owns a shared child's definition
 	// (Run.orkflow_namespace), beside MemoNamespace, the namespace it runs
 	// in. Absent on every run of its own namespace's Orkflow.
@@ -1274,7 +1279,7 @@ func (r *TemporalRunReader) scanWith(
 			}
 			execution = st.resetFrom
 			*st = scanState{projection: &runProjection{}, seen: map[int64]struct{}{},
-				tolerateLostSegments: st.tolerateLostSegments, forArchive: st.forArchive, lastResort: st.lastResort, readAsBase: true}
+				tolerateLostSegments: st.tolerateLostSegments, forArchive: st.forArchive, lastResort: st.lastResort, withoutKey: st.withoutKey, readAsBase: true}
 			continue
 		}
 		if st.stopped || successor == "" {
@@ -1459,13 +1464,29 @@ func (r *TemporalRunReader) scanExecution(
 			// switch that clears it.
 			projection.canceledBy, projection.cancelSeen = CanceledBy{}, false
 			if err := dc.holdStart(attrs); err != nil {
-				return "", err
+				if !st.withoutKey || !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {
+					return "", err
+				}
+				// Its final pass: archived from what is plaintext.
+				slog.Error("archive: no engine holds the key of an encrypted run the cluster is about to delete; it is archived from what is plaintext",
+					"run_id", runID, "error", err)
+				dc.keyless = err
 			}
 			carry, err := decodeCarry(dc, attrs)
+			if reason := st.unreadableReason(dc, err); reason != "" {
+				// Its earlier histories are named by a carry that does not
+				// open: they are one gap, through its newest snapshot.
+				if st.unread == "" {
+					st.unread = reason
+				}
+				st.unreadCarry, carry, err = true, nil, nil
+				st.carried = true
+			} else {
+				st.carried = carry != nil
+			}
 			if err != nil {
 				return "", fmt.Errorf("engine: run %s: %w", runID, err)
 			}
-			st.carried = carry != nil
 			if carry != nil {
 				if err := r.adoptCarry(ctx, dc, runID, attrs, carry, fromSequence, wantRun, send, st); err != nil {
 					return "", err
@@ -1510,6 +1531,7 @@ func (r *TemporalRunReader) scanExecution(
 		if failed := historyEvent.GetWorkflowTaskFailedEventAttributes(); failed != nil {
 			if failed.GetCause() == enumspb.WORKFLOW_TASK_FAILED_CAUSE_RESET_WORKFLOW {
 				st.resetFrom, st.publishedSinceReset = failed.GetBaseRunId(), false
+				st.failedTask = ""
 			}
 			if err := r.adoptReset(ctx, runID, historyEvent, fromSequence, wantRun, send, st); err != nil {
 				return "", err
@@ -1518,6 +1540,9 @@ func (r *TemporalRunReader) scanExecution(
 		}
 		if r.isPublishEvent(historyEvent) {
 			event, snapshotURI, err := decodePublishEvent(dc, runID, historyEvent)
+			if err != nil && st.skipUnreadable(dc, runID, historyEvent.GetActivityTaskScheduledEventAttributes().GetInput().GetPayloads(), err) {
+				continue
+			}
 			if err != nil {
 				return "", err
 			}
@@ -1534,6 +1559,12 @@ func (r *TemporalRunReader) scanExecution(
 			}
 			if isTerminalRunEvent(event) {
 				projection.sawTerminal = true
+			}
+			// A sibling canceled as the run fails announces TASK_FAILED too,
+			// CANCELED: only a task that failed is one the run failed at.
+			if event.GetType() == orkstackv1.EventType_EVENT_TYPE_TASK_FAILED &&
+				event.GetStatus() == orkstackv1.Status_STATUS_FAILED && st.failedTask == "" {
+				st.failedTask = event.GetTaskId()
 			}
 			if isRunLevelEvent(event) && event.GetStatus() != orkstackv1.Status_STATUS_UNSPECIFIED {
 				projection.lastRunStatus = event.GetStatus()
@@ -1573,6 +1604,9 @@ func (r *TemporalRunReader) scanExecution(
 				status, cause = forced.Outcome(historyEvent.GetWorkflowExecutionTerminatedEventAttributes().GetReason())
 			}
 			st.closed = true
+			if err := r.flushUnread(ctx, runID, st); err != nil {
+				return "", err
+			}
 			adopted := false
 			if wantRun || st.forArchive {
 				var err error
@@ -1597,7 +1631,25 @@ func (r *TemporalRunReader) scanExecution(
 					return "", err
 				}
 			}
-			terminal := r.closeRun(projection, runID, historyEvent, status, cause, forced, st.lastSequence)
+			closed := RunClose{Status: status, Cause: cause, Forced: forced, FailedTask: st.failedTask}
+			if at := historyEvent.GetEventTime(); at != nil {
+				closed.At = at.AsTime()
+			}
+			if (wantRun || st.forArchive) && !projection.sawTerminal && !forced.built() &&
+				status == orkstackv1.Status_STATUS_FAILED {
+				var lost string
+				if closed.Failure, closed.Plan, lost, err = r.closedFailure(ctx, runID, execution, closing, st.lastResort); err != nil {
+					return "", err
+				}
+				st.lose(lost)
+			}
+			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
+			// Each execution's close decides it: an earlier one's ending is not
+			// the run's once a later execution closed.
+			st.ending = nil
+			if terminal != nil && !forced.built() && status == orkstackv1.Status_STATUS_FAILED {
+				st.ending = terminal
+			}
 			if st.forArchive || st.recordLoss != "" {
 				if projection.sawTerminal && forced.Verification != ForceCancelNone {
 					cause = nil // it came after the run's own end, and says nothing of that
@@ -1650,21 +1702,19 @@ func (r *TemporalRunReader) closeRun(
 	projection *runProjection,
 	runID string,
 	historyEvent *historypb.HistoryEvent,
-	status orkstackv1.Status,
-	cause *orkstackv1.Error,
-	forced ForceCancelClose,
+	closed RunClose,
 	lastSequence int64,
 ) *orkstackv1.Event {
 	closedAt := cloneTime(historyEvent.GetEventTime())
 	if projection.run == nil {
 		projection.run = &orkstackv1.Run{Id: runID}
 	}
-	if forced.built() && !projection.sawTerminal {
+	if closed.Forced.built() && !projection.sawTerminal {
 		// No workflow code ran after the termination: the ending is built
 		// from the last recorded state and the record, by the one function
 		// the force cancel publishes it with.
 		var event *orkstackv1.Event
-		event, projection.run = ForceCanceledTerminalEvent(projection.run, forced, lastSequence+1, closedAt.AsTime())
+		event, projection.run = SynthesizedTerminalEvent(projection.run, runID, closed, lastSequence+1)
 		return event
 	}
 	// The run announced its own end either on the loaded run projection or —
@@ -1676,23 +1726,57 @@ func (r *TemporalRunReader) closeRun(
 		}
 		return nil
 	}
-	projection.run.Status = status
-	projection.run.FinishedAt = closedAt
-	if projection.run.GetError() == nil {
-		projection.run.Error = cause
+	// The run published no ending of its own: it is built from the run's
+	// last recorded state and the close, by the one function every reader
+	// builds such an ending with.
+	var event *orkstackv1.Event
+	event, projection.run = SynthesizedTerminalEvent(projection.run, runID, closed, lastSequence+1)
+	return event
+}
+
+// What a run's ending says when the plan it started with could not be read,
+// so its ending names no task. Each reaches a client, in run vocabulary.
+const (
+	planLostSentence = "the plan this run started with can no longer be read from its history, " +
+		"so its ending names no task"
+	planUnreadSentence = "the plan this run started with could not be read before the run was archived, " +
+		"so its ending names no task"
+)
+
+// closedFailure is what a run that closed failed with no terminal event of
+// its own needs for its ending: the failure its execution closed with, read
+// back as an error, and whether its plan has the engine record its results.
+//
+// A plan that can never be read (no key, it does not decode, or its history
+// is gone from the cluster) is PlanUnread, and the ending names no task
+// (SynthesizedTerminalEvent) and says why in lost. A read that may heal is an
+// error, and nothing is decided from it, unless lastResort: the archive's
+// last chance before the cluster deletes the run, which records what it
+// could not read rather than leave the run unarchived.
+func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent,
+	lastResort bool) (failure error, plan RecordedPlan, lost string, err error) {
+	if f := closing.GetWorkflowExecutionFailedEventAttributes().GetFailure(); f != nil {
+		failure = failureConverter.FailureToError(f)
 	}
-	message := "run ended without a lifecycle event"
-	if cause.GetMessage() != "" {
-		message = cause.GetMessage()
+	started, engineStart, readErr := r.startPlan(ctx, runID, execution)
+	var gone *serviceerror.NotFound
+	switch {
+	case readErr == nil:
+	case ctx.Err() != nil:
+		return nil, PlanNotRecorded, "", ctx.Err()
+	case errors.Is(readErr, errStartPlanUnreadable) || errors.Is(readErr, payloadcrypt.ErrKeyless) || errors.As(readErr, &gone):
+		return failure, PlanUnread, planLostSentence, nil
+	case lastResort:
+		slog.Warn("archiving a run that ended with no terminal event: its plan could not be read at the last chance",
+			"run_id", runID, "error", readErr)
+		return failure, PlanUnread, planUnreadSentence, nil
+	default:
+		return nil, PlanNotRecorded, "", fmt.Errorf("engine: read the ending of run %s: %w", runID, readErr)
 	}
-	return &orkstackv1.Event{
-		RunId:     runID,
-		Sequence:  lastSequence + 1,
-		Type:      terminalEventFor(status),
-		Status:    status,
-		Message:   message,
-		Timestamp: closedAt,
+	if engineStart && started.Identity != nil && started.Identity.ValueRecords > 0 {
+		return failure, PlanRecorded, "", nil
 	}
+	return failure, PlanNotRecorded, "", nil
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle
@@ -1795,6 +1879,7 @@ func (r *TemporalRunReader) readSnapshotAt(
 		if err != nil {
 			return nil, fmt.Errorf("engine: read snapshot of run %s: %w", runID, err)
 		}
+		BoundErrorCauses(run)
 		return run, nil
 	}
 	data, err := r.snapshots.ReadSnapshot(ctx, uri)
@@ -1816,6 +1901,7 @@ func (r *TemporalRunReader) readSnapshotAt(
 		}
 		return nil, fmt.Errorf("engine: decode snapshot of run %s at %s: %w", runID, uri, err)
 	}
+	BoundErrorCauses(run)
 	return run, nil
 }
 
@@ -1923,6 +2009,9 @@ func (r *TemporalRunReader) listedRun(info *workflowpb.WorkflowExecutionInfo) *o
 	if info.GetCloseTime() != nil && !isContinuedAsNew(info) {
 		run.FinishedAt = cloneTime(info.GetCloseTime())
 	}
+	// The run's start says it in the memo, and the mark the results_recorded
+	// filter selects on says it too, for a run started before the memo did.
+	run.ResultsRecorded = r.memoString(info.GetMemo(), MemoResultsRecorded) == "true" || indexedResultsRecorded(info)
 	// A live record whose OrkflowRunPaused is "true" is PAUSED; a closed one
 	// keeps the value it had when the run ended and is not. Only an Indexed
 	// run writes the attribute, so elsewhere a paused run lists as RUNNING.

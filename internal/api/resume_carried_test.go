@@ -29,6 +29,7 @@ func carriedOnHistory(t testing.TB, carry *orkstackv1.RunContinuation, tasks ...
 		b.completed(b.schedule(task.ActivityExecuteTask, &orkstackv1.ExecuteTaskInput{TaskId: id, CancellationGracePeriodSeconds: 30}))
 		b.workflowTask()
 	}
+	b.publish(orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, 9, "")
 	b.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, nil)
 	return b.events
 }

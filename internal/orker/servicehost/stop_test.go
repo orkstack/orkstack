@@ -3,6 +3,7 @@ package servicehost
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -152,5 +153,31 @@ func TestBeat_Rises(t *testing.T) {
 	first, second := b.Next(), b.Next()
 	if first["beat"].(uint64) != 1 || second["beat"].(uint64) != 2 || first["schemaVersion"] != SchemaVersion {
 		t.Fatalf("beats %v %v", first, second)
+	}
+}
+
+// TestExit_AnUnknownOOMKeepsItsReasonAndSaysSo: a service or an operation
+// whose runtime could not say whether it was killed for memory ends with the
+// reason its exit has, never one invented for it, and says, with the
+// runtime's words, that it is unknown; it is never read as "not killed".
+func TestExit_AnUnknownOOMKeepsItsReasonAndSaysSo(t *testing.T) {
+	const words = "exit 1: Error response from daemon: inspect is forbidden here"
+	for _, tc := range []struct {
+		name   string
+		exit   Exit
+		reason string
+		says   bool
+	}{
+		{"standing, non-zero", Exit{Code: 137, OOMUnknown: words}, "SERVICE_FAILED", true},
+		{"per operation, non-zero", Exit{PerOperation: true, Code: 137, OOMUnknown: words}, "SERVICE_FAILED", true},
+		{"per operation, answered, non-zero", Exit{PerOperation: true, Answered: true, Code: 137, OOMUnknown: words}, "SERVICE_FAILED", true},
+		{"asked to stop", Exit{AskedToStop: true, Code: 137, OOMUnknown: words}, "", false},
+		{"killed is known", Exit{Code: 137, OOMKilled: true, OOMUnknown: words}, "SERVICE_OOM_KILLED", false},
+	} {
+		got := Meaning(tc.exit)
+		said := strings.Contains(got.Detail, "whether it was killed for memory is unknown") && strings.Contains(got.Detail, words)
+		if got.Reason != tc.reason || said != tc.says {
+			t.Errorf("%s: %+v; want %q, saying it is unknown %t", tc.name, got, tc.reason, tc.says)
+		}
 	}
 }

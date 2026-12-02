@@ -324,15 +324,16 @@ func renderTriggerList(out io.Writer, list []*orkstackv1.Trigger) error {
 		return nil
 	}
 	table := newTable(out)
-	fmt.Fprintln(table, "ID\tNAME\tNAMESPACE\tORKFLOW\tVERSION\tDESCRIPTION\tCREATED")
+	fmt.Fprintln(table, "ID\tNAME\tNAMESPACE\tORKFLOW\tVERSION\tDESCRIPTION\tBOUND BY\tCREATED")
 	for _, trigger := range list {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			trigger.GetId(),
 			orDash(trigger.GetName()),
 			orDash(trigger.GetNamespace()),
 			orDash(trigger.GetOrkflowName()),
 			triggerVersionLabel(trigger.GetOrkflowVersion()),
 			orDash(trigger.GetDescription()),
+			binderLabel(trigger.GetCreatedBy(), trigger.GetCreatedByVerified()),
 			formatTime(trigger.GetCreatedAt()))
 	}
 	if err := table.Flush(); err != nil {

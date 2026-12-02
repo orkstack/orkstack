@@ -2,6 +2,8 @@ orker         orker-out
 pool          build
 build         -
 state         cordoned (object storage unreachable)
+credential    unknown
+principal     -
 reason        -
 since         -
 store outage  object storage unreachable: the last check failed; this Orker's log has the error

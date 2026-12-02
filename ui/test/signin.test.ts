@@ -169,3 +169,47 @@ test("a hold released with no token lets the waiting request go without one", as
   await write;
   expect(seen).toEqual([null]);
 });
+
+function csrfRefusal(): Response {
+  return new Response(JSON.stringify({ code: "permission_denied", message: "SIGNIN_CSRF: the request does not carry the sign-in's Ork-CSRF token" }), {
+    status: 403,
+  });
+}
+
+test("a write that left before the sign-in was read, refused SIGNIN_CSRF, is sent again once with the token", async () => {
+  fresh();
+  const seen: (string | null)[] = [];
+  const base = (async (_i: RequestInfo | URL, init?: RequestInit) => {
+    const csrf = new Headers(init?.headers).get(CSRF_HEADER);
+    seen.push(csrf);
+    return csrf ? new Response("{}") : csrfRefusal();
+  }) as typeof fetch;
+  const f = signinFetch(base);
+  // A page's load leaves before the layout holds the token.
+  const write = f("/orkstack.v1.RunService/GetRun", { method: "POST", body: "{}" });
+  const release = holdCsrfToken();
+  setCsrfToken("tok");
+  release();
+  const res = await write;
+  expect(res.status).toBe(200);
+  expect(seen).toEqual([null, "tok"]);
+});
+
+test("a write refused SIGNIN_CSRF though it carried a token, or with no token to come, is not sent again", async () => {
+  fresh();
+  let sent = 0;
+  const refuse = (async () => {
+    sent++;
+    return csrfRefusal();
+  }) as typeof fetch;
+  setCsrfToken("old");
+  expect((await signinFetch(refuse)("/x", { method: "POST" })).status).toBe(403);
+  expect(sent).toBe(1);
+  fresh();
+  sent = 0;
+  const release = holdCsrfToken();
+  const write = signinFetch(refuse)("/y", { method: "POST" });
+  release();
+  expect((await write).status).toBe(403);
+  expect(sent).toBe(1);
+});

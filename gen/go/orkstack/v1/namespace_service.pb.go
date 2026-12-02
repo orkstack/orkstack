@@ -9,6 +9,7 @@ package orkstackv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -21,6 +22,315 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// NamespaceIdentityRevision is one revision of a namespace's identity
+// policy.
+type NamespaceIdentityRevision struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// revision is its number, NamespaceIdentity.revision when it was
+	// written.
+	Revision int64 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	// sha256 is the SHA-256 of its stored bytes, which name it.
+	Sha256 string `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// written_at is when the engine that wrote it swapped it in, on its clock.
+	WrittenAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=written_at,json=writtenAt,proto3" json:"written_at,omitempty"`
+	// written_by is who wrote it, as the request recorded the caller: verified
+	// when written_by_verified, else asserted by a gateway; empty when
+	// nothing named the caller.
+	WrittenBy         string `protobuf:"bytes,4,opt,name=written_by,json=writtenBy,proto3" json:"written_by,omitempty"`
+	WrittenByVerified bool   `protobuf:"varint,5,opt,name=written_by_verified,json=writtenByVerified,proto3" json:"written_by_verified,omitempty"`
+	// identity is the policy it held: set by GetNamespaceIdentityRevision and
+	// left out of a list. Its etag is never set; its revision and
+	// namespace_id are this revision's.
+	Identity      *NamespaceIdentity `protobuf:"bytes,6,opt,name=identity,proto3" json:"identity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NamespaceIdentityRevision) Reset() {
+	*x = NamespaceIdentityRevision{}
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamespaceIdentityRevision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamespaceIdentityRevision) ProtoMessage() {}
+
+func (x *NamespaceIdentityRevision) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamespaceIdentityRevision.ProtoReflect.Descriptor instead.
+func (*NamespaceIdentityRevision) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *NamespaceIdentityRevision) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *NamespaceIdentityRevision) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *NamespaceIdentityRevision) GetWrittenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WrittenAt
+	}
+	return nil
+}
+
+func (x *NamespaceIdentityRevision) GetWrittenBy() string {
+	if x != nil {
+		return x.WrittenBy
+	}
+	return ""
+}
+
+func (x *NamespaceIdentityRevision) GetWrittenByVerified() bool {
+	if x != nil {
+		return x.WrittenByVerified
+	}
+	return false
+}
+
+func (x *NamespaceIdentityRevision) GetIdentity() *NamespaceIdentity {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+type ListNamespaceIdentityRevisionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// page_size is at most 500; 0 is 50.
+	PageSize      int32  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNamespaceIdentityRevisionsRequest) Reset() {
+	*x = ListNamespaceIdentityRevisionsRequest{}
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNamespaceIdentityRevisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNamespaceIdentityRevisionsRequest) ProtoMessage() {}
+
+func (x *ListNamespaceIdentityRevisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNamespaceIdentityRevisionsRequest.ProtoReflect.Descriptor instead.
+func (*ListNamespaceIdentityRevisionsRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListNamespaceIdentityRevisionsRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ListNamespaceIdentityRevisionsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListNamespaceIdentityRevisionsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListNamespaceIdentityRevisionsResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Revisions     []*NamespaceIdentityRevision `protobuf:"bytes,1,rep,name=revisions,proto3" json:"revisions,omitempty"`
+	NextPageToken string                       `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNamespaceIdentityRevisionsResponse) Reset() {
+	*x = ListNamespaceIdentityRevisionsResponse{}
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNamespaceIdentityRevisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNamespaceIdentityRevisionsResponse) ProtoMessage() {}
+
+func (x *ListNamespaceIdentityRevisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNamespaceIdentityRevisionsResponse.ProtoReflect.Descriptor instead.
+func (*ListNamespaceIdentityRevisionsResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListNamespaceIdentityRevisionsResponse) GetRevisions() []*NamespaceIdentityRevision {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
+func (x *ListNamespaceIdentityRevisionsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type GetNamespaceIdentityRevisionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// revision is the revision to read, 1 or more, at most 4096 behind
+	// the policy the namespace holds now.
+	Revision      int64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNamespaceIdentityRevisionRequest) Reset() {
+	*x = GetNamespaceIdentityRevisionRequest{}
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNamespaceIdentityRevisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNamespaceIdentityRevisionRequest) ProtoMessage() {}
+
+func (x *GetNamespaceIdentityRevisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNamespaceIdentityRevisionRequest.ProtoReflect.Descriptor instead.
+func (*GetNamespaceIdentityRevisionRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetNamespaceIdentityRevisionRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GetNamespaceIdentityRevisionRequest) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type GetNamespaceIdentityRevisionResponse struct {
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Revision      *NamespaceIdentityRevision `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNamespaceIdentityRevisionResponse) Reset() {
+	*x = GetNamespaceIdentityRevisionResponse{}
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNamespaceIdentityRevisionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNamespaceIdentityRevisionResponse) ProtoMessage() {}
+
+func (x *GetNamespaceIdentityRevisionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNamespaceIdentityRevisionResponse.ProtoReflect.Descriptor instead.
+func (*GetNamespaceIdentityRevisionResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetNamespaceIdentityRevisionResponse) GetRevision() *NamespaceIdentityRevision {
+	if x != nil {
+		return x.Revision
+	}
+	return nil
+}
+
 type CreateNamespaceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Namespace     *Namespace             `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"` // name is required; times are the registry's
@@ -30,7 +340,7 @@ type CreateNamespaceRequest struct {
 
 func (x *CreateNamespaceRequest) Reset() {
 	*x = CreateNamespaceRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[0]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +352,7 @@ func (x *CreateNamespaceRequest) String() string {
 func (*CreateNamespaceRequest) ProtoMessage() {}
 
 func (x *CreateNamespaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[0]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +365,7 @@ func (x *CreateNamespaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNamespaceRequest.ProtoReflect.Descriptor instead.
 func (*CreateNamespaceRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{0}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateNamespaceRequest) GetNamespace() *Namespace {
@@ -77,7 +387,7 @@ type CreateNamespaceResponse struct {
 
 func (x *CreateNamespaceResponse) Reset() {
 	*x = CreateNamespaceResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[1]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -89,7 +399,7 @@ func (x *CreateNamespaceResponse) String() string {
 func (*CreateNamespaceResponse) ProtoMessage() {}
 
 func (x *CreateNamespaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[1]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -102,7 +412,7 @@ func (x *CreateNamespaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNamespaceResponse.ProtoReflect.Descriptor instead.
 func (*CreateNamespaceResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{1}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateNamespaceResponse) GetNamespace() *Namespace {
@@ -128,7 +438,7 @@ type GetNamespaceRequest struct {
 
 func (x *GetNamespaceRequest) Reset() {
 	*x = GetNamespaceRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[2]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -140,7 +450,7 @@ func (x *GetNamespaceRequest) String() string {
 func (*GetNamespaceRequest) ProtoMessage() {}
 
 func (x *GetNamespaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[2]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -153,7 +463,7 @@ func (x *GetNamespaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNamespaceRequest.ProtoReflect.Descriptor instead.
 func (*GetNamespaceRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{2}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetNamespaceRequest) GetName() string {
@@ -172,7 +482,7 @@ type GetNamespaceResponse struct {
 
 func (x *GetNamespaceResponse) Reset() {
 	*x = GetNamespaceResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[3]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -184,7 +494,7 @@ func (x *GetNamespaceResponse) String() string {
 func (*GetNamespaceResponse) ProtoMessage() {}
 
 func (x *GetNamespaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[3]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -197,7 +507,7 @@ func (x *GetNamespaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNamespaceResponse.ProtoReflect.Descriptor instead.
 func (*GetNamespaceResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{3}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetNamespaceResponse) GetNamespace() *Namespace {
@@ -224,7 +534,7 @@ type ListNamespacesRequest struct {
 
 func (x *ListNamespacesRequest) Reset() {
 	*x = ListNamespacesRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[4]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -236,7 +546,7 @@ func (x *ListNamespacesRequest) String() string {
 func (*ListNamespacesRequest) ProtoMessage() {}
 
 func (x *ListNamespacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[4]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -249,7 +559,7 @@ func (x *ListNamespacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNamespacesRequest.ProtoReflect.Descriptor instead.
 func (*ListNamespacesRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{4}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListNamespacesRequest) GetPageSize() int32 {
@@ -283,7 +593,7 @@ type ListNamespacesResponse struct {
 
 func (x *ListNamespacesResponse) Reset() {
 	*x = ListNamespacesResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[5]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +605,7 @@ func (x *ListNamespacesResponse) String() string {
 func (*ListNamespacesResponse) ProtoMessage() {}
 
 func (x *ListNamespacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[5]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +618,7 @@ func (x *ListNamespacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNamespacesResponse.ProtoReflect.Descriptor instead.
 func (*ListNamespacesResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{5}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListNamespacesResponse) GetNamespaces() []*Namespace {
@@ -341,7 +651,7 @@ type UpdateNamespaceRequest struct {
 
 func (x *UpdateNamespaceRequest) Reset() {
 	*x = UpdateNamespaceRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[6]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +663,7 @@ func (x *UpdateNamespaceRequest) String() string {
 func (*UpdateNamespaceRequest) ProtoMessage() {}
 
 func (x *UpdateNamespaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[6]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +676,7 @@ func (x *UpdateNamespaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateNamespaceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateNamespaceRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{6}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateNamespaceRequest) GetNamespace() *Namespace {
@@ -385,7 +695,7 @@ type UpdateNamespaceResponse struct {
 
 func (x *UpdateNamespaceResponse) Reset() {
 	*x = UpdateNamespaceResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[7]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -397,7 +707,7 @@ func (x *UpdateNamespaceResponse) String() string {
 func (*UpdateNamespaceResponse) ProtoMessage() {}
 
 func (x *UpdateNamespaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[7]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -410,7 +720,7 @@ func (x *UpdateNamespaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateNamespaceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateNamespaceResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{7}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateNamespaceResponse) GetNamespace() *Namespace {
@@ -429,7 +739,7 @@ type DeleteNamespaceRequest struct {
 
 func (x *DeleteNamespaceRequest) Reset() {
 	*x = DeleteNamespaceRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[8]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -441,7 +751,7 @@ func (x *DeleteNamespaceRequest) String() string {
 func (*DeleteNamespaceRequest) ProtoMessage() {}
 
 func (x *DeleteNamespaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[8]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -454,7 +764,7 @@ func (x *DeleteNamespaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNamespaceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteNamespaceRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{8}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteNamespaceRequest) GetName() string {
@@ -472,7 +782,7 @@ type DeleteNamespaceResponse struct {
 
 func (x *DeleteNamespaceResponse) Reset() {
 	*x = DeleteNamespaceResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[9]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -484,7 +794,7 @@ func (x *DeleteNamespaceResponse) String() string {
 func (*DeleteNamespaceResponse) ProtoMessage() {}
 
 func (x *DeleteNamespaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[9]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -497,7 +807,7 @@ func (x *DeleteNamespaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNamespaceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteNamespaceResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{9}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{14}
 }
 
 type ListPoolsRequest struct {
@@ -510,7 +820,7 @@ type ListPoolsRequest struct {
 
 func (x *ListPoolsRequest) Reset() {
 	*x = ListPoolsRequest{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[10]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +832,7 @@ func (x *ListPoolsRequest) String() string {
 func (*ListPoolsRequest) ProtoMessage() {}
 
 func (x *ListPoolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[10]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,7 +845,7 @@ func (x *ListPoolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPoolsRequest.ProtoReflect.Descriptor instead.
 func (*ListPoolsRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{10}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListPoolsRequest) GetNamespace() string {
@@ -562,7 +872,7 @@ type ListPoolsResponse struct {
 
 func (x *ListPoolsResponse) Reset() {
 	*x = ListPoolsResponse{}
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[11]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +884,7 @@ func (x *ListPoolsResponse) String() string {
 func (*ListPoolsResponse) ProtoMessage() {}
 
 func (x *ListPoolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[11]
+	mi := &file_orkstack_v1_namespace_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +897,7 @@ func (x *ListPoolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPoolsResponse.ProtoReflect.Descriptor instead.
 func (*ListPoolsResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{11}
+	return file_orkstack_v1_namespace_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListPoolsResponse) GetPools() []*Pool {
@@ -608,7 +918,29 @@ var File_orkstack_v1_namespace_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_namespace_service_proto_rawDesc = "" +
 	"\n" +
-	"#orkstack/v1/namespace_service.proto\x12\vorkstack.v1\x1a\x18orkstack/v1/filter.proto\x1a\x1borkstack/v1/namespace.proto\"N\n" +
+	"#orkstack/v1/namespace_service.proto\x12\vorkstack.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18orkstack/v1/filter.proto\x1a\x1borkstack/v1/namespace.proto\"\x95\x02\n" +
+	"\x19NamespaceIdentityRevision\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x129\n" +
+	"\n" +
+	"written_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\twrittenAt\x12\x1d\n" +
+	"\n" +
+	"written_by\x18\x04 \x01(\tR\twrittenBy\x12.\n" +
+	"\x13written_by_verified\x18\x05 \x01(\bR\x11writtenByVerified\x12:\n" +
+	"\bidentity\x18\x06 \x01(\v2\x1e.orkstack.v1.NamespaceIdentityR\bidentity\"\x81\x01\n" +
+	"%ListNamespaceIdentityRevisionsRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"\x96\x01\n" +
+	"&ListNamespaceIdentityRevisionsResponse\x12D\n" +
+	"\trevisions\x18\x01 \x03(\v2&.orkstack.v1.NamespaceIdentityRevisionR\trevisions\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"_\n" +
+	"#GetNamespaceIdentityRevisionRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision\"j\n" +
+	"$GetNamespaceIdentityRevisionResponse\x12B\n" +
+	"\brevision\x18\x01 \x01(\v2&.orkstack.v1.NamespaceIdentityRevisionR\brevision\"N\n" +
 	"\x16CreateNamespaceRequest\x124\n" +
 	"\tnamespace\x18\x01 \x01(\v2\x16.orkstack.v1.NamespaceR\tnamespace\"i\n" +
 	"\x17CreateNamespaceResponse\x124\n" +
@@ -656,14 +988,16 @@ const file_orkstack_v1_namespace_service_proto_rawDesc = "" +
 	"is_default\x12\aDefault\x1a\x01\x01\"_\n" +
 	"\x11ListPoolsResponse\x12'\n" +
 	"\x05pools\x18\x01 \x03(\v2\x11.orkstack.v1.PoolR\x05pools\x12!\n" +
-	"\fdefault_pool\x18\x02 \x01(\tR\vdefaultPool2\xa8\x04\n" +
+	"\fdefault_pool\x18\x02 \x01(\tR\vdefaultPool2\xba\x06\n" +
 	"\x10NamespaceService\x12\\\n" +
 	"\x0fCreateNamespace\x12#.orkstack.v1.CreateNamespaceRequest\x1a$.orkstack.v1.CreateNamespaceResponse\x12S\n" +
 	"\fGetNamespace\x12 .orkstack.v1.GetNamespaceRequest\x1a!.orkstack.v1.GetNamespaceResponse\x12Y\n" +
 	"\x0eListNamespaces\x12\".orkstack.v1.ListNamespacesRequest\x1a#.orkstack.v1.ListNamespacesResponse\x12\\\n" +
 	"\x0fUpdateNamespace\x12#.orkstack.v1.UpdateNamespaceRequest\x1a$.orkstack.v1.UpdateNamespaceResponse\x12\\\n" +
 	"\x0fDeleteNamespace\x12#.orkstack.v1.DeleteNamespaceRequest\x1a$.orkstack.v1.DeleteNamespaceResponse\x12J\n" +
-	"\tListPools\x12\x1d.orkstack.v1.ListPoolsRequest\x1a\x1e.orkstack.v1.ListPoolsResponseB\xb1\x01\n" +
+	"\tListPools\x12\x1d.orkstack.v1.ListPoolsRequest\x1a\x1e.orkstack.v1.ListPoolsResponse\x12\x89\x01\n" +
+	"\x1eListNamespaceIdentityRevisions\x122.orkstack.v1.ListNamespaceIdentityRevisionsRequest\x1a3.orkstack.v1.ListNamespaceIdentityRevisionsResponse\x12\x83\x01\n" +
+	"\x1cGetNamespaceIdentityRevision\x120.orkstack.v1.GetNamespaceIdentityRevisionRequest\x1a1.orkstack.v1.GetNamespaceIdentityRevisionResponseB\xb1\x01\n" +
 	"\x0fcom.orkstack.v1B\x15NamespaceServiceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -678,51 +1012,66 @@ func file_orkstack_v1_namespace_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_namespace_service_proto_rawDescData
 }
 
-var file_orkstack_v1_namespace_service_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_orkstack_v1_namespace_service_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_orkstack_v1_namespace_service_proto_goTypes = []any{
-	(*CreateNamespaceRequest)(nil),  // 0: orkstack.v1.CreateNamespaceRequest
-	(*CreateNamespaceResponse)(nil), // 1: orkstack.v1.CreateNamespaceResponse
-	(*GetNamespaceRequest)(nil),     // 2: orkstack.v1.GetNamespaceRequest
-	(*GetNamespaceResponse)(nil),    // 3: orkstack.v1.GetNamespaceResponse
-	(*ListNamespacesRequest)(nil),   // 4: orkstack.v1.ListNamespacesRequest
-	(*ListNamespacesResponse)(nil),  // 5: orkstack.v1.ListNamespacesResponse
-	(*UpdateNamespaceRequest)(nil),  // 6: orkstack.v1.UpdateNamespaceRequest
-	(*UpdateNamespaceResponse)(nil), // 7: orkstack.v1.UpdateNamespaceResponse
-	(*DeleteNamespaceRequest)(nil),  // 8: orkstack.v1.DeleteNamespaceRequest
-	(*DeleteNamespaceResponse)(nil), // 9: orkstack.v1.DeleteNamespaceResponse
-	(*ListPoolsRequest)(nil),        // 10: orkstack.v1.ListPoolsRequest
-	(*ListPoolsResponse)(nil),       // 11: orkstack.v1.ListPoolsResponse
-	(*Namespace)(nil),               // 12: orkstack.v1.Namespace
-	(*FieldFilter)(nil),             // 13: orkstack.v1.FieldFilter
-	(*Pool)(nil),                    // 14: orkstack.v1.Pool
+	(*NamespaceIdentityRevision)(nil),              // 0: orkstack.v1.NamespaceIdentityRevision
+	(*ListNamespaceIdentityRevisionsRequest)(nil),  // 1: orkstack.v1.ListNamespaceIdentityRevisionsRequest
+	(*ListNamespaceIdentityRevisionsResponse)(nil), // 2: orkstack.v1.ListNamespaceIdentityRevisionsResponse
+	(*GetNamespaceIdentityRevisionRequest)(nil),    // 3: orkstack.v1.GetNamespaceIdentityRevisionRequest
+	(*GetNamespaceIdentityRevisionResponse)(nil),   // 4: orkstack.v1.GetNamespaceIdentityRevisionResponse
+	(*CreateNamespaceRequest)(nil),                 // 5: orkstack.v1.CreateNamespaceRequest
+	(*CreateNamespaceResponse)(nil),                // 6: orkstack.v1.CreateNamespaceResponse
+	(*GetNamespaceRequest)(nil),                    // 7: orkstack.v1.GetNamespaceRequest
+	(*GetNamespaceResponse)(nil),                   // 8: orkstack.v1.GetNamespaceResponse
+	(*ListNamespacesRequest)(nil),                  // 9: orkstack.v1.ListNamespacesRequest
+	(*ListNamespacesResponse)(nil),                 // 10: orkstack.v1.ListNamespacesResponse
+	(*UpdateNamespaceRequest)(nil),                 // 11: orkstack.v1.UpdateNamespaceRequest
+	(*UpdateNamespaceResponse)(nil),                // 12: orkstack.v1.UpdateNamespaceResponse
+	(*DeleteNamespaceRequest)(nil),                 // 13: orkstack.v1.DeleteNamespaceRequest
+	(*DeleteNamespaceResponse)(nil),                // 14: orkstack.v1.DeleteNamespaceResponse
+	(*ListPoolsRequest)(nil),                       // 15: orkstack.v1.ListPoolsRequest
+	(*ListPoolsResponse)(nil),                      // 16: orkstack.v1.ListPoolsResponse
+	(*timestamppb.Timestamp)(nil),                  // 17: google.protobuf.Timestamp
+	(*NamespaceIdentity)(nil),                      // 18: orkstack.v1.NamespaceIdentity
+	(*Namespace)(nil),                              // 19: orkstack.v1.Namespace
+	(*FieldFilter)(nil),                            // 20: orkstack.v1.FieldFilter
+	(*Pool)(nil),                                   // 21: orkstack.v1.Pool
 }
 var file_orkstack_v1_namespace_service_proto_depIdxs = []int32{
-	12, // 0: orkstack.v1.CreateNamespaceRequest.namespace:type_name -> orkstack.v1.Namespace
-	12, // 1: orkstack.v1.CreateNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
-	12, // 2: orkstack.v1.GetNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
-	13, // 3: orkstack.v1.ListNamespacesRequest.filters:type_name -> orkstack.v1.FieldFilter
-	12, // 4: orkstack.v1.ListNamespacesResponse.namespaces:type_name -> orkstack.v1.Namespace
-	12, // 5: orkstack.v1.UpdateNamespaceRequest.namespace:type_name -> orkstack.v1.Namespace
-	12, // 6: orkstack.v1.UpdateNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
-	13, // 7: orkstack.v1.ListPoolsRequest.filters:type_name -> orkstack.v1.FieldFilter
-	14, // 8: orkstack.v1.ListPoolsResponse.pools:type_name -> orkstack.v1.Pool
-	0,  // 9: orkstack.v1.NamespaceService.CreateNamespace:input_type -> orkstack.v1.CreateNamespaceRequest
-	2,  // 10: orkstack.v1.NamespaceService.GetNamespace:input_type -> orkstack.v1.GetNamespaceRequest
-	4,  // 11: orkstack.v1.NamespaceService.ListNamespaces:input_type -> orkstack.v1.ListNamespacesRequest
-	6,  // 12: orkstack.v1.NamespaceService.UpdateNamespace:input_type -> orkstack.v1.UpdateNamespaceRequest
-	8,  // 13: orkstack.v1.NamespaceService.DeleteNamespace:input_type -> orkstack.v1.DeleteNamespaceRequest
-	10, // 14: orkstack.v1.NamespaceService.ListPools:input_type -> orkstack.v1.ListPoolsRequest
-	1,  // 15: orkstack.v1.NamespaceService.CreateNamespace:output_type -> orkstack.v1.CreateNamespaceResponse
-	3,  // 16: orkstack.v1.NamespaceService.GetNamespace:output_type -> orkstack.v1.GetNamespaceResponse
-	5,  // 17: orkstack.v1.NamespaceService.ListNamespaces:output_type -> orkstack.v1.ListNamespacesResponse
-	7,  // 18: orkstack.v1.NamespaceService.UpdateNamespace:output_type -> orkstack.v1.UpdateNamespaceResponse
-	9,  // 19: orkstack.v1.NamespaceService.DeleteNamespace:output_type -> orkstack.v1.DeleteNamespaceResponse
-	11, // 20: orkstack.v1.NamespaceService.ListPools:output_type -> orkstack.v1.ListPoolsResponse
-	15, // [15:21] is the sub-list for method output_type
-	9,  // [9:15] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	17, // 0: orkstack.v1.NamespaceIdentityRevision.written_at:type_name -> google.protobuf.Timestamp
+	18, // 1: orkstack.v1.NamespaceIdentityRevision.identity:type_name -> orkstack.v1.NamespaceIdentity
+	0,  // 2: orkstack.v1.ListNamespaceIdentityRevisionsResponse.revisions:type_name -> orkstack.v1.NamespaceIdentityRevision
+	0,  // 3: orkstack.v1.GetNamespaceIdentityRevisionResponse.revision:type_name -> orkstack.v1.NamespaceIdentityRevision
+	19, // 4: orkstack.v1.CreateNamespaceRequest.namespace:type_name -> orkstack.v1.Namespace
+	19, // 5: orkstack.v1.CreateNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
+	19, // 6: orkstack.v1.GetNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
+	20, // 7: orkstack.v1.ListNamespacesRequest.filters:type_name -> orkstack.v1.FieldFilter
+	19, // 8: orkstack.v1.ListNamespacesResponse.namespaces:type_name -> orkstack.v1.Namespace
+	19, // 9: orkstack.v1.UpdateNamespaceRequest.namespace:type_name -> orkstack.v1.Namespace
+	19, // 10: orkstack.v1.UpdateNamespaceResponse.namespace:type_name -> orkstack.v1.Namespace
+	20, // 11: orkstack.v1.ListPoolsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	21, // 12: orkstack.v1.ListPoolsResponse.pools:type_name -> orkstack.v1.Pool
+	5,  // 13: orkstack.v1.NamespaceService.CreateNamespace:input_type -> orkstack.v1.CreateNamespaceRequest
+	7,  // 14: orkstack.v1.NamespaceService.GetNamespace:input_type -> orkstack.v1.GetNamespaceRequest
+	9,  // 15: orkstack.v1.NamespaceService.ListNamespaces:input_type -> orkstack.v1.ListNamespacesRequest
+	11, // 16: orkstack.v1.NamespaceService.UpdateNamespace:input_type -> orkstack.v1.UpdateNamespaceRequest
+	13, // 17: orkstack.v1.NamespaceService.DeleteNamespace:input_type -> orkstack.v1.DeleteNamespaceRequest
+	15, // 18: orkstack.v1.NamespaceService.ListPools:input_type -> orkstack.v1.ListPoolsRequest
+	1,  // 19: orkstack.v1.NamespaceService.ListNamespaceIdentityRevisions:input_type -> orkstack.v1.ListNamespaceIdentityRevisionsRequest
+	3,  // 20: orkstack.v1.NamespaceService.GetNamespaceIdentityRevision:input_type -> orkstack.v1.GetNamespaceIdentityRevisionRequest
+	6,  // 21: orkstack.v1.NamespaceService.CreateNamespace:output_type -> orkstack.v1.CreateNamespaceResponse
+	8,  // 22: orkstack.v1.NamespaceService.GetNamespace:output_type -> orkstack.v1.GetNamespaceResponse
+	10, // 23: orkstack.v1.NamespaceService.ListNamespaces:output_type -> orkstack.v1.ListNamespacesResponse
+	12, // 24: orkstack.v1.NamespaceService.UpdateNamespace:output_type -> orkstack.v1.UpdateNamespaceResponse
+	14, // 25: orkstack.v1.NamespaceService.DeleteNamespace:output_type -> orkstack.v1.DeleteNamespaceResponse
+	16, // 26: orkstack.v1.NamespaceService.ListPools:output_type -> orkstack.v1.ListPoolsResponse
+	2,  // 27: orkstack.v1.NamespaceService.ListNamespaceIdentityRevisions:output_type -> orkstack.v1.ListNamespaceIdentityRevisionsResponse
+	4,  // 28: orkstack.v1.NamespaceService.GetNamespaceIdentityRevision:output_type -> orkstack.v1.GetNamespaceIdentityRevisionResponse
+	21, // [21:29] is the sub-list for method output_type
+	13, // [13:21] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_namespace_service_proto_init() }
@@ -738,7 +1087,7 @@ func file_orkstack_v1_namespace_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_namespace_service_proto_rawDesc), len(file_orkstack_v1_namespace_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

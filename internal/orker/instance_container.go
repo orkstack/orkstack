@@ -33,6 +33,8 @@ type serviceStart struct {
 	log     *instanceLog
 	// openAnswer opens the container's answer filesystem.
 	openAnswer func(pid int, path string) (*servicehost.AnswerDir, error)
+	// granted are the secrets read through its grants, nil for none.
+	granted *instanceGrants
 }
 
 // serviceContainer is a service's container as its Orker holds it: its files, its
@@ -83,7 +85,7 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 		}
 	}()
 	var f *instanceFailure
-	if c.ws, f = a.newServiceWorkspace(s.name, s.context, s.spec); f != nil {
+	if c.ws, f = a.newServiceWorkspace(s.name, s.context, s.spec, s.granted); f != nil {
 		return nil, f
 	}
 	c.mask = d.newAttemptMask(s.log.window.Orker)
@@ -178,13 +180,14 @@ const exitSettle = 2 * time.Second
 // Service Contract adds to it.
 func (a *Activities) serviceSpec(s serviceStart, c *serviceContainer, labels map[string]string) ContainerSpec {
 	policy := a.dispatcher.Policy
+	resources := a.sourceHost.instanceResources(s.spec.Resources)
 	return ContainerSpec{
 		Image: s.image, Env: s.spec.Env, WorkDir: "/", Network: NetworkService, ServiceNetworkID: c.network,
 		Mounts: c.ws.mounts(), TmpfsPath: ContainerScratchTmp, TmpfsBytes: policy.TmpfsBytes,
 		ServiceTmpfs: &ServiceTmpfs{Path: servicehost.PathAnswer, Bytes: servicehost.AnswerBytes(s.spec.Concurrency, s.spec.Limits.MaxBodyBytes),
 			Inodes: servicehost.AnswerInodes(s.spec.Concurrency), UID: os.Getuid(), GID: os.Getgid()},
 		NoSwap: true, NoCoreDumps: true, RunAsOrker: true,
-		CPUs: s.spec.Resources.CPU, Memory: s.spec.Resources.Memory, PidsLimit: policy.PidsLimit, Labels: labels,
+		CPUs: resources.CPU, Memory: resources.Memory, PidsLimit: policy.PidsLimit, Labels: labels,
 		ReadOnlyRootfs: true, DropAllCapabilities: true, NoNewPrivileges: true, SeccompProfile: SeccompBuiltin, Init: true,
 		StopTimeoutSeconds: s.spec.Limits.StopSeconds,
 	}
@@ -239,7 +242,7 @@ func (c *serviceContainer) ending(asked, beforeFirstStatus bool) sourcehost.Endi
 		return sourcehost.Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "its runtime could not say how it ended: " + c.waitErr.Error()}
 	}
 	e := servicehost.Meaning(servicehost.Exit{Code: int(c.status.Code), AskedToStop: asked, OOMKilled: c.status.OOMKilled,
-		StoppedByRuntime: c.status.StoppedFromOutside, BeforeFirstStatus: beforeFirstStatus, ImageUserRoot: c.imageRoot})
+		OOMUnknown: c.status.OOMUnknown, StoppedByRuntime: c.status.StoppedFromOutside, BeforeFirstStatus: beforeFirstStatus, ImageUserRoot: c.imageRoot})
 	return sourcehost.Ending{Reason: e.Reason, Retried: e.Retried, Detail: e.Detail}
 }
 

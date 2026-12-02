@@ -395,9 +395,11 @@ func withDescription(schema map[string]any, text string) map[string]any {
 }
 
 // outputOnlySettingFields are fields of a managed message the server sets and
-// a document never writes: the identity policy's id, etag and revision.
+// a document never writes: the identity policy's id, etag and revision, and
+// the deployment's bound on its attempts allowance.
 var outputOnlySettingFields = map[protoreflect.FullName]bool{
-	"orkstack.v1.NamespaceIdentity.namespace_id": true,
-	"orkstack.v1.NamespaceIdentity.etag":         true,
-	"orkstack.v1.NamespaceIdentity.revision":     true,
+	"orkstack.v1.NamespaceIdentity.namespace_id":       true,
+	"orkstack.v1.NamespaceIdentity.etag":               true,
+	"orkstack.v1.NamespaceIdentity.revision":           true,
+	"orkstack.v1.NamespaceIdentity.attempts_extra_max": true,
 }

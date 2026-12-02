@@ -1,0 +1,10 @@
+# The Toxiproxy image the integration tests that need a one-way fault run
+# (internal/testsupport/toxiproxytest): a TCP proxy whose toxics act on one
+# direction of a live connection, so a request reaches its server while its
+# answer is held, and is lost when the link is taken down. Pinned by its multi-arch index digest.
+# MIT. Our own internal/testsupport/faultproxy was weighed: it cuts or stalls
+# a link in both directions and has no one-way fault, and Toxiproxy is the
+# established tool for it. It is a development and test image only: no
+# release ships or runs it. A bump is a pull request that proves it with the
+# tests that start it (TestIntegration_IdentitySubmitAnswerLost*).
+ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa

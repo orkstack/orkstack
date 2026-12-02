@@ -105,10 +105,12 @@ else rotates (a CI job's GitHub or Kubernetes token) is sent as it is now. It
 is presented only to an `https://` server or a loopback `http://` one
 (`localhost`, or a loopback address; a name under `localhost` is not one),
 and refused for any other: it would cross the network in the clear.
-`--ca-file` sets the roots an `https://` server is verified against, in
-place of the system's, and `--client-cert` with `--client-key` presents a
-client certificate; a client certificate takes precedence over a token
-file. This release's engine authenticates bearer tokens, sign-ins, and
+`--ca-file` (`ORK_CA_FILE`, which an `http://` server ignores) sets the
+roots an `https://` server is verified against, in place of the system's,
+and `--client-cert` with `--client-key` presents a client certificate; a
+client certificate takes precedence over a token file. An engine serves
+`https://` itself with `engine.tls.*` (DEPLOY.md, "The API listener's
+TLS"). This release's engine authenticates bearer tokens, sign-ins, and
 service-account and break-glass assertions; it does not yet take a
 principal from a client certificate.
 
@@ -435,6 +437,116 @@ otherwise leaves it unset, so a store that does not answer keeps no Orker
 from booting. A credential
 that names no Orker, shared by a pool bound with `orker_ids: any`, lets the
 Orker keep its own id, and serves no task identity and no event source.
+
+## Attested Orkers
+
+An `auth.issuers` entry marked `attests:` accepts an attestor's own token as
+an Orker's credential, so no Orker credential is stored or copied by hand:
+
+```yaml
+issuers:
+  cluster:
+    issuer: https://oidc.prod-east.acme.dev
+    kind: service
+    attests: kubernetes
+    pod_namespaces:
+      - orkstack-gpu
+    dedicated: true
+    audiences:
+      - https://ork.acme.dev/orker
+    algorithms:
+      - RS256
+    max_lifetime: 10m
+    jwks_file: /etc/orkstack/cluster-jwks.json
+  spire:
+    issuer: https://spire.acme.dev
+    kind: service
+    attests: spiffe
+    spiffe_id_prefix: spiffe://orkers.acme.dev/orker/
+    dedicated: true
+    audiences:
+      - https://ork.acme.dev/orker
+    algorithms:
+      - ES256
+    max_lifetime: 10m
+```
+
+The Orker presents the token with `orker.engine.auth.method: token_file`,
+which is read at every request, so a token its attestor rotates is sent as it
+is: a projected service-account token (`expirationSeconds: 600`, the one
+audience), or the JWT-SVID spiffe-helper writes.
+
+The engine refuses to start, naming the entry, when an attesting entry:
+
+- says `kind: user`, names an `orker_id_claim`, or an attestor other than
+  `kubernetes` or `spiffe`;
+- allows `max_lifetime` above 1 hour or `max_stale` above 15 minutes (it
+  defaults to 15 minutes, not an hour);
+- has not exactly one audience, or its audience is `auth.public_url` or the
+  cluster's API server's (`https://kubernetes.default.svc` in any spelling),
+  which every pod's default token carries;
+- is `kubernetes` with no `pod_namespaces`, or an issuer that is not an
+  `https` URL of a dotted host, or is a cluster's default issuer
+  (`https://kubernetes.default.svc` in any spelling, or any `.svc` host);
+- is `spiffe` with no `spiffe_id_prefix`, one that is not a SPIFFE ID ending
+  in `/`, one in `identity.spiffe.trust_domain`, or one under `/ork/`.
+
+A token of an attesting issuer is verified as any other, and must also:
+
+| Attestor | The token must also | Principal | Orker id |
+|---|---|---|---|
+| both | carry exactly one audience, the configured one | | |
+| `kubernetes` | be bound to a pod (`kubernetes.io` → `pod` → `name`, `uid`) of a namespace in `pod_namespaces`, with a `sub` that is a service account of that namespace | `service:<entry>:<sub>#<pod uid>` | `<entry>/<namespace>/<pod>/<pod uid>` |
+| `spiffe` | have a `sub` that is a SPIFFE ID under `spiffe_id_prefix` | `service:<entry>:<SPIFFE ID>` | `<entry>/<its path under the prefix>` |
+
+and its `sub` must match an `attested:` entry of `auth.orkers` naming that
+issuer; any other token of the issuer is refused, `401`, with the rule named
+in the engine's debug log and no part of the token. An id longer than its
+bound is refused too. A static credential (a service account's `orker_id`,
+another issuer's `orker_id_claim`) that names an Orker id beginning with an
+attesting entry's name and `/` is refused, so no static Orker shares an
+attested one's id.
+
+```yaml
+orkers:
+  - subject: claims:cluster:sub=system:serviceaccount:orkstack-gpu:orker
+    pool: gpu
+    attested: kubernetes
+  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/*
+    pool: main
+    attested: spiffe
+```
+
+An `attested:` entry is refused at boot with `orker_ids: any`, for an
+attestor no issuer declares, for a subject that is not
+`claims:<that attestor's entry>:sub=…`, for a Kubernetes `sub` that does not
+fix `system:serviceaccount:<namespace>:` with a namespace of its issuer's
+`pod_namespaces`, and for a SPIFFE `sub` not under its issuer's
+`spiffe_id_prefix` with a path segment beyond it. An `attested: spiffe`
+entry alone may select by a wildcard only, and then its `*` must follow a
+`/`: `…/orker/main/*` binds the pool's Orkers and never `…/orker/mainx/…`.
+No binding of the access document takes that form. An `auth.orkers` entry
+without `attested:` whose subject is an attesting issuer's is refused too.
+An attested pod is matched as its service account (its `sub`), while its
+principal id keeps the pod's uid in audit records and refusals.
+
+Keys: an attesting issuer's fetched key set is fresh for at most 15 minutes,
+whatever its `Cache-Control` says, so a retired attestor key verifies for at
+most that plus `max_stale`. An `attests: spiffe` entry reads its
+`jwks_file` (or fetched set) as SPIFFE keeps it: the JWT bundle file
+spiffe-helper writes (a JSON object of trust domain to a base64 key set; its
+README describes another shape) or a SPIFFE bundle, in the trust domain of
+its `spiffe_id_prefix`. A key marked `x509-svid` never verifies a token; in
+a SPIFFE bundle a key verifies only when it says `jwt-svid` (or `sig`), and
+the bundle must be this trust domain's own, never a federated peer's. A
+fetched set that holds no key that verifies a token is a failed fetch: the
+last good set is served for `max_stale`, then the issuer's tokens are
+refused as unavailable.
+[DEPLOY.md](./DEPLOY.md) ("Attested Orkers", "Per-pod Orker ids") says how to
+keep the keys current and give each pod its id.
+
+`orkctl whoami` (`GetSigninResponse.attestor`) answers `kubernetes` or
+`spiffe` for an attested credential.
 
 ## Who am I
 

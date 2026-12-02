@@ -37,9 +37,12 @@ type Trigger struct {
 	// document. The name is not part of the invoke URL and never selects what
 	// a run starts: the stored namespace and orkflow do, as before.
 	Name string `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
-	// created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// created_by is output only: the trigger's binder, as its record holds it
+	// (docs/ORKFLOW_TRIGGERS.md), never the caller of the read. Empty for a
+	// trigger nobody has bound.
 	CreatedBy string `protobuf:"bytes,8,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	// created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// created_by_verified is output only: whether OrkStack verified the binder,
+	// as the record says; false for a binder a gateway asserted.
 	CreatedByVerified bool `protobuf:"varint,9,opt,name=created_by_verified,json=createdByVerified,proto3" json:"created_by_verified,omitempty"`
 	// consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
 	ConsentStale bool `protobuf:"varint,10,opt,name=consent_stale,json=consentStale,proto3" json:"consent_stale,omitempty"`

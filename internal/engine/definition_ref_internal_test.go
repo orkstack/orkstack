@@ -239,7 +239,7 @@ func TestLoadDefinition_NeverPanicsOnAMalformedPlan(t *testing.T) {
 // compliance test, extended with the copy budget: the only copy of large bytes into
 // history is a generation's bootstrap. It parses internal/engine and follows
 // every reference to ActivityReadContinuationChunk up the call graph: it is
-// scheduled by readChunkBefore alone, which only readBootstrapObject calls,
+// registered by RegisterRunActivities and scheduled by readChunkBefore alone, which only readBootstrapObject calls,
 // which only the checkpoint's read (restore's) and the definition's load
 // call.
 func TestContinuationChunkReads_AreTheCheckpointAndDefinitionOnly(t *testing.T) {
@@ -272,7 +272,9 @@ func TestContinuationChunkReads_AreTheCheckpointAndDefinitionOnly(t *testing.T) 
 		callee  string
 		callers []string
 	}{
-		{"ActivityReadContinuationChunk", []string{"readChunkBefore"}},
+		// RegisterRunActivities names it for the worker that answers it, and
+		// schedules nothing.
+		{"ActivityReadContinuationChunk", []string{"RegisterRunActivities", "readChunkBefore"}},
 		{"readChunkBefore", []string{"readBootstrapObject"}},
 		{"readBootstrapObject", []string{"loadDefinition", "readCheckpoint"}},
 		{"readCheckpoint", []string{"restore"}},

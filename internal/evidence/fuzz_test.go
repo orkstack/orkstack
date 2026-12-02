@@ -209,7 +209,8 @@ func unsafeName(name string) bool {
 }
 
 // FuzzParseManifest: a document is read as a manifest of schema version 3 or
-// refused by name; every gap it names is a range; and what it reads
+// refused by name; every gap it names is a range, and every loss it states
+// says something; and what it reads
 // writes back to a document that reads back as the same manifest.
 func FuzzParseManifest(f *testing.F) {
 	golden, _ := (&Manifest{SchemaVersion: SchemaVersion, RunID: "ork-1"}).MarshalJSON()
@@ -218,6 +219,7 @@ func FuzzParseManifest(f *testing.F) {
 	for _, seed := range [][]byte{
 		golden, gapped, resumed, []byte(`{}`), []byte(`{"schema_version":3}`), []byte(`{"schema_version":4}`), []byte(`{"schema_version":3,"event_gaps":[{"first":1,"last":2}]}`), []byte(`{"schema_version":2}`), []byte(`{"schema_version":1}`),
 		[]byte(`{"schema_version":3,"event_gaps":[{"first":0,"last":2}]}`), []byte(`{"schema_version":3,"event_gaps":[{"first":3,"last":2}]}`),
+		[]byte(`{"schema_version":3,"record_losses":[{"scope":0,"reason":"the plan was lost"}]}`), []byte(`{"schema_version":3,"record_losses":[{"scope":0,"reason":" "}]}`), []byte(`{"schema_version":3,"record_losses":[{"scope":4,"reason":"x"}]}`),
 		[]byte(`null`), []byte(``), []byte(`[]`), []byte(`{"schema_version":3,"members":[{"path":"a","state":"present","size_bytes":-1}]}`),
 	} {
 		f.Add(seed)
@@ -237,6 +239,9 @@ func FuzzParseManifest(f *testing.F) {
 			if gap.First < 1 || gap.Last < gap.First {
 				t.Fatalf("ParseManifest(%q) accepted the gap %d-%d", document, gap.First, gap.Last)
 			}
+		}
+		if err := checkRecordLosses(manifest); err != nil {
+			t.Fatalf("ParseManifest(%q) accepted losses it refuses: %v", document, err)
 		}
 		for i, ending := range manifest.Endings {
 			if len(manifest.Endings) < 2 || (i == 0) != (ending.Scope == 0) || (i > 0 && ending.Scope <= manifest.Endings[i-1].Scope) ||

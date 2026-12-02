@@ -72,7 +72,6 @@ func TestNew_RefusesADeclaration(t *testing.T) {
 		"a bound too short":       {ok + "max_login_ttl: 5s\n", "max_login_ttl"},
 		"a namespace that climbs": {ok + "vault_namespace: ../x\n", "vault_namespace"},
 		"no verification":         {ok + "insecure_skip_verify: true\n", "insecure_skip_verify"},
-		"a write mount":           {ok + "write_mounts:\n  pki: pki\n", "write_mounts"},
 	} {
 		if _, err := declare(t, c.body); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want a refusal naming %s", name, err, c.want)

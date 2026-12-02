@@ -167,6 +167,7 @@ var crossSites = map[string]string{
 	"schedule_fire.go:ScheduleFireWorkflow ExecuteChildWorkflow":              "PlainIn: never under the schedule's key",
 	"resume_holder.go:(*runState).resumeConcurrency SignalExternalWorkflow":   "plaintext: the gate is not sealed and reads ids and a sequence",
 	"concurrency_gate.go:(*gateRun).grant SignalExternalWorkflow":             "the gate is not sealed: it writes plaintext",
+	"concurrency_gate.go:(*gateRun).supersede SignalExternalWorkflow":         "the gate is not sealed: it writes plaintext",
 	"workflow.go:(*runState).schedule ExecuteActivity":                        "ExecuteTask: a raw payload, sealed by the dispatch",
 	"each.go:(*runState).scheduleItem ExecuteActivity":                        "ExecuteTask: a raw payload, sealed by the dispatch",
 	"each_lines.go:(*runState).startEachLines ExecuteActivity":                "IndexEachLines: sealed; the Orker opens it with the run's key",
@@ -274,6 +275,7 @@ var localReads = map[string]string{
 	"force_cancel_workflow.go:(*forceCancel).stepOn":   "a force cancel is no run, and is never sealed",
 	"force_cancel_cascade_workflow.go:(*cascade).step": "a force cancel is no run, and is never sealed",
 	"concurrency_reset_gate.go:(*gateRun).recordReset": "a gate is no run, and is never sealed",
+	"concurrency_gate.go:(*gateRun).recordSupersede":   "a gate is no run, and is never sealed",
 	"concurrency_task.go:(*runState).sendTaskAcquire":  "takeTaskWake reads its answer through getLocal",
 	"source_workflow.go:(*sourceRun).local":            "a source's workflow is no run, and is never sealed",
 }

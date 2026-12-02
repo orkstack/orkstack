@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { MetadataProbeOutcome, OrkerProfileSchema, OrkerSchema, ProfileCordonReason, ProfileCordonSchema, ProfileCordon_Cause, ProfileKind } from '../src/lib/gen/orkstack/v1/activity_pb';
-import { cordonCommand, metadataConcerns, metadataProbeText, metadataReachable, operatorCordoned, orkerCommand, orkerGpu, orkerLoad, orkerPins, orkerState, orkerStateLabel, orkerTasks, MAX_UNIT_CELLS, profileCause, profileCauseChip, profileCauseNote, profileState, profileCauses, profileKindLabel, profileReasonCode, profileUnits, profileUnitsText, stoppingNote } from '../src/lib/orkers';
+import { cordonCommand, orkerCredential, metadataConcerns, metadataProbeText, metadataReachable, operatorCordoned, orkerCommand, orkerGpu, orkerLoad, orkerPins, orkerState, orkerStateLabel, orkerTasks, MAX_UNIT_CELLS, profileCause, profileCauseChip, profileCauseNote, profileState, profileCauses, profileKindLabel, profileReasonCode, profileUnits, profileUnitsText, stoppingNote } from '../src/lib/orkers';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 
 test('an Orker that could not be asked is unreachable and has no numbers, never zero', () => {
@@ -212,4 +212,72 @@ test('a gpu profile whose probes the container engine does not start names the e
 	expect(note.includes('the container engine does not start its unit probes')).toBe(true);
 	expect(note.includes('(PROBE_NOT_STARTED)')).toBe(true);
 	expect(profileCauseChip(cause)).toEqual({ word: 'unavailable', failure: false });
+});
+
+test('the credential column reads what the Orker reported of its credential, as orkctl orker list does', () => {
+	const of = (attestor: string, unavailableReason = '') => orkerCredential(create(OrkerSchema, { orkerId: 'o', attestor, unavailableReason }));
+	expect(of('kubernetes')).toEqual({ word: 'Kubernetes', attested: true, tip: 'Attested by its pod’s service-account token' });
+	expect(of('spiffe')).toEqual({ word: 'SPIFFE', attested: true, tip: 'Attested by a SPIRE JWT-SVID' });
+	expect(of('none')).toEqual({ word: 'Not attested', attested: false, tip: 'A credential of its own: a token, a service account or a certificate' });
+	for (const [attestor, reason] of [['unknown', ''], ['', ''], ['tpm', ''], ['', 'describe orker: deadline']]) {
+		expect(of(attestor, reason)).toEqual({ word: 'Unknown', attested: false, tip: 'From before Orker attestation, or it could not be asked' });
+	}
+});
+
+test('orkerIdentity says whether an Orker serves task identity, how far its store credential reaches, and what it declares', async () => {
+	const { orkerIdentity } = await import('../src/lib/orkers');
+	const { IdentityStorage, ProviderInfoSchema, ResultsScope, StoreScope } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	const serving = orkerIdentity(
+		create(OrkerSchema, {
+			orkerId: 'o',
+			identitySupported: true,
+			identityStorage: IdentityStorage.MEMORY,
+			storeScope: StoreScope.SCOPED,
+			storeScopeConfirmedAt: timestampFromDate(new Date('2026-12-02T10:00:00Z')),
+			resultsScope: ResultsScope.BY_NAMESPACE,
+			providers: [create(ProviderInfoSchema, { name: 'aws', type: 'aws' }), create(ProviderInfoSchema, { name: 'kv', type: 'image', imageDigest: 'sha256:ab', contracts: [1, 2] })]
+		})
+	);
+	expect(serving).toEqual({
+		serves: { word: 'Serves identity', mark: 'mark-square', detail: '' },
+		storage: 'tokens in memory',
+		store: { word: 'Store scoped', mark: 'mark-square', detail: 'confirmed scoped 2026-12-02 10:00 UTC' },
+		results: 'results of named namespaces',
+		providers: ['aws (aws)', 'kv (image sha256:ab, contracts 1, 2)']
+	});
+	const refused = orkerIdentity(create(OrkerSchema, { orkerId: 'o', identityUnsupportedReason: 'not confirmed scoped', storeScope: StoreScope.UNSCOPED, storeScopeDetail: 'reached: put metadata/identity/', identityStorage: IdentityStorage.DISK, resultsScope: ResultsScope.EVERY_NAMESPACE }));
+	expect(refused?.serves).toEqual({ word: 'No identity', mark: 'mark-tri', detail: 'not confirmed scoped' });
+	expect(refused?.store).toEqual({ word: 'Store unscoped', mark: 'mark-tri', detail: 'reached: put metadata/identity/' });
+	expect(refused?.storage).toBe('tokens on disk');
+	expect(refused?.results).toBe('results of every namespace');
+	const old = orkerIdentity(create(OrkerSchema, { orkerId: 'o' }));
+	expect(old?.store).toEqual({ word: 'Store not checked', mark: 'mark-dotted', detail: '' });
+	expect(old?.serves).toEqual({ word: 'Identity not reported', mark: 'mark-hollow', detail: '' });
+	expect(old?.storage).toBe('');
+	expect(old?.results).toBe('');
+	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', storeScope: StoreScope.UNKNOWN, storeScopeDetail: 'AccessDenied?' }))?.store.word).toBe('Store scope unclear');
+	// An Orker that could not be asked says nothing about identity.
+	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', unavailableReason: 'deadline' }))).toBeNull();
+});
+
+test('providerDeclaration shows the type as given, and an image provider’s digest and contracts', async () => {
+	const { providerDeclaration } = await import('../src/lib/orkers');
+	const { ProviderInfoSchema } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'aws', type: 'aws' }))).toBe('aws');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'kv', type: 'image', imageDigest: 'sha256:ab', contracts: [1] }))).toBe('image sha256:ab, contracts 1');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x', type: 'gcp' }))).toBe('gcp');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x' }))).toBe('(no type)');
+});
+
+test('providerDeclaration adds an aws provider’s session tags and a vault provider’s write mounts; providerLastCall says what its last call did', async () => {
+	const { providerDeclaration, providerLastCall } = await import('../src/lib/orkers');
+	const { AwsSessionTagsSchema, ProviderInfoSchema, ProviderResultSchema, VaultWriteMountSchema } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	const aws = create(ProviderInfoSchema, { name: 'aws', type: 'aws', awsSessionTags: create(AwsSessionTagsSchema, { enabled: true, keys: ['run', 'task'], transitive: ['run'] }) });
+	expect(providerDeclaration(aws)).toBe('aws, session tags run, task (transitive run)');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'aws', type: 'aws', awsSessionTags: create(AwsSessionTagsSchema, { enabled: false }) }))).toBe('aws, no session tags');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'v', type: 'vault', vaultWriteMounts: [create(VaultWriteMountSchema, { mount: 'pki', kind: 'pki' })] }))).toBe('vault, writes pki (pki)');
+	const at = timestampFromDate(new Date('2026-12-02T10:00:00Z'));
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a', lastResult: create(ProviderResultSchema, { at, ok: true }) }))).toBe('last call: ok at 2026-12-02 10:00 UTC');
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a', lastResult: create(ProviderResultSchema, { at, ok: false, code: '403' }) }))).toBe('last call: failed (403) at 2026-12-02 10:00 UTC');
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a' }))).toBe('');
 });

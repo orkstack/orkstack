@@ -30,6 +30,8 @@
 	import type { AwaitSpec } from '#lib/gen/orkstack/v1/orkflow_pb.ts';
 	import type { TaskAwait } from '#lib/gen/orkstack/v1/run_pb.ts';
 	import Principal from './Principal.svelte';
+	import AwaitRecordLines from './AwaitRecordLines.svelte';
+	import { resolveWords } from '#lib/awaitRecord.ts';
 
 	interface Props {
 		runId: string;
@@ -84,6 +86,8 @@
 	let busy = $state(false);
 	let error = $state('');
 	let delivered = $state<'' | 'delivered' | 'repeat'>('');
+	// What a run whose results the engine records did with the answer, beyond delivered.
+	let accepted = $state('');
 
 	const hasSchema = $derived(Object.keys(spec?.schema ?? {}).length > 0);
 
@@ -142,6 +146,7 @@
 	);
 
 	async function submitResolve() {
+		accepted = '';
 		const values = valuesToSend();
 		if ('error' in values) {
 			error = values.error;
@@ -157,6 +162,7 @@
 				valuesJson: values.value
 			});
 			delivered = res.repeat ? 'repeat' : 'delivered';
+			accepted = resolveWords(res);
 			dialog = null;
 		} catch (err) {
 			error = errorMessage(err);
@@ -166,6 +172,7 @@
 	}
 
 	async function submitReject() {
+		accepted = '';
 		busy = true;
 		error = '';
 		try {
@@ -177,6 +184,7 @@
 				reason: reason.trim()
 			});
 			delivered = res.repeat ? 'repeat' : 'delivered';
+			accepted = resolveWords(res);
 			dialog = null;
 		} catch (err) {
 			error = errorMessage(err);
@@ -246,6 +254,8 @@
 			</div>
 		{/if}
 	</dl>
+	<AwaitRecordLines {runId} {namespace} taskId={task.id} status={task.status} {deadline} {now} />
+	{#if accepted}<p class="mt-2 text-xs font-medium text-ink-secondary" role="status" data-testid="task-{task.id}-await-accepted">{accepted}</p>{/if}
 	{#if delivered && awaiting}
 		<p class="mt-2 text-xs font-medium text-ink-secondary" data-testid="task-{task.id}-await-delivered">
 			{delivered === 'repeat'

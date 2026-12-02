@@ -57,17 +57,25 @@ var (
 
 // Subject is what a task's token is issued for. Owner is set only for a
 // shared Orkflow, the namespace that owns it; Grant only for a grant's
-// login.
+// login. EventSource is set, and Owner, Orkflow and Task are not, for an
+// event source's instance, which is issued for its source.
 type Subject struct {
-	Namespace string
-	Owner     string
-	Orkflow   string
-	Task      string
-	Grant     string
+	Namespace   string
+	Owner       string
+	Orkflow     string
+	Task        string
+	Grant       string
+	EventSource string
 }
 
 func (s Subject) check() error {
 	parts := []struct{ what, value string }{{"namespace", s.Namespace}, {"orkflow", s.Orkflow}, {"task", s.Task}}
+	if s.EventSource != "" {
+		if s.Owner != "" || s.Orkflow != "" || s.Task != "" {
+			return errors.New("an event source's subject names no Orkflow and no task")
+		}
+		parts = []struct{ what, value string }{{"namespace", s.Namespace}, {"event source", s.EventSource}}
+	}
 	if s.Owner != "" {
 		parts = append(parts, struct{ what, value string }{"owner", s.Owner})
 	}
@@ -94,6 +102,9 @@ func (s Subject) Ork() (string, error) {
 		orkflow = s.Owner + "/" + s.Orkflow
 	}
 	out := "ork:namespace:" + s.Namespace + ":orkflow:" + orkflow + ":task:" + s.Task
+	if s.EventSource != "" {
+		out = "ork:namespace:" + s.Namespace + ":event-source:" + s.EventSource
+	}
 	if s.Grant != "" {
 		out += ":grant:" + s.Grant
 	}
@@ -112,12 +123,14 @@ func (s Subject) SPIFFEID(trustDomain string) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString(spiffeScheme + trustDomain + "/ork/ns/" + s.Namespace)
-	if s.Owner != "" {
-		b.WriteString("/shared/" + s.Owner + "/" + s.Orkflow)
-	} else {
-		b.WriteString("/orkflow/" + s.Orkflow)
+	switch {
+	case s.EventSource != "":
+		b.WriteString("/event-source/" + s.EventSource)
+	case s.Owner != "":
+		b.WriteString("/shared/" + s.Owner + "/" + s.Orkflow + "/task/" + s.Task)
+	default:
+		b.WriteString("/orkflow/" + s.Orkflow + "/task/" + s.Task)
 	}
-	b.WriteString("/task/" + s.Task)
 	if s.Grant != "" {
 		b.WriteString("/grant/" + s.Grant)
 	}
@@ -151,6 +164,8 @@ func ParseSPIFFEID(id string) (Subject, string, error) {
 		s, seg = Subject{Namespace: seg[2], Orkflow: seg[4], Task: seg[6]}, seg[7:]
 	case len(seg) >= 8 && seg[0] == "ork" && seg[1] == "ns" && seg[3] == "shared" && seg[6] == "task":
 		s, seg = Subject{Namespace: seg[2], Owner: seg[4], Orkflow: seg[5], Task: seg[7]}, seg[8:]
+	case len(seg) >= 5 && seg[0] == "ork" && seg[1] == "ns" && seg[3] == "event-source":
+		s, seg = Subject{Namespace: seg[2], EventSource: seg[4]}, seg[5:]
 	default:
 		return Subject{}, "", fmt.Errorf("%q is not an OrkStack task's SPIFFE ID", id)
 	}

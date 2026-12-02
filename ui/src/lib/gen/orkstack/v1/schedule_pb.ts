@@ -272,14 +272,18 @@ export type Schedule = Message<"orkstack.v1.Schedule"> & {
   unavailableReason: string;
 
   /**
-   * created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * created_by is output only: the schedule's binder, the principal recorded
+   * with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a
+   * schedule runs as"), never the caller of the read. Empty when the record
+   * cannot be read, holds no entry for it, or names nobody.
    *
    * @generated from field: string created_by = 19;
    */
   createdBy: string;
 
   /**
-   * created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * created_by_verified is output only: whether OrkStack verified the binder,
+   * as the record says; false for a binder a gateway asserted.
    *
    * @generated from field: bool created_by_verified = 20;
    */

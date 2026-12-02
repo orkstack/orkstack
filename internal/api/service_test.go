@@ -41,7 +41,11 @@ type fakeStarter struct {
 	// what every CancelRun returns.
 	cancelRequests []engine.CancelRequest
 	cancelErr      error
-	err            error
+	// cancelErrFor is what CancelRun returns for one run, before cancelErr.
+	cancelErrFor map[string]error
+	// onCancel, when set, runs first in every CancelRun, outside the lock.
+	onCancel func(runID string)
+	err      error
 	// signals is every resolution delivered, in order, and signalErr makes
 	// delivery fail. onSignal, when set, runs inside the delivery — what a
 	// test uses to observe ordering against the store.
@@ -165,9 +169,18 @@ func (f *fakeStarter) StartRun(
 
 func (f *fakeStarter) CancelRun(_ context.Context, runID string, request engine.CancelRequest) error {
 	f.mu.Lock()
+	hook := f.onCancel
+	f.mu.Unlock()
+	if hook != nil {
+		hook(runID)
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.canceled = append(f.canceled, runID)
 	f.cancelRequests = append(f.cancelRequests, request)
+	if err, ok := f.cancelErrFor[runID]; ok {
+		return err
+	}
 	return f.cancelErr
 }
 

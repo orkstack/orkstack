@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -207,6 +208,10 @@ func OpenContainerAnswer(pid int, path string) (*AnswerDir, error) {
 	// through it.
 	root, err := unix.Open(fmt.Sprintf("/proc/%d/root", pid), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
+		if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+			// The kernel's ptrace read check refused: say what it weighed.
+			return nil, fmt.Errorf("servicehost: open the root of %d: %w (%s)", pid, err, accessFacts(pid))
+		}
 		return nil, fmt.Errorf("servicehost: open the root of %d: %w", pid, err)
 	}
 	fd, err := unix.Openat2(root, strings.TrimPrefix(path, "/"), &unix.OpenHow{
@@ -227,4 +232,36 @@ func OpenContainerAnswer(pid int, path string) (*AnswerDir, error) {
 		return nil, errors.New("servicehost: the answer mount is not a memory filesystem")
 	}
 	return NewAnswerDir(fd)
+}
+
+// accessFacts is what the kernel weighs when it lets this process read
+// another's root: both processes' ids, and the target's no-new-privileges,
+// capabilities and security label, from files any process may read. It
+// holds no secret.
+func accessFacts(pid int) string {
+	facts := []string{fmt.Sprintf("this process uid=%d euid=%d gid=%d egid=%d", unix.Getuid(), unix.Geteuid(), unix.Getgid(), unix.Getegid())}
+	if status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid)); err == nil {
+		for _, line := range strings.Split(string(status), "\n") {
+			for _, key := range []string{"Name:", "State:", "Uid:", "Gid:", "NoNewPrivs:", "CapEff:", "CapPrm:"} {
+				if strings.HasPrefix(line, key) {
+					facts = append(facts, "target "+strings.Join(strings.Fields(line), " "))
+				}
+			}
+		}
+	} else {
+		facts = append(facts, "target status unreadable: "+err.Error())
+	}
+	for _, attr := range []string{"attr/apparmor/current", "attr/current"} {
+		if label, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", pid, attr)); err == nil {
+			facts = append(facts, "target label "+strings.TrimSpace(string(label)))
+			break
+		}
+	}
+	if label, err := os.ReadFile("/proc/self/attr/current"); err == nil {
+		facts = append(facts, "this process label "+strings.TrimSpace(string(label)))
+	}
+	if scope, err := os.ReadFile("/proc/sys/kernel/yama/ptrace_scope"); err == nil {
+		facts = append(facts, "yama ptrace_scope "+strings.TrimSpace(string(scope)))
+	}
+	return strings.Join(facts, "; ")
 }

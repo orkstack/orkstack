@@ -71,8 +71,9 @@ tasks:
 		t.Fatalf("follows = %+v", a.Follows)
 	}
 	wf.DefinitionDigest = "md5:x"
-	if _, err := api.AdmissionTemplate(common, wf, &engine.RunPlan{}, identity.DefaultAttemptsMax); connect.CodeOf(err) != connect.CodeInternal {
-		t.Fatalf("a definition with no SHA-256 digest: %v, want an internal error", err)
+	if _, err := api.AdmissionTemplate(common, wf, &engine.RunPlan{}, identity.DefaultAttemptsMax); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "IDENTITY_NOT_ADMISSIBLE") {
+		t.Fatalf("a definition with no SHA-256 digest: %v, want IDENTITY_NOT_ADMISSIBLE", err)
 	}
 	wf.DefinitionDigest = digest
 	// A task holding an identity whose attempts would pass identity.attempts.max.

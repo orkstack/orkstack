@@ -148,7 +148,11 @@
 			return;
 		}
 		const remembered = rememberedNamespace();
-		if (remembered === null) {
+		// A browser that remembers `default` is shown what a bare URL shows:
+		// nothing to re-read, so no navigation either. One would race a shallow
+		// write the page makes meanwhile (a task chosen on the run page), and
+		// replace the address with this effect's bare URL, dropping it.
+		if (remembered === null || remembered === DEFAULT_NAMESPACE) {
 			// page.state is read untracked: replaceState gives the page a new
 			// state object, and a shallow write leaves page.url bare, so an
 			// effect that tracked it would write again, endlessly.

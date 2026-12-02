@@ -251,6 +251,11 @@ Treat the OCI Activity Contract as a versioned ABI. Do not communicate required
 platform state through environment variables. The stable `idempotencyKey` must
 remain unchanged across retries of one logical activity.
 
+A provider image is a service of the provider profile of the Orker Service
+Contract (§3.4), for an image that issues credentials or reads secrets for
+one attempt: one container an operation, files in, files out and an exit, no
+SDK, the same sandbox. It is public, and a fixture in Bash is held to it.
+
 ### 3.1 Files, values, and artifacts
 
 The activity receives its inputs through files and writes its results to files.
@@ -268,7 +273,7 @@ was submitted, and it has none of YAML's silent coercions (`no`, `on`,
 octal-looking numbers). Documents a person authors — an Orkflow, an automation
 document, an activity interface — stay YAML, and each begins with
 `apiVersion: orkstack/v1` and its `kind:` (`Orkflow`, `Automation`,
-`ActivityInterface`, `EventSource`, `ServiceInterface`). Inside one, runtime data is written as YAML
+`ActivityInterface`, `EventSource`, `ServiceInterface`, `Access`). Inside one, runtime data is written as YAML
 too — a task's `with:` (an http `body:`, jq `vars:`), an Orkflow's `inputs:`
 defaults, an await's `schema:`, a schedule's `input:`, an activity
 interface's `required:` and `default:` — and becomes JSON only
@@ -1094,6 +1099,25 @@ internal never appears on any of those surfaces.
   surface may present an asserted principal as a verified one. A force
   cancel's principal is shown from the signed record of that cancel, and as
   verified only when that record says so and verifies.
+- **Sign-in** means one browser's or one `orkctl`'s authenticated state
+  with OrkStack, begun at an identity provider and ended by signing out, by
+  expiry or by an admin. (Unrelated to **session**, which stays internal.)
+- **Trusted issuer** means an operator-declared issuer of JWTs
+  (`ORK_AUTH_ISSUERS`) whose tokens OrkStack verifies: an identity provider
+  for people, or a platform that issues tokens to services.
+- **Service account** means a principal for a program, defined in the
+  access document with public keys only.
+- **Permission** means one thing a caller may be allowed to do
+  (`run.submit`), from a closed catalogue in which every RPC has one.
+  **Role** means a named set of permissions, built in or custom.
+  **Binding** means a role given to subjects at a **scope**: the
+  deployment, a namespace, one Orkflow, or a pool.
+- **Access document** means the stored roles, bindings and service
+  accounts, and the authored YAML (`kind: Access`) that declares them.
+- **Task identity** means a short-lived signed token OrkStack issues to
+  one attempt of a task that declares one (`identities:`), naming its
+  namespace, Orkflow, task and run. The **issuer** is the URL
+  (`identity.issuer`) relying parties fetch its public keys from.
 - **Force cancel** means an operator's cancel that ends a run by Temporal
   termination only after an ordinary cancel and a stated grace (at least the
   run's longest task cancellation grace plus 30 seconds) in which the run
@@ -1229,6 +1253,11 @@ internal never appears on any of those surfaces.
   instances. No user-facing surface names either: a user sees a source, its
   instances and the Orker each runs on.
 
+A run's admission record is an internal word, as a queue is: no user-facing
+surface names it except the reason a mint is refused for want of one. So is
+"binder": user-facing text says who last saved a schedule, a trigger or an
+event source.
+
 The Temporal mechanisms behind these words are internal, exactly as a queue is
 internal to a pool: no CLI string, UI string, HTTP body, client-rendered proto
 comment or error message names a task queue, session, source channel, source workflow, Worker Deployment
@@ -1357,7 +1386,17 @@ an awaited task takes, and whether one that reached its deadline was answered
 in time; what a composed task's values are; and whether a child run that
 finished may report its outputs. Temporal still decides that a run is open,
 that a task was started and when a deadline passed. No audit record is among
-them. The object-index markers and the cleanup and GC
+them. An event source's admission record is a stated exception too: one
+immutable object, written create-only by an engine under the prefix only
+engines write, keyed by the source's spec digest and the save it was written
+for, before that spec can be scheduled. It is read for two decisions and no
+other: whether an instance may be given a credential, and whether the grants,
+audiences and writer it names still stand. It never alone decides whether a
+source runs: a source is paused only by its own workflow's check, which
+compares the record's table, writer's binding and grants with the access
+document and the namespace's identity policy as they are then, and a record
+that cannot be read is a wait, never a refusal, until the source's
+`judgment_pause_max`. The object-index markers and the cleanup and GC
 records are the one exception: the artifact GC reads them, with the run's
 archive body and the cluster's index of runs, to decide a delete, and nothing
 else decides from them. The run-objects list is not write-once: `PutRun`
@@ -1637,6 +1676,11 @@ and activity timeout. Keep the Bash, Go, and Python fixtures under
 `test/fixtures/`; the Bash fixture is mandatory. If Bash needs an SDK, the
 architecture has failed.
 
+For a provider image, `orkctl service test --profile provider` runs each
+operation its interface declares with a token made for the test. The Bash,
+Go and Python provider fixtures live under `test/fixtures/` beside the
+activity fixtures, and the Bash one is mandatory.
+
 `orkctl service test my-image` does the same for a service image: it runs
 the image through the code an Orker hosts services with, plays the Orker's
 side, and checks the labels, the status, what the image writes and how, a
@@ -1911,8 +1955,17 @@ includes:
   once;
 - one trace id across a tree, a continuation and a fire; trust setting off → new
   trace + link;
+- a provider unreachable when a credential is due for refresh: the task
+  keeps running on what it holds; back before expiry, nothing fails; past
+  it, a required credential's container is stopped and the attempt fails
+  `CREDENTIAL_REFRESH_FAILED`, never silently; a provider that refuses
+  stops it, once its refusal is confirmed, with the refusal's own reason;
 - a task that outlives its provider's session length keeps a valid
   credential throughout, and no credential is obtained from another;
+- a provider image that hangs, exits without an answer, or breaks its
+  contract: the attempt waits and asks again, or fails
+  `PROVIDER_CONTRACT_VIOLATION` once; no helper container outlives its
+  Orker's next boot;
 - a force cancel of a run for which a holder of the cluster's Write
   first started a workflow of its own under a force cancel's name, and
   one started on the cluster with a decision no engine signed: the
@@ -2564,6 +2617,7 @@ internal/jwt/          The rules OrkStack holds a JWT to, on top of go-jose: alg
 internal/authz/        The one decision whether an Orkflow may compose another namespace's (shared_with)
 internal/identity/     Task identity: the issuer and its signing keys, what engines sign for each other, and the rules of the identity records
 internal/temporalconn/ How ork and orker secure their connection to Temporal
+internal/provider/     Credential and secret providers: the one interface, the closed registry of types (aws, vault, image), and the host of a provider image
 internal/evidence/     Run evidence bundle format, writer, and offline verifier
 internal/schemas/      JSON Schemas of the authored documents, generated from the parsers' key tables
 internal/testsupport/  Test-only helpers shared by suites
@@ -2599,6 +2653,7 @@ deploy/                The development stack (Temporal, object storage, registry
 examples/              Example Orkflows, automation documents, and custom images
 docs/                  Reference material (indexed in README.md; `CLI.md` is generated)
 test/                  Activity and service contract fixtures and test-only helper tools
+test/tools/temporal-authz/  A separate Go module (go.temporal.io/server v1.32.0): a Temporal server with an authorizer, for tests only, proving OrkStack against a Temporal that enforces authorization
 scripts/               Development helpers (`make up`, `make reset`) and the proof harness
                        (`proof.sh`, the gate lists)
 .github/               CI: fast check, sharded merge gate, title check, nightly, release
@@ -2688,6 +2743,18 @@ Do not build:
 - a multi-cloud abstraction framework;
 - PostgreSQL, MySQL, Redis, Kafka, NATS, RabbitMQ, Elasticsearch, ZooKeeper,
   etcd, SQLite, or another required durable system.
+
+Credential and secret providers (§6) are not a plugin framework. A
+provider is one of a closed set of types compiled into `ork` and `orker`
+behind one interface (`internal/provider`), or a **provider image**: an
+OCI image the deployment's configuration names by digest, which an Orker
+runs in the activity sandbox, one operation at a time, under the
+provider profile of the Orker Service Contract
+(`docs/PROVIDER_CONTRACT.md`). A deployment selects among them by
+configuration. No code is loaded into `ork` or `orker`, no command runs on
+a host, no network protocol joins an Orker and a provider, and nothing
+registers a third party's provider: a provider image is chosen by the
+operator alone, and a namespace, an Orkflow or a task can name none.
 
 A broker is supported by a source image, never by code in `ork` or `orker`:
 neither links a broker's client library. A source image is an OCI image

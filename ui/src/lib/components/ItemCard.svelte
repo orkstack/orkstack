@@ -187,7 +187,7 @@
 			{#if used}
 				<div>
 					<dt>Used</dt>
-					<dd data-testid="{prefix}-used" data-tip={used.tip}>{used.used}{#if used.oom}<span class="insp-oom"> · stopped at its memory limit</span>{/if}<span class="sr">{`. ${used.tip}`}</span></dd>
+					<dd data-testid="{prefix}-used" data-tip={used.tip}>{used.used}{#if used.oom}<span class="insp-oom"> · stopped at its memory limit</span>{:else if used.oomUnknown}<span class="insp-stale"> · whether it was stopped at its memory limit is unknown</span>{/if}<span class="sr">{`. ${used.tip}`}</span></dd>
 				</div>
 				{#if used.used === UNSET}
 					<!-- Why nothing was measured, said in words, never only in a tip. -->

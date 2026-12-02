@@ -102,7 +102,7 @@ func (v *ResumeVerifier) VerifyRecorded(ctx context.Context, in ResumePlanInput,
 	if recorded != nil {
 		ask := ResumeRecordsAsk{Definition: in.Definition, Base: in.Base, AdmissionSHA256: recorded.AdmissionSHA256,
 			Resumes: recorded.Resumes, End: recorded.End, Spacings: recorded.Spacings, ReadTimeout: recorded.ReadTimeout,
-			Children: recorded.Children, ForceCanceled: in.Class == ResumeBaseForceCanceled}
+			Children: recorded.Children, ForceCanceled: in.Class.Unfinished()}
 		var err error
 		if records, err = ReadResumeRecords(ctx, recorded.Store, ask); err != nil {
 			return ResumeVerification{}, fmt.Errorf("engine: verify a resume: %w", err)

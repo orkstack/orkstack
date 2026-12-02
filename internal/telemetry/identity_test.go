@@ -85,3 +85,24 @@ func TestIdentityMetrics_CountCommits(t *testing.T) {
 	must.OK(t, err)
 	off.Committed("granted")
 }
+
+// TestIdentityMetrics_CountRevokeRelays: each relay of a revoke is counted
+// under its outcome, one outside the closed set as "other".
+func TestIdentityMetrics_CountRevokeRelays(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	m, err := NewIdentityMetrics(&Providers{Meter: mp})
+	must.OK(t, err)
+	m.RevokeRelayed("relayed")
+	m.RevokeRelayed("failed")
+	m.RevokeRelayed("lost")
+	got := map[string]float64{}
+	for _, p := range metricPoints(t, reader)["ork.identity.revoke_relay"] {
+		outcome, _ := p.attrs.Value("outcome")
+		got[outcome.AsString()] += p.value
+	}
+	if got["relayed"] != 1 || got["failed"] != 1 || got["other"] != 1 {
+		t.Fatalf("relays = %v", got)
+	}
+}

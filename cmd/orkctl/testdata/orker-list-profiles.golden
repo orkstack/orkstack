@@ -1,10 +1,10 @@
-ORKER        POOL   BUILD  STATE                                 TASKS  PINS  PROFILES                             CAPACITY  RESERVED  LAST SEEN
-orker-none   build  -      ready                                 0      -     -                                    -         -         2026-09-22T09:14:02Z
-orker-both   gpu    -      cordoned (operator; profile drifted)  0      -     a100 (gpu; drifted)                  -         -         2026-09-22T09:14:02Z
-orker-drift  gpu    -      cordoned (profile drifted)            0      -     a100 (gpu; drifted), fpga (devices)  -         -         2026-09-22T09:14:02Z
-orker-ok     gpu    -      ready                                 1      -     a100 (gpu), fpga:2 +acc 1 (devices)  -         -         2026-09-22T09:14:02Z
-orker-out    gpu    -      cordoned (profile out of service)     0      -     fpga (devices; out of service)       -         -         2026-09-22T09:14:02Z
-orker-wait   gpu    -      cordoned (profile unavailable)        0      -     fpga (devices; unavailable)          -         -         2026-09-22T09:14:02Z
+ORKER        POOL   BUILD  STATE                                 CREDENTIAL  TASKS  PINS  PROFILES                             CAPACITY  RESERVED  LAST SEEN             PRINCIPAL
+orker-none   build  -      ready                                 unknown     0      -     -                                    -         -         2026-09-22T09:14:02Z  -
+orker-both   gpu    -      cordoned (operator; profile drifted)  unknown     0      -     a100 (gpu; drifted)                  -         -         2026-09-22T09:14:02Z  -
+orker-drift  gpu    -      cordoned (profile drifted)            unknown     0      -     a100 (gpu; drifted), fpga (devices)  -         -         2026-09-22T09:14:02Z  -
+orker-ok     gpu    -      ready                                 unknown     1      -     a100 (gpu), fpga:2 +acc 1 (devices)  -         -         2026-09-22T09:14:02Z  -
+orker-out    gpu    -      cordoned (profile out of service)     unknown     0      -     fpga (devices; out of service)       -         -         2026-09-22T09:14:02Z  -
+orker-wait   gpu    -      cordoned (profile unavailable)        unknown     0      -     fpga (devices; unavailable)          -         -         2026-09-22T09:14:02Z  -
 
 1 orker is cordoned and is accepting no new work:
   orker-both: "patching", since 2026-09-22T08:52:10Z

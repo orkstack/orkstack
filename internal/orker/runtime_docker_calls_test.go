@@ -108,7 +108,9 @@ case "$1" in
     touch "$S/present"; exit 0 ;;
   inspect)
     case "$3" in
-      *OOMKilled*) if [ -e "$S/oom" ]; then echo true; else echo false; fi ;;
+      *OOMKilled*)
+        if [ -e "$S/oomrefused" ]; then echo "Error response from daemon: inspect is forbidden here" >&2; exit 1; fi
+        if [ -e "$S/oom" ]; then echo true; else echo false; fi ;;
       *StoppedByUser*)
         if [ -e "$S/stoppedbyuserfail" ]; then echo "Error: no such container" >&2; exit 125; fi
         if [ -e "$S/stoppedbyuser" ]; then echo true; else echo false; fi ;;
@@ -117,6 +119,15 @@ case "$1" in
         if [ -e "$S/createdat" ]; then cat "$S/createdat"; exit 0; fi
         skew=0; if [ -e "$S/daemonskew" ]; then skew=$(cat "$S/daemonskew"); fi
         date -u -d "@$(( $(date +%s) + skew ))" '+"%Y-%m-%dT%H:%M:%SZ"' ;;
+      container)
+        case "$5" in *Networks*)
+          if [ -e "$S/addrrefused" ]; then echo "Error response from daemon: inspect is forbidden here" >&2; exit 1; fi
+          echo '{"bridge":{"NetworkID":"n1","IPAddress":"172.17.0.2"}}'; exit 0 ;;
+        esac
+        if [ -e "$S/pidgone" ]; then echo "Error response from daemon: No such container: $6" >&2; exit 1; fi
+        if [ -e "$S/pidgonepodman" ]; then echo "Error: no such container $6" >&2; exit 125; fi
+        if [ -e "$S/pidunreachable" ]; then echo "Cannot connect to the Docker daemon" >&2; exit 1; fi
+        if [ -e "$S/pid" ]; then cat "$S/pid"; else echo 42; fi ;;
       *) if [ -e "$S/state" ]; then cat "$S/state"; elif [ -e "$S/created" ]; then echo created; else echo running; fi ;;
     esac ;;
   create)
@@ -129,6 +140,38 @@ case "$1" in
     if [ "$3" = TERM ] && [ -e "$S/termrefused" ]; then echo "Error response from daemon: cannot kill container: permission denied" >&2; exit 1; fi
     if [ "$3" = TERM ] && [ -e "$S/sigout" ] && [ ! -e "$S/deaf" ]; then echo heard > "$(cat "$S/sigout")/probe-heard-term"; fi
     exit 0 ;;
+  network)
+    case "$2" in
+      create)
+        if [ -e "$S/netcreaterefused" ]; then echo "Error response from daemon: the network plugin refused" >&2; exit 1; fi
+        echo 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef; exit 0 ;;
+      inspect)
+        if [ -e "$S/netinspectrefused" ]; then echo "Error response from daemon: inspect is forbidden here" >&2; exit 1; fi
+        echo '{"com.docker.network.bridge.enable_icc":"false","com.docker.network.bridge.name":"orksvc0"}|false|false'; exit 0 ;;
+      rm)
+        if [ -e "$S/netrmrefused" ]; then echo "Error response from daemon: error while removing network: network has active endpoints" >&2; exit 1; fi
+        if [ -e "$S/netrmgone" ]; then echo "Error response from daemon: network $3 not found" >&2; exit 1; fi
+        if [ -e "$S/netrmgonepodman" ]; then echo "Error: unable to find network with name or ID $3: network not found" >&2; exit 125; fi
+        if [ -e "$S/netrmplugin" ]; then echo "Error response from daemon: error while removing network ork-svc: endpoint sandbox not found" >&2; exit 1; fi
+        exit 0 ;;
+      ls)
+        if [ -e "$S/netlsrefused" ]; then echo "Error response from daemon: listing is forbidden here" >&2; exit 1; fi
+        exit 0 ;;
+    esac ;;
+  volume)
+    case "$2" in
+      create)
+        if [ -e "$S/volcreaterefused" ]; then echo "Error response from daemon: create volume: the driver refused" >&2; exit 1; fi
+        exit 0 ;;
+      inspect) echo "Error: no such volume" >&2; exit 1 ;;
+      ls)
+        if [ -e "$S/vollsrefused" ]; then echo "Error response from daemon: listing volumes is forbidden here" >&2; exit 1; fi
+        exit 0 ;;
+      rm)
+        if [ -e "$S/volrmrefused" ]; then echo "Error response from daemon: remove volume: volume is in use" >&2; exit 1; fi
+        if [ -e "$S/volrmgone" ]; then echo "Error response from daemon: get $3: no such volume" >&2; exit 1; fi
+        exit 0 ;;
+    esac ;;
   start) if [ -e "$S/startquick" ]; then exit 0; fi; sleep 5 ;;
   events)
     echo $$ > "$S/eventspid"
@@ -362,8 +405,24 @@ func TestDockerRuntime_WaitInspectsOOMOnlyForANonZeroExit(t *testing.T) {
 	}
 	fake.set("exitcode", "137\n")
 	status, err = runtime.Wait(context.Background(), "c-oom")
-	if err != nil || status.Code != 137 || !status.OOMKilled {
+	if err != nil || status.Code != 137 || !status.OOMKilled || status.OOMUnknown != "" {
 		t.Fatalf("Wait = %+v, %v; want 137 OOMKilled", status, err)
+	}
+}
+
+// TestDockerRuntime_ARefusedOOMInspectIsUnknown: an OOM inspect the daemon
+// refuses says nothing of the container: the status is not "not killed for
+// memory" but unknown, with the daemon's words, and the exit code stands.
+func TestDockerRuntime_ARefusedOOMInspectIsUnknown(t *testing.T) {
+	fake := newCountingDocker(t)
+	fake.set("oomrefused", "")
+	fake.set("exitcode", "137\n")
+	status, err := (&DockerRuntime{Bin: fake.bin}).Wait(context.Background(), "c-oom")
+	if err != nil || status.Code != 137 || status.OOMKilled {
+		t.Fatalf("Wait = %+v, %v; want 137, not read as killed", status, err)
+	}
+	if !strings.Contains(status.OOMUnknown, "inspect is forbidden here") {
+		t.Fatalf("OOMUnknown = %q; want the daemon's words", status.OOMUnknown)
 	}
 }
 

@@ -65,6 +65,13 @@ type Issuer struct {
 	JWKSURI      string
 	JWKSFile     string
 	Login        *Login
+	// Attests is the attestor whose own tokens this issuer's are, for
+	// Orkers alone (e63-design.md §3.3); empty for every other issuer.
+	// PodNamespaces are a kubernetes attestor's namespaces and
+	// SPIFFEIDPrefix a spiffe attestor's IDs.
+	Attests        Attestor
+	PodNamespaces  []string
+	SPIFFEIDPrefix string
 }
 
 // Login is an issuer's sign-in settings.
@@ -142,6 +149,9 @@ type issuerDocument struct {
 	JWKSURI              string               `yaml:"jwks_uri"`
 	JWKSFile             string               `yaml:"jwks_file"`
 	Login                *loginDocument       `yaml:"login"`
+	Attests              string               `yaml:"attests"`
+	PodNamespaces        []string             `yaml:"pod_namespaces"`
+	SPIFFEIDPrefix       string               `yaml:"spiffe_id_prefix"`
 }
 
 type loginDocument struct {
@@ -226,6 +236,9 @@ func validateIssuer(name string, d issuerDocument) (*Issuer, error) {
 	}
 	if i.UsernameClaim == "" {
 		i.UsernameClaim = "sub"
+	}
+	if d.Attests != "" {
+		i.MaxStale = MaxAttestingStale
 	}
 	if d.MaxStale != nil {
 		i.MaxStale = *d.MaxStale
@@ -321,6 +334,8 @@ func validateIssuer(name string, d issuerDocument) (*Issuer, error) {
 			fail("jwks_uri must be an https URL")
 		}
 	}
+
+	validateAttests(i, d, issURL, urlErr, fail)
 
 	if d.Login != nil {
 		login, err := validateLogin(d.Login)

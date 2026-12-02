@@ -215,10 +215,14 @@ message Schedule {
   // to return.
   string unavailable_reason = 18;
 
-  // created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // created_by is output only: the schedule's binder, the principal recorded
+  // with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a
+  // schedule runs as"), never the caller of the read. Empty when the record
+  // cannot be read, holds no entry for it, or names nobody.
   string created_by = 19;
 
-  // created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // created_by_verified is output only: whether OrkStack verified the binder,
+  // as the record says; false for a binder a gateway asserted.
   bool created_by_verified = 20;
 
   // overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch).

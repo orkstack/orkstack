@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -362,5 +363,48 @@ func TestRetentionPolicy_WithNoControllerAnswersUnimplemented(t *testing.T) {
 			MaxRunRetention: durationpb.New(time.Hour),
 		})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Errorf("UpdateRetentionPolicy code = %v, want Unimplemented", connect.CodeOf(err))
+	}
+}
+
+// Where OrkStack does not administer the namespace, a maximum the cluster's
+// retention could not hold is FailedPrecondition, naming both numbers, and
+// nothing is written to the cluster.
+func TestUpdateRetentionPolicy_UnmanagedRefusesAMaximumTheClusterCannotHold(t *testing.T) {
+	admin := &fakeRetentionAdmin{current: 96 * time.Hour}
+	policies := &fakePolicyStore{policy: &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(72 * time.Hour)}}
+	ctrl := archive.NewRetentionController(policies, admin, "ork-main", 24*time.Hour, nil).Unmanaged()
+	svc := api.NewService(api.Config{Reader: &fakeReader{}, Retention: ctrl})
+
+	_, err := svc.UpdateRetentionPolicy(context.Background(),
+		connect.NewRequest(&orkstackv1.UpdateRetentionPolicyRequest{MaxRunRetention: durationpb.New(168 * time.Hour)}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("code = %v (%v), want FailedPrecondition", connect.CodeOf(err), err)
+	}
+	for _, part := range []string{"96h", "192h"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("error %q does not name %q", err, part)
+		}
+	}
+	if len(admin.writeRequests) != 0 {
+		t.Fatalf("wrote %v to the cluster, want nothing", admin.writeRequests)
+	}
+}
+
+// GetRetentionPolicy carries the archive sweep's warning about the cluster's
+// retention while it holds, and none otherwise.
+func TestGetRetentionPolicy_CarriesTheClusterRetentionWarning(t *testing.T) {
+	admin := &fakeRetentionAdmin{}
+	admin.current = 96 * time.Hour
+	policies := &fakePolicyStore{policy: &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(72 * time.Hour)}}
+	ctrl := archive.NewRetentionController(policies, admin, "ork-main", 24*time.Hour, nil)
+	warning := "The cluster keeps finished runs for 48h, and OrkStack needs at least 96h"
+	for _, want := range []string{warning, ""} {
+		svc := api.NewService(api.Config{Reader: &fakeReader{}, Retention: ctrl,
+			RetentionWarning: func() string { return want }})
+		resp, err := svc.GetRetentionPolicy(context.Background(), connect.NewRequest(&orkstackv1.GetRetentionPolicyRequest{}))
+		must.OKf(t, err, "GetRetentionPolicy")
+		if got := resp.Msg.GetClusterRetentionWarning(); got != want {
+			t.Fatalf("warning = %q, want %q", got, want)
+		}
 	}
 }

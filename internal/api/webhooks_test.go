@@ -395,3 +395,47 @@ func TestSubmitRun_AnnouncesARunThatNeverReachedTemporal(t *testing.T) {
 		t.Errorf("run error code = %q, want RUN_START_FAILED", payload.Run.Error.Code)
 	}
 }
+
+// endingLauncher is the cluster's one start per delivery id.
+type endingLauncher struct {
+	mu      sync.Mutex
+	started map[string]int
+}
+
+func (l *endingLauncher) Launch(_ context.Context, _ webhooks.Webhook, d webhooks.Delivery) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.started[d.ID]++
+	return nil
+}
+
+// TestWebhookNotifier_QueueEndingOnceAcrossSweeps: the ending the archive
+// sweep builds for a run that closed failed with none of its own is queued
+// as any RUN_FAILED is, under one id per subscription however many sweeps
+// queue it.
+func TestWebhookNotifier_QueueEndingOnceAcrossSweeps(t *testing.T) {
+	registry := webhooks.NewRegistry(webhooks.WithDestinationPolicy(webhooktest.LoopbackPolicy()))
+	if _, err := registry.Register(webhooks.Registration{URL: "https://a.example/hook"}); err != nil {
+		t.Fatal(err)
+	}
+	launcher := &endingLauncher{started: map[string]int{}}
+	notifier := api.NewWebhookNotifier(webhooks.NewNotifier(registry, nil, webhooks.NotifierOptions{Launcher: launcher}), nil)
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	event := &orkstackv1.Event{RunId: "ork-r", Sequence: 7, Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED,
+		Status: orkstackv1.Status_STATUS_FAILED, Timestamp: timestamppb.New(at)}
+	run := &orkstackv1.Run{Id: "ork-r", OrkflowName: "wf", Status: orkstackv1.Status_STATUS_FAILED}
+	for range 2 {
+		refused, err := notifier.QueueEnding(context.Background(), event, run)
+		if err != nil || refused != nil {
+			t.Fatalf("QueueEnding = %v, %v", refused, err)
+		}
+	}
+	if len(launcher.started) != 1 {
+		t.Fatalf("started %v, want one delivery, launched twice under one id", launcher.started)
+	}
+	for id, n := range launcher.started {
+		if n != 2 || !webhooks.ValidDeliveryID(id) {
+			t.Fatalf("delivery %s launched %d times, want a valid id launched twice", id, n)
+		}
+	}
+}

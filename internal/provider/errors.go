@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/orkstack/orkstack/internal/task"
 )
@@ -76,6 +77,43 @@ func (e *Error) Error() string {
 }
 
 func (e *Error) Unwrap() error { return e.Err }
+
+// SafeCode is what may be said of err beyond this process: its provider's
+// code when it has one of the shape a code may take, else its class. It is
+// never a message, a value or a path.
+func SafeCode(err error) string {
+	var pe *Error
+	if errors.As(err, &pe) && pe.Code != "" && codeShape.MatchString(pe.Code) {
+		return pe.Code
+	}
+	return ClassOf(err).String()
+}
+
+// ErrContractViolation is an answer that breaks its provider's contract: a
+// provider image's result.json that the profile does not admit
+// (docs/PROVIDER_CONTRACT.md, "What an exit means"). The provider returns
+// an *Error whose Err wraps it. At setup it ends the attempt
+// PROVIDER_CONTRACT_VIOLATION, not retried: the operator's image is wrong,
+// and no attempt on this deployment could differ. At a refresh it ends
+// nothing by itself: the answer is unusable, and the credential is asked for
+// no more.
+var ErrContractViolation = errors.New("provider: the answer breaks the provider's contract")
+
+// ErrUnusableAnswer is an answer a provider gave that cannot be used and
+// must not be asked for again in this attempt: a provider image's credential
+// that lives longer than its max_lifetime. The provider returns an *Error
+// whose Err wraps it and whose class is the refusal's. At setup it ends the
+// attempt by that class at once, never waiting to believe it: asking again
+// would issue another such credential. At a refresh it ends nothing by
+// itself: the answer is unusable, as a contract violation's is.
+var ErrUnusableAnswer = errors.New("provider: the answer cannot be used, and is not asked for again")
+
+// CallBounder is a Provider whose calls take their own bound rather than
+// the Orker's call timeout (a provider image's declared timeout, its
+// repeats included).
+type CallBounder interface {
+	CallTimeout() time.Duration
+}
 
 // ClassOf is the class of err. An error that is not an *Error, a context
 // deadline among them, is Unavailable: a provider that failed to classify

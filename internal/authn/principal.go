@@ -52,10 +52,20 @@ type Principal struct {
 	Claims  map[string]string // only the issuer's listed claims
 	Signin  string            // the sign-in's public id, for a cookie
 	OrkerID string            // the one Orker this credential names; empty otherwise
+	// Attestor is the attestor whose own token the credential was (an
+	// attesting issuer's, e63-design.md §3.3); empty for every other.
+	Attestor Attestor
+	// attestedSub is an attested token's sub, which its id no longer is
+	// alone (a pod's id carries its uid).
+	attestedSub string
 	// Expires is when the credential stops being valid; zero when it does
 	// not say. An open stream is closed then.
 	Expires time.Time
 }
+
+// AttestedSub is the sub of a principal verified through an attesting
+// issuer, without the pod uid its id carries; empty for any other.
+func (p *Principal) AttestedSub() string { return p.attestedSub }
 
 // UserID is a person's principal id: user:<issuer>:<username>.
 func UserID(issuer, username string) string { return "user:" + issuer + ":" + username }

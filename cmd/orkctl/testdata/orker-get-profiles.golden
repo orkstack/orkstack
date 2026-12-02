@@ -2,6 +2,8 @@ orker           orker-drift
 pool            gpu
 build           -
 state           cordoned (profile drifted)
+credential      unknown
+principal       -
 reason          -
 since           -
 profile a100    gpu, drifted, 1 of 3 usable units in use; 1 unhealthy

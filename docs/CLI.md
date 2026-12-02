@@ -23,7 +23,7 @@ a time.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -64,7 +64,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -90,7 +90,7 @@ It holds no pin, key id or revision: those are the store's.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -108,7 +108,7 @@ Inspect the activities this deployment can run
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -145,7 +145,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -176,7 +176,7 @@ never an Orker, and writes nothing.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -194,7 +194,7 @@ Author the with: interface an activity image declares
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -236,7 +236,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -276,7 +276,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -323,7 +323,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -340,7 +340,7 @@ Inspect the deployment: what it is made of, and what is serving it
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -358,7 +358,7 @@ Explain a decision, read the access document's history, and acknowledge a revisi
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -378,7 +378,7 @@ Acknowledge a revision written around the API, named by its number and digest as
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -396,7 +396,7 @@ Show what changed between two revisions
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -420,7 +420,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -441,7 +441,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -502,7 +502,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -525,7 +525,7 @@ configuration.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -558,7 +558,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -576,7 +576,7 @@ Show the authentication mode, the mode record and the engines that do not enforc
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -594,7 +594,7 @@ List, create, update and delete bindings
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -618,7 +618,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -636,7 +636,7 @@ Delete a binding
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -656,7 +656,7 @@ List the bindings, configuration's included: name, role, scope, subjects and whe
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -681,7 +681,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -699,7 +699,7 @@ Repair a concurrency limit's own record
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -742,7 +742,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -763,7 +763,7 @@ artifact bytes of retired runs during retention cleanup (docs/STORAGE.md,
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -796,7 +796,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -816,7 +816,7 @@ keys it signs with. Every answer is the answering engine's own.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -834,7 +834,7 @@ Read or export the issuer's documents
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -861,7 +861,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -883,7 +883,7 @@ engine last checked it before a key's first signature.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -901,7 +901,7 @@ List or retire the issuer's signing keys
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -924,7 +924,7 @@ polling now.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -964,7 +964,34 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin identity providers`
+
+List the providers each pool's Orkers declare
+
+providers shows, for each pool, every provider any of its live Orkers
+declares: its type, the Orkers that declare it, and whether an Orker that
+answered lacks it or declares it otherwise. Orkers that did not answer are
+listed apart. -j shows each Orker's own declaration.
+
+Flags:
+
+- `--pool STRING` — show this pool alone
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -988,7 +1015,7 @@ cosign:<key>`) and may never loosen it.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1010,7 +1037,7 @@ permitted, as before the policy existed.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1051,7 +1078,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1077,7 +1104,7 @@ replica took the request.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1095,7 +1122,7 @@ List the principals seen to sign in, and disable and enable principals
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1113,7 +1140,7 @@ Disable a principal, whatever it presents
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1131,7 +1158,7 @@ Enable a principal, whatever it presents
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1171,7 +1198,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1192,7 +1219,7 @@ restore holds the steps of a restore that only OrkStack can take
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1230,7 +1257,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1253,7 +1280,7 @@ inherits it.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1274,7 +1301,7 @@ answers the same.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1313,7 +1340,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1331,7 +1358,7 @@ List, show, create, update and delete roles
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1354,7 +1381,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1372,7 +1399,7 @@ Delete a custom role no binding names
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1390,7 +1417,7 @@ Show one role and its permissions
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1408,7 +1435,7 @@ List the built-in and custom roles
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1431,7 +1458,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1449,7 +1476,7 @@ List, show, create and delete service accounts and their keys
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1473,7 +1500,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1491,7 +1518,7 @@ Delete a service account
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1509,7 +1536,7 @@ Show a service account and its keys
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1527,7 +1554,7 @@ Add or remove a service account's key
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1549,7 +1576,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1567,7 +1594,7 @@ Remove a key, named by its thumbprint, from a service account
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1585,7 +1612,7 @@ List the service accounts
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1603,7 +1630,7 @@ Credentials for requests another tool makes
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1631,7 +1658,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1655,7 +1682,7 @@ from. Orkflows are created with orkctl orkflow create.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1709,7 +1736,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1737,7 +1764,7 @@ keeping its token or secret — and repeats that list on stderr.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1759,7 +1786,7 @@ whether the next run of a cached task runs its container.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1793,7 +1820,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1817,7 +1844,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1842,7 +1869,7 @@ unencrypted: never render a secret or personal data into one.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1860,7 +1887,7 @@ Show one key's holders and line
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1888,7 +1915,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1913,7 +1940,7 @@ as a release, and authenticated callers (or event_sources.allow_asserted).
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1955,7 +1982,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -1984,7 +2011,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2015,7 +2042,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2033,7 +2060,7 @@ Show an event source and its state
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2055,7 +2082,7 @@ first-party source images this release ships, which are none yet.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2090,7 +2117,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2120,7 +2147,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2142,7 +2169,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2179,7 +2206,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2211,7 +2238,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2232,7 +2259,36 @@ rebinds nor consents.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl event-source tokens`
+
+List the identity tokens an event source's instances were issued
+
+tokens lists one line a token each mint of the source's instances issued, fifty
+records a page, by instance, epoch and attempt and then in the order they were
+issued: the instance, its epoch and attempt, the identity, its audience and
+subject, the token's id and when it expires. No token is ever shown or kept.
+--page-token continues a listing.
+
+Flags:
+
+- `--instance INT32` — only this instance's, every epoch of it
+- `--page-token STRING` — continue a listing where its last page ended
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2276,7 +2332,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2306,7 +2362,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2324,7 +2380,7 @@ Forget the login to the server, and revoke its refresh token at the issuer
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2345,7 +2401,7 @@ may each hold an orkflow called "deploy" and never see each other's.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2387,7 +2443,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2416,7 +2472,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2437,7 +2493,70 @@ would act in — the --namespace flag, ORK_NAMESPACE, or the saved default.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl namespace identity`
+
+Read a namespace's identity policy history
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl namespace identity history`
+
+List the identity policy's revisions, newest first
+
+history lists every revision of the namespace's identity policy, newest
+first: who wrote it, verified or asserted, and when. A write that lost its
+race and an earlier namespace of the same name are never in it. With no
+argument it reads the namespace this command would act in.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl namespace identity revision`
+
+Show one revision of the identity policy, with the policy it held
+
+revision shows revision N of the namespace's identity policy: who wrote it,
+when, and the policy it held. With one argument, N, it reads the namespace
+this command would act in.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2477,7 +2596,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2525,6 +2644,7 @@ Flags:
 - `--fair-share-weight FLOAT64` — this namespace's share of dispatch when several namespaces' tasks wait for one pool, pinned into each run at submit; 0 = the default weight of 1, else 0.001 to 1000. It takes effect only where the cluster has fair dispatch enabled
 - `--grant STRINGARRAY` — set a grant as NAME=PROVIDER:PRINCIPAL (repeatable)
 - `--grant-current-only STRINGARRAY` — let only a run of its Orkflow's current version use the grant NAME (repeatable)
+- `--grant-event-source STRINGARRAY` — let an event source's instances use a grant, as NAME=SOURCE:ORKFLOW: the source and the Orkflow it binds (repeatable)
 - `--grant-origin STRINGARRAY` — let a grant serve one kind of start, as NAME=KIND: submit, schedule, trigger, event-source, parent-run or run-again (repeatable)
 - `--grant-orkflow STRINGARRAY` — let an Orkflow use a grant, as NAME=ORKFLOW: a name, * or <owner>/<name> (repeatable)
 - `--hold STRING` — close this namespace to new runs, with the reason the next operator reads (runs already accepted finish untouched)
@@ -2542,7 +2662,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2567,7 +2687,7 @@ the user has stopped thinking about.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2596,7 +2716,7 @@ already running, and a restarted Orker comes back ready.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2624,7 +2744,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2665,7 +2785,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2682,7 +2802,7 @@ Show one Orker: its state, profiles, load and open pins
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2703,7 +2823,8 @@ List every live Orker of the deployment, narrowed by --filter
 The list comes from the cluster (who is polling) and from each Orker's own
 answer, so any replica answers the same. An Orker that could not be asked is
 listed as `unknown (unreachable)` with the reason under the table: its load
-is unknown, never zero, and a filter on pool, build_id or cordoned keeps it.
+is unknown, never zero, and a filter on pool, build_id, cordoned or attestor
+keeps it.
 An Orker that stopped reads this way for up to 90 seconds, because the cluster
 still remembers it polling.
 STATE names every cause that holds a cordon, an operator's first:
@@ -2718,6 +2839,11 @@ declaring one admits tasks within, and RESERVED what stands reserved against
 it, pinned members included and each outstanding poll counted at the per-task
 cap, so an idle Orker shows its pollers' share; both are - for an Orker that
 declares none.
+CREDENTIAL is what the Orker reported of its own credential: kubernetes or
+spiffe when an attestor's token, none when not attested, unknown for an Orker
+from before Orker attestation or one that could not be asked; PRINCIPAL is the
+principal it reported. Both are the Orker's own report, never a decision:
+--filter attestor!=kubernetes keeps every Orker that could not be asked.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES
@@ -2725,6 +2851,7 @@ Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
+  attestor   = != =a,b       text; an unreachable row is kept
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
 
@@ -2735,7 +2862,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2757,7 +2884,7 @@ again, then resumes by itself; this command cannot override that.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2779,7 +2906,7 @@ never rewrites one. Which version runs is a pointer you move with
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2809,7 +2936,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2840,7 +2967,7 @@ verdict; --json's verdict is what a CI job checks.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2882,7 +3009,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2912,7 +3039,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2936,7 +3063,7 @@ An empty version ("") on either side means the current one, so
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2972,7 +3099,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -2994,7 +3121,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3034,7 +3161,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3068,7 +3195,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3086,7 +3213,7 @@ Validate an orkflow without storing it
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3108,7 +3235,7 @@ one, or the most recently applied when nothing was ever promoted.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3126,7 +3253,7 @@ Inspect the pools a namespace may dispatch onto
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3182,7 +3309,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3210,7 +3337,7 @@ started before any release was current are still executing.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3246,7 +3373,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3274,7 +3401,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3308,7 +3435,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3348,7 +3475,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3381,7 +3508,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3398,7 +3525,7 @@ Submit and observe orkflow runs
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3427,7 +3554,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3445,7 +3572,7 @@ Read one recorded artifact
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3472,7 +3599,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3503,7 +3630,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3526,7 +3653,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3575,7 +3702,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3621,22 +3748,54 @@ Exit codes with --force:
   5  refused
   6  the cascade was accepted and still runs (without --wait)
 
+--filter cancels the open runs of the namespace that match, in two steps.
+Without --yes it previews them: newest first, up to --max, child runs listed
+but never acted on (cancelling their root reaches them), and a digest of
+what it listed; nothing is cancelled. --yes previews and then confirms that
+exact preview: only the runs it listed are asked to cancel, each checked
+again first. A run asked stays open until it ends; preview again once the
+cancelled runs have closed. --filter needs a namespace, --reason, and the
+run.cancel.bulk and run.read permissions in the namespace.
+
+Exit codes with --filter:
+  0  previewed, or every listed run was acted on
+  1  some run was skipped, failed or not reached
+  5  the request was refused
+
+Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
+  FIELD                OPERATORS       VALUES
+  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  status               = != =a,b       PENDING RUNNING PAUSED SUCCEEDED FAILED CANCELED SKIPPED
+  created_at           >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
+  origin.kind          =               SUBMIT TRIGGER SCHEDULE PARENT_RUN RUN_AGAIN EVENT_SOURCE
+  origin.id            =               text; needs origin.kind=
+  origin.root_run_id   =               text
+  queued               =               true; a row that has ended never matches
+  queued_on            =               text; a row that has ended never matches
+  holding              =               text; a row that has ended never matches
+  results_recorded     =               true; a row that has ended matches too
+Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
+A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
+
 Flags:
 
 - `--cascade` — with --force: also force-cancel every open run below it
 - `--dry-run` — with --cascade: list the open runs below it and do nothing
+- `-F, --filter STRINGARRAY` — keep only rows where FIELD OP VALUE holds (repeatable; every filter must hold; --filter help lists the fields)
 - `--force` — end the run even if an ordinary cancel does not (needs --reason)
 - `--grace DURATION` — with --force: how long the run may make no progress before it is ended (default: the least allowed)
+- `--max INT32` — with --filter: the most runs to list (0 = the deployment's default)
 - `--reason STRING` — human readable cancellation reason
 - `--request-id STRING` — with --force: names this request to whoever repeats it, so the same id is the same request
 - `--stop` — with --force: stop the run's newest cascade; those it started go on
 - `--wait` — with --force: wait until it is over
 - `--wait-timeout DURATION` (default `1h0m0s`) — with --force: how long --wait waits
+- `--yes` — with --filter: confirm the preview and cancel the runs it lists
 
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3673,7 +3832,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3697,7 +3856,7 @@ names each member's origin, size, sha256 and state. See docs/RUN_EVIDENCE.md.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3731,7 +3890,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3762,7 +3921,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3806,7 +3965,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3855,7 +4014,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3907,7 +4066,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -3968,7 +4127,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4022,7 +4181,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4078,7 +4237,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4122,7 +4281,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4164,7 +4323,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4209,7 +4368,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4243,7 +4402,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4282,7 +4441,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4309,7 +4468,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4350,7 +4509,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4393,7 +4552,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4420,7 +4579,7 @@ is its audit trail.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4449,7 +4608,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4497,7 +4656,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4518,7 +4677,7 @@ continue; they keep their origin.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4545,7 +4704,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4567,7 +4726,7 @@ started none.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4607,7 +4766,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4633,7 +4792,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4651,7 +4810,7 @@ Let a paused schedule fire again
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4704,7 +4863,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4717,12 +4876,12 @@ Inherited flags:
 
 ## `orkctl service`
 
-Work with service images (event sources)
+Work with service images (event sources, provider images)
 
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4754,14 +4913,20 @@ fails.
 
 Flags:
 
+- `--allow-network` — provider: give each operation a network of its own (default: none)
 - `--keep` — keep the workspace for inspection (never a secret)
+- `--locator STRING` — provider: the secret's source, or the credential's path, to ask for
+- `--principal STRING` (default `service-test`) — provider: the subject of the test's token
+- `--profile STRING` (default `event-source`) — the service profile the image implements: event-source or provider
 - `--publish-exec STRING` — a command that publishes one message to the image's broker (run with ORK_SERVICE_ROOT)
 - `--startup DURATION` (default `1m0s`) — how long the image may take to write its first status
+- `--token-file STRING` — provider: a token to give the image instead of one signed for the test
+- `--with-file STRING` — provider: a YAML file of the image's with: settings
 
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4770,7 +4935,6 @@ Inherited flags:
 - `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
 - `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
 - `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
-- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
 
 ## `orkctl stats`
 
@@ -4806,7 +4970,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4845,7 +5009,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4885,7 +5049,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4926,7 +5090,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4944,7 +5108,7 @@ Run one task of an orkflow on this machine
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -4968,7 +5132,9 @@ committed bytes, read through the engine's integrity-checked artifact reads, and
 its task.json carries the run's context (what started the run and when). With
 --file, an edited document that is not stored is validated by the engine and run instead
 of the stored definition. --output and --artifact supply an upstream task's
-values.json and output files from local files.
+values.json and output files from local files. With --file alone, task.json says
+the run context is unavailable; --context FILE gives it the context of the run
+FILE holds, the JSON `orkctl run get RUN -j` prints, edited or not.
 
 A failure handler (join: any_failed or all_done) is told how its needs ended:
 with --from-run, as the run recorded it; --need TASK=STATUS overrides one direct
@@ -4995,6 +5161,7 @@ command could not run the task.
 Flags:
 
 - `--artifact STRINGARRAY` — supply one output artifact of an upstream task as TASK/NAME=PATH (repeatable)
+- `--context STRING` — with --file and no --from-run, give the task the run context of the run this file holds, as orkctl run get RUN -j prints it
 - `--credential STRINGARRAY` — supply a declared credential's files as NAME=dir:PATH (repeatable)
 - `-f, --file STRING` — run this orkflow document, not stored, instead of the stored definition
 - `--from-run STRING` — replay against this run's recorded upstream bytes
@@ -5017,7 +5184,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5044,7 +5211,7 @@ redirected.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5086,7 +5253,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5110,7 +5277,7 @@ is 404 on every replica.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5149,7 +5316,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5193,7 +5360,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5211,7 +5378,7 @@ Print the orkctl version
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5251,7 +5418,7 @@ shows one, `redeliver` sends one again by hand.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5294,7 +5461,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5312,7 +5479,7 @@ Delete a webhook
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5363,7 +5530,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5381,7 +5548,7 @@ Show one delivery record: every attempt, the signature and the body digest
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5418,7 +5585,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5445,7 +5612,7 @@ receiver did not accept it (after printing it, --json included).
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5483,7 +5650,7 @@ Flags:
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables
@@ -5506,7 +5673,7 @@ engine in asserted mode verifies nobody.
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
-- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
 - `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
 - `--client-key STRING` — the PEM private key of --client-cert
 - `-j, --json` — emit machine-readable JSON instead of human tables

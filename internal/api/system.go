@@ -145,9 +145,14 @@ func (s *Service) GetRetentionPolicy(
 		}
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
+	var warning string
+	if s.retentionWarning != nil {
+		warning = s.retentionWarning()
+	}
 	return connect.NewResponse(&orkstackv1.GetRetentionPolicyResponse{
 		Policy:                     policy,
 		NamespaceRetentionEnforced: s.retentionEnforced,
+		ClusterRetentionWarning:    warning,
 	}), nil
 }
 
@@ -291,6 +296,12 @@ func retentionWriteErrorCode(err error) connect.Code {
 	var invalid *serviceerror.InvalidArgument
 	if errors.As(err, &invalid) {
 		return connect.CodeInvalidArgument
+	}
+	// A cluster OrkStack does not administer, whose retention could not hold
+	// the maximum: an operator must raise it there first.
+	var short *archive.RetentionShortError
+	if errors.As(err, &short) {
+		return connect.CodeFailedPrecondition
 	}
 	return connect.CodeUnavailable
 }

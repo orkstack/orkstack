@@ -49,6 +49,9 @@ type failureReading struct {
 	// is the sentence. An operator's cancel carries no such details.
 	superseded         bool
 	supersededSentence string
+	// supersededBy is the run a RUN_SUPERSEDED ending names (its
+	// ApplicationError's details, supersededError), "" for any other.
+	supersededBy string
 }
 
 // categoryOf reads err once. A nil err reads as nothing at all.
@@ -60,6 +63,12 @@ func categoryOf(err error) failureReading {
 	var app *temporal.ApplicationError
 	if errors.As(err, &app) {
 		r.app = app
+		if app.Type() == RunSupersededCode && app.HasDetails() {
+			var by string
+			if app.Details(&by) == nil {
+				r.supersededBy = by
+			}
+		}
 	}
 	var timeout *temporal.TimeoutError
 	if errors.As(err, &timeout) {

@@ -516,7 +516,10 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be encoded", Code: webhooks.NotQueuedBodyUnencodable, Err: err}
 	}
-	sum, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
+	// created: this call wrote the body. A delivery queued again (an ending
+	// the archive sweep queues on another pass or replica) must not lose the
+	// body its workflow sends, nor leave one behind that no workflow will.
+	sum, created, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be stored", Code: webhooks.NotQueuedBodyUnstored, Err: err}
 	}
@@ -533,6 +536,19 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 		TaskQueue:             l.queue,
 		WorkflowIDReusePolicy: enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 	}, WebhookDeliveryWorkflowType, in)
+	if categoryOf(err).alreadyStarted {
+		// Started before under this one id: an ending's delivery the archive
+		// sweep queued on another replica or an earlier pass
+		// (webhooks.EndingDeliveryID). It is queued. A body this call stored
+		// is deleted only once that workflow has closed: while it runs, the
+		// body at this key may be the one it sends, whoever stored it.
+		if created && l.closed(ctx, delivery.ID) {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_ = l.bodies.DeleteDeliveryBody(cleanup, delivery.ID, sum)
+		}
+		return nil
+	}
 	if err != nil {
 		// Detached: the caller's deadline may be what failed the start.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -541,4 +557,15 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 		return &webhooks.NotQueuedError{Reason: "the engine could not start it", Code: webhooks.NotQueuedNotStarted, Err: err}
 	}
 	return nil
+}
+
+// closed reports that the cluster says delivery id's workflow has closed, so
+// it reads no body again; false when it runs or cannot be described.
+func (l *WebhookLauncher) closed(ctx context.Context, id string) bool {
+	described, err := l.client.DescribeWorkflow(ctx, id, "")
+	if err != nil || described == nil {
+		return false
+	}
+	status := described.Status
+	return status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING && status != enums.WORKFLOW_EXECUTION_STATUS_UNSPECIFIED
 }

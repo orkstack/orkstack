@@ -1,4 +1,12 @@
-package temporalconn
+// Package tlsfiles reads the certificate, key and token files OrkStack's
+// TLS settings name, and keeps reading them: a file is re-read when its
+// inode, size or modification time changes and once a minute in any case,
+// checked as boot checks it, and adopted only when it passes, so a rotation
+// needs no restart and a half-written file is never used. It never logs or
+// returns a file's content. internal/temporalconn (the Temporal client's
+// TLS and API key) and the API listener's TLS both read their files
+// through it.
+package tlsfiles
 
 import (
 	"bytes"
@@ -10,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
@@ -19,9 +28,9 @@ import (
 const (
 	// statEvery is the least time between two looks at a file's stamp.
 	statEvery = time.Second
-	// rereadEvery re-reads a file whose stamp did not change: a replacement
+	// RereadEvery re-reads a file whose stamp did not change: a replacement
 	// within one second, at the same size, has the same stamp.
-	rereadEvery = time.Minute
+	RereadEvery = time.Minute
 	// expiryWarnWithin and expiryWarnEvery: a certificate this close to its
 	// end is warned about at most once a day.
 	expiryWarnWithin = 7 * 24 * time.Hour
@@ -30,21 +39,81 @@ const (
 	failureLogEvery = time.Hour
 )
 
-// loaded is what a file decodes to; end is its certificates' earliest end,
-// zero for an API key.
-type loaded interface{ end() time.Time }
+// Loaded is what a file decodes to; End is its certificates' earliest end,
+// zero for a token.
+type Loaded interface{ End() time.Time }
 
-// watched is one credential read from one or more files (a certificate and
+// Observer hears what the files did. Its methods must not block. setting is
+// the setting that names the file, never its path.
+type Observer interface {
+	// FileReloaded reports a re-read after boot, adopted (ok) or refused.
+	FileReloaded(setting string, ok bool)
+	// CertificateLoaded reports the end of the certificates a file holds:
+	// the earliest of them.
+	CertificateLoaded(setting string, notAfter time.Time)
+}
+
+// Options are what Watch needs beside the files.
+type Options struct {
+	Logger   *slog.Logger
+	Observer Observer
+	// Now is the clock that paces re-reads and expiry warnings; nil means
+	// time.Now. A certificate's validity is always judged on the real clock.
+	Now func() time.Time
+	// Subject begins every log line, naming what the files are for
+	// ("temporal TLS", "API TLS").
+	Subject string
+	// Refuse makes the error for a refusal of one setting; nil makes a
+	// *SettingError.
+	Refuse func(setting, reason string) error
+}
+
+// SettingError is a refusal of one setting. Its reason never holds a file's
+// content.
+type SettingError struct {
+	Setting string
+	Reason  string
+}
+
+func (e *SettingError) Error() string { return e.Setting + ": " + e.Reason }
+
+// WithDefaults fills what o leaves unset.
+func (o Options) WithDefaults() Options {
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.Observer == nil {
+		o.Observer = nopObserver{}
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Subject == "" {
+		o.Subject = "TLS"
+	}
+	if o.Refuse == nil {
+		o.Refuse = func(setting, reason string) error { return &SettingError{Setting: setting, Reason: reason} }
+	}
+	return o
+}
+
+type nopObserver struct{}
+
+func (nopObserver) FileReloaded(string, bool)           {}
+func (nopObserver) CertificateLoaded(string, time.Time) {}
+
+// Watched is one credential read from one or more files (a certificate and
 // its key are one), re-read when a file's stamp changes and once a minute in
 // any case. A re-read is checked as boot checks it; one that fails keeps the
 // last good value. The value is read under the mutex: current is called from
 // a TLS handshake or once per Temporal call, and holds the lock for a stat at
 // most once a second.
-type watched[T loaded] struct {
-	setting string // the one a metric and a log line name
-	paths   []string
-	load    func([][]byte) (T, error)
-	o       Options
+type Watched[T Loaded] struct {
+	setting  string   // the one a metric and a log line name
+	settings []string // the setting that names each path
+	paths    []string
+	load     func([][]byte) (T, error)
+	o        Options
 
 	mu        sync.Mutex
 	value     T
@@ -60,10 +129,15 @@ type watched[T loaded] struct {
 	warnedAt  time.Time // the last expiry warning
 }
 
-// watch reads the files for the first time, as boot does: a failure is the
-// refusal New returns.
-func watch[T loaded](o Options, setting string, paths []string, load func([][]byte) (T, error)) (*watched[T], error) {
-	w := &watched[T]{setting: setting, paths: paths, load: load, o: o}
+// Watch reads the files for the first time, as boot does: a failure is the
+// caller's refusal to start. settings[i] is the setting that names paths[i];
+// the first names the credential in a metric and a log line.
+func Watch[T Loaded](o Options, settings, paths []string, load func([][]byte) (T, error)) (*Watched[T], error) {
+	o = o.WithDefaults()
+	if len(settings) != len(paths) || len(paths) == 0 {
+		return nil, fmt.Errorf("tlsfiles: %d settings for %d files", len(settings), len(paths))
+	}
+	w := &Watched[T]{setting: settings[0], settings: settings, paths: paths, load: load, o: o}
 	now := o.Now()
 	fp := stampsOf(paths)
 	value, digest, err := w.read()
@@ -77,20 +151,20 @@ func watch[T loaded](o Options, setting string, paths []string, load func([][]by
 	return w, nil
 }
 
-// current is the value in force, re-read first if a file looks changed or a
+// Current is the value in force, re-read first if a file looks changed or a
 // minute has passed. The look and the read happen outside the lock, one at
 // a time: a caller that comes while one is under way takes the value in
 // force, so a slow file never holds up a handshake or a call behind it.
-func (w *watched[T]) current() T {
+func (w *Watched[T]) Current() T {
 	w.mu.Lock()
 	now := w.o.Now()
 	if since := now.Sub(w.checkedAt); w.busy || (since >= 0 && since < statEvery) {
 		report := w.warnExpiry(now)
-		if w.busy && !w.stuckSaid && now.Sub(w.busySince) > rereadEvery {
+		if w.busy && !w.stuckSaid && now.Sub(w.busySince) > RereadEvery {
 			w.stuckSaid = true
 			began := w.busySince
 			report = append(report, func() {
-				w.o.Logger.Error("temporal TLS: a look at a file has not returned; the value in force stays in use until it does",
+				w.o.Logger.Error(w.o.Subject+": a look at a file has not returned; the value in force stays in use until it does",
 					"setting", w.setting, "since", began)
 			})
 		}
@@ -114,7 +188,7 @@ func (w *watched[T]) current() T {
 	}()
 
 	fp := stampsOf(w.paths)
-	fresh := fp.equal(last) && now.Sub(lastAt) < rereadEvery && !now.Before(lastAt)
+	fresh := fp.equal(last) && now.Sub(lastAt) < RereadEvery && !now.Before(lastAt)
 	var (
 		value  T
 		digest [32]byte
@@ -135,7 +209,7 @@ func (w *watched[T]) current() T {
 		if msg := err.Error(); msg != w.failure || now.Sub(w.failedAt) >= failureLogEvery || now.Before(w.failedAt) {
 			w.failure, w.failedAt = msg, now
 			report = append(report, func() {
-				w.o.Logger.Error("temporal TLS: a changed file was not adopted; the last good one stays in use",
+				w.o.Logger.Error(w.o.Subject+": a changed file was not adopted; the last good one stays in use",
 					"setting", w.setting, "error", msg)
 			})
 		}
@@ -144,7 +218,7 @@ func (w *watched[T]) current() T {
 		if w.failure != "" { // back to what is in force: nothing to adopt
 			w.failure = ""
 			report = append(report, func() {
-				w.o.Logger.Info("temporal TLS: a refused file is good again; it holds what is in force", "setting", w.setting)
+				w.o.Logger.Info(w.o.Subject+": a refused file is good again; it holds what is in force", "setting", w.setting)
 			})
 		}
 	default:
@@ -172,9 +246,9 @@ func (r reports) run() {
 
 // adopted reports a newly adopted value's end, and lets its expiry be warned
 // about afresh. It is called with w.mu held.
-func (w *watched[T]) adopted(now time.Time) reports {
+func (w *Watched[T]) adopted(now time.Time) reports {
 	var report reports
-	if end := w.value.end(); !end.IsZero() {
+	if end := w.value.End(); !end.IsZero() {
 		report = append(report, func() { w.o.Observer.CertificateLoaded(w.setting, end) })
 	}
 	w.warnedAt = time.Time{}
@@ -183,8 +257,8 @@ func (w *watched[T]) adopted(now time.Time) reports {
 
 // warnExpiry warns, at most once a day, of a certificate within a week of
 // its end or past it. It is called with w.mu held.
-func (w *watched[T]) warnExpiry(now time.Time) reports {
-	end := w.value.end()
+func (w *Watched[T]) warnExpiry(now time.Time) reports {
+	end := w.value.End()
 	if end.IsZero() || end.Sub(now) > expiryWarnWithin {
 		return nil
 	}
@@ -192,23 +266,23 @@ func (w *watched[T]) warnExpiry(now time.Time) reports {
 		return nil
 	}
 	w.warnedAt = now
-	msg := "temporal TLS: a certificate ends within a week; replace its file"
+	msg := w.o.Subject + ": a certificate ends within a week; replace its file"
 	if !end.After(now) {
-		msg = "temporal TLS: a certificate has ended; replace its file"
+		msg = w.o.Subject + ": a certificate has ended; replace its file"
 	}
 	return reports{func() { w.o.Logger.Warn(msg, "setting", w.setting, "not_after", end) }}
 }
 
 // read reads every file and decodes them; digest is their bytes', each
 // file's length-prefixed.
-func (w *watched[T]) read() (T, [32]byte, error) {
+func (w *Watched[T]) read() (T, [32]byte, error) {
 	var zero T
 	h := sha256.New()
 	contents := make([][]byte, len(w.paths))
 	for i, path := range w.paths {
 		data, err := readSmallFile(path)
 		if err != nil {
-			return zero, [32]byte{}, refusal(settingOfPath(w.setting, i), err.Error())
+			return zero, [32]byte{}, w.o.Refuse(w.settings[i], err.Error())
 		}
 		contents[i] = data
 		var n [8]byte
@@ -263,15 +337,6 @@ func readSmallFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// settingOfPath is the setting that names a watched credential's i-th file:
-// a client pair's second file is its key.
-func settingOfPath(setting string, i int) string {
-	if setting == SettingCertFile && i == 1 {
-		return SettingKeyFile
-	}
-	return setting
-}
-
 // pathError is a read failure's words, which name the path and the cause and
 // never the content.
 func pathError(err error) string {
@@ -323,70 +388,61 @@ func (f fingerprint) equal(g fingerprint) bool {
 	return true
 }
 
-// roots are a CA file's certificates.
-type roots struct {
-	pool     *x509.CertPool
-	notAfter time.Time
+// Roots are a CA file's certificates.
+type Roots struct {
+	Pool     *x509.CertPool
+	NotAfter time.Time
 }
 
-func (r roots) end() time.Time { return r.notAfter }
+// End is the earliest end of the roots' certificates.
+func (r Roots) End() time.Time { return r.NotAfter }
 
-func loadRoots(contents [][]byte) (roots, error) {
-	certs, err := parseCertificates(contents[0])
-	if err != nil {
-		return roots{}, refusal(SettingCAFile, err.Error())
-	}
-	pool := x509.NewCertPool()
-	for _, c := range certs {
-		pool.AddCert(c)
-	}
-	return roots{pool: pool, notAfter: earliestEnd(certs)}, nil
-}
-
-// pair is a client certificate chain and its key.
-type pair struct {
-	cert     tls.Certificate
-	notAfter time.Time
-}
-
-func (p pair) end() time.Time { return p.notAfter }
-
-func loadPair(contents [][]byte) (pair, error) {
-	certs, err := parseCertificates(contents[0])
-	if err != nil {
-		return pair{}, refusal(SettingCertFile, err.Error())
-	}
-	cert, err := tls.X509KeyPair(contents[0], contents[1])
-	if err != nil {
-		// The standard library's words name the cause (no key found, a
-		// mismatch, an unsupported type) and never hold key material.
-		return pair{}, refusal(SettingKeyFile, "is not the private key of "+SettingCertFile+"'s certificate, or does not parse: "+err.Error())
-	}
-	return pair{cert: cert, notAfter: certs[0].NotAfter}, nil
-}
-
-// apiKey is the API key a file holds.
-type apiKey struct{ key string }
-
-func (apiKey) end() time.Time { return time.Time{} }
-
-func loadAPIKey(contents [][]byte) (apiKey, error) {
-	key := string(bytes.TrimSpace(contents[0]))
-	if key == "" {
-		return apiKey{}, refusal(SettingAPIKeyFile, "the file is empty")
-	}
-	for i := 0; i < len(key); i++ {
-		if key[i] < 0x21 || key[i] > 0x7e {
-			return apiKey{}, refusal(SettingAPIKeyFile, "holds a character a request header cannot carry: a space, a line end or a byte outside printable ASCII")
+// LoadRoots decodes a CA file; setting names it in a refusal.
+func LoadRoots(refuse func(setting, reason string) error, setting string) func([][]byte) (Roots, error) {
+	return func(contents [][]byte) (Roots, error) {
+		certs, err := ParseCertificates(contents[0])
+		if err != nil {
+			return Roots{}, refuse(setting, err.Error())
 		}
+		pool := x509.NewCertPool()
+		for _, c := range certs {
+			pool.AddCert(c)
+		}
+		return Roots{Pool: pool, NotAfter: EarliestEnd(certs)}, nil
 	}
-	return apiKey{key: key}, nil
 }
 
-// parseCertificates decodes every PEM block of data, which must all be
+// Pair is a certificate chain and its key.
+type Pair struct {
+	Cert     tls.Certificate
+	NotAfter time.Time
+}
+
+// End is the leaf certificate's end.
+func (p Pair) End() time.Time { return p.NotAfter }
+
+// LoadPair decodes a certificate file and its key file; certSetting and
+// keySetting name them in a refusal.
+func LoadPair(refuse func(setting, reason string) error, certSetting, keySetting string) func([][]byte) (Pair, error) {
+	return func(contents [][]byte) (Pair, error) {
+		certs, err := ParseCertificates(contents[0])
+		if err != nil {
+			return Pair{}, refuse(certSetting, err.Error())
+		}
+		cert, err := tls.X509KeyPair(contents[0], contents[1])
+		if err != nil {
+			// The standard library's words name the cause (no key found, a
+			// mismatch, an unsupported type) and never hold key material.
+			return Pair{}, refuse(keySetting, "is not the private key of "+certSetting+"'s certificate, or does not parse: "+err.Error())
+		}
+		return Pair{Cert: cert, NotAfter: certs[0].NotAfter}, nil
+	}
+}
+
+// ParseCertificates decodes every PEM block of data, which must all be
 // certificates that parse, and at least one. Text between blocks is ignored,
 // as the standard library ignores it.
-func parseCertificates(data []byte) ([]*x509.Certificate, error) {
+func ParseCertificates(data []byte) ([]*x509.Certificate, error) {
 	var certs []*x509.Certificate
 	for n := 1; ; n++ {
 		var block *pem.Block
@@ -414,7 +470,8 @@ func parseCertificates(data []byte) ([]*x509.Certificate, error) {
 	return certs, nil
 }
 
-func earliestEnd(certs []*x509.Certificate) time.Time {
+// EarliestEnd is the earliest end among certs.
+func EarliestEnd(certs []*x509.Certificate) time.Time {
 	var end time.Time
 	for _, c := range certs {
 		if end.IsZero() || c.NotAfter.Before(end) {

@@ -282,16 +282,7 @@ func checkIssued(r IssuedRecord) string {
 	if r.IssuedAt.IsZero() || !bounded(r.Principal) || !bounded(r.OrkerID) {
 		return "a record needs a time, a principal and an Orker"
 	}
-	if len(r.Tokens) < 1 || len(r.Tokens) > MaxIssuedTokens {
-		return fmt.Sprintf("%d tokens is not 1 to %d", len(r.Tokens), MaxIssuedTokens)
-	}
-	for i, t := range r.Tokens {
-		if !bounded(t.Name) || !bounded(t.Audience) || !bounded(t.Subject) || !bounded(t.JTI) || !bounded(t.KID) ||
-			t.IssuedAtUnix <= 0 || t.ExpiresAtUnix <= t.IssuedAtUnix {
-			return fmt.Sprintf("token %d needs a name, audience, subject, jti, kid and an exp after its iat", i)
-		}
-	}
-	return ""
+	return checkIssuedEntries(r.Tokens)
 }
 
 func bounded(s string) bool { return s != "" && len(s) <= maxIssuedField }

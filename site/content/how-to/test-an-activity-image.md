@@ -54,6 +54,7 @@ Build and push its images first, as [Build an activity image](/docs/activities/b
 | `--input key=value` | A run input. Repeatable. |
 | `--item N` | Run one item of a fan-out. |
 | `--from-run RUN` | Read the upstream values and artifacts from a finished run. |
+| `--context RUN.json` | With `--file` alone, give the task the run context in `RUN.json`, the output of `orkctl run get RUN -j`. Edit it to try a task against another fire or origin. |
 | `--secret NAME=file:PATH` or `NAME=env:VAR` | Supply a declared secret. |
 | `--omit-secret NAME` | Run without a declared secret. |
 | `--render-only` | Print the rendered `config.json` and stop before the container starts. |

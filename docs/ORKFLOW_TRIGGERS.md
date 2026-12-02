@@ -27,7 +27,7 @@ The two constructs are mirror images, not variants of one another.
 | Authentication | OrkStack signs each delivery with the stored secret (HMAC-SHA256) | The caller presents the trigger's bearer token; OrkStack verifies it |
 | Secret at rest | Plaintext, by necessity: delivery replays it into a signature | Salted SHA-256 digest and salt only; the plaintext is never stored |
 | What the secret proves | That a delivery came from this deployment | That the caller may start this one Orkflow |
-| Failure semantics | Best-effort delivery; a subscriber outage never fails a run | Synchronous; the HTTP response is the outcome of one `SubmitRun` |
+| Failure semantics | Best-effort delivery; a subscriber outage never fails a run. A run that could not record its own ending has its terminal delivery queued later, by the archive sweep ([WEBHOOKS.md](WEBHOOKS.md), "Duplicates and ordering") | Synchronous; the HTTP response is the outcome of one `SubmitRun` |
 
 A per-trigger bearer token was chosen over request signing as the boring API
 (`AGENTS.md` §14).
@@ -53,7 +53,10 @@ changed the version it starts, or rebound it with
 `orkctl trigger update ID --rebind`. A new name or description binds nobody.
 The binder is kept in the trigger's own record with how it was known
 (verified, or asserted by your gateway in `asserted` mode, never recorded
-as verified) and a consent: the
+as verified) and a consent. `orkctl trigger list` shows the binder
+(`BOUND BY`, marked verified or asserted), and `Trigger.created_by` and
+`Trigger.created_by_verified` carry it, always from the record and never
+from whoever reads it. The consent is the
 digest of what the trigger's Orkflow asks for, given to the digest you were
 shown (`c1:` and 64 hexadecimal digits). A create, and an update that changes
 the version it starts, need `--consent=DIGEST` when the Orkflow asks for an

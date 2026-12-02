@@ -20,13 +20,13 @@ import (
 	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
-	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/orker"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/internal/testsupport/canary"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -169,29 +169,13 @@ func (s *sealedE2E) describe(workflowID string) *workflowservice.DescribeWorkflo
 }
 
 // quotes is every place the cluster holds the canary of workflowID in
-// plaintext: its recorded events, its memo and its search attributes.
+// plaintext, or a payload header a local activity's key travels in (never
+// recorded): every generation's recorded events, its memo and its search
+// attributes (canary.Find).
 func (s *sealedE2E) quotes(workflowID string) []string {
-	t := s.t
-	t.Helper()
-	var found []string
-	see := func(where string, m proto.Message) {
-		raw, err := proto.Marshal(m)
-		must.OK(t, err)
-		if bytes.Contains(raw, []byte(engine.Canary)) {
-			found = append(found, where)
-		}
-		// The headers a local activity's key travels in are never recorded.
-		if bytes.Contains(raw, []byte("ork-payload-")) {
-			found = append(found, where+" (a payload header)")
-		}
-	}
-	events := s.plain.GetWorkflowHistory(s.ctx, workflowID, "", false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
-	for events.HasNext() {
-		e, err := events.Next()
-		must.OKf(t, err, "history of %s", workflowID)
-		see(fmt.Sprintf("event %d %s", e.GetEventId(), e.GetEventType()), e)
-	}
-	see("the describe", s.describe(workflowID))
+	s.t.Helper()
+	found, err := canary.Find(s.ctx, s.plain, workflowID, engine.Canary, "ork-payload-")
+	must.OKf(s.t, err, "sweep %s", workflowID)
 	return found
 }
 

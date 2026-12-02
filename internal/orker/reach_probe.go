@@ -521,9 +521,12 @@ func randomToken() string {
 }
 
 // probeCommand is the reach probe's command in the orker image:
-// `orker probe reach …`, an internal subcommand operators never run.
+// `orker probe reach …`, an internal subcommand operators never run. It is
+// the arguments of the image's own entrypoint, the orker binary, as the view
+// and unit probes' are: a path in it would reach that entrypoint as an
+// argument it does not know.
 func probeCommand(args ...string) []string {
-	return append([]string{"/usr/local/bin/orker", "probe", "reach"}, args...)
+	return append([]string{"probe", "reach"}, args...)
 }
 
 // addressPort is the port of an address (host:port), 0 when there is none.
@@ -664,7 +667,7 @@ func (a *Activities) probed(r servicehost.ProbeResult, at time.Time) {
 // listener (host:port, "" for none) and cluster the cluster frontend's
 // address, which the probe asks about.
 func (a *Activities) RunReachProbes(ctx context.Context, adminAddr, cluster string) {
-	if !a.sourceHost.HostsSources() {
+	if !a.hostsServices() {
 		return
 	}
 	adminPort := addressPort(adminAddr)

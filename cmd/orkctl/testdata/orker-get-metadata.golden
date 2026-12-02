@@ -2,6 +2,8 @@ orker                              orker-exposed
 pool                               build
 build                              -
 state                              ready
+credential                         unknown
+principal                          -
 reason                             -
 since                              -
 tasks                              0

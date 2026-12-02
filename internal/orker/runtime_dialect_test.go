@@ -381,6 +381,47 @@ func TestStartGate_NamesTheStatesAndWaitsOnOneItDoesNotKnow(t *testing.T) {
 	}
 }
 
+// TestDockerRuntime_ContainerPidTellsGoneFromUnasked: a container the engine
+// says is gone, or that has no process, is errNoRunningProcess; an engine that
+// could not be asked is not, because it says nothing of the container.
+func TestDockerRuntime_ContainerPidTellsGoneFromUnasked(t *testing.T) {
+	for name, c := range map[string]struct {
+		flag, pid string
+		gone      bool
+		want      int
+	}{
+		"running":        {want: 42},
+		"gone":           {flag: "pidgone", gone: true},
+		"gone on podman": {flag: "pidgonepodman", gone: true},
+		"no process":     {pid: "0\n", gone: true},
+		"engine unasked": {flag: "pidunreachable"},
+		"unreadable pid": {pid: "<no value>\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newCountingDocker(t)
+			if c.flag != "" {
+				fake.set(c.flag, "")
+			}
+			if c.pid != "" {
+				fake.set("pid", c.pid)
+			}
+			pid, err := (&DockerRuntime{Bin: fake.bin}).ContainerPid(context.Background(), "c1")
+			if c.want != 0 {
+				if err != nil || pid != c.want {
+					t.Fatalf("ContainerPid = %d, %v; want %d", pid, err, c.want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("ContainerPid = %d with no error", pid)
+			}
+			if errors.Is(err, errNoRunningProcess) != c.gone {
+				t.Fatalf("ContainerPid = %v; gone should be %t", err, c.gone)
+			}
+		})
+	}
+}
+
 // TestDockerRuntime_TheProbeSpeaksTheEnginesSeccomp: the boot probe renders
 // its container in the runtime's dialect, so on the Podman engine it runs
 // without the keyword that engine refuses, and on Docker with it.

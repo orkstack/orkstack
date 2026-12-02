@@ -42,8 +42,9 @@ type SigningKey struct {
 	RetiredBy string                 `protobuf:"bytes,8,opt,name=retired_by,json=retiredBy,proto3" json:"retired_by,omitempty"`
 	// held_here says this engine's identity.signing.key_files lists it.
 	HeldHere bool `protobuf:"varint,9,opt,name=held_here,json=heldHere,proto3" json:"held_here,omitempty"`
-	// active says this engine would sign with it now; inactive_reason says
-	// why not.
+	// active says the key is eligible to sign on this engine: published, not
+	// retired and activated, and its engine holds it; inactive_reason says why
+	// not. Several keys may be active at once; signing says which one signs.
 	Active         bool   `protobuf:"varint,10,opt,name=active,proto3" json:"active,omitempty"`
 	InactiveReason string `protobuf:"bytes,11,opt,name=inactive_reason,json=inactiveReason,proto3" json:"inactive_reason,omitempty"`
 	// holders are the engines that confirmed holding it within the last
@@ -55,8 +56,14 @@ type SigningKey struct {
 	// compromised_from, set, is the instant from which the key, retired as
 	// compromised, verifies nothing it signed.
 	CompromisedFrom *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=compromised_from,json=compromisedFrom,proto3" json:"compromised_from,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// signing is true for exactly the key this engine signs a task's token
+	// with at the moment of the answer: the first active key in its
+	// identity.signing.key_files order, while its copy of the published keys
+	// is fresh. It is false for every key when the engine can sign with none.
+	// It is per engine: during a rotation it may differ between engines.
+	Signing       bool `protobuf:"varint,15,opt,name=signing,proto3" json:"signing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SigningKey) Reset() {
@@ -187,6 +194,13 @@ func (x *SigningKey) GetCompromisedFrom() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *SigningKey) GetSigning() bool {
+	if x != nil {
+		return x.Signing
+	}
+	return false
+}
+
 // SigningKeyHolder is one engine that holds a key.
 type SigningKeyHolder struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -254,7 +268,7 @@ var File_orkstack_v1_identity_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x1aorkstack/v1/identity.proto\x12\vorkstack.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd0\x04\n" +
+	"\x1aorkstack/v1/identity.proto\x12\vorkstack.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xea\x04\n" +
 	"\n" +
 	"SigningKey\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x1c\n" +
@@ -273,7 +287,8 @@ const file_orkstack_v1_identity_proto_rawDesc = "" +
 	"\x0finactive_reason\x18\v \x01(\tR\x0einactiveReason\x127\n" +
 	"\aholders\x18\f \x03(\v2\x1d.orkstack.v1.SigningKeyHolderR\aholders\x12\x16\n" +
 	"\x06unheld\x18\r \x01(\bR\x06unheld\x12E\n" +
-	"\x10compromised_from\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x0fcompromisedFrom\"}\n" +
+	"\x10compromised_from\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x0fcompromisedFrom\x12\x18\n" +
+	"\asigning\x18\x0f \x01(\bR\asigning\"}\n" +
 	"\x10SigningKeyHolder\x12\x16\n" +
 	"\x06engine\x18\x01 \x01(\tR\x06engine\x12=\n" +
 	"\fconfirmed_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAt\x12\x12\n" +

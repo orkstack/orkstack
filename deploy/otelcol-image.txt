@@ -1,0 +1,10 @@
+# The OpenTelemetry Collector image the integration tests that read what
+# OrkStack exports run (internal/testsupport/otelcoltest): OTLP/http in, and
+# each signal written to a file by the contrib build's file exporter, so a
+# test can read every exported span, log record and metric. Pinned by its
+# multi-arch index digest, and the same image the development stack's
+# observability profile runs (deploy/docker-compose.yml); a test holds the
+# two equal. Apache-2.0. It is a development and test image only: no
+# release ships or runs it. A bump moves both, in a pull request that proves
+# it with the tests that start it (TestIntegration_SecretCanaries*).
+otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea

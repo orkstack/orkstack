@@ -4,9 +4,11 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { FieldFilter } from "./filter_pb";
 import { file_orkstack_v1_filter } from "./filter_pb";
-import type { Namespace, Pool } from "./namespace_pb";
+import type { Namespace, NamespaceIdentity, Pool } from "./namespace_pb";
 import { file_orkstack_v1_namespace } from "./namespace_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -14,7 +16,164 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/namespace_service.proto.
  */
 export const file_orkstack_v1_namespace_service: GenFile = /*@__PURE__*/
-  fileDesc("CiNvcmtzdGFjay92MS9uYW1lc3BhY2Vfc2VydmljZS5wcm90bxILb3Jrc3RhY2sudjEiQwoWQ3JlYXRlTmFtZXNwYWNlUmVxdWVzdBIpCgluYW1lc3BhY2UYASABKAsyFi5vcmtzdGFjay52MS5OYW1lc3BhY2UiVQoXQ3JlYXRlTmFtZXNwYWNlUmVzcG9uc2USKQoJbmFtZXNwYWNlGAEgASgLMhYub3Jrc3RhY2sudjEuTmFtZXNwYWNlEg8KB2NyZWF0ZWQYAiABKAgiIwoTR2V0TmFtZXNwYWNlUmVxdWVzdBIMCgRuYW1lGAEgASgJIkEKFEdldE5hbWVzcGFjZVJlc3BvbnNlEikKCW5hbWVzcGFjZRgBIAEoCzIWLm9ya3N0YWNrLnYxLk5hbWVzcGFjZSKwAwoVTGlzdE5hbWVzcGFjZXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEikKB2ZpbHRlcnMYAyADKAsyGC5vcmtzdGFjay52MS5GaWVsZEZpbHRlcjrEAqK7GL8CChVvcmtzdGFjay52MS5OYW1lc3BhY2USFQoEbmFtZRIETmFtZRoFAQIDBAU4ARIhCgtkZXNjcmlwdGlvbhILRGVzY3JpcHRpb24aBQECAwQFEhYKBmxhYmVscxIFTGFiZWwaBQECAwQFEiUKDGRlZmF1bHRfcG9vbBIMRGVmYXVsdCBwb29sGgUBAgMEBTgBEiEKC2hvbGQucmVhc29uEgtIb2xkIHJlYXNvbhoFAQIDBAUSKwoRcmVxdWlyZV9zaWduZWRfYnkSD1JlcXVpcmVkIHNpZ25lchoFAQIDBAUSJwoOdGVsZW1ldHJ5LnNpbmsSDlRlbGVtZXRyeSBzaW5rGgUBAgMEBRIZCgpjcmVhdGVkX2F0EgdDcmVhdGVkGgIGBxIZCgp1cGRhdGVkX2F0EgdVcGRhdGVkGgIGByJdChZMaXN0TmFtZXNwYWNlc1Jlc3BvbnNlEioKCm5hbWVzcGFjZXMYASADKAsyFi5vcmtzdGFjay52MS5OYW1lc3BhY2USFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkMKFlVwZGF0ZU5hbWVzcGFjZVJlcXVlc3QSKQoJbmFtZXNwYWNlGAEgASgLMhYub3Jrc3RhY2sudjEuTmFtZXNwYWNlIkQKF1VwZGF0ZU5hbWVzcGFjZVJlc3BvbnNlEikKCW5hbWVzcGFjZRgBIAEoCzIWLm9ya3N0YWNrLnYxLk5hbWVzcGFjZSImChZEZWxldGVOYW1lc3BhY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkiGQoXRGVsZXRlTmFtZXNwYWNlUmVzcG9uc2UimQEKEExpc3RQb29sc1JlcXVlc3QSEQoJbmFtZXNwYWNlGAEgASgJEikKB2ZpbHRlcnMYAiADKAsyGC5vcmtzdGFjay52MS5GaWVsZEZpbHRlcjpHorsYQwoQb3Jrc3RhY2sudjEuUG9vbBIVCgRuYW1lEgROYW1lGgUBAgMEBTgBEhgKCmlzX2RlZmF1bHQSB0RlZmF1bHQaAQEiSwoRTGlzdFBvb2xzUmVzcG9uc2USIAoFcG9vbHMYASADKAsyES5vcmtzdGFjay52MS5Qb29sEhQKDGRlZmF1bHRfcG9vbBgCIAEoCTKoBAoQTmFtZXNwYWNlU2VydmljZRJcCg9DcmVhdGVOYW1lc3BhY2USIy5vcmtzdGFjay52MS5DcmVhdGVOYW1lc3BhY2VSZXF1ZXN0GiQub3Jrc3RhY2sudjEuQ3JlYXRlTmFtZXNwYWNlUmVzcG9uc2USUwoMR2V0TmFtZXNwYWNlEiAub3Jrc3RhY2sudjEuR2V0TmFtZXNwYWNlUmVxdWVzdBohLm9ya3N0YWNrLnYxLkdldE5hbWVzcGFjZVJlc3BvbnNlElkKDkxpc3ROYW1lc3BhY2VzEiIub3Jrc3RhY2sudjEuTGlzdE5hbWVzcGFjZXNSZXF1ZXN0GiMub3Jrc3RhY2sudjEuTGlzdE5hbWVzcGFjZXNSZXNwb25zZRJcCg9VcGRhdGVOYW1lc3BhY2USIy5vcmtzdGFjay52MS5VcGRhdGVOYW1lc3BhY2VSZXF1ZXN0GiQub3Jrc3RhY2sudjEuVXBkYXRlTmFtZXNwYWNlUmVzcG9uc2USXAoPRGVsZXRlTmFtZXNwYWNlEiMub3Jrc3RhY2sudjEuRGVsZXRlTmFtZXNwYWNlUmVxdWVzdBokLm9ya3N0YWNrLnYxLkRlbGV0ZU5hbWVzcGFjZVJlc3BvbnNlEkoKCUxpc3RQb29scxIdLm9ya3N0YWNrLnYxLkxpc3RQb29sc1JlcXVlc3QaHi5vcmtzdGFjay52MS5MaXN0UG9vbHNSZXNwb25zZUKxAQoPY29tLm9ya3N0YWNrLnYxQhVOYW1lc3BhY2VTZXJ2aWNlUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_orkstack_v1_filter, file_orkstack_v1_namespace]);
+  fileDesc("CiNvcmtzdGFjay92MS9uYW1lc3BhY2Vfc2VydmljZS5wcm90bxILb3Jrc3RhY2sudjEi0AEKGU5hbWVzcGFjZUlkZW50aXR5UmV2aXNpb24SEAoIcmV2aXNpb24YASABKAMSDgoGc2hhMjU2GAIgASgJEi4KCndyaXR0ZW5fYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCndyaXR0ZW5fYnkYBCABKAkSGwoTd3JpdHRlbl9ieV92ZXJpZmllZBgFIAEoCBIwCghpZGVudGl0eRgGIAEoCzIeLm9ya3N0YWNrLnYxLk5hbWVzcGFjZUlkZW50aXR5ImEKJUxpc3ROYW1lc3BhY2VJZGVudGl0eVJldmlzaW9uc1JlcXVlc3QSEQoJbmFtZXNwYWNlGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJInwKJkxpc3ROYW1lc3BhY2VJZGVudGl0eVJldmlzaW9uc1Jlc3BvbnNlEjkKCXJldmlzaW9ucxgBIAMoCzImLm9ya3N0YWNrLnYxLk5hbWVzcGFjZUlkZW50aXR5UmV2aXNpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkoKI0dldE5hbWVzcGFjZUlkZW50aXR5UmV2aXNpb25SZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAyJgCiRHZXROYW1lc3BhY2VJZGVudGl0eVJldmlzaW9uUmVzcG9uc2USOAoIcmV2aXNpb24YASABKAsyJi5vcmtzdGFjay52MS5OYW1lc3BhY2VJZGVudGl0eVJldmlzaW9uIkMKFkNyZWF0ZU5hbWVzcGFjZVJlcXVlc3QSKQoJbmFtZXNwYWNlGAEgASgLMhYub3Jrc3RhY2sudjEuTmFtZXNwYWNlIlUKF0NyZWF0ZU5hbWVzcGFjZVJlc3BvbnNlEikKCW5hbWVzcGFjZRgBIAEoCzIWLm9ya3N0YWNrLnYxLk5hbWVzcGFjZRIPCgdjcmVhdGVkGAIgASgIIiMKE0dldE5hbWVzcGFjZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSJBChRHZXROYW1lc3BhY2VSZXNwb25zZRIpCgluYW1lc3BhY2UYASABKAsyFi5vcmtzdGFjay52MS5OYW1lc3BhY2UisAMKFUxpc3ROYW1lc3BhY2VzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUSEgoKcGFnZV90b2tlbhgCIAEoCRIpCgdmaWx0ZXJzGAMgAygLMhgub3Jrc3RhY2sudjEuRmllbGRGaWx0ZXI6xAKiuxi/AgoVb3Jrc3RhY2sudjEuTmFtZXNwYWNlEhUKBG5hbWUSBE5hbWUaBQECAwQFOAESIQoLZGVzY3JpcHRpb24SC0Rlc2NyaXB0aW9uGgUBAgMEBRIWCgZsYWJlbHMSBUxhYmVsGgUBAgMEBRIlCgxkZWZhdWx0X3Bvb2wSDERlZmF1bHQgcG9vbBoFAQIDBAU4ARIhCgtob2xkLnJlYXNvbhILSG9sZCByZWFzb24aBQECAwQFEisKEXJlcXVpcmVfc2lnbmVkX2J5Eg9SZXF1aXJlZCBzaWduZXIaBQECAwQFEicKDnRlbGVtZXRyeS5zaW5rEg5UZWxlbWV0cnkgc2luaxoFAQIDBAUSGQoKY3JlYXRlZF9hdBIHQ3JlYXRlZBoCBgcSGQoKdXBkYXRlZF9hdBIHVXBkYXRlZBoCBgciXQoWTGlzdE5hbWVzcGFjZXNSZXNwb25zZRIqCgpuYW1lc3BhY2VzGAEgAygLMhYub3Jrc3RhY2sudjEuTmFtZXNwYWNlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJDChZVcGRhdGVOYW1lc3BhY2VSZXF1ZXN0EikKCW5hbWVzcGFjZRgBIAEoCzIWLm9ya3N0YWNrLnYxLk5hbWVzcGFjZSJEChdVcGRhdGVOYW1lc3BhY2VSZXNwb25zZRIpCgluYW1lc3BhY2UYASABKAsyFi5vcmtzdGFjay52MS5OYW1lc3BhY2UiJgoWRGVsZXRlTmFtZXNwYWNlUmVxdWVzdBIMCgRuYW1lGAEgASgJIhkKF0RlbGV0ZU5hbWVzcGFjZVJlc3BvbnNlIpkBChBMaXN0UG9vbHNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIpCgdmaWx0ZXJzGAIgAygLMhgub3Jrc3RhY2sudjEuRmllbGRGaWx0ZXI6R6K7GEMKEG9ya3N0YWNrLnYxLlBvb2wSFQoEbmFtZRIETmFtZRoFAQIDBAU4ARIYCgppc19kZWZhdWx0EgdEZWZhdWx0GgEBIksKEUxpc3RQb29sc1Jlc3BvbnNlEiAKBXBvb2xzGAEgAygLMhEub3Jrc3RhY2sudjEuUG9vbBIUCgxkZWZhdWx0X3Bvb2wYAiABKAkyugYKEE5hbWVzcGFjZVNlcnZpY2USXAoPQ3JlYXRlTmFtZXNwYWNlEiMub3Jrc3RhY2sudjEuQ3JlYXRlTmFtZXNwYWNlUmVxdWVzdBokLm9ya3N0YWNrLnYxLkNyZWF0ZU5hbWVzcGFjZVJlc3BvbnNlElMKDEdldE5hbWVzcGFjZRIgLm9ya3N0YWNrLnYxLkdldE5hbWVzcGFjZVJlcXVlc3QaIS5vcmtzdGFjay52MS5HZXROYW1lc3BhY2VSZXNwb25zZRJZCg5MaXN0TmFtZXNwYWNlcxIiLm9ya3N0YWNrLnYxLkxpc3ROYW1lc3BhY2VzUmVxdWVzdBojLm9ya3N0YWNrLnYxLkxpc3ROYW1lc3BhY2VzUmVzcG9uc2USXAoPVXBkYXRlTmFtZXNwYWNlEiMub3Jrc3RhY2sudjEuVXBkYXRlTmFtZXNwYWNlUmVxdWVzdBokLm9ya3N0YWNrLnYxLlVwZGF0ZU5hbWVzcGFjZVJlc3BvbnNlElwKD0RlbGV0ZU5hbWVzcGFjZRIjLm9ya3N0YWNrLnYxLkRlbGV0ZU5hbWVzcGFjZVJlcXVlc3QaJC5vcmtzdGFjay52MS5EZWxldGVOYW1lc3BhY2VSZXNwb25zZRJKCglMaXN0UG9vbHMSHS5vcmtzdGFjay52MS5MaXN0UG9vbHNSZXF1ZXN0Gh4ub3Jrc3RhY2sudjEuTGlzdFBvb2xzUmVzcG9uc2USiQEKHkxpc3ROYW1lc3BhY2VJZGVudGl0eVJldmlzaW9ucxIyLm9ya3N0YWNrLnYxLkxpc3ROYW1lc3BhY2VJZGVudGl0eVJldmlzaW9uc1JlcXVlc3QaMy5vcmtzdGFjay52MS5MaXN0TmFtZXNwYWNlSWRlbnRpdHlSZXZpc2lvbnNSZXNwb25zZRKDAQocR2V0TmFtZXNwYWNlSWRlbnRpdHlSZXZpc2lvbhIwLm9ya3N0YWNrLnYxLkdldE5hbWVzcGFjZUlkZW50aXR5UmV2aXNpb25SZXF1ZXN0GjEub3Jrc3RhY2sudjEuR2V0TmFtZXNwYWNlSWRlbnRpdHlSZXZpc2lvblJlc3BvbnNlQrEBCg9jb20ub3Jrc3RhY2sudjFCFU5hbWVzcGFjZVNlcnZpY2VQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_orkstack_v1_filter, file_orkstack_v1_namespace]);
+
+/**
+ * NamespaceIdentityRevision is one revision of a namespace's identity
+ * policy.
+ *
+ * @generated from message orkstack.v1.NamespaceIdentityRevision
+ */
+export type NamespaceIdentityRevision = Message<"orkstack.v1.NamespaceIdentityRevision"> & {
+  /**
+   * revision is its number, NamespaceIdentity.revision when it was
+   * written.
+   *
+   * @generated from field: int64 revision = 1;
+   */
+  revision: bigint;
+
+  /**
+   * sha256 is the SHA-256 of its stored bytes, which name it.
+   *
+   * @generated from field: string sha256 = 2;
+   */
+  sha256: string;
+
+  /**
+   * written_at is when the engine that wrote it swapped it in, on its clock.
+   *
+   * @generated from field: google.protobuf.Timestamp written_at = 3;
+   */
+  writtenAt?: Timestamp | undefined;
+
+  /**
+   * written_by is who wrote it, as the request recorded the caller: verified
+   * when written_by_verified, else asserted by a gateway; empty when
+   * nothing named the caller.
+   *
+   * @generated from field: string written_by = 4;
+   */
+  writtenBy: string;
+
+  /**
+   * @generated from field: bool written_by_verified = 5;
+   */
+  writtenByVerified: boolean;
+
+  /**
+   * identity is the policy it held: set by GetNamespaceIdentityRevision and
+   * left out of a list. Its etag is never set; its revision and
+   * namespace_id are this revision's.
+   *
+   * @generated from field: orkstack.v1.NamespaceIdentity identity = 6;
+   */
+  identity?: NamespaceIdentity | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.NamespaceIdentityRevision.
+ * Use `create(NamespaceIdentityRevisionSchema)` to create a new message.
+ */
+export const NamespaceIdentityRevisionSchema: GenMessage<NamespaceIdentityRevision> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace_service, 0);
+
+/**
+ * @generated from message orkstack.v1.ListNamespaceIdentityRevisionsRequest
+ */
+export type ListNamespaceIdentityRevisionsRequest = Message<"orkstack.v1.ListNamespaceIdentityRevisionsRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * page_size is at most 500; 0 is 50.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message orkstack.v1.ListNamespaceIdentityRevisionsRequest.
+ * Use `create(ListNamespaceIdentityRevisionsRequestSchema)` to create a new message.
+ */
+export const ListNamespaceIdentityRevisionsRequestSchema: GenMessage<ListNamespaceIdentityRevisionsRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace_service, 1);
+
+/**
+ * @generated from message orkstack.v1.ListNamespaceIdentityRevisionsResponse
+ */
+export type ListNamespaceIdentityRevisionsResponse = Message<"orkstack.v1.ListNamespaceIdentityRevisionsResponse"> & {
+  /**
+   * @generated from field: repeated orkstack.v1.NamespaceIdentityRevision revisions = 1;
+   */
+  revisions: NamespaceIdentityRevision[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message orkstack.v1.ListNamespaceIdentityRevisionsResponse.
+ * Use `create(ListNamespaceIdentityRevisionsResponseSchema)` to create a new message.
+ */
+export const ListNamespaceIdentityRevisionsResponseSchema: GenMessage<ListNamespaceIdentityRevisionsResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace_service, 2);
+
+/**
+ * @generated from message orkstack.v1.GetNamespaceIdentityRevisionRequest
+ */
+export type GetNamespaceIdentityRevisionRequest = Message<"orkstack.v1.GetNamespaceIdentityRevisionRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * revision is the revision to read, 1 or more, at most 4096 behind
+   * the policy the namespace holds now.
+   *
+   * @generated from field: int64 revision = 2;
+   */
+  revision: bigint;
+};
+
+/**
+ * Describes the message orkstack.v1.GetNamespaceIdentityRevisionRequest.
+ * Use `create(GetNamespaceIdentityRevisionRequestSchema)` to create a new message.
+ */
+export const GetNamespaceIdentityRevisionRequestSchema: GenMessage<GetNamespaceIdentityRevisionRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace_service, 3);
+
+/**
+ * @generated from message orkstack.v1.GetNamespaceIdentityRevisionResponse
+ */
+export type GetNamespaceIdentityRevisionResponse = Message<"orkstack.v1.GetNamespaceIdentityRevisionResponse"> & {
+  /**
+   * @generated from field: orkstack.v1.NamespaceIdentityRevision revision = 1;
+   */
+  revision?: NamespaceIdentityRevision | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.GetNamespaceIdentityRevisionResponse.
+ * Use `create(GetNamespaceIdentityRevisionResponseSchema)` to create a new message.
+ */
+export const GetNamespaceIdentityRevisionResponseSchema: GenMessage<GetNamespaceIdentityRevisionResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace_service, 4);
 
 /**
  * @generated from message orkstack.v1.CreateNamespaceRequest
@@ -33,7 +192,7 @@ export type CreateNamespaceRequest = Message<"orkstack.v1.CreateNamespaceRequest
  * Use `create(CreateNamespaceRequestSchema)` to create a new message.
  */
 export const CreateNamespaceRequestSchema: GenMessage<CreateNamespaceRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 0);
+  messageDesc(file_orkstack_v1_namespace_service, 5);
 
 /**
  * @generated from message orkstack.v1.CreateNamespaceResponse
@@ -58,7 +217,7 @@ export type CreateNamespaceResponse = Message<"orkstack.v1.CreateNamespaceRespon
  * Use `create(CreateNamespaceResponseSchema)` to create a new message.
  */
 export const CreateNamespaceResponseSchema: GenMessage<CreateNamespaceResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 1);
+  messageDesc(file_orkstack_v1_namespace_service, 6);
 
 /**
  * @generated from message orkstack.v1.GetNamespaceRequest
@@ -75,7 +234,7 @@ export type GetNamespaceRequest = Message<"orkstack.v1.GetNamespaceRequest"> & {
  * Use `create(GetNamespaceRequestSchema)` to create a new message.
  */
 export const GetNamespaceRequestSchema: GenMessage<GetNamespaceRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 2);
+  messageDesc(file_orkstack_v1_namespace_service, 7);
 
 /**
  * @generated from message orkstack.v1.GetNamespaceResponse
@@ -92,7 +251,7 @@ export type GetNamespaceResponse = Message<"orkstack.v1.GetNamespaceResponse"> &
  * Use `create(GetNamespaceResponseSchema)` to create a new message.
  */
 export const GetNamespaceResponseSchema: GenMessage<GetNamespaceResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 3);
+  messageDesc(file_orkstack_v1_namespace_service, 8);
 
 /**
  * @generated from message orkstack.v1.ListNamespacesRequest
@@ -127,7 +286,7 @@ export type ListNamespacesRequest = Message<"orkstack.v1.ListNamespacesRequest">
  * Use `create(ListNamespacesRequestSchema)` to create a new message.
  */
 export const ListNamespacesRequestSchema: GenMessage<ListNamespacesRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 4);
+  messageDesc(file_orkstack_v1_namespace_service, 9);
 
 /**
  * @generated from message orkstack.v1.ListNamespacesResponse
@@ -151,7 +310,7 @@ export type ListNamespacesResponse = Message<"orkstack.v1.ListNamespacesResponse
  * Use `create(ListNamespacesResponseSchema)` to create a new message.
  */
 export const ListNamespacesResponseSchema: GenMessage<ListNamespacesResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 5);
+  messageDesc(file_orkstack_v1_namespace_service, 10);
 
 /**
  * @generated from message orkstack.v1.UpdateNamespaceRequest
@@ -176,7 +335,7 @@ export type UpdateNamespaceRequest = Message<"orkstack.v1.UpdateNamespaceRequest
  * Use `create(UpdateNamespaceRequestSchema)` to create a new message.
  */
 export const UpdateNamespaceRequestSchema: GenMessage<UpdateNamespaceRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 6);
+  messageDesc(file_orkstack_v1_namespace_service, 11);
 
 /**
  * @generated from message orkstack.v1.UpdateNamespaceResponse
@@ -193,7 +352,7 @@ export type UpdateNamespaceResponse = Message<"orkstack.v1.UpdateNamespaceRespon
  * Use `create(UpdateNamespaceResponseSchema)` to create a new message.
  */
 export const UpdateNamespaceResponseSchema: GenMessage<UpdateNamespaceResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 7);
+  messageDesc(file_orkstack_v1_namespace_service, 12);
 
 /**
  * @generated from message orkstack.v1.DeleteNamespaceRequest
@@ -210,7 +369,7 @@ export type DeleteNamespaceRequest = Message<"orkstack.v1.DeleteNamespaceRequest
  * Use `create(DeleteNamespaceRequestSchema)` to create a new message.
  */
 export const DeleteNamespaceRequestSchema: GenMessage<DeleteNamespaceRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 8);
+  messageDesc(file_orkstack_v1_namespace_service, 13);
 
 /**
  * @generated from message orkstack.v1.DeleteNamespaceResponse
@@ -223,7 +382,7 @@ export type DeleteNamespaceResponse = Message<"orkstack.v1.DeleteNamespaceRespon
  * Use `create(DeleteNamespaceResponseSchema)` to create a new message.
  */
 export const DeleteNamespaceResponseSchema: GenMessage<DeleteNamespaceResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 9);
+  messageDesc(file_orkstack_v1_namespace_service, 14);
 
 /**
  * @generated from message orkstack.v1.ListPoolsRequest
@@ -247,7 +406,7 @@ export type ListPoolsRequest = Message<"orkstack.v1.ListPoolsRequest"> & {
  * Use `create(ListPoolsRequestSchema)` to create a new message.
  */
 export const ListPoolsRequestSchema: GenMessage<ListPoolsRequest> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 10);
+  messageDesc(file_orkstack_v1_namespace_service, 15);
 
 /**
  * @generated from message orkstack.v1.ListPoolsResponse
@@ -273,7 +432,7 @@ export type ListPoolsResponse = Message<"orkstack.v1.ListPoolsResponse"> & {
  * Use `create(ListPoolsResponseSchema)` to create a new message.
  */
 export const ListPoolsResponseSchema: GenMessage<ListPoolsResponse> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace_service, 11);
+  messageDesc(file_orkstack_v1_namespace_service, 16);
 
 /**
  * NamespaceService manages namespaces and reports the pools they may dispatch
@@ -381,6 +540,33 @@ export const NamespaceService: GenService<{
     methodKind: "unary";
     input: typeof ListPoolsRequestSchema;
     output: typeof ListPoolsResponseSchema;
+  },
+  /**
+   * ListNamespaceIdentityRevisions lists the namespace's identity policy
+   * history newest first, followed back from the policy it holds now by
+   * each revision's link to the one before it: a write that lost its race
+   * and an earlier namespace of the same name are never in it. A revision
+   * a bucket's lifecycle rule removed ends the history there. Needs
+   * namespace.read in the namespace.
+   *
+   * @generated from rpc orkstack.v1.NamespaceService.ListNamespaceIdentityRevisions
+   */
+  listNamespaceIdentityRevisions: {
+    methodKind: "unary";
+    input: typeof ListNamespaceIdentityRevisionsRequestSchema;
+    output: typeof ListNamespaceIdentityRevisionsResponseSchema;
+  },
+  /**
+   * GetNamespaceIdentityRevision reads one revision of that history, with
+   * the policy it held; one behind a removed revision is
+   * FAILED_PRECONDITION. Needs namespace.read in the namespace.
+   *
+   * @generated from rpc orkstack.v1.NamespaceService.GetNamespaceIdentityRevision
+   */
+  getNamespaceIdentityRevision: {
+    methodKind: "unary";
+    input: typeof GetNamespaceIdentityRevisionRequestSchema;
+    output: typeof GetNamespaceIdentityRevisionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_orkstack_v1_namespace_service, 0);

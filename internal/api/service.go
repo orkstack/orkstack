@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -257,7 +258,8 @@ type Config struct {
 	// one task may hold an identity for.
 	IdentityAttemptsExtra, IdentityAttemptsMax int
 	// IdentityTokenTTL is identity.token.ttl, the life an admission pins for
-	// an identity that names none.
+	// an identity that names none; zero is identity.DefaultTokenTTL, so an
+	// admission never pins none.
 	IdentityTokenTTL time.Duration
 	// SessionTags are the audiences whose tokens carry session tags: those of
 	// the deployment's providers that ask for them. A submit pins them into
@@ -507,6 +509,12 @@ type Config struct {
 	RunPauseTimeout, RunPauseTimeoutMax time.Duration
 	// ForceCancels answers ForceCancelRun; nil refuses it.
 	ForceCancels ForceCanceler
+	// BulkCancel is engine.runs.bulk_cancel_*: how CancelRuns lists and acts.
+	// A zero field is its default (DefaultBulkCancelSettings).
+	BulkCancel BulkCancelSettings
+	// BulkCancelCounter counts each run a confirm acted on, by outcome; nil
+	// counts nothing.
+	BulkCancelCounter BulkCancelCounter
 	// RunPauseIndexed is whether boot found OrkflowRunPaused usable
 	// (task.EnsureRunPausedSearchAttribute). It is pinned as
 	// engine.PausePlan.Indexed: only such a run writes the attribute, so the
@@ -595,6 +603,13 @@ type Config struct {
 	// this is the bound on all of them, and — unlike that field — the word
 	// "Temporal" never reaches a user through this seam (AGENTS.md §7).
 	Retention *archive.RetentionController
+
+	// RetentionWarning, when set, is the archive sweep's latest word on the
+	// cluster's retention (archive.RetentionCheck.Warning): GetRetentionPolicy
+	// carries it while it is not empty. It is one of the two places the
+	// cluster's retention reaches a client, because an operator must act on
+	// it.
+	RetentionWarning func() string
 
 	// RetentionEnforced reports whether this deployment runs the cleanup
 	// worker that retires runs at their namespace's own retention
@@ -707,6 +722,11 @@ type Service struct {
 	// what confirmations judged.
 	sourceInstances sourceInstances
 	sourceWorkflows SourceWorkflows
+	// newestSave answers, from the memo the held check read, the source's
+	// newest save, which an instance's mint holds a withdraw-now save to;
+	// nil, or a nil answer, is not known, and that mint waits
+	// (held=record-missing) until the memo carries it.
+	newestSave      func(held.Result) *identity.SourceSave
 	sourceRecords   SourceRecords
 	sourceStatusOf  SourceStatusReader
 	sourceConfirms  func(ctx context.Context, a artifacts.InstanceAttempt) (artifacts.ConfirmRecord, bool, error)
@@ -866,8 +886,15 @@ type Service struct {
 	pausePlan engine.PausePlan
 	// resultsRecordedIndexed is Config.ResultsRecordedIndexed.
 	resultsRecordedIndexed bool
+	// runFollows keeps what each pinned definition's tasks follow, by its
+	// digest: immutable, so a disposable cache (run_follows.go).
+	runFollows followsMemo
 	// forceCancels is cfg.ForceCancels.
 	forceCancels ForceCanceler
+	// bulkCancel is cfg.BulkCancel with its defaults; bulkCancelCounter is
+	// cfg.BulkCancelCounter.
+	bulkCancel        BulkCancelSettings
+	bulkCancelCounter BulkCancelCounter
 	// definitionByReference is Config.DefinitionByReference, only with
 	// continuation on; definitionObjects is Config.DefinitionObjects.
 	definitionByReference bool
@@ -887,6 +914,7 @@ type Service struct {
 	// Unimplemented.
 	retention         *archive.RetentionController
 	retentionEnforced bool
+	retentionWarning  func() string
 	artifactReclaim   ArtifactReclaimer
 	restoreReconciler RestoreReconciler
 	acceptedRuns      AcceptedRunNoter
@@ -992,6 +1020,8 @@ func NewService(cfg Config) *Service {
 		interruptions:            cfg.Interruptions,
 		runTimeoutGraceSeconds:   max(0, int64(cfg.RunTimeoutHandlerGrace/time.Second)),
 		forceCancels:             cfg.ForceCancels,
+		bulkCancel:               cfg.BulkCancel.withDefaults(),
+		bulkCancelCounter:        cfg.BulkCancelCounter,
 		pausePlan:                pausePlanOf(cfg.RunPauseTimeout, cfg.RunPauseTimeoutMax, cfg.RunPauseIndexed),
 		resultsRecordedIndexed:   cfg.ResultsRecordedIndexed,
 		historyMaxBytes:          positiveOr(cfg.HistoryMaxBytes, engine.DefaultHistoryMaxBytes),
@@ -1000,6 +1030,7 @@ func NewService(cfg Config) *Service {
 		memos:                    cfg.Memos,
 		retention:                cfg.Retention,
 		retentionEnforced:        cfg.RetentionEnforced,
+		retentionWarning:         cfg.RetentionWarning,
 		artifactReclaim:          cfg.ArtifactReclaim,
 		restoreReconciler:        cfg.RestoreReconciler,
 		acceptedRuns:             cfg.AcceptedRuns,
@@ -1025,7 +1056,7 @@ func NewService(cfg Config) *Service {
 		identityAttemptsMaxExtra: cfg.IdentityAttemptsMaxExtra,
 		identityAttemptsExtra:    cfg.IdentityAttemptsExtra,
 		identityAttemptsMax:      cfg.IdentityAttemptsMax,
-		identityTokenTTL:         cfg.IdentityTokenTTL,
+		identityTokenTTL:         cmp.Or(cfg.IdentityTokenTTL, identity.DefaultTokenTTL),
 		sessionTags:              cfg.SessionTags,
 		admissions:               cfg.Admissions,
 		engineBuild:              cfg.EngineBuild,
@@ -2700,6 +2731,7 @@ func claimedSnapshot(claim engine.Claim) (*orkstackv1.Run, error) {
 	if err := proto.Unmarshal(claim.Snapshot, run); err != nil {
 		return nil, fmt.Errorf("decode claimed run: %w", err)
 	}
+	engine.BoundErrorCauses(run)
 	return run, nil
 }
 
@@ -3253,6 +3285,7 @@ func (s *Service) GetRun(
 		return nil, err
 	}
 	SetRunTiming(run, time.Now())
+	s.applyFollows(ctx, run)
 	s.applyCensusPendingReasons(ctx, run)
 	s.applyLiveQueued(ctx, run)
 	s.applyTaskQueued(ctx, run)
@@ -3634,23 +3667,32 @@ func (s *Service) CancelRun(
 	if err != nil {
 		return nil, err
 	}
-	binding, err := s.locate(ctx, req.Msg.GetRunId())
-	if err != nil {
-		return nil, err
-	}
-	if binding.Starter == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("no run starter configured"))
-	}
 	asked := authn.Recorded(ctx, req.Header())
 	request := engine.CancelRequest{
 		Reason:    req.Msg.GetReason(),
 		Principal: boundOriginAssertion(asked.ID),
 		Verified:  asked.Verified,
 	}
-	if err := binding.Starter.CancelRun(ctx, req.Msg.GetRunId(), request); err != nil {
-		return nil, connect.NewError(cancelErrorCode(ctx, err), err)
+	if err := s.requestCancel(ctx, req.Msg.GetRunId(), request); err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(&orkstackv1.CancelRunResponse{Run: withoutTraceparent(run)}), nil
+}
+
+// requestCancel asks one run, already resolved in its namespace, to cancel:
+// CancelRun's path, and each run a bulk cancel acts on.
+func (s *Service) requestCancel(ctx context.Context, runID string, request engine.CancelRequest) error {
+	binding, err := s.locate(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if binding.Starter == nil {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("no run starter configured"))
+	}
+	if err := binding.Starter.CancelRun(ctx, runID, request); err != nil {
+		return connect.NewError(cancelErrorCode(ctx, err), err)
+	}
+	return nil
 }
 
 // cancelErrorCode is the code a refused cancellation answers with: a cluster

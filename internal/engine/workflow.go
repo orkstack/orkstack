@@ -825,6 +825,9 @@ func runWorkflow(
 		// Then every task that waits for its own slot.
 		var slotWoke taskWake
 		state.addTaskSlotCases(ctx, selector, &slotWoke)
+		// A holder that a cancel_oldest arrival superseded (§6.1).
+		var superseded *ConcurrencySupersede
+		state.addSupersedeCase(ctx, selector, &superseded)
 		// The run timeout's timer, last of all: it only wakes a blocked run,
 		// and the next pass's ending check decides. Registered even when
 		// ready: one that fired during this pass's dispatch would otherwise
@@ -841,6 +844,12 @@ func runWorkflow(
 			readyLoopProbeForTest.selectorRun(state.runID)
 		}
 		selector.Select(ctx)
+		// Superseded: the operator-cancel path, under its own code, and no
+		// failure handler starts (§6.1). The channel is registered only for
+		// a plan with a run-level slot, so runSlot is never nil here.
+		if superseded != nil {
+			return state.fail(ctx, cancelRun, inFlight, "", supersededError(superseded.By, state.conc.plan.runSlot().Key, superseded.Strategy))
+		}
 		// A pin's readiness is NOT a task outcome: nothing is collected, and
 		// nothing is terminal. It only unblocks the pin's members, so the loop
 		// goes straight back to scanning them.
@@ -969,8 +978,10 @@ func runWorkflow(
 
 // runState holds the deterministic in-workflow state of one run.
 type runState struct {
-	runID string
-	wf    *orkstackv1.Orkflow
+	// supersededBy is the run that superseded this one (§6), once it has.
+	supersededBy string
+	runID        string
+	wf           *orkstackv1.Orkflow
 	// plan is this run's routing, bound into the workflow input at submit. It
 	// is the only source of a channel name here: never the environment, never
 	// a namespace document, never a lookup.
@@ -1352,6 +1363,12 @@ func newRunState(
 	}
 	if plan.Pause != nil {
 		state.pauses = workflow.GetSignalChannel(ctx, PauseSignal)
+	}
+	// Only a run whose own limit can be superseded listens for it (§6.1).
+	if state.conc != nil {
+		if slot := plan.Concurrency.runSlot(); slot != nil && gateStrategySupersedes(slot.Strategy) {
+			state.conc.supersedes = workflow.GetSignalChannel(ctx, ConcurrencySupersedeSignal)
+		}
 	}
 	return state
 }
@@ -3174,6 +3191,8 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 	// in history for a field that cannot affect it.
 	read := categoryOf(cause)
 	taskRun.RetryState = read.retryState
+	// Only the failure recorded now may name an unrecorded upstream.
+	taskRun.UnrecordedUpstream = ""
 
 	if read.isApplication() {
 		failure.Category = categoryEnumFor(read.appType())
@@ -3211,6 +3230,13 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 				// replacement for it (§7.1 step 14).
 				failure.Details = failure.Details + "; " + strings.Join(notes, "; ")
 			}
+		}
+		// The task a REQUIRED_RESULT_NOT_RECORDED refusal named, held to the
+		// task-id rule again: what an Orker sent is never put on a row
+		// unchecked. State only, as the fields above.
+		if up := detail.GetUnrecordedUpstream(); failure.GetCode() == identity.ReasonRequiredResultNotRecorded &&
+			up != "" && dsl.ValidSlug("task", up) == nil {
+			taskRun.UnrecordedUpstream = up
 		}
 	}
 
@@ -3360,11 +3386,17 @@ func (s *runState) fail(
 	if ctx.Err() != nil && (runTimeoutCauseCode(cause) != "" || concCauseCode(cause) != "") {
 		cause = temporal.NewCanceledError()
 	}
+	// A superseded run names who superseded it, and takes the operator's
+	// cancel path: no failure handler starts (§6.1).
+	supersededBy := supersededByOf(cause)
+	if supersededBy != "" {
+		s.supersededBy = supersededBy
+	}
 	// A definition with a failure handler takes its own failure path
 	// (join.go, F1–F13); every other run takes this body, unchanged.
 	// A resumed run that fails while it reads its kept results back has run
 	// nothing again, and starts nothing either (E85 §4.3): no failure handler.
-	if s.hasHandlers && !s.resumeAdopting {
+	if s.hasHandlers && !s.resumeAdopting && supersededBy == "" {
 		return s.failWithHandlers(ctx, cancelRun, inFlight, taskID, cause)
 	}
 	if s.hasHandlers {
@@ -3664,12 +3696,16 @@ func (s *runState) snapshot() *orkstackv1.Run {
 		PauseWarnings:  s.pauseWarningsProto(),
 		DispatchHold:   s.dispatchHoldProto(),
 		Queued:         s.concQueuedProto(),
+		SupersededBy:   s.supersededBy,
 		// The resume that made this execution; a reader adds the earlier ones.
 		Resumes: s.resumesProto(),
 	}
 	// The trace the run belongs to; empty when its submission was not traced
 	// (the plan is replay-pinned).
 	run.TraceId, run.Traceparent = s.plan.Trace.ids()
+	// Whether the engine records the run's results: the plan's own answer, the
+	// one the run's start stamps for the results_recorded list filter.
+	run.ResultsRecorded = s.plan.Identity != nil
 	for _, id := range s.order {
 		row := s.taskRuns[id]
 		settleDispatchHeld(row, s.eaches[id] != nil)

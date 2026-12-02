@@ -36,15 +36,15 @@ import (
 func newServiceCommand(g *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "service",
-		Short: "Work with service images (event sources)",
+		Short: "Work with service images (event sources, provider images)",
 	}
 	cmd.AddCommand(newServiceTestCommand(g))
 	return cmd
 }
 
 func newServiceTestCommand(g *globalFlags) *cobra.Command {
-	var publish string
-	var keep bool
+	var publish, profile, withFile, principal, tokenFile, locator string
+	var keep, allowNetwork bool
 	var startup time.Duration
 	cmd := &cobra.Command{
 		Use:   "test <image>",
@@ -65,8 +65,19 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 			if err := requireLocalRunHost(g.hostOS(), "service test"); err != nil {
 				return err
 			}
-			s := &serviceSuite{image: args[0], publish: publish, keep: keep, startup: startup}
-			report, err := s.run(cmd.Context())
+			var report *serviceTestReport
+			var err error
+			switch profile {
+			case eventsources.ProfileEventSource:
+				s := &serviceSuite{image: args[0], publish: publish, keep: keep, startup: startup}
+				report, err = s.run(cmd.Context())
+			case eventsources.ProfileProvider:
+				s := &providerSuite{image: args[0], withFile: withFile, principal: principal, tokenFile: tokenFile, locator: locator,
+					allowNetwork: allowNetwork, keep: keep}
+				report, err = s.run(cmd.Context())
+			default:
+				return fmt.Errorf("--profile is %s or %s", eventsources.ProfileEventSource, eventsources.ProfileProvider)
+			}
 			if err != nil {
 				return err
 			}
@@ -87,6 +98,12 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().StringVar(&publish, "publish-exec", "", "a command that publishes one message to the image's broker (run with ORK_SERVICE_ROOT)")
 	cmd.Flags().BoolVar(&keep, "keep", false, "keep the workspace for inspection (never a secret)")
 	cmd.Flags().DurationVar(&startup, "startup", 60*time.Second, "how long the image may take to write its first status")
+	cmd.Flags().StringVar(&profile, "profile", eventsources.ProfileEventSource, "the service profile the image implements: event-source or provider")
+	cmd.Flags().StringVar(&withFile, "with-file", "", "provider: a YAML file of the image's with: settings")
+	cmd.Flags().BoolVar(&allowNetwork, "allow-network", false, "provider: give each operation a network of its own (default: none)")
+	cmd.Flags().StringVar(&principal, "principal", "service-test", "provider: the subject of the test's token")
+	cmd.Flags().StringVar(&tokenFile, "token-file", "", "provider: a token to give the image instead of one signed for the test")
+	cmd.Flags().StringVar(&locator, "locator", "", "provider: the secret's source, or the credential's path, to ask for")
 	return cmd
 }
 

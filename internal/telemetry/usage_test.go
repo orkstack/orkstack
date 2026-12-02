@@ -205,10 +205,12 @@ func TestUsageObserver_TwinsCountEveryNamespaceOnTheDefaultSink(t *testing.T) {
 		Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, CpuSeconds: 1, OomKilled: true}}
 	off := orker.AttemptOutcome{Usage: &orkstackv1.MeasuredUsage{
 		Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED, UnmeasuredReason: orkstackv1.UnmeasuredReason_UNMEASURED_REASON_NO_CGROUP}}
+	unknown := orker.AttemptOutcome{Usage: &orkstackv1.MeasuredUsage{
+		Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, CpuSeconds: 1, OomUnknown: "exit 1: refused"}}
 	for _, tc := range []struct {
 		sink    string
 		outcome orker.AttemptOutcome
-	}{{"team", oom}, {"team", off}, {"ghost", oom}} {
+	}{{"team", oom}, {"team", off}, {"ghost", oom}, {"team", unknown}} {
 		in := &orkstackv1.ExecuteTaskInput{Namespace: "payments", Pool: "gpu", OrkflowName: "secret-flow",
 			Telemetry: &orkstackv1.TelemetrySelection{Sink: tc.sink}}
 		_, a := obs.Begin(context.Background(), in, 1)
@@ -221,7 +223,14 @@ func TestUsageObserver_TwinsCountEveryNamespaceOnTheDefaultSink(t *testing.T) {
 	if got := def[DeploymentUnmeasuredMetric]; len(got) != 1 || got[0].sum != 1 {
 		t.Fatalf("unmeasured twin on the default sink = %+v, want 1", got)
 	}
-	for _, name := range []string{DeploymentOOMKillsMetric, DeploymentUnmeasuredMetric} {
+	// Unknown is counted as unknown, never as a kill nor as none.
+	if got := def[DeploymentOOMUnknownMetric]; len(got) != 1 || got[0].sum != 1 {
+		t.Fatalf("OOM-unknown twin on the default sink = %+v, want 1", got)
+	}
+	if got := team["ork.orker.task.oom_unknown"]; len(got) != 1 || got[0].sum != 1 {
+		t.Fatalf("the team sink's oom_unknown = %+v, want 1", got)
+	}
+	for _, name := range []string{DeploymentOOMKillsMetric, DeploymentOOMUnknownMetric, DeploymentUnmeasuredMetric} {
 		for _, kv := range def[name][0].attrs.ToSlice() {
 			if kv.Key != AttrPool && kv.Key != AttrUnmeasuredReason {
 				t.Errorf("twin %s carries %s=%q", name, kv.Key, kv.Value.String())
@@ -299,6 +308,20 @@ func TestUsageObserver_LogsUsageRecordsOnTheRunsSink(t *testing.T) {
 	last := recordAttrs(exporter.records[len(exporter.records)-1])
 	if last[AttrUnmeasuredReason] != "NO_CGROUP" || last[AttrUsageCPUSeconds] != "" {
 		t.Fatalf("unmeasured summary = %v", last)
+	}
+
+	// Whether it was stopped at its memory limit is unknown: the summary says
+	// so, and carries no "not killed".
+	_, unknown := obs.Begin(context.Background(), in, 4)
+	unknown.End(orker.AttemptOutcome{Usage: &orkstackv1.MeasuredUsage{
+		Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED, UnmeasuredReason: orkstackv1.UnmeasuredReason_UNMEASURED_REASON_NO_CGROUP,
+		OomUnknown: "exit 1: Error response from daemon: inspect is forbidden here"}})
+	last = recordAttrs(exporter.records[len(exporter.records)-1])
+	if _, said := last[AttrUsageOOMKilled]; said || last[AttrUsageOOMUnknown] != "true" {
+		t.Fatalf("an unknown OOM's summary = %v", last)
+	}
+	if summary[AttrUsageOOMKilled] != "false" {
+		t.Fatalf("a known OOM state's summary = %v", summary)
 	}
 
 	// A sink that exports no logs gets no usage log.

@@ -49,8 +49,9 @@ type ResumeRecordsAsk struct {
 	// names them and the cluster says they closed: what a resume may settle
 	// such a task from (design §28.3).
 	Children map[string]ResumeChildAsk
-	// ForceCanceled: the run was force-cancelled, so a composed task it left
-	// running may be settled from its child.
+	// ForceCanceled: the run was force-cancelled, or ended with no ending of
+	// its own (ResumeBaseClass.Unfinished), so a composed task it left running
+	// may be settled from its child.
 	ForceCanceled bool
 	// Received is what the run's plan says it received from a run above.
 	Received []NamedArtifactPlan

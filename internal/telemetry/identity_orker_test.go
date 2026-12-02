@@ -37,11 +37,14 @@ func TestOrkerIdentityMetrics_AreRecordedWithTheirLabels(t *testing.T) {
 	m.CommitWaited(3*time.Second, orker.ResultRefused)
 	m.CommitWaited(4*time.Second, "something new")
 	m.UpstreamUnrecorded()
+	m.ProviderUnrevoked("vault", "pki")
+	m.ProviderUnrevoked("vault", "ssh")
+	m.ProviderUnrevoked("vault", "something new")
 
 	got := map[string]float64{}
 	points := metricPoints(t, reader)
 	for metric, label := range map[string]string{IdentityRefreshMetric: AttrOutcome, IdentityEngineRefusedMetric: AttrRefusedHow,
-		IdentityClockSkewMetric: "", ResultUpstreamUnrecordedMetric: ""} {
+		IdentityClockSkewMetric: "", ResultUpstreamUnrecordedMetric: "", ProviderUnrevokedMetric: AttrIssueKind} {
 		for _, p := range points[metric] {
 			if id, _ := p.attrs.Value(AttrOrkerID); id.AsString() != "orker-1" {
 				t.Errorf("%s: no Orker id: %v", metric, p.attrs)
@@ -55,6 +58,7 @@ func TestOrkerIdentityMetrics_AreRecordedWithTheirLabels(t *testing.T) {
 		IdentityRefreshMetric + "/stopped": 1, IdentityRefreshMetric + "/other": 1,
 		IdentityEngineRefusedMetric + "/refused": 1, IdentityEngineRefusedMetric + "/invalid": 1, IdentityEngineRefusedMetric + "/other": 1,
 		IdentityClockSkewMetric + "/": 1, ResultUpstreamUnrecordedMetric + "/": 1,
+		ProviderUnrevokedMetric + "/pki": 1, ProviderUnrevokedMetric + "/ssh": 1, ProviderUnrevokedMetric + "/other": 1,
 	} {
 		if got[want] != n {
 			t.Errorf("%s = %v, want %v (all: %v)", want, got[want], n, got)

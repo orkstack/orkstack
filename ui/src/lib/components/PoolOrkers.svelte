@@ -26,6 +26,7 @@
 		orkerPins,
 		orkerState,
 		orkerStateLabel,
+		orkerCredential,
 		orkerTasks,
 		MAX_UNIT_CELLS,
 		profileCause,
@@ -37,7 +38,8 @@
 		profileUnits,
 		profileUnitsText,
 		STORE_OUTAGE_LABEL,
-		stoppingNote
+		stoppingNote,
+		orkerIdentity
 	} from '#lib/orkers.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
 	import CliPopover from './CliPopover.svelte';
@@ -169,6 +171,14 @@
 	};
 </script>
 
+<!-- What an Orker's store credential is, as its attestation says: one line of the Identity cell, a tab stop so its meaning reaches a keyboard (WCAG 1.4.13). -->
+{#snippet credentialLine(orkerId: string, credential: { word: string; tip: string; attested: boolean })}
+	<small class="ork-sub credential-line" data-testid="orker-credential-{orkerId}"
+		><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class:text-ink-3={!credential.attested} data-tip={credential.tip} tabindex="0">{credential.word}<span class="sr">: {credential.tip}</span></span></small
+	>
+{/snippet}
+
+
 <div data-testid="pool-orkers-{pool}">
 	<p class="sr" data-testid="pool-orkers-caption-{pool}">Deployment infrastructure: the same whichever namespace is selected.</p>
 	<p class="sr" role="status" data-testid="pool-orkers-notice-{pool}">{notice}</p>
@@ -202,17 +212,16 @@
 						<th scope="col">Orker</th>
 						<th scope="col">Status</th>
 						<th scope="col">Profiles</th>
-						<th scope="col">cpu reserved</th>
-						<th scope="col">memory reserved</th>
-						{#if gpuColumn}<th scope="col">gpu reserved</th>{/if}
-						<th scope="col">Running tasks</th>
-						<th scope="col">Open pins</th>
+						<th scope="col">Identity</th>
+						<th scope="col">Reserved</th>
+						<th scope="col">Running</th>
 						<th scope="col"><span class="sr">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each orkers as orker (orker.orkerId)}
 						{@const rowState = orkerState(orker)}
+						{@const credential = orkerCredential(orker)}
 						<!-- svelte-ignore a11y_no_redundant_roles -->
 						<tr role="row" data-testid="orker-row-{orker.orkerId}">
 							<th scope="row" role="rowheader">
@@ -257,7 +266,8 @@
 								{/if}
 							</td>
 							{#if rowState === 'unreachable'}
-								<td role="cell" colspan={gpuColumn ? 6 : 5} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">
+								<td role="cell" colspan={4} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">
+									{@render credentialLine(orker.orkerId, credential)}
 									Could not be asked: {orker.unavailableReason}. Its load is <strong>unknown</strong>, not zero.
 								</td>
 							{:else}
@@ -290,11 +300,37 @@
 										</ul>
 									{/if}
 								</td>
-								<td role="cell" data-label="cpu reserved" class="num">{(orker.capacity?.cpu ?? 0) > 0 ? `${orker.reserved?.cpu ?? 0} of ${orker.capacity?.cpu}` : '—'}</td>
-								<td role="cell" data-label="memory reserved" class="num">{(orker.capacity?.memoryBytes ?? 0n) > 0n ? `${formatBytes(orker.reserved?.memoryBytes ?? 0n)} of ${formatBytes(orker.capacity?.memoryBytes ?? 0n)}` : '—'}</td>
-								{#if gpuColumn}<td role="cell" data-label="gpu reserved" class="num" data-testid="orker-gpu-{orker.orkerId}">{orkerGpu(orker) ?? '—'}</td>{/if}
-								<td role="cell" data-label="Running tasks" class="num" data-testid="orker-tasks-{orker.orkerId}">{orkerTasks(orker).replace(/^-$/, '—')}</td>
-								<td role="cell" data-label="Open pins" class="num" data-testid="orker-pins-{orker.orkerId}">{orkerPins(orker).replace(/^-$/, '—')}</td>
+								{@const ident = orkerIdentity(orker)}
+								<td role="cell" data-label="Identity" data-testid="orker-identity-{orker.orkerId}">
+									{@render credentialLine(orker.orkerId, credential)}
+									{#if ident}
+										<span class="flex flex-wrap gap-1">
+											<span class="stamp stamp-sm {ident.serves.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : ident.serves.mark === 'mark-square' ? 'bg-succeeded-bg text-succeeded-fg' : 'pill-outline bg-pending-bg text-pending-fg'} {ident.serves.mark}" data-testid="orker-identity-serves-{orker.orkerId}">{ident.serves.word}</span>
+											<span class="stamp stamp-sm {ident.store.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : ident.store.mark === 'mark-square' ? 'bg-succeeded-bg text-succeeded-fg' : 'pill-outline bg-pending-bg text-pending-fg'} {ident.store.mark}" data-testid="orker-identity-store-{orker.orkerId}">{ident.store.word}</span>
+										</span>
+										{@const more = [ident.serves.detail, ident.store.detail, ident.storage, ident.results].filter(Boolean)}
+										<!-- One line of what the stamps do not say: it wraps in its cell, and a phone keeps the row one line high. -->
+										{#if more.length || ident.providers.length}
+											<small class="ork-sub ident-more"
+												>{more.join(' · ')}{#if ident.providers.length}{more.length ? ' · ' : ''}<span data-testid="orker-providers-{orker.orkerId}">Providers: <span class="font-mono break-all">{ident.providers.join('; ')}</span></span>{/if}</small
+											>
+										{/if}
+									{/if}
+								</td>
+								<!-- What it reserved of its capacity: one line per resource, one column, so the table keeps to a laptop's frame. -->
+								{@const cpu = (orker.capacity?.cpu ?? 0) > 0 ? `${orker.reserved?.cpu ?? 0} of ${orker.capacity?.cpu}` : ''}
+								{@const memory = (orker.capacity?.memoryBytes ?? 0n) > 0n ? `${formatBytes(orker.reserved?.memoryBytes ?? 0n)} of ${formatBytes(orker.capacity?.memoryBytes ?? 0n)}` : ''}
+								<td role="cell" data-label="Reserved" class="num">
+									{#if !cpu && !memory && !gpuColumn}—{/if}
+									{#if cpu}<span class="block">{cpu} cpu</span>{/if}
+									{#if memory}<span class="block">{memory}</span>{/if}
+									{#if gpuColumn}<span class="block"><span data-testid="orker-gpu-{orker.orkerId}">{orkerGpu(orker) ?? '—'}</span> gpu</span>{/if}
+								</td>
+								<!-- Its tasks, and the pins it holds open beneath: one column, so the table keeps to a laptop's frame. -->
+								<td role="cell" data-label="Running" class="num">
+									<span data-testid="orker-tasks-{orker.orkerId}">{orkerTasks(orker).replace(/^-$/, '—')}</span><span class="sr"> tasks</span>
+									<small class="ork-sub"><span data-testid="orker-pins-{orker.orkerId}">{orkerPins(orker).replace(/^-$/, '—')}</span> pins open</small>
+								</td>
 							{/if}
 							<td role="cell" class="ork-actions">
 								{#if rowState !== 'unreachable'}
@@ -309,7 +345,7 @@
 						</tr>
 						{#if orker.pins.length > 0}
 							<tr>
-								<td colspan={gpuColumn ? 9 : 8} class="text-dense">
+								<td colspan={7} class="text-dense">
 									<ul class="grid gap-0.5">
 										{#each orker.pins as pin, i (pin.runId + ':' + i)}
 											<li data-testid="orker-pin-{orker.orkerId}-{pin.runId}">
@@ -439,8 +475,9 @@
 			background: linear-gradient(to top right, transparent 45%, GrayText 45% 55%, transparent 55%);
 		}
 	}
+	/* A row's actions sit side by side where there is room, and the command
+	   line drops below Cordon where there is not: the row stays in its frame. */
 	.ork-actions {
-		white-space: nowrap;
 		text-align: right;
 	}
 	.ork-actions > :global(*) {
@@ -454,6 +491,10 @@
 		}
 		.ork-sub {
 			overflow-wrap: normal;
+		}
+		/* What the identity stamps do not say stays on one line, beside the row. */
+		.ident-more {
+			white-space: nowrap;
 		}
 		/* A sentence is not a figure: it wraps in its cell, so it reads without scrolling. */
 		.ork-note {

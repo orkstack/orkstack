@@ -243,11 +243,18 @@ test('fire now starts a run that links back to the tab', async ({ page }) => {
 	await expect(link).toHaveText(id);
 	await expect(link).toHaveAttribute('href', `/orkflows/${NAME}?tab=schedules&ns=${NS}`);
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 120_000 });
+	// What the fire told the run: by hand, due when it was fired, and the
+	// interval between the daily spec's two latest 02:00 (Lisbon) fire times.
+	await expect(page.getByTestId('run-fire-value')).toHaveText(/^By hand, due \d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})? \(Europe\/Lisbon\)$/);
+	await expect(page.getByTestId('run-fire-value')).toHaveAttribute('data-tip', /\(Europe\/Lisbon\), fired /);
+	await expect(page.getByTestId('run-data-interval-value')).toHaveText(/^\d{4}-\d{2}-\d{2} 02:00 to \d{4}-\d{2}-\d{2} 02:00$/);
+	await expect(page.getByTestId('run-context')).toHaveCount(0);
+	const told = `fire: ${await page.getByTestId('run-fire-value').textContent()}, data interval: ${await page.getByTestId('run-data-interval-value').textContent()}`;
 	await shot(page, 'screenshot-run-origin-schedule.png');
 	await link.click();
 	await expect(page).toHaveURL(/tab=schedules/);
 	await expect(page.getByTestId('schedule-row-adhoc')).toBeVisible();
-	note(`fired adhoc (${id}) -> ${runId}; run page origin schedule links to the Schedules tab`);
+	note(`fired adhoc (${id}) -> ${runId}; run page origin schedule links to the Schedules tab; ${told}`);
 });
 
 test('a refused fire reads refused with its reason', async ({ page }) => {

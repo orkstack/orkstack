@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/mock"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
@@ -149,7 +150,7 @@ func (h *deliveryHarness) queue(t *testing.T, url string) (engine.WebhookDeliver
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum, err := h.bodies.PutDeliveryBody(context.Background(), id, body)
+	sum, _, err := h.bodies.PutDeliveryBody(context.Background(), id, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,5 +438,75 @@ func TestWebhookLauncher_DeletesTheBodyOfADeliveryThatCouldNotStart(t *testing.T
 	sum := sha256.Sum256(body)
 	if _, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:])); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("the body of a delivery that never started = %v, want it deleted", err)
+	}
+}
+
+// TestWebhookLauncher_ADeliveryStartedBeforeIsQueued: a delivery whose
+// workflow the cluster already started, under its one id, is queued: the
+// repeat of an ending's delivery the archive sweep makes on another replica
+// or pass. Its body stays, for the workflow that is sending it.
+func TestWebhookLauncher_ADeliveryStartedBeforeIsQueued(t *testing.T) {
+	bodies, err := artifacts.NewLocalDeliveryBodyStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &mocks.Client{}
+	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("started", "req", "run"))
+	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
+	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
+	body, _ := delivery.Body()
+	// The workflow that is sending it stored its body first.
+	if _, _, err := bodies.PutDeliveryBody(context.Background(), delivery.ID, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery); err != nil {
+		t.Fatalf("Launch = %v, want queued", err)
+	}
+	sum := sha256.Sum256(body)
+	if _, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:])); err != nil {
+		t.Errorf("the body of a delivery already sending = %v, want it kept", err)
+	}
+}
+
+// TestWebhookLauncher_ADeliveryThatFinishedLeavesNoBodyBehind: queued again
+// after its workflow sent it and deleted its body, a delivery is queued, and
+// the body this launch stored, which no workflow will send, is deleted.
+func TestWebhookLauncher_ADeliveryThatFinishedLeavesNoBodyBehind(t *testing.T) {
+	bodies, err := artifacts.NewLocalDeliveryBodyStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &mocks.Client{}
+	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("started", "req", "run"))
+	described := func(status enums.WorkflowExecutionStatus) *client.WorkflowExecutionDescription {
+		return &client.WorkflowExecutionDescription{WorkflowExecutionMetadata: client.WorkflowExecutionMetadata{Status: status}}
+	}
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
+		Return(described(enums.WORKFLOW_EXECUTION_STATUS_COMPLETED), nil).Once()
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
+		Return(described(enums.WORKFLOW_EXECUTION_STATUS_RUNNING), nil).Once()
+	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
+	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
+	body, _ := delivery.Body()
+	sum := sha256.Sum256(body)
+	read := func() error {
+		_, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:]))
+		return err
+	}
+	if err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery); err != nil {
+		t.Fatalf("Launch = %v, want queued", err)
+	}
+	if err := read(); !errors.Is(err, artifacts.ErrNotFound) {
+		t.Errorf("the body of a delivery already sent = %v, want it deleted", err)
+	}
+	// While another replica's workflow runs, the body at its key may be the
+	// one it sends: it stays, whoever stored it.
+	if err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery); err != nil {
+		t.Fatalf("Launch = %v, want queued", err)
+	}
+	if err := read(); err != nil {
+		t.Errorf("the body of a delivery another workflow is sending = %v, want it kept", err)
 	}
 }

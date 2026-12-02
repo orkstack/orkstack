@@ -959,3 +959,61 @@ func TestPrepareScheduledRun_AConcurrencyRefusalStartsNoRun(t *testing.T) {
 		})
 	}
 }
+
+// TestSubmitRun_AReplaceRunIsHeldToTheEntriesItLeaves: a replace arrival
+// removes the queued replace entries, so its max_queued counts the entries
+// of the key's other declarations, which it leaves, and itself.
+func TestSubmitRun_AReplaceRunIsHeldToTheEntriesItLeaves(t *testing.T) {
+	gate := engine.GateID("default", "", "db:prod")
+	for name, tc := range map[string]struct {
+		line engine.GateLine
+		code connect.Code
+	}{
+		"only replace entries wait":         {line: engine.GateLine{Present: true, Holders: 2, Queued: 4, QueuedReplace: 4}},
+		"one other entry, a bound of two":   {line: engine.GateLine{Present: true, Holders: 2, Queued: 4, QueuedReplace: 3}},
+		"two other entries, a bound of two": {line: engine.GateLine{Present: true, Holders: 2, Queued: 4, QueuedReplace: 2}, code: connect.CodeResourceExhausted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			starter := &concStarter{fakeStarter: &fakeStarter{}, indexed: true}
+			svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Starter: starter, Capabilities: &fakeCapabilities{},
+				ConcurrencyReader: &fakeConcReader{lines: map[string]engine.GateLine{gate: tc.line}}})
+			must.OK(t, applyDoc(t, svc, limitedYAML(templatedLimit+"\n  on_limit: replace\n  max_queued: 2")))
+			err := submitName(svc, "migrate")
+			if connect.CodeOf(err) != tc.code && !(tc.code == 0 && err == nil) {
+				t.Fatalf("submit = %v; want %v", err, tc.code)
+			}
+			if tc.code != 0 && !strings.Contains(err.Error(), "max_queued") {
+				t.Fatalf("submit = %v; want it to name max_queued", err)
+			}
+		})
+	}
+}
+
+// TestSubmitRun_SupersedingStrategiesAreAdmittedAtAFullKey: cancel_oldest
+// and replace supersede in the run, never at submit (§6): a full key, and a
+// rebuilding gate, admit them, and the plan pins the strategy. A replace
+// arrival is not held to the line's max_queued, which counts the entries it
+// would remove.
+func TestSubmitRun_SupersedingStrategiesAreAdmittedAtAFullKey(t *testing.T) {
+	gate := engine.GateID("default", "", "db:prod")
+	full := engine.GateLine{Present: true, Holders: 2, Queued: 3, QueuedReplace: 3, HolderRuns: []string{"ork-a", "ork-b"}}
+	rebuilding := engine.GateLine{Present: true, Rebuilding: true}
+	for _, strategy := range []string{"cancel_oldest", "replace"} {
+		for name, line := range map[string]engine.GateLine{"a full key": full, "a rebuilding gate": rebuilding} {
+			t.Run(strategy+"/"+name, func(t *testing.T) {
+				starter := &concStarter{fakeStarter: &fakeStarter{}, indexed: true}
+				svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Starter: starter, Capabilities: &fakeCapabilities{},
+					ConcurrencyReader: &fakeConcReader{lines: map[string]engine.GateLine{gate: line}}})
+				block := templatedLimit + "\n  on_limit: " + strategy
+				if strategy == "replace" {
+					block += "\n  max_queued: 1"
+				}
+				must.OK(t, applyDoc(t, svc, limitedYAML(block)))
+				must.OKf(t, submitName(svc, "migrate"), "submit")
+				if got := starter.plans[0].Concurrency.Slots[0].Strategy; got != strategy {
+					t.Fatalf("plan strategy = %q, want %q", got, strategy)
+				}
+			})
+		}
+	}
+}

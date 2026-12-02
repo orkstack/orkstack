@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/orkstack/orkstack/internal/engine"
@@ -62,6 +63,12 @@ func (s *Service) archiveSetAside(ctx context.Context, base *resumeBase) error {
 		}
 	}
 	s.logger.WarnContext(ctx, "resume: the ending a resume would set aside is not archived", "run_id", id, "scope", base.scope, "error", err)
+	if errors.Is(err, engine.ErrEndingNotQueued) {
+		r := refuseResume(engine.RefuseCheckUnavailable, engine.RefusalWait,
+			"how run %s ended is not archived yet: it is archived once its ending is queued to its webhooks, and the webhook registry or the cluster could not be reached; try again once they can", id)
+		r.Cause, r.RetryAfter = causeEndingUnarchived, resumeCheckRetry
+		return r
+	}
 	r := refuseResume(engine.RefuseCheckUnavailable, engine.RefusalWait, "how run %s ended is not archived yet, and a resume sets it aside; try again shortly", id)
 	r.Cause, r.RetryAfter = causeEndingUnarchived, resumeCheckRetry
 	return r

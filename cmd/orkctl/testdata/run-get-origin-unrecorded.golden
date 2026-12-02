@@ -1,12 +1,13 @@
-Run:       run-legacy
-Orkflow:   hello-ork
-Version:   0.2.0
-Status:    SUCCEEDED
-Created:   2026-01-02T03:04:05Z
-Started:   2026-01-02T03:04:05Z
-Finished:  2026-01-02T03:04:05Z
-Origin:    unrecorded (started before origins were recorded)
-Input:     -
-Output:    -
+Run:          run-legacy
+Orkflow:      hello-ork
+Version:      0.2.0
+Status:       SUCCEEDED
+Created:      2026-01-02T03:04:05Z
+Started:      2026-01-02T03:04:05Z
+Finished:     2026-01-02T03:04:05Z
+Origin:       unrecorded (started before origins were recorded)
+Run context:  none recorded: its tasks may be told nothing of the run
+Input:        -
+Output:       -
 
 No task runs yet.

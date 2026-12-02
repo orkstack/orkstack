@@ -90,3 +90,78 @@ func TestEventGapSentence_NamesTheCause(t *testing.T) {
 		}
 	}
 }
+
+// withRunBody is f with its run.jsonl replaced by body.
+func withRunBody(f fixtureBundle, body string) fixtureBundle {
+	f.bytes["run.jsonl"] = []byte(body)
+	for i, m := range f.manifest.Members {
+		if m.Path == "run.jsonl" {
+			f.manifest.Members[i].SizeBytes, f.manifest.Members[i].SHA256 = int64(len(body)), digestOf([]byte(body))
+		}
+	}
+	return f
+}
+
+// TestVerify_ReportsRecordLossesAsANotice: a bundle whose run's record says
+// part of it was lost (its plan, its tasks' record) reports each such
+// sentence as a stated loss: a notice, like a gap, never silently passed.
+// The manifest must state exactly the losses the body states: one that
+// leaves one out under-reports, and one that adds one states a loss the run
+// never had.
+func TestVerify_ReportsRecordLossesAsANotice(t *testing.T) {
+	lost := "the plan this run started with can no longer be read from its history, so its ending names no task"
+	body := "{\"kind\":\"run\",\"run\":{\"id\":\"ork-20260910-1\"}}\n{\"kind\":\"loss\",\"loss\":\"" + lost + "\"}\n"
+	f := withRunBody(newFixture(), body)
+	f.manifest.RecordLosses = []RecordLoss{{Reason: lost}}
+	report, err := Verify(bytes.NewReader(writeFixture(t, f)))
+	must.OKf(t, err, "Verify")
+	if !report.OK() {
+		t.Fatalf("a bundle stating a loss failed verification: %+v", report.Failures)
+	}
+	if len(report.RecordLosses) != 1 || report.RecordLosses[0].Reason != lost {
+		t.Fatalf("report losses = %+v, want %q", report.RecordLosses, lost)
+	}
+	for name, tc := range map[string]struct {
+		body   string
+		losses []RecordLoss
+	}{
+		"a manifest that leaves the body's loss out": {body: body},
+		"a manifest stating a loss the body does not": {body: "{\"kind\":\"run\",\"run\":{\"id\":\"ork-20260910-1\"}}\n",
+			losses: []RecordLoss{{Reason: lost}}},
+	} {
+		f := withRunBody(newFixture(), tc.body)
+		f.manifest.RecordLosses = tc.losses
+		report, err := Verify(bytes.NewReader(writeFixture(t, f)))
+		must.OKf(t, err, "Verify")
+		if report.OK() || report.Failures[0].Reason != FailureLossMismatch {
+			t.Errorf("%s: failures %+v, want %q", name, report.Failures, FailureLossMismatch)
+		}
+	}
+	for name, losses := range map[string][]RecordLoss{
+		"an empty loss":                 {{Reason: " "}},
+		"a loss of an ending not named": {{Scope: 3, Reason: lost}},
+		"a loss over its bound":         {{Reason: strings.Repeat("x", RecordLossMaxBytes+1)}},
+	} {
+		f.manifest.RecordLosses = losses
+		if _, err := Verify(bytes.NewReader(writeFixture(t, f))); err == nil {
+			t.Errorf("a manifest stating %s was read", name)
+		}
+	}
+}
+
+// TestLossCheck_KeepsNoMoreThanItNeeds: a body of endless loss lines is
+// refused holding one more than the manifest states, and its failure's text
+// is bounded.
+func TestLossCheck_KeepsNoMoreThanItNeeds(t *testing.T) {
+	c := newLossCheck(&Manifest{RecordLosses: []RecordLoss{{Reason: "a"}}}, runPath)
+	line := []byte(`{"kind":"loss","loss":"` + strings.Repeat("b", 2000) + `"}` + "\n")
+	for range 10000 {
+		if _, err := c.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failure := c.end()
+	if failure == nil || failure.Reason != FailureLossMismatch || len(c.found) > 2 || len(failure.Got) > 1100 {
+		t.Fatalf("failure %+v, kept %d", failure, len(c.found))
+	}
+}

@@ -2,6 +2,8 @@ package eventsources
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,14 +22,20 @@ const (
 	InterfaceLabel = "org.orkstack.service.interface"
 	// ProfileEventSource is the profile a source image implements.
 	ProfileEventSource = "event-source"
+	// ProfileProvider is the profile a provider image implements
+	// (docs/PROVIDER_CONTRACT.md). It is named here beside the event
+	// source's because the labels are the family's, read by one reader.
+	ProfileProvider = "provider"
 	// MaxInterfaceLabelBytes bounds the packed interface.
 	MaxInterfaceLabelBytes = 64 << 10
 )
 
-// The contract and profile versions this release hosts.
+// The contract versions this release hosts, and each profile's versions.
 var (
 	supportedContracts = []int32{1}
 	supportedProfiles  = []int32{1}
+	// hostedProfiles is the closed set of profiles this release hosts.
+	hostedProfiles = map[string][]int32{ProfileEventSource: supportedProfiles, ProfileProvider: {1}}
 )
 
 // firstPartyNames are the names `uses:` reserves for the source images
@@ -64,32 +72,80 @@ func imageError(format string, args ...any) *Error {
 	return &Error{Reason: ReasonImageUnsupported, Field: "uses", Message: fmt.Sprintf(format, args...)}
 }
 
+// ProfileVersions is what an image's labels say of one profile: the
+// contract and profile versions it implements that this release hosts too,
+// highest first, and its packed interface when it carries one.
+type ProfileVersions struct {
+	Contracts    []int32
+	Profiles     []int32
+	Interface    string
+	HasInterface bool
+}
+
+// HostedProfileVersions is the versions of profile this release hosts, a
+// copy, and false for a profile it does not host. It is the one closed set
+// every reader of a profile's version asks.
+func HostedProfileVersions(profile string) ([]int32, bool) {
+	v, ok := hostedProfiles[profile]
+	return slices.Clone(v), ok
+}
+
+// ReadProfileLabels reads the family's labels of an image that must
+// implement profile: a contract version and a version of that profile this
+// release hosts. It refuses SERVICE_CONTRACT_UNSUPPORTED or
+// SERVICE_PROFILE_UNSUPPORTED; the interface is returned as it is, for the
+// profile to parse.
+func ReadProfileLabels(labels map[string]string, profile string) (ProfileVersions, error) {
+	v, e := readProfileLabels(labels, profile, "the image")
+	if e != nil {
+		return ProfileVersions{}, e
+	}
+	return v, nil
+}
+
+// readProfileLabels returns *Error, never a nil one wrapped in an error.
+func readProfileLabels(labels map[string]string, profile, what string) (ProfileVersions, *Error) {
+	hosted, known := hostedProfiles[profile]
+	if !known {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("this release hosts no profile %q", SafeText(profile, 64))}
+	}
+	var v ProfileVersions
+	contracts, ok := versions(labels[ContractLabel])
+	if !ok {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceContractUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image's %s label is missing or unreadable", ContractLabel)}
+	}
+	v.Contracts = common(contracts, supportedContracts)
+	if len(v.Contracts) == 0 {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceContractUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image implements Orker Service Contract %s; this release hosts %s", joinVersions(contracts), joinVersions(supportedContracts))}
+	}
+	name, rest, found := strings.Cut(labels[ProfileLabel], "/")
+	profiles, ok := versions(rest)
+	if !found || strings.TrimSpace(name) != profile || !ok {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image's %s label says %q; %s implements %s/1", ProfileLabel, SafeText(labels[ProfileLabel], 64), what, profile)}
+	}
+	v.Profiles = common(profiles, hosted)
+	if len(v.Profiles) == 0 {
+		return ProfileVersions{}, &Error{Reason: ReasonServiceProfileUnknown, Field: "uses",
+			Message: fmt.Sprintf("the image implements %s %s; this release hosts %s", profile, joinVersions(profiles), joinVersions(hosted))}
+	}
+	v.Interface, v.HasInterface = labels[InterfaceLabel]
+	return v, nil
+}
+
 // ReadServiceLabels reads a source image's labels: the contract and profile
 // versions it implements, of which this release must host one each, and
 // its interface, which must parse and declare what an image of its class
 // must.
 func ReadServiceLabels(labels map[string]string) (Image, error) {
-	var img Image
-	contracts, ok := versions(labels[ContractLabel])
-	if !ok {
-		return Image{}, imageError("%s: the image's %s label is missing or unreadable", ReasonServiceContractUnknown, ContractLabel)
+	v, e := readProfileLabels(labels, ProfileEventSource, "a source image")
+	if e != nil {
+		return Image{}, imageError("%s: %s", e.Reason, e.Message)
 	}
-	img.Contracts = common(contracts, supportedContracts)
-	if len(img.Contracts) == 0 {
-		return Image{}, imageError("%s: the image implements Orker Service Contract %s; this release hosts %s",
-			ReasonServiceContractUnknown, joinVersions(contracts), joinVersions(supportedContracts))
-	}
-	profile, rest, found := strings.Cut(labels[ProfileLabel], "/")
-	profiles, ok := versions(rest)
-	if !found || strings.TrimSpace(profile) != ProfileEventSource || !ok {
-		return Image{}, imageError("%s: the image's %s label says %q; a source image implements %s/1",
-			ReasonServiceProfileUnknown, ProfileLabel, SafeText(labels[ProfileLabel], 64), ProfileEventSource)
-	}
-	img.Profiles = common(profiles, supportedProfiles)
-	if len(img.Profiles) == 0 {
-		return Image{}, imageError("%s: the image implements %s %s; this release hosts %s",
-			ReasonServiceProfileUnknown, ProfileEventSource, joinVersions(profiles), joinVersions(supportedProfiles))
-	}
+	img := Image{Contracts: v.Contracts, Profiles: v.Profiles}
 	if raw, present := labels[InterfaceLabel]; present {
 		iface, err := ParseInterfaceLabel(raw)
 		if err != nil {
@@ -98,6 +154,99 @@ func ReadServiceLabels(labels map[string]string) (Image, error) {
 		img.Interface = iface
 	}
 	return img, nil
+}
+
+// validateWith holds an interface's with: to the activity interface's
+// grammar.
+func validateWith(iface *orkstackv1.ServiceInterface) error {
+	for _, key := range sortedKeys(iface.GetWith()) {
+		f := iface.GetWith()[key]
+		for _, t := range strings.Split(f.GetType(), "|") {
+			switch t {
+			case "string", "number", "boolean", "object", "array":
+			default:
+				return fmt.Errorf("with.%s: type is string, number, boolean, object, array or several joined by |", SafeText(key, 64))
+			}
+		}
+		if f.GetRequired() && f.GetDefault() != nil {
+			return fmt.Errorf("with.%s: a key with a default is not required", SafeText(key, 64))
+		}
+	}
+	return nil
+}
+
+// ValidateServiceInterface holds an interface of any hosted profile to the
+// family's rules and its own profile's: what the packer and the authored
+// document's parser ask; a reader of one profile's images asks that
+// profile's validator.
+func ValidateServiceInterface(iface *orkstackv1.ServiceInterface) error {
+	switch iface.GetProfile() {
+	case ProfileEventSource:
+		return ValidateInterface(iface)
+	case ProfileProvider:
+		return ValidateProviderInterface(iface)
+	}
+	return fmt.Errorf("the interface's profile is %q; it is %s or %s", SafeText(iface.GetProfile(), 64), ProfileEventSource, ProfileProvider)
+}
+
+// providerParamShape is a credential parameter's name: the shape
+// internal/provider's ValidParamsShape holds a params key to.
+var providerParamShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// maxProviderParams is the most parameter names an image declares, as many
+// as one credential may send.
+const maxProviderParams = 16
+
+// ValidateProviderInterface holds a provider image's interface to the
+// provider profile (docs/PROVIDER_CONTRACT.md, "A provider image").
+func ValidateProviderInterface(iface *orkstackv1.ServiceInterface) error {
+	if iface.GetSchemaVersion() != 1 {
+		return fmt.Errorf("schemaVersion %d; this release reads 1", iface.GetSchemaVersion())
+	}
+	if iface.GetProfile() != ProfileProvider {
+		return fmt.Errorf("the interface's profile is %q; a provider image's is %s", SafeText(iface.GetProfile(), 64), ProfileProvider)
+	}
+	if iface.GetEventSource() != nil {
+		return fmt.Errorf("event_source: is the %s profile's block; a provider image's profile is %s", ProfileEventSource, ProfileProvider)
+	}
+	if err := validateWith(iface); err != nil {
+		return err
+	}
+	d := iface.GetProvider()
+	switch {
+	case !d.GetSecrets() && !d.GetCredentials():
+		return fmt.Errorf("provider: answers secrets, credentials or both")
+	case d.GetCiphertext() && !d.GetSecrets():
+		return fmt.Errorf("provider.ciphertext is a secret's: it needs secrets")
+	case (d.GetRenew() || d.GetIdempotent() || len(d.GetParams()) > 0) && !d.GetCredentials():
+		return fmt.Errorf("provider.renew, idempotent and params are a credential's: they need credentials")
+	case len(d.GetParams()) > maxProviderParams:
+		return fmt.Errorf("provider.params names %d parameters; at most %d", len(d.GetParams()), maxProviderParams)
+	}
+	seen := map[string]bool{}
+	for _, p := range d.GetParams() {
+		if !providerParamShape.MatchString(p) || seen[p] {
+			return fmt.Errorf("provider.params: %q is not a parameter name of %s, or is named twice", SafeText(p, 64), providerParamShape)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
+// ParseServiceInterfaceLabel reads a packed ServiceInterface of any hosted
+// profile and holds it to that profile.
+func ParseServiceInterfaceLabel(raw string) (*orkstackv1.ServiceInterface, error) {
+	if len(raw) > MaxInterfaceLabelBytes {
+		return nil, fmt.Errorf("the interface is %d bytes; at most %d", len(raw), MaxInterfaceLabelBytes)
+	}
+	iface := &orkstackv1.ServiceInterface{}
+	if err := protojson.Unmarshal([]byte(raw), iface); err != nil {
+		return nil, fmt.Errorf("the interface does not parse")
+	}
+	if err := ValidateServiceInterface(iface); err != nil {
+		return nil, err
+	}
+	return iface, nil
 }
 
 // ParseInterfaceLabel reads a packed ServiceInterface and holds it to what
@@ -124,18 +273,11 @@ func ValidateInterface(iface *orkstackv1.ServiceInterface) error {
 	if iface.GetProfile() != ProfileEventSource {
 		return fmt.Errorf("the interface's profile is %q; a source image's is %s", SafeText(iface.GetProfile(), 64), ProfileEventSource)
 	}
-	for _, key := range sortedKeys(iface.GetWith()) {
-		f := iface.GetWith()[key]
-		for _, t := range strings.Split(f.GetType(), "|") {
-			switch t {
-			case "string", "number", "boolean", "object", "array":
-			default:
-				return fmt.Errorf("with.%s: type is string, number, boolean, object, array or several joined by |", SafeText(key, 64))
-			}
-		}
-		if f.GetRequired() && f.GetDefault() != nil {
-			return fmt.Errorf("with.%s: a key with a default is not required", SafeText(key, 64))
-		}
+	if iface.GetProvider() != nil {
+		return fmt.Errorf("provider: is the %s profile's block; a source image's profile is %s", ProfileProvider, ProfileEventSource)
+	}
+	if err := validateWith(iface); err != nil {
+		return err
 	}
 	decl := iface.GetEventSource()
 	if decl.GetMaxConcurrency() < 0 || decl.GetMaxConcurrency() > MaxConcurrency {

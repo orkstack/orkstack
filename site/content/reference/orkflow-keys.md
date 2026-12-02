@@ -39,7 +39,7 @@ tasks:
 | --- | --- | --- |
 | `limit` | required | How many runs may hold the key at once. |
 | `key` | the Orkflow's own | The key's template. **Templated.** |
-| `on_limit` | `queue` | What a run does when every slot is held: `queue`, `refuse` or `skip`. |
+| `on_limit` | `queue` | What a run does when every slot is held: `queue`, `refuse`, `skip`, `cancel_oldest` (cancel the oldest running run that declared it) or `replace` (replace the runs waiting in line that declared it). |
 | `queue_timeout` | the deployment's | How long a run waits in line. |
 | `max_queued` | no bound of its own | How many runs may wait in line for the key. |
 

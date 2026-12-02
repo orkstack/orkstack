@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -74,6 +75,14 @@ type fakeStore struct {
 	// could be so.
 	lastResort []string
 	unverified map[string]bool
+	// withoutKey is what was archived at its final pass without its key.
+	withoutKey []string
+}
+
+func (f *fakeStore) ArchiveWithoutKey(_ context.Context, runID string) (bool, error) {
+	f.withoutKey = append(f.withoutKey, runID)
+	f.bodies[runID] = true
+	return false, nil
 }
 
 func (f *fakeStore) ArchiveLastResort(ctx context.Context, runID string) (bool, error) {
@@ -426,5 +435,49 @@ func TestSweeper_ALastResortIsNeverARunsFirstHalf(t *testing.T) {
 	_, _ = f.sweeper.RunOnce(context.Background())
 	if !sameStrings(f.store.lastResort, []string{"ork-second-half"}) {
 		t.Fatalf("as a last resort %v", f.store.lastResort)
+	}
+}
+
+// TestSweeper_ARunWhoseKeyNoEngineHoldsIsCountedApart: a sealed run whose
+// key no engine holds is not archived before its last chance (a later pass
+// may hold the file), and it is counted at risk with that cause, apart from a
+// store or a history that did not answer (payload-encryption.md section 7).
+func TestSweeper_ARunWhoseKeyNoEngineHoldsIsCountedApart(t *testing.T) {
+	f := newSweepFixture()
+	f.runs.add("ork-sealed", 50*time.Hour)
+	f.runs.add("ork-bad", 40*time.Hour)
+	f.store.writeErr = map[string]error{
+		"ork-sealed": fmt.Errorf("engine: read the start: %w", payloadcrypt.ErrEngineKeyMissing),
+		"ork-bad":    errInjected,
+	}
+	result, err := f.sweeper.RunOnce(context.Background())
+	if err == nil {
+		t.Fatal("RunOnce = nil, want the failures")
+	}
+	if result.KeyUnavailable != 1 || result.Failed != 2 || result.Unconfirmed != 2 {
+		t.Fatalf("result = %+v, want 1 run whose key is not held, of 2 failed and unconfirmed", result)
+	}
+}
+
+// TestSweeper_ARunWhoseKeyNoEngineHoldsIsArchivedAtItsFinalPass: a run whose
+// key no engine holds waits through its last chance, since another engine may
+// hold the file; within two cleanup intervals of the cluster deleting it, it
+// is archived without it, with what is plaintext.
+func TestSweeper_ARunWhoseKeyNoEngineHoldsIsArchivedAtItsFinalPass(t *testing.T) {
+	f := newSweepFixture()
+	f.runs.add("ork-sealed-late", sweepTTL-3*sweepInterval)
+	f.runs.add("ork-sealed-final", sweepTTL-2*sweepInterval)
+	missing := fmt.Errorf("engine: read the start: %w", payloadcrypt.ErrEngineKeyMissing)
+	f.store.writeErr = map[string]error{"ork-sealed-late": missing, "ork-sealed-final": missing}
+
+	result, err := f.sweeper.RunOnce(context.Background())
+	if err == nil {
+		t.Fatal("RunOnce = nil, want the run still waiting said")
+	}
+	if !sameStrings(f.store.withoutKey, []string{"ork-sealed-final"}) {
+		t.Fatalf("archived without its key: %v, want the run at its final pass", f.store.withoutKey)
+	}
+	if result.Archived != 1 || result.KeyUnavailable != 1 || result.Unconfirmed != 1 || result.ArchivedWithoutKey != 1 {
+		t.Fatalf("result = %+v, want 1 archived without its key and 1 still waiting for one", result)
 	}
 }

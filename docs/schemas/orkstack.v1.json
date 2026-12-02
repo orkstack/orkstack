@@ -806,6 +806,21 @@
                   "current_only": {
                     "type": "boolean"
                   },
+                  "event_sources": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "orkflow": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "origins": {
                     "items": {
                       "type": "string"
@@ -1372,7 +1387,9 @@
           "enum": [
             "queue",
             "refuse",
-            "skip"
+            "skip",
+            "cancel_oldest",
+            "replace"
           ]
         },
         "queue_timeout": {
@@ -3090,8 +3107,14 @@
           "description": "Exactly `ServiceInterface`: a service image's interface, packed into its `org.orkstack.service.interface` label at build time."
         },
         "profile": {
-          "const": "event-source",
-          "description": "The profile the image implements: `event-source`."
+          "description": "The profile the image implements: `event-source` or `provider`.",
+          "enum": [
+            "event-source",
+            "provider"
+          ]
+        },
+        "provider": {
+          "$ref": "#/definitions/serviceinterface.provider"
         },
         "with": {
           "additionalProperties": {
@@ -3170,6 +3193,47 @@
       "required": [
         "type"
       ],
+      "type": "object"
+    },
+    "serviceinterface.provider": {
+      "additionalProperties": false,
+      "description": "What an image of the provider profile says it answers (docs/PROVIDER_CONTRACT.md).",
+      "properties": {
+        "ciphertext": {
+          "description": "A secret may carry a ciphertext for it to decrypt; it needs `secrets`.",
+          "type": "boolean"
+        },
+        "close": {
+          "description": "It wants `close` at the end of the attempt, to revoke what it issued.",
+          "type": "boolean"
+        },
+        "credentials": {
+          "description": "It answers `credential`.",
+          "type": "boolean"
+        },
+        "idempotent": {
+          "description": "A `credential` operation repeated in the same login issues nothing new, so one that ended with no answer may be tried again.",
+          "type": "boolean"
+        },
+        "params": {
+          "description": "The parameter names a credential may send; any other is refused when the Orkflow is created.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,62}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "renew": {
+          "description": "It answers `renew`; otherwise a new credential is asked for at each refresh.",
+          "type": "boolean"
+        },
+        "secrets": {
+          "description": "It answers `secret`.",
+          "type": "boolean"
+        }
+      },
       "type": "object"
     }
   },

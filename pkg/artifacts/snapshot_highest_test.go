@@ -41,3 +41,30 @@ func TestHighestSnapshot(t *testing.T) {
 		t.Fatalf("highest = %d, %v; want the overlay's 101", got, err)
 	}
 }
+
+// TestHighestSnapshotURI: the newest snapshot object of a run by its own
+// URI, an overlay's where the newest is one; none for a run with none.
+func TestHighestSnapshotURI(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewLocalRunSnapshotStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seq, uri, err := store.HighestSnapshotURI(ctx, "default", "ork-none"); err != nil || seq != 0 || uri != "" {
+		t.Fatalf("a run with none = %d %q %v", seq, uri, err)
+	}
+	full, err := store.WriteSnapshot(ctx, "default", "ork-r", 9, []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seq, uri, err := store.HighestSnapshotURI(ctx, "default", "ork-r"); err != nil || seq != 9 || uri != full {
+		t.Fatalf("= %d %q %v, want 9 %q", seq, uri, err, full)
+	}
+	overlay, err := store.WriteSnapshotOverlay(ctx, "default", "ork-r", 12, []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seq, uri, err := store.HighestSnapshotURI(ctx, "default", "ork-r"); err != nil || seq != 12 || uri != overlay {
+		t.Fatalf("= %d %q %v, want the overlay 12 %q", seq, uri, err, overlay)
+	}
+}

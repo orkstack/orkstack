@@ -115,7 +115,7 @@ func (s *serviceHostState) reachVerdict(now time.Time) servicehost.ReachVerdict 
 // to host event sources: the versions it hosts, and fit only when every
 // condition of 14 §9 holds, each that does not named.
 func (a *Activities) describeServiceHost(result *orkstackv1.DescribeOrkerResult) {
-	if !a.sourceHost.HostsSources() {
+	if !a.hostsServices() {
 		return
 	}
 	a.services.mu.Lock()
@@ -123,7 +123,7 @@ func (a *Activities) describeServiceHost(result *orkstackv1.DescribeOrkerResult)
 	a.services.mu.Unlock()
 	host := &orkstackv1.ServiceHost{
 		ContractVersions: append([]int32{}, servicehost.HostContracts...),
-		Profiles:         []*orkstackv1.ServiceProfileVersions{{Name: eventsources.ProfileEventSource, Versions: append([]int32{}, servicehost.HostProfiles...)}},
+		Profiles:         a.hostedProfiles(),
 		MaxInstances:     int32(a.sourceHost.MaxInstances),
 		Instances:        a.services.hostedNow(),
 		MaxRequest:       &orkstackv1.ResourceRequest{Cpu: a.sourceHost.MaxRequestCPU, Memory: a.sourceHost.MaxRequestMemory},
@@ -160,13 +160,31 @@ func (a *Activities) unfitToHost() (unfit []string) {
 	if a.cordon != nil && a.cordon.ServiceStuck() != nil {
 		unfit = append(unfit, unfitStuck)
 	}
-	if a.sourceHost.EngineURL == "" {
-		unfit = append(unfit, unfitNoEngine)
-	}
-	if lacks, denied := a.services.notPermitted(); denied {
-		unfit = append(unfit, lacks)
+	// An event source's own conditions: it calls the engine, and must be let.
+	if a.sourceHost.HostsSources() {
+		if a.sourceHost.EngineURL == "" {
+			unfit = append(unfit, unfitNoEngine)
+		}
+		if lacks, denied := a.services.notPermitted(); denied {
+			unfit = append(unfit, lacks)
+		}
 	}
 	return unfit
+}
+
+// hostedProfiles are the service profiles this Orker hosts, each with its
+// versions: the event source's where it hosts sources, the provider's where
+// it declares a provider image.
+func (a *Activities) hostedProfiles() []*orkstackv1.ServiceProfileVersions {
+	var out []*orkstackv1.ServiceProfileVersions
+	if a.sourceHost.HostsSources() {
+		out = append(out, &orkstackv1.ServiceProfileVersions{Name: eventsources.ProfileEventSource, Versions: append([]int32{}, servicehost.HostProfiles...)})
+	}
+	if a.hostsImageProviders() {
+		hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
+		out = append(out, &orkstackv1.ServiceProfileVersions{Name: eventsources.ProfileProvider, Versions: hosted})
+	}
+	return out
 }
 
 // keepStuckService has the Orker take no further service until a container that

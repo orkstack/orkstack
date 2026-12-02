@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"strconv"
 	"sync"
 	"time"
 
@@ -24,6 +25,16 @@ const (
 	// 128 a second; each attempt is granted 4 calls a minute, as a mint.
 	commitPrincipalBurst = 512
 	commitPrincipalRate  = 128
+
+	// The ceiling ahead of every read for an instance (workload-identity
+	// §3, "A ceiling ahead of every read, for an instance"): each calling
+	// Orker's instance mints, granted or not, 64 refilled 4 a second, and
+	// under it each instance's, 8 refilled one a second, in a bounded map.
+	instanceOrkerBurst = 64
+	instanceOrkerRate  = 4
+	instanceBurst      = 8
+	instanceRate       = 1
+	maxInstanceKeys    = 16384
 )
 
 // MintLimits holds the buckets in this replica's memory: nothing of it is
@@ -33,7 +44,10 @@ type MintLimits struct {
 	mu         sync.Mutex
 	principals map[string]*limiterEntry
 	attempts   map[string]*limiterEntry
-	now        func() time.Time
+	// An instance's ceiling: its caller's Orker's bucket, and its own.
+	instanceOrkers map[string]*limiterEntry
+	instances      map[string]*limiterEntry
+	now            func() time.Time
 	// The principal bucket's refill and size.
 	principalRate  rate.Limit
 	principalBurst int
@@ -49,7 +63,8 @@ func NewMintLimits(now func() time.Time) *MintLimits {
 	if now == nil {
 		now = time.Now
 	}
-	return &MintLimits{principals: map[string]*limiterEntry{}, attempts: map[string]*limiterEntry{}, now: now,
+	return &MintLimits{principals: map[string]*limiterEntry{}, attempts: map[string]*limiterEntry{},
+		instanceOrkers: map[string]*limiterEntry{}, instances: map[string]*limiterEntry{}, now: now,
 		principalRate: rate.Limit(principalRate), principalBurst: principalBurst}
 }
 
@@ -104,14 +119,41 @@ func (m *MintLimits) TakeAttempt(attempt string) (*Spend, bool) {
 	return m.take(m.attempts, attempt, rate.Every(attemptWindow/attemptBudget), attemptBudget)
 }
 
+// TakeInstance spends one of an instance's mints from its ceiling, which
+// every mint of an instance spends, granted, refused or unavailable alike,
+// before anything is read: false is resource_exhausted. It is keyed by the
+// principal that called and the Orker its credential names, and under that
+// by the instance's index and epoch; a credential that names no Orker
+// (orkerID "") is keyed by its principal alone, whatever it presents, and
+// has no instance bucket.
+func (m *MintLimits) TakeInstance(principal, orkerID string, index int32, epoch int64) bool {
+	orker := principal + "\x00" + orkerID
+	if orkerID == "" {
+		_, ok := m.take(m.instanceOrkers, orker, rate.Limit(instanceOrkerRate), instanceOrkerBurst)
+		return ok
+	}
+	// The Orker's token stays spent whatever the instance's own bucket
+	// answers: the Orker's bucket bounds everything its credential sends.
+	if _, ok := m.take(m.instanceOrkers, orker, rate.Limit(instanceOrkerRate), instanceOrkerBurst); !ok {
+		return false
+	}
+	_, ok := m.takeWithin(m.instances, orker+"\x00"+strconv.FormatInt(int64(index), 10)+"/"+strconv.FormatInt(epoch, 10),
+		rate.Limit(instanceRate), instanceBurst, maxInstanceKeys)
+	return ok
+}
+
 func (m *MintLimits) take(set map[string]*limiterEntry, key string, limit rate.Limit, burst int) (*Spend, bool) {
+	return m.takeWithin(set, key, limit, burst, maxLimiterKeys)
+}
+
+func (m *MintLimits) takeWithin(set map[string]*limiterEntry, key string, limit rate.Limit, burst, bound int) (*Spend, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
 	e, ok := set[key]
 	if !ok {
-		if len(set) >= maxLimiterKeys {
-			m.drop(set, now)
+		if len(set) >= bound {
+			m.drop(set, now, bound)
 		}
 		e = &limiterEntry{l: rate.NewLimiter(limit, burst)}
 		set[key] = e
@@ -127,7 +169,7 @@ func (m *MintLimits) take(set map[string]*limiterEntry, key string, limit rate.L
 
 // drop removes the buckets idle longest, and at least one, so the map
 // never grows past its bound.
-func (m *MintLimits) drop(set map[string]*limiterEntry, now time.Time) {
+func (m *MintLimits) drop(set map[string]*limiterEntry, now time.Time, bound int) {
 	var oldestKey string
 	var oldest time.Time
 	for k, e := range set {
@@ -139,7 +181,7 @@ func (m *MintLimits) drop(set map[string]*limiterEntry, now time.Time) {
 			oldestKey, oldest = k, e.seen
 		}
 	}
-	if len(set) >= maxLimiterKeys && oldestKey != "" {
+	if len(set) >= bound && oldestKey != "" {
 		delete(set, oldestKey)
 	}
 }

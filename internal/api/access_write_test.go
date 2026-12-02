@@ -146,6 +146,29 @@ func TestAccessWrite_NobodyIsLockedOut(t *testing.T) {
 	}
 }
 
+// TestAccessWrite_AttestedIsRefused: a binding written through the API never
+// says attested: an attested binding is an auth.orkers entry's, so a write
+// that sets it is refused rather than stored without it.
+func TestAccessWrite_AttestedIsRefused(t *testing.T) {
+	_, h := accessWriter(t)
+	b := &orkstackv1.Binding{Name: "gpu-orkers", Role: authz.RoleOrker, Scope: "pool:gpu",
+		Subjects: []string{"serviceaccount:orker-gpu"}, Attested: "kubernetes"}
+	etag, _ := etagOf(t, h)
+	if _, err := h.CreateBinding(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag, Binding: b})); connect.CodeOf(err) != connect.CodeInvalidArgument ||
+		!strings.Contains(err.Error(), "auth.orkers") {
+		t.Fatalf("create with attested = %v; want invalid_argument naming auth.orkers", err)
+	}
+	b.Attested = ""
+	if _, err := h.CreateBinding(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag, Binding: b})); err != nil {
+		t.Fatalf("control, the same binding without attested: %v", err)
+	}
+	etag, _ = etagOf(t, h)
+	b.Attested = "spiffe"
+	if _, err := h.UpdateBinding(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.UpdateBindingRequest{Etag: etag, Binding: b})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("update with attested = %v; want invalid_argument", err)
+	}
+}
+
 // TestAccessWrite_Delegation: access.bind at a namespace creates and
 // deletes bindings there of a role its holder holds, and nothing else.
 func TestAccessWrite_Delegation(t *testing.T) {
@@ -320,6 +343,36 @@ func TestAccessWrite_RecoveryCannotBeDisabled(t *testing.T) {
 		etag, _ := etagOf(t, h)
 		if _, err := h.SetPrincipalDisabled(ctx, connect.NewRequest(&orkstackv1.SetPrincipalDisabledRequest{PrincipalId: id, Disabled: true, Etag: etag})); err != nil {
 			t.Fatalf("disabling %s: %v", id, err)
+		}
+	}
+}
+
+// TestGetAccess_AConfiguredBindingSaysItsAttestor: an auth.orkers entry
+// that says attested: is answered with that attestor, for the Access page's
+// mark; every other binding says none (e63-design.md §10, E63c).
+func TestGetAccess_AConfiguredBindingSaysItsAttestor(t *testing.T) {
+	s, h := accessWriter(t)
+	configured, err := authz.CompileConfiguration(authz.Configuration{Orkers: []authz.OrkerEntry{
+		{Subject: "claims:spire:sub=spiffe://orkers.acme.dev/orker/main/*", Pool: "main", Attested: "spiffe"},
+		{Subject: "serviceaccount:orker-edge", Pool: "edge"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.access.Configured = configured
+	resp, err := h.GetAccess(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.GetAccessRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, b := range resp.Msg.GetDocument().GetConfiguredBindings() {
+		got[b.GetSubjects()[0]] = b.GetAttested()
+	}
+	if got["claims:spire:sub=spiffe://orkers.acme.dev/orker/main/*"] != "spiffe" || got["serviceaccount:orker-edge"] != "" {
+		t.Fatalf("configured bindings' attested = %v", got)
+	}
+	for _, b := range resp.Msg.GetDocument().GetBindings() {
+		if b.GetAttested() != "" {
+			t.Fatalf("a stored binding says attested %q", b.GetAttested())
 		}
 	}
 }

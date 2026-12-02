@@ -235,7 +235,7 @@ export type GetSigninResponse = Message<"orkstack.v1.GetSigninResponse"> & {
   /**
    * attestor is `kubernetes` or `spiffe` when the caller's credential is an
    * attestor's own token, from a trusted issuer marked `attests:`; empty
-   * otherwise. Not set by this release; set once Orker attestation ships.
+   * otherwise.
    *
    * @generated from field: string attestor = 14;
    */

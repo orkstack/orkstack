@@ -118,7 +118,7 @@ func newGateStack(t *testing.T, ctx context.Context, label string) *gateStack {
 	t.Helper()
 	namespace := chaosNamespace("conc-" + label)
 	c := dialRoutingCluster(t, ctx, temporalAddress(), namespace)
-	index, err := task.EnsureSearchAttributes(ctx, c, namespace, slog.Default())
+	index, err := task.EnsureSearchAttributes(ctx, c, namespace, slog.Default(), task.IndexOptions{})
 	must.OKf(t, err, "register the attributes in %s", namespace)
 	if !index.Limits() {
 		t.Fatalf("the attributes a limit is kept by are not usable in %s", namespace)

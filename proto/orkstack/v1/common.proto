@@ -76,6 +76,13 @@ message Error {
   // task_code is the code of the task a run failed at, for a run whose results
   // the engine records; unset otherwise.
   string task_code = 6;
+
+  // cause is, on the error of a run that ended without recording its own
+  // ending, what its close itself said (code and message) where that is not
+  // this error: the reason its last state could not be stored, or the
+  // failure its execution closed with. It is one level deep: a cause has no
+  // cause of its own.
+  Error cause = 7;
 }
 
 // AsksFor is what a schedule's or a trigger's Orkflow asks for, as a

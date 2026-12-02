@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -19,7 +21,13 @@ import (
 // are kept by one local store, with `payments` registered.
 func policyService(t *testing.T) (*Service, *policyRegistry, *artifacts.IncarnationStore) {
 	t.Helper()
-	ids, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+	return policyServiceAt(t, t.TempDir())
+}
+
+// policyServiceAt is policyService keeping its objects under dir.
+func policyServiceAt(t *testing.T, dir string) (*Service, *policyRegistry, *artifacts.IncarnationStore) {
+	t.Helper()
+	ids, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,5 +257,188 @@ func TestDeleteNamespace_ARefusedDeleteKeepsThePolicy(t *testing.T) {
 	p, ok, err := ids.NamespacePolicy(ctx, "payments", ns.GetCreatedAt().AsTime())
 	if err != nil || !ok || len(p.Grants) != 1 || p.Generation != 3 {
 		t.Fatalf("the policy after a refused delete = %+v, %v, %v", p, ok, err)
+	}
+}
+
+// TestNamespaceIdentity_AnswersTheDeploymentsBound: every answer that
+// carries a namespace's identity says the deployment's bound on
+// attempts_extra beside the namespace's own allowance, one that sets none
+// included.
+func TestNamespaceIdentity_AnswersTheDeploymentsBound(t *testing.T) {
+	ctx := context.Background()
+	two := int32(2)
+	for _, tc := range []struct {
+		name      string
+		own       *int32
+		wantOwn   *int32
+		wantBound int32
+	}{
+		{"a namespace with no allowance of its own", nil, nil, 4},
+		{"a namespace with an allowance of its own", &two, &two, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := policyService(t)
+			check := func(where string, id *orkstackv1.NamespaceIdentity, wantOwn *int32) {
+				t.Helper()
+				if id == nil {
+					t.Fatalf("%s: the answer carries no identity", where)
+				}
+				if id.GetAttemptsExtraMax() != tc.wantBound {
+					t.Errorf("%s: attempts_extra_max = %d, want %d", where, id.GetAttemptsExtraMax(), tc.wantBound)
+				}
+				if (id.AttemptsExtra == nil) != (wantOwn == nil) || (wantOwn != nil && *id.AttemptsExtra != *wantOwn) {
+					t.Errorf("%s: attempts_extra = %v, want %v", where, id.AttemptsExtra, wantOwn)
+				}
+			}
+			check("GetNamespace before any write", getNS(t, s, "payments").GetIdentity(), nil)
+			if tc.own != nil {
+				next := withPolicy(getNS(t, s, "payments"), func(id *orkstackv1.NamespaceIdentity) { id.AttemptsExtra = tc.own })
+				got, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				check("UpdateNamespace", got.Msg.GetNamespace().GetIdentity(), tc.wantOwn)
+				check("GetNamespace", getNS(t, s, "payments").GetIdentity(), tc.wantOwn)
+			}
+		})
+	}
+}
+
+// TestPolicyChange_AnEchoedIdentityIsNoChange: a document read with
+// GetNamespace and sent back to UpdateNamespace needs namespace.update only:
+// the output-only parts of its identity (attempts_extra_max, revision, etag,
+// namespace_id) are no change of policy, whether the namespace holds a policy
+// or none; a changed policy still is.
+func TestPolicyChange_AnEchoedIdentityIsNoChange(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := policyService(t)
+	echo := func() *orkstackv1.UpdateNamespaceRequest {
+		return &orkstackv1.UpdateNamespaceRequest{Namespace: getNS(t, s, "payments")}
+	}
+	if s.policyChange(ctx, echo()) {
+		t.Fatal("an echoed namespace with no policy reads as a policy change")
+	}
+	set := withPolicy(getNS(t, s, "payments"), deployerPolicy)
+	if !s.policyChange(ctx, &orkstackv1.UpdateNamespaceRequest{Namespace: set}) {
+		t.Fatal("a changed policy does not read as one")
+	}
+	if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: set})); err != nil {
+		t.Fatal(err)
+	}
+	if s.policyChange(ctx, echo()) {
+		t.Fatal("an echoed namespace holding a policy reads as a policy change")
+	}
+}
+
+// TestNamespaceIdentity_OnlyAnswersThatCarryItSayTheBound: identity is
+// answered by GetNamespace and by an update of the policy; a list and an
+// update of the document alone carry none, and so no bound.
+func TestNamespaceIdentity_OnlyAnswersThatCarryItSayTheBound(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := policyService(t)
+	next := getNS(t, s, "payments")
+	next.Description = "payments team"
+	got, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id := got.Msg.GetNamespace().GetIdentity(); id.GetAttemptsExtraMax() != 0 {
+		t.Errorf("a document-only update answered attempts_extra_max %d; identity is not part of its answer", id.GetAttemptsExtraMax())
+	}
+	list, err := s.ListNamespaces(ctx, connect.NewRequest(&orkstackv1.ListNamespacesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ns := range list.Msg.GetNamespaces() {
+		if ns.GetIdentity() != nil {
+			t.Errorf("ListNamespaces carries identity for %q", ns.GetName())
+		}
+	}
+}
+
+// failingPolicies is a policy store that cannot be read.
+type failingPolicies struct{ NamespacePolicyStore }
+
+func (failingPolicies) NamespacePolicy(context.Context, string, time.Time) (artifacts.NamespacePolicy, bool, error) {
+	return artifacts.NamespacePolicy{}, false, errors.New("store down")
+}
+
+// TestPolicyChange_FailsClosedWhenThePolicyCannotBeRead: a policy that cannot
+// be read reads as a change, so the stricter permission is asked.
+func TestPolicyChange_FailsClosedWhenThePolicyCannotBeRead(t *testing.T) {
+	s, _, _ := policyService(t)
+	req := &orkstackv1.UpdateNamespaceRequest{Namespace: getNS(t, s, "payments")}
+	s.namespacePolicies = failingPolicies{s.namespacePolicies}
+	if !s.policyChange(context.Background(), req) {
+		t.Fatal("an unreadable policy reads as no change")
+	}
+}
+
+// TestPolicyChange_AnEditedBoundIsNoChange: attempts_extra_max is output
+// only, so an echo whose bound was edited is still no change of policy.
+func TestPolicyChange_AnEditedBoundIsNoChange(t *testing.T) {
+	s, _, _ := policyService(t)
+	ns := getNS(t, s, "payments")
+	ns.Identity.AttemptsExtraMax = 99
+	if s.policyChange(context.Background(), &orkstackv1.UpdateNamespaceRequest{Namespace: ns}) {
+		t.Fatal("an edited attempts_extra_max reads as a policy change")
+	}
+}
+
+// TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission: a
+// caller with namespace.update alone is refused a change of attempts_extra,
+// and one with namespace.policy.update too is not.
+func TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission(t *testing.T) {
+	two := int32(2)
+	for _, tc := range []struct {
+		name  string
+		perms []string
+		want  connect.Code
+	}{
+		{"namespace.update alone", []string{"namespace.update"}, connect.CodePermissionDenied},
+		{"with namespace.policy.update", []string{"namespace.update", "namespace.policy.update"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := policyService(t)
+			a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "updater", Permissions: tc.perms}},
+				&orkstackv1.Binding{Name: "u", Role: "updater", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
+			s.access = a
+			next := withPolicy(getNS(t, s, "payments"), func(id *orkstackv1.NamespaceIdentity) { id.AttemptsExtra = &two })
+			_, err := s.UpdateNamespace(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+			if tc.want == 0 {
+				if err != nil {
+					t.Fatalf("UpdateNamespace: %v", err)
+				}
+				return
+			}
+			if connect.CodeOf(err) != tc.want {
+				t.Fatalf("UpdateNamespace = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestGrant_EventSourcesRoundTrip: a grant's event_sources are read from
+// the request into the stored policy and answered back as they were, and a
+// change to them alone is a change of the policy.
+func TestGrant_EventSourcesRoundTrip(t *testing.T) {
+	in := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
+		EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "ingest"}}}}}
+	p := policyOf(in)
+	if got := p.Grants["sqs-read"].EventSources; len(got) != 1 || got[0] != (artifacts.GrantEventSource{Source: "orders", Orkflow: "ingest"}) {
+		t.Fatalf("stored = %+v", p.Grants["sqs-read"])
+	}
+	ns := &orkstackv1.Namespace{}
+	fillPolicy(ns, p, 0)
+	out := ns.GetIdentity().GetGrants()["sqs-read"].GetEventSources()
+	if len(out) != 1 || out[0].GetSource() != "orders" || out[0].GetOrkflow() != "ingest" {
+		t.Fatalf("answered = %+v", out)
+	}
+	other := policyOf(in)
+	g := other.Grants["sqs-read"]
+	g.EventSources = []artifacts.GrantEventSource{{Source: "orders", Orkflow: "other"}}
+	other.Grants["sqs-read"] = g
+	if samePolicy(p, other) {
+		t.Fatal("a grant whose sources differ is the same policy")
 	}
 }

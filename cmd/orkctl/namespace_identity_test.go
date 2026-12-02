@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -84,3 +85,35 @@ func (f *fixture) getNamespace(t *testing.T, name string) *orkstackv1.Namespace 
 }
 
 var _ = connect.CodeOf
+
+// TestNamespaceUpdate_AGrantsEventSources: --grant-event-source lets an
+// event source's instances use a grant, by the source and the Orkflow it
+// binds, and `namespace get` shows it; one that names no grant, or leaves
+// out the Orkflow, is refused and writes nothing.
+func TestNamespaceUpdate_AGrantsEventSources(t *testing.T) {
+	f := policyFixture(t)
+	f.run("namespace", "create", "payments").requireExit(t, exitOK)
+	f.run("namespace", "update", "payments", "--grant", "sqs-read=aws:arn:aws:iam::1:role/r",
+		"--grant-event-source", "sqs-read=orders:ingest").requireExit(t, exitOK)
+	g := f.getNamespace(t, "payments").GetIdentity().GetGrants()["sqs-read"]
+	if es := g.GetEventSources(); len(es) != 1 || es[0].GetSource() != "orders" || es[0].GetOrkflow() != "ingest" || len(g.GetOrkflows()) != 0 {
+		t.Fatalf("the grant = %v", g)
+	}
+	f.run("namespace", "get", "payments").requireContains(t, "sqs-read", "event source orders (ingest)")
+	before := len(f.requests())
+	for _, bad := range [][]string{
+		{"--grant-event-source", "nobody=orders:ingest"},
+		{"--grant-event-source", "sqs-read=orders"},
+		{"--grant-event-source", "sqs-read=:ingest"},
+	} {
+		if r := f.run(append([]string{"namespace", "update", "payments"}, bad...)...); r.code == exitOK {
+			t.Errorf("%v succeeded", bad)
+		}
+	}
+	// Each is judged against the live policy, which is read; none writes.
+	for _, r := range f.requests()[before:] {
+		if strings.Contains(r, "Update") {
+			t.Fatalf("a refused flag wrote: %v", f.requests()[before:])
+		}
+	}
+}

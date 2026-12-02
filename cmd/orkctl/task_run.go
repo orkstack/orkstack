@@ -25,6 +25,7 @@ import (
 	"github.com/spf13/cobra"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/orker"
@@ -45,9 +46,12 @@ import (
 
 // taskRunOptions are the command's flags, as typed.
 type taskRunOptions struct {
-	task        string
-	fromRun     string
-	file        string
+	task    string
+	fromRun string
+	file    string
+	// contextFile is --context: a recorded run's JSON whose run context a
+	// run of --file alone gives its task.
+	contextFile string
 	inputs      []string
 	inputJSON   string
 	outputs     []string
@@ -94,6 +98,8 @@ type parsedTaskRun struct {
 	// needs is every --need, in flag order; needStatus the same by task.
 	needs      []neededOutcome
 	needStatus map[string]orkstackv1.Status
+	// contextRun is --context's run, read and decoded.
+	contextRun *orkstackv1.Run
 }
 
 // neededOutcome is one --need TASK=STATUS.
@@ -124,7 +130,9 @@ func newTaskRunCommand(g *globalFlags) *cobra.Command {
 			"its task.json carries the run's context (what started the run and when). With\n" +
 			"--file, an edited document that is not stored is validated by the engine and run instead\n" +
 			"of the stored definition. --output and --artifact supply an upstream task's\n" +
-			"values.json and output files from local files.\n\n" +
+			"values.json and output files from local files. With --file alone, task.json says\n" +
+			"the run context is unavailable; --context FILE gives it the context of the run\n" +
+			"FILE holds, the JSON `orkctl run get RUN -j` prints, edited or not.\n\n" +
 			"A failure handler (join: any_failed or all_done) is told how its needs ended:\n" +
 			"with --from-run, as the run recorded it; --need TASK=STATUS overrides one direct\n" +
 			"need (\"what would this handler do had smoke failed?\"), and without --from-run\n" +
@@ -161,6 +169,8 @@ func newTaskRunCommand(g *globalFlags) *cobra.Command {
 	flags.StringVarP(&opts.task, "task", "t", "", "the task to run (required)")
 	flags.StringVar(&opts.fromRun, "from-run", "", "replay against this run's recorded upstream bytes")
 	flags.StringVarP(&opts.file, "file", "f", "", "run this orkflow document, not stored, instead of the stored definition")
+	flags.StringVar(&opts.contextFile, "context", "",
+		"with --file and no --from-run, give the task the run context of the run this file holds, as orkctl run get RUN -j prints it")
 	flags.StringArrayVarP(&opts.inputs, "input", "i", nil,
 		"run input as key=value (repeatable); with --from-run, overrides the run's input")
 	flags.StringVar(&opts.inputJSON, "input-json", "", "run input as a JSON object; merged under --input values")
@@ -201,6 +211,19 @@ func parseTaskRunFlags(opts *taskRunOptions) (*parsedTaskRun, error) {
 	if opts.fromRun == "" && opts.file == "" {
 		return nil, errors.New("one of --from-run or --file is required")
 	}
+	var contextRun *orkstackv1.Run
+	if opts.contextFile != "" {
+		if opts.fromRun != "" {
+			return nil, errors.New("--context has no effect with --from-run: the task is given that run's context")
+		}
+		raw, err := os.ReadFile(opts.contextFile)
+		if err != nil {
+			return nil, fmt.Errorf("read --context %s: %w", opts.contextFile, err)
+		}
+		if contextRun, err = decodeContextRun(raw); err != nil {
+			return nil, fmt.Errorf("invalid --context %s: %w", opts.contextFile, err)
+		}
+	}
 	if opts.renderOnly {
 		for _, used := range []struct {
 			name string
@@ -235,6 +258,7 @@ func parseTaskRunFlags(opts *taskRunOptions) (*parsedTaskRun, error) {
 		secretFlags: map[string]string{},
 		omitted:     map[string]bool{},
 		policy:      orker.SecurityPolicyFromEnv(),
+		contextRun:  contextRun,
 	}
 	for _, value := range opts.artifacts {
 		supplied, err := parseTaskArtifactFlag(value)
@@ -1003,10 +1027,14 @@ func (r *taskRunner) compose() error {
 	if err != nil {
 		return err
 	}
+	rc, err := r.recordedContext()
+	if err != nil {
+		return err
+	}
 	in, err := engine.LocalTaskInput(engine.LocalTask{
 		Orkflow: r.wf, TaskID: r.opts.task, RunID: r.localID, Input: input, Upstream: upstream,
 		Item: r.opts.itemSelected, ItemCount: itemCount, Join: join, Lines: r.eachLines(),
-		RunContext: r.recordedContext(),
+		RunContext: rc,
 	})
 	r.report = r.newReport()
 	var refusal *engine.LocalTaskRefusal
@@ -1033,25 +1061,58 @@ func (r *taskRunner) compose() error {
 	return r.dispatch()
 }
 
-// recordedContext is the run context of the recorded run this replays, read
-// off its record, and keeps the lineage the dispatcher writes beside it. Nil,
-// which task.json says as `unavailable`, with no run, for a run whose tasks
-// were given none, and where the record does not say the whole lineage.
-func (r *taskRunner) recordedContext() *orkstackv1.RunContext {
+// recordedContext is the run context of the recorded run this replays, or of
+// --context's run, read off its record, and keeps the lineage the dispatcher
+// writes beside it. Nil, which task.json says as `unavailable`, with no run,
+// for a run whose tasks were given none, and where the record does not say the
+// whole lineage. --context names its run to give the task its context, so a
+// run of it that gives none is refused rather than run without one.
+func (r *taskRunner) recordedContext() (*orkstackv1.RunContext, error) {
 	r.localContext = nil
-	rc := engine.RunContextFromRun(r.run, r.wf, r.opts.task, r.opts.itemSelected, time.Now())
+	source := r.run
+	if source == nil && r.parsed != nil {
+		source = r.parsed.contextRun
+	}
+	if source == nil {
+		return nil, nil
+	}
+	refuse := func() (*orkstackv1.RunContext, error) {
+		if r.run != nil {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("--context %s: run %s gives task %q no run context: its tasks were given none, it never "+
+			"started, the task ran with no scheduled time, or its record does not say the whole of its lineage",
+			r.opts.contextFile, source.GetId(), r.opts.task)
+	}
+	rc := engine.RunContextFromRun(source, r.wf, r.opts.task, r.opts.itemSelected, time.Now())
 	if rc == nil {
-		return nil
+		return refuse()
 	}
 	local := &orker.LocalRunContext{Cached: r.spec.GetCache() != nil && r.spec.GetPin() == ""}
 	if !local.Cached {
 		var whole bool
-		if local.Lineage, whole = orker.LineageOfRun(r.run); !whole {
-			return nil
+		if local.Lineage, whole = orker.LineageOfRun(source); !whole {
+			return refuse()
 		}
 	}
 	r.localContext = local
-	return rc
+	return rc, nil
+}
+
+// decodeContextRun is --context's run: the JSON `orkctl run get RUN -j`
+// prints, a GetRunResponse, decoded as the API decodes one (enum values short
+// or in full) and refused with an unknown key, so a misspelled field is never
+// read as absent.
+func decodeContextRun(raw []byte) (*orkstackv1.Run, error) {
+	var response orkstackv1.GetRunResponse
+	if err := api.UnmarshalJSON(raw, &response); err != nil {
+		return nil, fmt.Errorf("want the JSON `orkctl run get RUN -j` prints: %w", err)
+	}
+	run := response.GetRun()
+	if run.GetId() == "" {
+		return nil, errors.New(`want the JSON ` + "`orkctl run get RUN -j`" + ` prints: it names no run (no "run" with an "id")`)
+	}
+	return run, nil
 }
 
 // itemCount is a fan-out task's item count for --item: the run's own count

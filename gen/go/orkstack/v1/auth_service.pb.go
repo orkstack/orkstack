@@ -283,7 +283,7 @@ type GetSigninResponse struct {
 	ImagePolicy *ImagePolicySelection `protobuf:"bytes,13,opt,name=image_policy,json=imagePolicy,proto3" json:"image_policy,omitempty"`
 	// attestor is `kubernetes` or `spiffe` when the caller's credential is an
 	// attestor's own token, from a trusted issuer marked `attests:`; empty
-	// otherwise. Not set by this release; set once Orker attestation ships.
+	// otherwise.
 	Attestor string `protobuf:"bytes,14,opt,name=attestor,proto3" json:"attestor,omitempty"`
 	// orker_refusals are the engine's refusals of this caller as an Orker: a
 	// pool at which a binding grants it an Orker's permission that the pool's

@@ -89,7 +89,7 @@ func (a *Activities) bootIdentityStorage(ctx context.Context, root string) error
 		return nil
 	}
 	d := a.dispatcher
-	choice, err := chooseIdentityStorage(ctx, a.identityConfig.Dir, hostIdentityStorage(func(ctx context.Context, dir string) error {
+	choice, err := chooseIdentityStorage(ctx, a.identityConfig.Dir, a.hostStorage(func(ctx context.Context, dir string) error {
 		return d.ProbeIdentityDir(ctx, root, dir)
 	}))
 	if err != nil {

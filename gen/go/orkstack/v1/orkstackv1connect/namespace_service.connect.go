@@ -51,6 +51,12 @@ const (
 	// NamespaceServiceListPoolsProcedure is the fully-qualified name of the NamespaceService's
 	// ListPools RPC.
 	NamespaceServiceListPoolsProcedure = "/orkstack.v1.NamespaceService/ListPools"
+	// NamespaceServiceListNamespaceIdentityRevisionsProcedure is the fully-qualified name of the
+	// NamespaceService's ListNamespaceIdentityRevisions RPC.
+	NamespaceServiceListNamespaceIdentityRevisionsProcedure = "/orkstack.v1.NamespaceService/ListNamespaceIdentityRevisions"
+	// NamespaceServiceGetNamespaceIdentityRevisionProcedure is the fully-qualified name of the
+	// NamespaceService's GetNamespaceIdentityRevision RPC.
+	NamespaceServiceGetNamespaceIdentityRevisionProcedure = "/orkstack.v1.NamespaceService/GetNamespaceIdentityRevision"
 )
 
 // NamespaceServiceClient is a client for the orkstack.v1.NamespaceService service.
@@ -103,6 +109,17 @@ type NamespaceServiceClient interface {
 	// when something is already wrong, and a refusal hides the healthy pools
 	// beside the broken one.
 	ListPools(context.Context, *connect.Request[v1.ListPoolsRequest]) (*connect.Response[v1.ListPoolsResponse], error)
+	// ListNamespaceIdentityRevisions lists the namespace's identity policy
+	// history newest first, followed back from the policy it holds now by
+	// each revision's link to the one before it: a write that lost its race
+	// and an earlier namespace of the same name are never in it. A revision
+	// a bucket's lifecycle rule removed ends the history there. Needs
+	// namespace.read in the namespace.
+	ListNamespaceIdentityRevisions(context.Context, *connect.Request[v1.ListNamespaceIdentityRevisionsRequest]) (*connect.Response[v1.ListNamespaceIdentityRevisionsResponse], error)
+	// GetNamespaceIdentityRevision reads one revision of that history, with
+	// the policy it held; one behind a removed revision is
+	// FAILED_PRECONDITION. Needs namespace.read in the namespace.
+	GetNamespaceIdentityRevision(context.Context, *connect.Request[v1.GetNamespaceIdentityRevisionRequest]) (*connect.Response[v1.GetNamespaceIdentityRevisionResponse], error)
 }
 
 // NewNamespaceServiceClient constructs a client for the orkstack.v1.NamespaceService service. By
@@ -152,17 +169,31 @@ func NewNamespaceServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(namespaceServiceMethods.ByName("ListPools")),
 			connect.WithClientOptions(opts...),
 		),
+		listNamespaceIdentityRevisions: connect.NewClient[v1.ListNamespaceIdentityRevisionsRequest, v1.ListNamespaceIdentityRevisionsResponse](
+			httpClient,
+			baseURL+NamespaceServiceListNamespaceIdentityRevisionsProcedure,
+			connect.WithSchema(namespaceServiceMethods.ByName("ListNamespaceIdentityRevisions")),
+			connect.WithClientOptions(opts...),
+		),
+		getNamespaceIdentityRevision: connect.NewClient[v1.GetNamespaceIdentityRevisionRequest, v1.GetNamespaceIdentityRevisionResponse](
+			httpClient,
+			baseURL+NamespaceServiceGetNamespaceIdentityRevisionProcedure,
+			connect.WithSchema(namespaceServiceMethods.ByName("GetNamespaceIdentityRevision")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // namespaceServiceClient implements NamespaceServiceClient.
 type namespaceServiceClient struct {
-	createNamespace *connect.Client[v1.CreateNamespaceRequest, v1.CreateNamespaceResponse]
-	getNamespace    *connect.Client[v1.GetNamespaceRequest, v1.GetNamespaceResponse]
-	listNamespaces  *connect.Client[v1.ListNamespacesRequest, v1.ListNamespacesResponse]
-	updateNamespace *connect.Client[v1.UpdateNamespaceRequest, v1.UpdateNamespaceResponse]
-	deleteNamespace *connect.Client[v1.DeleteNamespaceRequest, v1.DeleteNamespaceResponse]
-	listPools       *connect.Client[v1.ListPoolsRequest, v1.ListPoolsResponse]
+	createNamespace                *connect.Client[v1.CreateNamespaceRequest, v1.CreateNamespaceResponse]
+	getNamespace                   *connect.Client[v1.GetNamespaceRequest, v1.GetNamespaceResponse]
+	listNamespaces                 *connect.Client[v1.ListNamespacesRequest, v1.ListNamespacesResponse]
+	updateNamespace                *connect.Client[v1.UpdateNamespaceRequest, v1.UpdateNamespaceResponse]
+	deleteNamespace                *connect.Client[v1.DeleteNamespaceRequest, v1.DeleteNamespaceResponse]
+	listPools                      *connect.Client[v1.ListPoolsRequest, v1.ListPoolsResponse]
+	listNamespaceIdentityRevisions *connect.Client[v1.ListNamespaceIdentityRevisionsRequest, v1.ListNamespaceIdentityRevisionsResponse]
+	getNamespaceIdentityRevision   *connect.Client[v1.GetNamespaceIdentityRevisionRequest, v1.GetNamespaceIdentityRevisionResponse]
 }
 
 // CreateNamespace calls orkstack.v1.NamespaceService.CreateNamespace.
@@ -193,6 +224,16 @@ func (c *namespaceServiceClient) DeleteNamespace(ctx context.Context, req *conne
 // ListPools calls orkstack.v1.NamespaceService.ListPools.
 func (c *namespaceServiceClient) ListPools(ctx context.Context, req *connect.Request[v1.ListPoolsRequest]) (*connect.Response[v1.ListPoolsResponse], error) {
 	return c.listPools.CallUnary(ctx, req)
+}
+
+// ListNamespaceIdentityRevisions calls orkstack.v1.NamespaceService.ListNamespaceIdentityRevisions.
+func (c *namespaceServiceClient) ListNamespaceIdentityRevisions(ctx context.Context, req *connect.Request[v1.ListNamespaceIdentityRevisionsRequest]) (*connect.Response[v1.ListNamespaceIdentityRevisionsResponse], error) {
+	return c.listNamespaceIdentityRevisions.CallUnary(ctx, req)
+}
+
+// GetNamespaceIdentityRevision calls orkstack.v1.NamespaceService.GetNamespaceIdentityRevision.
+func (c *namespaceServiceClient) GetNamespaceIdentityRevision(ctx context.Context, req *connect.Request[v1.GetNamespaceIdentityRevisionRequest]) (*connect.Response[v1.GetNamespaceIdentityRevisionResponse], error) {
+	return c.getNamespaceIdentityRevision.CallUnary(ctx, req)
 }
 
 // NamespaceServiceHandler is an implementation of the orkstack.v1.NamespaceService service.
@@ -245,6 +286,17 @@ type NamespaceServiceHandler interface {
 	// when something is already wrong, and a refusal hides the healthy pools
 	// beside the broken one.
 	ListPools(context.Context, *connect.Request[v1.ListPoolsRequest]) (*connect.Response[v1.ListPoolsResponse], error)
+	// ListNamespaceIdentityRevisions lists the namespace's identity policy
+	// history newest first, followed back from the policy it holds now by
+	// each revision's link to the one before it: a write that lost its race
+	// and an earlier namespace of the same name are never in it. A revision
+	// a bucket's lifecycle rule removed ends the history there. Needs
+	// namespace.read in the namespace.
+	ListNamespaceIdentityRevisions(context.Context, *connect.Request[v1.ListNamespaceIdentityRevisionsRequest]) (*connect.Response[v1.ListNamespaceIdentityRevisionsResponse], error)
+	// GetNamespaceIdentityRevision reads one revision of that history, with
+	// the policy it held; one behind a removed revision is
+	// FAILED_PRECONDITION. Needs namespace.read in the namespace.
+	GetNamespaceIdentityRevision(context.Context, *connect.Request[v1.GetNamespaceIdentityRevisionRequest]) (*connect.Response[v1.GetNamespaceIdentityRevisionResponse], error)
 }
 
 // NewNamespaceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -290,6 +342,18 @@ func NewNamespaceServiceHandler(svc NamespaceServiceHandler, opts ...connect.Han
 		connect.WithSchema(namespaceServiceMethods.ByName("ListPools")),
 		connect.WithHandlerOptions(opts...),
 	)
+	namespaceServiceListNamespaceIdentityRevisionsHandler := connect.NewUnaryHandler(
+		NamespaceServiceListNamespaceIdentityRevisionsProcedure,
+		svc.ListNamespaceIdentityRevisions,
+		connect.WithSchema(namespaceServiceMethods.ByName("ListNamespaceIdentityRevisions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	namespaceServiceGetNamespaceIdentityRevisionHandler := connect.NewUnaryHandler(
+		NamespaceServiceGetNamespaceIdentityRevisionProcedure,
+		svc.GetNamespaceIdentityRevision,
+		connect.WithSchema(namespaceServiceMethods.ByName("GetNamespaceIdentityRevision")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/orkstack.v1.NamespaceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NamespaceServiceCreateNamespaceProcedure:
@@ -304,6 +368,10 @@ func NewNamespaceServiceHandler(svc NamespaceServiceHandler, opts ...connect.Han
 			namespaceServiceDeleteNamespaceHandler.ServeHTTP(w, r)
 		case NamespaceServiceListPoolsProcedure:
 			namespaceServiceListPoolsHandler.ServeHTTP(w, r)
+		case NamespaceServiceListNamespaceIdentityRevisionsProcedure:
+			namespaceServiceListNamespaceIdentityRevisionsHandler.ServeHTTP(w, r)
+		case NamespaceServiceGetNamespaceIdentityRevisionProcedure:
+			namespaceServiceGetNamespaceIdentityRevisionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -335,4 +403,12 @@ func (UnimplementedNamespaceServiceHandler) DeleteNamespace(context.Context, *co
 
 func (UnimplementedNamespaceServiceHandler) ListPools(context.Context, *connect.Request[v1.ListPoolsRequest]) (*connect.Response[v1.ListPoolsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.NamespaceService.ListPools is not implemented"))
+}
+
+func (UnimplementedNamespaceServiceHandler) ListNamespaceIdentityRevisions(context.Context, *connect.Request[v1.ListNamespaceIdentityRevisionsRequest]) (*connect.Response[v1.ListNamespaceIdentityRevisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.NamespaceService.ListNamespaceIdentityRevisions is not implemented"))
+}
+
+func (UnimplementedNamespaceServiceHandler) GetNamespaceIdentityRevision(context.Context, *connect.Request[v1.GetNamespaceIdentityRevisionRequest]) (*connect.Response[v1.GetNamespaceIdentityRevisionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.NamespaceService.GetNamespaceIdentityRevision is not implemented"))
 }

@@ -657,9 +657,15 @@ type NamespaceIdentity struct {
 	// is always `ns_default`. Empty when none was made yet: one is made on
 	// first need, never by a read. Opaque: nothing parses it, and no request
 	// takes it where it takes a name. Output only.
-	NamespaceId   string `protobuf:"bytes,6,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NamespaceId string `protobuf:"bytes,6,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	// attempts_extra_max is the deployment's bound on attempts_extra (its
+	// identity.attempts.max_extra setting), answered with the namespace's own
+	// allowance. Output only, and only where identity is answered: by
+	// GetNamespace and by an UpdateNamespace that changes the policy, never by
+	// ListNamespaces, CreateNamespace or an update of the document alone.
+	AttemptsExtraMax int32 `protobuf:"varint,8,opt,name=attempts_extra_max,json=attemptsExtraMax,proto3" json:"attempts_extra_max,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NamespaceIdentity) Reset() {
@@ -741,6 +747,13 @@ func (x *NamespaceIdentity) GetNamespaceId() string {
 	return ""
 }
 
+func (x *NamespaceIdentity) GetAttemptsExtraMax() int32 {
+	if x != nil {
+		return x.AttemptsExtraMax
+	}
+	return 0
+}
+
 // Grant is a principal a namespace's tasks may act as, through a provider,
 // and which of its Orkflows may use it.
 type Grant struct {
@@ -758,7 +771,12 @@ type Grant struct {
 	// origins are the kinds of start the grant serves: submit, schedule,
 	// trigger, event-source, parent-run, run-again. Empty serves every kind.
 	// A child run is judged by its root's.
-	Origins       []string `protobuf:"bytes,5,rep,name=origins,proto3" json:"origins,omitempty"`
+	Origins []string `protobuf:"bytes,5,rep,name=origins,proto3" json:"origins,omitempty"`
+	// event_sources are the event sources whose instances may use the grant,
+	// each by its name and the Orkflow it binds: a source rebound to another
+	// Orkflow is admitted only by an entry that names that one. An entry of
+	// orkflows never admits a source.
+	EventSources  []*GrantEventSource `protobuf:"bytes,6,rep,name=event_sources,json=eventSources,proto3" json:"event_sources,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -828,6 +846,68 @@ func (x *Grant) GetOrigins() []string {
 	return nil
 }
 
+func (x *Grant) GetEventSources() []*GrantEventSource {
+	if x != nil {
+		return x.EventSources
+	}
+	return nil
+}
+
+// GrantEventSource is one event source a grant admits.
+type GrantEventSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// source is the event source's name, in the grant's namespace.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// orkflow is the Orkflow the source binds, as orkflows names one.
+	Orkflow       string `protobuf:"bytes,2,opt,name=orkflow,proto3" json:"orkflow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantEventSource) Reset() {
+	*x = GrantEventSource{}
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantEventSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantEventSource) ProtoMessage() {}
+
+func (x *GrantEventSource) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantEventSource.ProtoReflect.Descriptor instead.
+func (*GrantEventSource) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GrantEventSource) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *GrantEventSource) GetOrkflow() string {
+	if x != nil {
+		return x.Orkflow
+	}
+	return ""
+}
+
 var File_orkstack_v1_namespace_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_namespace_proto_rawDesc = "" +
@@ -874,7 +954,7 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\n" +
 	"is_default\x18\x04 \x01(\bR\tisDefault\x127\n" +
 	"\tlast_seen\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12-\n" +
-	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\x8e\x03\n" +
+	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\xbc\x03\n" +
 	"\x11NamespaceIdentity\x12\x1c\n" +
 	"\taudiences\x18\x01 \x03(\tR\taudiences\x12B\n" +
 	"\x06grants\x18\x02 \x03(\v2*.orkstack.v1.NamespaceIdentity.GrantsEntryR\x06grants\x126\n" +
@@ -882,17 +962,22 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\x04etag\x18\x04 \x01(\tR\x04etag\x12\x1a\n" +
 	"\brevision\x18\x05 \x01(\x03R\brevision\x12*\n" +
 	"\x0eattempts_extra\x18\a \x01(\x05H\x00R\rattemptsExtra\x88\x01\x01\x12!\n" +
-	"\fnamespace_id\x18\x06 \x01(\tR\vnamespaceId\x1aM\n" +
+	"\fnamespace_id\x18\x06 \x01(\tR\vnamespaceId\x12,\n" +
+	"\x12attempts_extra_max\x18\b \x01(\x05R\x10attemptsExtraMax\x1aM\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.orkstack.v1.GrantR\x05value:\x028\x01B\x11\n" +
-	"\x0f_attempts_extra\"\xa0\x01\n" +
+	"\x0f_attempts_extra\"\xde\x01\n" +
 	"\x05Grant\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1c\n" +
 	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12\x1a\n" +
 	"\borkflows\x18\x03 \x03(\tR\borkflows\x12!\n" +
 	"\fcurrent_only\x18\x04 \x01(\bR\vcurrentOnly\x12\x18\n" +
-	"\aorigins\x18\x05 \x03(\tR\aoriginsJ\x04\b\x06\x10\aB\xaa\x01\n" +
+	"\aorigins\x18\x05 \x03(\tR\aorigins\x12B\n" +
+	"\revent_sources\x18\x06 \x03(\v2\x1d.orkstack.v1.GrantEventSourceR\feventSources\"D\n" +
+	"\x10GrantEventSource\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x18\n" +
+	"\aorkflow\x18\x02 \x01(\tR\aorkflowB\xaa\x01\n" +
 	"\x0fcom.orkstack.v1B\x0eNamespaceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -907,7 +992,7 @@ func file_orkstack_v1_namespace_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_namespace_proto_rawDescData
 }
 
-var file_orkstack_v1_namespace_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_orkstack_v1_namespace_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_orkstack_v1_namespace_proto_goTypes = []any{
 	(*Namespace)(nil),             // 0: orkstack.v1.Namespace
 	(*NamespaceHold)(nil),         // 1: orkstack.v1.NamespaceHold
@@ -915,31 +1000,33 @@ var file_orkstack_v1_namespace_proto_goTypes = []any{
 	(*Pool)(nil),                  // 3: orkstack.v1.Pool
 	(*NamespaceIdentity)(nil),     // 4: orkstack.v1.NamespaceIdentity
 	(*Grant)(nil),                 // 5: orkstack.v1.Grant
-	nil,                           // 6: orkstack.v1.Namespace.LabelsEntry
-	nil,                           // 7: orkstack.v1.NamespaceIdentity.GrantsEntry
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 9: google.protobuf.Duration
-	(*TelemetryPolicy)(nil),       // 10: orkstack.v1.TelemetryPolicy
+	(*GrantEventSource)(nil),      // 6: orkstack.v1.GrantEventSource
+	nil,                           // 7: orkstack.v1.Namespace.LabelsEntry
+	nil,                           // 8: orkstack.v1.NamespaceIdentity.GrantsEntry
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 10: google.protobuf.Duration
+	(*TelemetryPolicy)(nil),       // 11: orkstack.v1.TelemetryPolicy
 }
 var file_orkstack_v1_namespace_proto_depIdxs = []int32{
-	6,  // 0: orkstack.v1.Namespace.labels:type_name -> orkstack.v1.Namespace.LabelsEntry
-	8,  // 1: orkstack.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
-	8,  // 2: orkstack.v1.Namespace.updated_at:type_name -> google.protobuf.Timestamp
-	9,  // 3: orkstack.v1.Namespace.run_retention:type_name -> google.protobuf.Duration
-	10, // 4: orkstack.v1.Namespace.telemetry:type_name -> orkstack.v1.TelemetryPolicy
+	7,  // 0: orkstack.v1.Namespace.labels:type_name -> orkstack.v1.Namespace.LabelsEntry
+	9,  // 1: orkstack.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
+	9,  // 2: orkstack.v1.Namespace.updated_at:type_name -> google.protobuf.Timestamp
+	10, // 3: orkstack.v1.Namespace.run_retention:type_name -> google.protobuf.Duration
+	11, // 4: orkstack.v1.Namespace.telemetry:type_name -> orkstack.v1.TelemetryPolicy
 	1,  // 5: orkstack.v1.Namespace.hold:type_name -> orkstack.v1.NamespaceHold
 	2,  // 6: orkstack.v1.Namespace.budget:type_name -> orkstack.v1.Budget
 	4,  // 7: orkstack.v1.Namespace.identity:type_name -> orkstack.v1.NamespaceIdentity
-	8,  // 8: orkstack.v1.NamespaceHold.since:type_name -> google.protobuf.Timestamp
-	9,  // 9: orkstack.v1.Budget.period:type_name -> google.protobuf.Duration
-	8,  // 10: orkstack.v1.Pool.last_seen:type_name -> google.protobuf.Timestamp
-	7,  // 11: orkstack.v1.NamespaceIdentity.grants:type_name -> orkstack.v1.NamespaceIdentity.GrantsEntry
-	5,  // 12: orkstack.v1.NamespaceIdentity.GrantsEntry.value:type_name -> orkstack.v1.Grant
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	9,  // 8: orkstack.v1.NamespaceHold.since:type_name -> google.protobuf.Timestamp
+	10, // 9: orkstack.v1.Budget.period:type_name -> google.protobuf.Duration
+	9,  // 10: orkstack.v1.Pool.last_seen:type_name -> google.protobuf.Timestamp
+	8,  // 11: orkstack.v1.NamespaceIdentity.grants:type_name -> orkstack.v1.NamespaceIdentity.GrantsEntry
+	6,  // 12: orkstack.v1.Grant.event_sources:type_name -> orkstack.v1.GrantEventSource
+	5,  // 13: orkstack.v1.NamespaceIdentity.GrantsEntry.value:type_name -> orkstack.v1.Grant
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_namespace_proto_init() }
@@ -955,7 +1042,7 @@ func file_orkstack_v1_namespace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_namespace_proto_rawDesc), len(file_orkstack_v1_namespace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

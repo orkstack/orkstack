@@ -36,6 +36,19 @@ type serviceInterfaceDocument struct {
 	Profile     yaml.Node                       `yaml:"profile"`
 	With        map[string]serviceFieldDocument `yaml:"with"`
 	EventSource *eventSourceDeclarationDocument `yaml:"event_source"`
+	Provider    *providerDeclarationDocument    `yaml:"provider"`
+}
+
+// providerDeclarationDocument is the provider profile's block
+// (docs/PROVIDER_CONTRACT.md, "A provider image").
+type providerDeclarationDocument struct {
+	Secrets     yaml.Node `yaml:"secrets"`
+	Credentials yaml.Node `yaml:"credentials"`
+	Ciphertext  yaml.Node `yaml:"ciphertext"`
+	Renew       yaml.Node `yaml:"renew"`
+	Close       yaml.Node `yaml:"close"`
+	Idempotent  yaml.Node `yaml:"idempotent"`
+	Params      yaml.Node `yaml:"params"`
 }
 
 // serviceFieldDocument is one with: key's declaration, in the activity
@@ -111,7 +124,8 @@ func ParseServiceInterfaceDocument(source []byte) (*orkstackv1.ServiceInterface,
 		return nil, err
 	}
 	if profile == "" {
-		return nil, validationError("profile", fmt.Errorf("profile is required: a source image says profile: %s", eventsources.ProfileEventSource))
+		return nil, validationError("profile", fmt.Errorf("profile is required: a source image says profile: %s, a provider image profile: %s",
+			eventsources.ProfileEventSource, eventsources.ProfileProvider))
 	}
 	iface := &orkstackv1.ServiceInterface{SchemaVersion: 1, Profile: profile}
 	if n := len(doc.With); n > MaxInterfaceFields {
@@ -136,10 +150,72 @@ func ParseServiceInterfaceDocument(source []byte) (*orkstackv1.ServiceInterface,
 			return nil, err
 		}
 	}
-	if err := eventsources.ValidateInterface(iface); err != nil {
+	if doc.Provider != nil {
+		if profile != eventsources.ProfileProvider {
+			return nil, validationError("provider", fmt.Errorf("provider: is the %s profile's block; this document's profile is %q",
+				eventsources.ProfileProvider, profile))
+		}
+		if iface.Provider, err = providerDeclaration(doc.Provider); err != nil {
+			return nil, err
+		}
+	}
+	if err := eventsources.ValidateServiceInterface(iface); err != nil {
 		return nil, validationError("", err)
 	}
 	return iface, nil
+}
+
+// providerDeclaration reads the provider block through the strict mapping:
+// each flag is true or false, params a list of names.
+func providerDeclaration(doc *providerDeclarationDocument) (*orkstackv1.ProviderDeclaration, error) {
+	flag := func(node *yaml.Node, path string) (bool, error) {
+		if node.Kind == 0 {
+			return false, nil
+		}
+		value, err := AuthoredJSON(node, path)
+		if err != nil {
+			return false, err
+		}
+		b, ok := value.(bool)
+		if !ok {
+			return false, &AuthoredDataError{Path: path, Line: node.Line, Reason: "want true or false, got " + DescribeNode(node)}
+		}
+		return b, nil
+	}
+	out := &orkstackv1.ProviderDeclaration{}
+	for _, f := range []struct {
+		node *yaml.Node
+		path string
+		dst  *bool
+	}{
+		{&doc.Secrets, "provider.secrets", &out.Secrets}, {&doc.Credentials, "provider.credentials", &out.Credentials},
+		{&doc.Ciphertext, "provider.ciphertext", &out.Ciphertext}, {&doc.Renew, "provider.renew", &out.Renew},
+		{&doc.Close, "provider.close", &out.Close}, {&doc.Idempotent, "provider.idempotent", &out.Idempotent},
+	} {
+		b, err := flag(f.node, f.path)
+		if err != nil {
+			return nil, err
+		}
+		*f.dst = b
+	}
+	if doc.Params.Kind != 0 {
+		value, err := AuthoredJSON(&doc.Params, "provider.params")
+		if err != nil {
+			return nil, err
+		}
+		list, ok := value.([]any)
+		if !ok {
+			return nil, &AuthoredDataError{Path: "provider.params", Line: doc.Params.Line, Reason: "want a list of parameter names, got " + DescribeNode(&doc.Params)}
+		}
+		for i, v := range list {
+			name, ok := v.(string)
+			if !ok {
+				return nil, &AuthoredDataError{Path: fmt.Sprintf("provider.params[%d]", i), Line: doc.Params.Line, Reason: "a parameter name is a string"}
+			}
+			out.Params = append(out.Params, name)
+		}
+	}
+	return out, nil
 }
 
 // PackServiceInterfaceLabel is the label value that declares iface, in the
@@ -149,7 +225,7 @@ func PackServiceInterfaceLabel(iface *orkstackv1.ServiceInterface) (string, erro
 	if iface == nil {
 		return "", errors.New("no service interface to pack")
 	}
-	if err := eventsources.ValidateInterface(iface); err != nil {
+	if err := eventsources.ValidateServiceInterface(iface); err != nil {
 		return "", err
 	}
 	return packLabel(iface, eventsources.MaxInterfaceLabelBytes)

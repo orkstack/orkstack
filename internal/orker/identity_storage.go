@@ -82,7 +82,8 @@ func chooseIdentityStorage(ctx context.Context, setting string, p identityStorag
 	return identityStorageChoice{Dir: dir, Kind: identityStorageMemory}, nil
 }
 
-func chooseIdentityStorageAuto(ctx context.Context, p identityStorageProbe) (identityStorageChoice, error) {
+// autoIdentityDirs are the directories auto chooses among, in order.
+func autoIdentityDirs(p identityStorageProbe) []string {
 	var candidates []string
 	if p.runtimeDir != "" && filepath.IsAbs(p.runtimeDir) {
 		candidates = append(candidates, filepath.Join(p.runtimeDir, "orkstack"))
@@ -90,6 +91,11 @@ func chooseIdentityStorageAuto(ctx context.Context, p identityStorageProbe) (ide
 	if p.shmDir != "" {
 		candidates = append(candidates, filepath.Join(p.shmDir, "orkstack-"+strconv.Itoa(p.uid)))
 	}
+	return candidates
+}
+
+func chooseIdentityStorageAuto(ctx context.Context, p identityStorageProbe) (identityStorageChoice, error) {
+	candidates := autoIdentityDirs(p)
 	var why []string
 	for _, dir := range candidates {
 		err := identityCandidate(ctx, dir, p)

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -13,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
 )
@@ -35,8 +38,8 @@ var errNoFleet = errors.New("this engine is not wired to a temporal client, so i
 // rule) is INVALID_ARGUMENT before anything is read. An orker_id EQUALS
 // filter is a pushdown: only that Orker is asked, on its own channel, which
 // is what `orkctl orker get` and the drain loop send. Every filter is then
-// applied to the rows read; an unreachable row is kept under pool, build_id
-// and cordoned, none of which was measured on it.
+// applied to the rows read; an unreachable row is kept under pool, build_id,
+// cordoned and attestor, none of which was measured on it.
 func (s *Service) ListOrkers(
 	ctx context.Context,
 	req *connect.Request[orkstackv1.ListOrkersRequest],
@@ -196,6 +199,8 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	row.MaxRequest = described.GetMaxRequest()
 	row.MetadataProbes = described.GetMetadataProbes()
 	row.ServiceHost = described.GetServiceHost()
+	row.Attestor = reportedAttestor(described.GetEngineAttestor())
+	row.PrincipalId = reportedPrincipal(described.GetPrincipalId())
 	for _, profile := range described.GetProfiles() {
 		listed := project(profile, orkerProfilePublic)
 		for i, c := range listed.GetContracts() {
@@ -206,7 +211,43 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	for _, cause := range described.GetProfileCordons() {
 		row.ProfileCordons = append(row.ProfileCordons, project(cause, profileCordonPublic))
 	}
+	row.IdentitySupported = described.GetIdentitySupported()
+	row.IdentityUnsupportedReason = described.GetIdentityUnsupportedReason()
+	row.IdentityStorage = described.GetIdentityStorage()
+	row.StoreScope = described.GetStoreScope()
+	row.StoreScopeDetail = described.GetStoreScopeDetail()
+	if at := described.GetStoreScopeConfirmedAt(); at != nil {
+		row.StoreScopeConfirmedAt = proto.CloneOf(at)
+	}
+	row.ResultsScope = described.GetResultsScope()
+	for _, provider := range described.GetProviders() {
+		row.Providers = append(row.Providers, project(provider, providerInfoPublic))
+	}
 	return row
+}
+
+// reportedAttestor is the attestor an Orker reported for its own credential,
+// as the inventory lists it (e63-design.md §5 step 6): kubernetes, spiffe or
+// none as reported; unknown for an Orker that reported nothing (one from
+// before Orker attestation) or a value this engine does not know. The
+// Orker's own report: display and the list filter only, never a decision.
+func reportedAttestor(reported string) string {
+	switch reported {
+	case "kubernetes", "spiffe", "none":
+		return reported
+	}
+	return "unknown"
+}
+
+// reportedPrincipal is the principal an Orker reported, for display: one that
+// is longer than a principal id or holds a character that is not printable is
+// not carried.
+func reportedPrincipal(reported string) string {
+	if len(reported) > authn.MaxIDBytes || !utf8.ValidString(reported) ||
+		strings.ContainsFunc(reported, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return ""
+	}
+	return reported
 }
 
 // The inventory's allow-lists for an Orker's profiles. ListOrkers carries the
@@ -226,6 +267,13 @@ var (
 	orkerProfileContractControlOnly = map[string]bool{"identity_digest": true}
 	profileCordonPublic             = map[string]bool{"cause": true, "profile": true, "reason": true, "since": true}
 	profileCordonControlOnly        = map[string]bool{"detail": true}
+	// A provider is listed by what it is, the contracts it runs under, the
+	// settings that decide what a task's credentials carry (session tags,
+	// the mounts issued by a write) and how its last call ended; its other
+	// settings stay in the Orker's configuration.
+	providerInfoPublic = map[string]bool{"name": true, "type": true, "image_digest": true, "contracts": true,
+		"last_result": true, "aws_session_tags": true, "vault_write_mounts": true}
+	providerInfoControlOnly = map[string]bool{}
 )
 
 // project is a copy of m holding only the fields public names.

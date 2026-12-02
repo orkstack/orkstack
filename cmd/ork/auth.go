@@ -30,11 +30,13 @@ import (
 
 // authConfig is the auth.* settings (docs/AUTHENTICATION.md).
 type authConfig struct {
-	mode              string
-	publicURL         string
-	issuers           authn.Issuers
-	admins            []string
-	orkers            []authz.OrkerEntry
+	mode      string
+	publicURL string
+	issuers   authn.Issuers
+	admins    []string
+	orkers    []authz.OrkerEntry
+	// attested are auth.orkers' attested: subjects, by attesting issuer.
+	attested          authn.AttestedSubjects
 	breakGlassKeyFile string
 	clockSkew         time.Duration
 	policyRefresh     time.Duration
@@ -67,11 +69,13 @@ type orkersDocument struct {
 		Subject  string `yaml:"subject"`
 		Pool     string `yaml:"pool"`
 		OrkerIDs string `yaml:"orker_ids"`
+		Attested string `yaml:"attested"`
 	} `yaml:"orkers"`
 }
 
 // parseOrkers decodes auth.orkers strictly: one document, no unknown key,
-// no merge key, and orker_ids either absent or `any`. Whether each subject
+// no merge key, orker_ids either absent or `any`, and attested either
+// absent or an attestor (never with orker_ids: any). Whether each subject
 // and pool is one is CompileConfiguration's to say.
 func parseOrkers(raw []byte) ([]authz.OrkerEntry, error) {
 	if line, found := dsl.SecondDocumentLine(raw); found {
@@ -94,7 +98,15 @@ func parseOrkers(raw []byte) ([]authz.OrkerEntry, error) {
 		if o.OrkerIDs != "" && o.OrkerIDs != "any" {
 			return nil, fmt.Errorf("orkers[%d]: orker_ids is `any` or absent, not %q", i, o.OrkerIDs)
 		}
-		out = append(out, authz.OrkerEntry{Subject: o.Subject, Pool: o.Pool, OrkerIDsAny: o.OrkerIDs == "any"})
+		switch authn.Attestor(o.Attested) {
+		case "", authn.AttestsKubernetes, authn.AttestsSPIFFE:
+		default:
+			return nil, fmt.Errorf("orkers[%d]: attested is kubernetes or spiffe, not %q", i, o.Attested)
+		}
+		if o.Attested != "" && o.OrkerIDs == "any" {
+			return nil, fmt.Errorf("orkers[%d]: attested: an attested credential names its Orker, so orker_ids: any does not apply", i)
+		}
+		out = append(out, authz.OrkerEntry{Subject: o.Subject, Pool: o.Pool, OrkerIDsAny: o.OrkerIDs == "any", Attested: o.Attested})
 	}
 	return out, nil
 }
@@ -161,6 +173,9 @@ func authFromEnv(lookup func(string) (string, bool)) (authConfig, error) {
 		if _, err := authz.CompileConfiguration(authz.Configuration{Orkers: c.orkers}); err != nil {
 			return c, fmt.Errorf("auth.orkers (ORK_AUTH_ORKERS): %w", err)
 		}
+		if c.attested, err = authn.CompileAttested(c.orkers, c.issuers); err != nil {
+			return c, fmt.Errorf("auth.orkers (ORK_AUTH_ORKERS): %w", err)
+		}
 	}
 	if c.publicURL != "" {
 		u, err := url.Parse(c.publicURL)
@@ -211,11 +226,24 @@ func engineDescription(cfg config) engine.EngineDescription {
 		d.AdminsDigest = engine.ConfigDigest(cfg.auth.admins)
 		orkers := make([]string, 0, len(cfg.auth.orkers))
 		for _, o := range cfg.auth.orkers {
-			orkers = append(orkers, fmt.Sprintf("%s\x00%s\x00%t", o.Subject, o.Pool, o.OrkerIDsAny))
+			entry := fmt.Sprintf("%s\x00%s\x00%t", o.Subject, o.Pool, o.OrkerIDsAny)
+			if o.Attested != "" { // unchanged for an entry that attests nothing
+				entry += "\x00" + o.Attested
+			}
+			orkers = append(orkers, entry)
 		}
 		d.OrkersDigest = engine.ConfigDigest(orkers)
 	}
 	return d
+}
+
+// checkAttesting refuses an attesting issuer that another setting collides
+// with (E63 §3.3): an audience that is auth.public_url, or a spiffe_id_prefix
+// in identity.spiffe.trust_domain. A service account's Orker id is in the
+// access document, not configuration, so the authenticator refuses one that
+// begins with an attesting entry's name and "/" when it is presented.
+func checkAttesting(c authConfig, id identityConfig) error {
+	return authn.CheckAttesting(c.issuers, authn.AttestingContext{PublicURL: c.publicURL, TrustDomain: id.trustDomain})
 }
 
 // checkBoot refuses what could never work: enforce with no way to
@@ -424,7 +452,7 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 	go policies.Run(ctx)
 	access := &api.AccessControl{
 		Mode: c.mode, Policies: policies, Configured: configured, ModeRecord: guard, Logger: logger, Counter: metrics,
-		Authenticator: &authn.Authenticator{Issuers: c.issuers, Keys: keys, Leeway: c.clockSkew, BreakGlass: glass,
+		Authenticator: &authn.Authenticator{Issuers: c.issuers, Keys: keys, Attested: c.attested, Leeway: c.clockSkew, BreakGlass: glass,
 			HostAllowed: hostAllowed, ServiceAccounts: serviceAccountsFrom(c, policies)},
 	}
 	if c.mode == authn.ModeEnforce {

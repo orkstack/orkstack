@@ -963,13 +963,25 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 
+	manageNamespace, err := task.ManageNamespaceFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	temporalClient, err := connectTemporal(ctx, cfg, activities.Dispatcher().OrkerID, sinks, logger,
 		activities.ReportInterceptor(), nil)
 	if err != nil {
 		return err
 	}
 	defer temporalClient.Close()
-	if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+	// An Orker registers nothing on a cluster OrkStack does not administer,
+	// so its credential needs no right to (docs/DEPLOY.md, "A narrower
+	// credential for Orkers").
+	if manageNamespace {
+		err = task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace)
+	} else {
+		err = task.CheckNamespace(ctx, temporalClient, cfg.temporalNamespace)
+	}
+	if err != nil {
 		return err
 	}
 	logger.Info("connected to temporal",
@@ -978,7 +990,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// workspace root or an orphaned container this Orker cannot account for:
 	// starting anyway would fail every task later with an error naming the
 	// container rather than the cause (§3.1, §5.5).
+	// What a task's grants log in to (docs/PROVIDERS.md), before boot: an
+	// Orker that declares a provider image hosts services, which its boot
+	// prepares (docs/PROVIDER_CONTRACT.md).
+	activities.Dispatcher().SetProviders(cfg.providers, cfg.identity.ProviderMaxConcurrent, cfg.identity.ProviderCallTimeout)
 	if err := activities.Boot(ctx); err != nil {
+		return fmt.Errorf("orker boot checks failed: %w", err)
+	}
+	if err := activities.BindImageProviders(cfg.deployment.Name); err != nil {
 		return fmt.Errorf("orker boot checks failed: %w", err)
 	}
 	// The pin lease sweep: the backstop for a pin directory whose run was
@@ -1071,8 +1090,6 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// offset of its own (docs/DEPLOY.md, "Source hosts"). It asks the engine, set
 	// above, what its image is held to.
 	go activities.RunReachProbes(ctx, adminAddr, cfg.temporalAddress)
-	// What a task's grants log in to (docs/PROVIDERS.md).
-	activities.Dispatcher().SetProviders(cfg.providers, cfg.identity.ProviderMaxConcurrent, cfg.identity.ProviderCallTimeout)
 	// The periodic profile audit: every audit_interval, each device of an
 	// audited profile again; a difference is drift (docs/DEPLOY.md,
 	// "Running a device Orker"). With no profile it returns at once.

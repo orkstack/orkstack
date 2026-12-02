@@ -42,11 +42,11 @@ type stand struct {
 	signer *jwt.Signer
 }
 
-func newStand(t *testing.T) *stand { return newStandOf(t, false) }
+func newStand(t *testing.T) *stand { return newStandOf(t, false, "") }
 
 // newStandOf is newStand, with Vault's leased KV in place of both KV versions
 // when leased.
-func newStandOf(t *testing.T, leased bool) *stand {
+func newStandOf(t *testing.T, leased bool, network string) *stand {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
@@ -58,7 +58,7 @@ func newStandOf(t *testing.T, leased bool) *stand {
 	if id == "" {
 		id = "by-hand"
 	}
-	v, err := vaulttest.Start(ctx, vaulttest.Options{Root: root, Dir: t.TempDir(), ProofID: id, Owner: dextest.ProcessOwner(), LeasedKV: leased})
+	v, err := vaulttest.Start(ctx, vaulttest.Options{Root: root, Dir: t.TempDir(), ProofID: id, Owner: dextest.ProcessOwner(), LeasedKV: leased, NetworkContainer: network})
 	if errors.Is(err, vaulttest.ErrNoImage) && os.Getenv("ORK_REQUIRE_INFRA") != "1" {
 		t.Skip(err) // under ORK_REQUIRE_INFRA=1 it fails below
 	}
@@ -446,7 +446,7 @@ func (s *stand) leaseLives(b provider.Bundle) bool {
 // while its maximum lets it be, asked for anew when it does not, and revoked
 // with the login that made it, all by Vault's own lease manager.
 func TestIntegration_VaultLeases(t *testing.T) {
-	s := newStandOf(t, true)
+	s := newStandOf(t, true, "")
 	s.do("POST", "kv/creds/app", map[string]string{"username": "u-app", "password": "leased-password-value", "ttl": "5m"})
 	s.do("POST", "sys/mounts/capped", map[string]any{"type": "kv", "config": map[string]string{"max_lease_ttl": "5m"}})
 	s.do("POST", "capped/app", map[string]string{"password": "capped-password-value", "ttl": "5m"})

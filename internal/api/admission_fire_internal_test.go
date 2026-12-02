@@ -74,7 +74,9 @@ func TestCheckAdmissionTemplate(t *testing.T) {
 	}
 	broken := template(1)
 	broken.SubjectFormat = "other"
-	if err := checkAdmissionTemplate(broken); connect.CodeOf(err) != connect.CodeInternal {
-		t.Fatalf("a broken record: %v", err)
+	// A record that cannot be built is a refusal with its own reason, never
+	// an internal error.
+	if err := checkAdmissionTemplate(broken); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "IDENTITY_NOT_ADMISSIBLE") {
+		t.Fatalf("a broken record: %v, want IDENTITY_NOT_ADMISSIBLE", err)
 	}
 }

@@ -606,3 +606,42 @@ func TestResetRun_ARetriedEndingFindsItsOwnSnapshot(t *testing.T) {
 		t.Fatal("another ending at the same sequence was accepted")
 	}
 }
+
+// TestResetRun_AnUnendedBaseEndsFromItsArchivedEnding (E85-14, E85-W): a base
+// that closed failed with no ending of its own has no terminal snapshot; the
+// ending a resume set aside is in the archive, built from its history, and a
+// reset run whose plan cannot be run ends with that ending's rows. With
+// neither, it ends with no event, as before.
+func TestResetRun_AnUnendedBaseEndsFromItsArchivedEnding(t *testing.T) {
+	h := newResetHarness(t)
+	wf := compile(t, resumeHolderDocument)
+	ctx := context.Background()
+	// Its last snapshot is of an earlier, running state.
+	running, _ := proto.Marshal(&orkstackv1.Run{Id: "ork-reset-1", Status: orkstackv1.Status_STATUS_RUNNING})
+	_, err := h.snapshots.WriteSnapshot(ctx, wf.GetNamespace(), "ork-reset-1", 40, running)
+	must.OK(t, err)
+	in := engine.ResumeEndingInput{Namespace: wf.GetNamespace(), RunID: "ork-reset-1", From: 41, To: 42,
+		Code: engine.ReasonResumePlanInvalid, Message: "no such plan"}
+	if _, err := engine.NewSnapshotActivities(h.snapshots).WriteResumeEnding(ctx, in); err == nil {
+		t.Fatal("an ending was written with no ending to write it from")
+	}
+	store, err := artifacts.NewLocalRunArchive(t.TempDir())
+	must.OK(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	archive := engine.NewRunArchiver(store)
+	ended := &orkstackv1.Run{Id: "ork-reset-1", OrkflowName: "wf", Status: orkstackv1.Status_STATUS_FAILED,
+		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "deploy", Status: orkstackv1.Status_STATUS_RUNNING, PendingReason: engine.StoppedAtRunEnd}}}
+	must.OK(t, archive.ArchiveEnding(ctx, ended, 0, []*orkstackv1.Event{{RunId: "ork-reset-1", Sequence: 41,
+		Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED}}))
+	acts := engine.NewSnapshotActivities(h.snapshots).WithArchivedEndings(archive)
+	uri, err := acts.WriteResumeEnding(ctx, in)
+	must.OK(t, err)
+	data, err := h.snapshots.ReadSnapshot(ctx, uri)
+	must.OK(t, err)
+	got := &orkstackv1.Run{}
+	must.OK(t, proto.Unmarshal(data, got))
+	if got.GetError().GetCode() != engine.ReasonResumePlanInvalid || len(got.GetTaskRuns()) != 1 ||
+		got.GetTaskRuns()[0].GetPendingReason() != engine.StoppedAtRunEnd {
+		t.Fatalf("ending = %v, want the archived ending's rows with this run's reason", got)
+	}
+}

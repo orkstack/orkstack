@@ -45,6 +45,9 @@ type identityConfig struct {
 	admissionCacheBytes int
 	// tokenTTL is identity.token.ttl, min_ttl and max_ttl.
 	tokenTTL identity.TTLBounds
+	// instanceMaxTTL is identity.token.instance_max_ttl: an event source's
+	// instance's token lives no longer.
+	instanceMaxTTL time.Duration
 	// issuanceRecords is identity.issuance.records; unscopedOrkers is
 	// identity.unscoped_orkers.
 	issuanceRecords, unscopedOrkers string
@@ -86,6 +89,7 @@ func identityFromEnv(lookup func(string) (string, bool)) (identityConfig, error)
 		attemptsMax:         identity.DefaultAttemptsMax,
 		admissionCacheBytes: identity.DefaultAdmissionCacheBytes,
 		tokenTTL:            identity.TTLBounds{Default: identity.DefaultTokenTTL, Min: identity.DefaultTokenMinTTL, Max: identity.DefaultTokenMaxTTL},
+		instanceMaxTTL:      identity.DefaultInstanceMaxTTL,
 		issuanceRecords:     identity.IssuanceRequired,
 		commitWait:          identity.DefaultCommitWait,
 		unscopedOrkers:      identity.UnscopedRefuse,
@@ -330,6 +334,7 @@ func (c *identityConfig) readAttemptsAndTokens(get func(string) string) error {
 		{"ORK_IDENTITY_TOKEN_TTL", "identity.token.ttl", &c.tokenTTL.Default},
 		{"ORK_IDENTITY_TOKEN_MIN_TTL", "identity.token.min_ttl", &c.tokenTTL.Min},
 		{"ORK_IDENTITY_TOKEN_MAX_TTL", "identity.token.max_ttl", &c.tokenTTL.Max},
+		{"ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL", "identity.token.instance_max_ttl", &c.instanceMaxTTL},
 	} {
 		if raw := get(d.env); raw != "" {
 			v, err := time.ParseDuration(raw)
@@ -353,6 +358,8 @@ func (c *identityConfig) readAttemptsAndTokens(get func(string) string) error {
 		return fmt.Errorf("identity.token.max_ttl (ORK_IDENTITY_TOKEN_MAX_TTL) %s is below identity.token.min_ttl (%s)", t.Max, t.Min)
 	case t.Default < t.Min || t.Default > t.Max:
 		return fmt.Errorf("identity.token.ttl (ORK_IDENTITY_TOKEN_TTL) %s is not from identity.token.min_ttl (%s) to identity.token.max_ttl (%s)", t.Default, t.Min, t.Max)
+	case c.instanceMaxTTL < t.Min:
+		return fmt.Errorf("identity.token.instance_max_ttl (ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL) %s is below identity.token.min_ttl (%s)", c.instanceMaxTTL, t.Min)
 	}
 	for _, e := range []struct {
 		env, setting string
@@ -368,6 +375,19 @@ func (c *identityConfig) readAttemptsAndTokens(get func(string) string) error {
 			}
 			*e.into = raw
 		}
+	}
+	return nil
+}
+
+// checkInstanceTokenBounds refuses a boot whose event sources could end
+// their instances on a spurious revoke: a hold lasts one readmit interval
+// plus the hold-down check's worst case, and a token refreshed from a third
+// of its life has two thirds of min_ttl left when a hold can first refuse
+// it (docs/TASK_IDENTITY.md, "An event source's instance").
+func checkInstanceTokenBounds(c identityConfig, readmit time.Duration) error {
+	if hold, room := readmit+identity.HoldDownWorstCase, c.tokenTTL.Min*2/3; hold > room {
+		return fmt.Errorf("event_sources.readmit (%s) plus the hold-down check's worst case (%s) is %s, above two thirds of identity.token.min_ttl (%s): lower the readmit or raise min_ttl",
+			readmit, identity.HoldDownWorstCase, hold, room)
 	}
 	return nil
 }

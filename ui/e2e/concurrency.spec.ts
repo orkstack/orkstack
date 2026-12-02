@@ -55,6 +55,7 @@ const STAMP = Date.now().toString(36);
 const ORKFLOW = `concurrency-${STAMP}`;
 const SKIPPER = `concurrency-skip-${STAMP}`;
 const SKIP_KEY = `skip-${STAMP}/a+b`;
+const SUPERSEDER = `concurrency-oldest-${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'concurrency')
@@ -110,6 +111,26 @@ tasks:
 `;
 }
 
+// cancel_oldest on the Orkflow's own key: a second run cancels the first,
+// whose task stops at once when asked.
+function superseder(): string {
+	return `apiVersion: orkstack/v1
+kind: Orkflow
+name: ${SUPERSEDER}
+version: "0.1.0"
+concurrency:
+  limit: 1
+  on_limit: cancel_oldest
+tasks:
+  - id: hold
+    uses: shell
+    timeout_seconds: 600
+    with:
+      op: exec
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep 500 & wait"]
+`;
+}
+
 async function axe(page: Page, label: string): Promise<void> {
 	const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
 	const found = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
@@ -141,7 +162,8 @@ test.beforeAll(async () => {
 	});
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: orkflow() });
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: skipper() });
-	note(`applied ${ORKFLOW} and ${SKIPPER}`);
+	await rpc('OrkflowService/ApplyOrkflow', { yaml: superseder() });
+	note(`applied ${ORKFLOW}, ${SKIPPER} and ${SUPERSEDER}`);
 });
 
 test.afterAll(async () => {
@@ -390,4 +412,44 @@ test('a fire a skip limit keeps from starting a run reads skipped, with why', as
 	await expect(page.getByTestId('concurrency-holder').locator('[data-label="On limit"]')).toHaveText('skip');
 	await expect(page.getByTestId('concurrency-line-empty')).toBeVisible();
 	note(`C6 ${skipped.skipCode}: ${skipped.skipMessage}`);
+});
+
+test('a run a cancel_oldest limit superseded links the run that superseded it', async ({ page }) => {
+	test.setTimeout(300_000);
+	type Read = { run: { status?: string; error?: { code?: string }; supersededBy?: string; taskRuns?: { status?: string }[] } };
+	const read = (runId: string) => rpc<Read>('RunService/GetRun', { runId, namespace: 'default' });
+	const submit = async () => (await rpc<{ run: { id: string } }>('RunService/SubmitRun', { orkflowName: SUPERSEDER, allowEmptyPool: true })).run.id;
+	const first = await submit();
+	started.push(first);
+	await expect.poll(async () => (await read(first)).run.taskRuns?.[0]?.status, { timeout: 120_000 }).toBe('STATUS_RUNNING');
+	const second = await submit();
+	started.push(second);
+	await expect.poll(async () => (await read(first)).run.status, { timeout: 120_000 }).toBe('STATUS_CANCELED');
+	const ended = (await read(first)).run;
+	expect(ended.error?.code).toBe('RUN_SUPERSEDED');
+	expect(ended.supersededBy).toBe(second);
+
+	await page.goto(`${ENGINE}/runs/${first}?ns=default`);
+	await expect(page.getByTestId('run-superseded-by')).toContainText('Superseded by');
+	await expect(page.getByTestId('run-superseded-by-link')).toHaveAttribute('href', new RegExp(`/runs/${second}`));
+	await axe(page, 'a superseded run');
+	await shot(page, 'superseded-run.png');
+	await page.getByTestId('run-superseded-by-link').click();
+	await expect(page).toHaveURL(new RegExp(`/runs/${second}`));
+	// The second run's own page has drawn before its absence is read.
+	await expect(page.getByTestId('run-id')).toContainText(second.slice(-6));
+	await expect(page.getByTestId('run-superseded-by')).toHaveCount(0);
+
+	// The holder's strategy is named as the DSL writes it. The index of the
+	// keys in use lags a moment behind a first hold.
+	await expect.poll(async () => (await read(second)).run.taskRuns?.[0]?.status, { timeout: 120_000 }).toBe('STATUS_RUNNING');
+	type Limits = { limits?: { key: string; holders?: { runId: string }[] }[] };
+	const heldBySecond = async () =>
+		((await rpc<Limits>('ConcurrencyService/ListConcurrencyLimits', { namespace: 'default', pageSize: 100 })).limits ?? []).find((l) =>
+			(l.holders ?? []).some((h) => h.runId === second)
+		)?.key ?? '';
+	await expect.poll(heldBySecond, { timeout: 60_000 }).not.toBe('');
+	await page.goto(`${ENGINE}/admin/concurrency?ns=default&key=${encodeURIComponent(await heldBySecond())}`);
+	await expect(page.getByTestId('concurrency-holder').locator('[data-label="On limit"]')).toHaveText('cancel_oldest');
+	note(`superseded ${first} by ${second}`);
 });

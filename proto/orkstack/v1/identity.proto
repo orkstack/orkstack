@@ -28,8 +28,9 @@ message SigningKey {
   string retired_by = 8;
   // held_here says this engine's identity.signing.key_files lists it.
   bool held_here = 9;
-  // active says this engine would sign with it now; inactive_reason says
-  // why not.
+  // active says the key is eligible to sign on this engine: published, not
+  // retired and activated, and its engine holds it; inactive_reason says why
+  // not. Several keys may be active at once; signing says which one signs.
   bool active = 10;
   string inactive_reason = 11;
   // holders are the engines that confirmed holding it within the last
@@ -41,6 +42,12 @@ message SigningKey {
   // compromised_from, set, is the instant from which the key, retired as
   // compromised, verifies nothing it signed.
   google.protobuf.Timestamp compromised_from = 14;
+  // signing is true for exactly the key this engine signs a task's token
+  // with at the moment of the answer: the first active key in its
+  // identity.signing.key_files order, while its copy of the published keys
+  // is fresh. It is false for every key when the engine can sign with none.
+  // It is per engine: during a rotation it may differ between engines.
+  bool signing = 15;
 }
 
 // SigningKeyHolder is one engine that holds a key.

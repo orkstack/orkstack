@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -538,6 +539,50 @@ func TestEngine_AWriteFaultPastTheHoldLimitDropsTheBundle(t *testing.T) {
 	r.tickFor(35 * time.Minute) // past the dropped bundle's expiry plus the grace
 	if r.masked(held) {
 		t.Error("a dropped bundle's values are masked past its expiry plus the grace")
+	}
+}
+
+// TestEngine_ADroppedBundleEqualToTheOneInUseUnmasksNothing is AGENTS.md
+// §11's credential dropped before a task could read it, equal to the one the
+// task is reading: a provider whose every answer holds the same values (a
+// static secret, re-read at each refresh) answers a refresh whose bundle is
+// dropped. Past the dropped bundle's expiry and grace, its values leave the
+// masker only as its own: the bundle in place holds the same value, so it is
+// still masked. The positive control is the value masked before, and the
+// dropped bundle having been dropped (a fault past the hold limit).
+func TestEngine_ADroppedBundleEqualToTheOneInUseUnmasksNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.p.SetSameValues()
+	r.setup()
+	same := r.file("password")
+	if !r.masked(same) {
+		t.Fatal("the value in place is not masked")
+	}
+	var fault sync.Mutex
+	failing := true
+	provider.SetAfterWrite(r.engine, "db", func() error {
+		fault.Lock()
+		defer fault.Unlock()
+		if failing {
+			return errors.New("no space left on device")
+		}
+		return nil
+	})
+	r.tickFor(13*time.Minute + 20*time.Second)
+	if r.p.Issued() < 3 {
+		t.Fatalf("issued %d; past the hold limit the held bundle is dropped and the next try starts afresh", r.p.Issued())
+	}
+	fault.Lock()
+	failing = false
+	fault.Unlock()
+	r.tickFor(2 * time.Minute)
+	if got := r.file("password"); got != same {
+		t.Fatalf("the file holds %q; the provider answers %q every time", got, same)
+	}
+	r.tickFor(35 * time.Minute) // past the dropped bundle's expiry plus the grace
+	r.notStopped()
+	if r.file("password") != same || !r.masked(same) {
+		t.Fatalf("the value the task reads, %q, was unmasked when a dropped bundle equal to it expired", same)
 	}
 }
 
@@ -1387,5 +1432,130 @@ func TestEngine_ADroppedBundleEndsWithItsLogin(t *testing.T) {
 				t.Error("the dropped bundle outlived the login that issued it")
 			}
 		})
+	}
+}
+
+// TestEngine_EveryCallSaysHowItEnded: each call to a provider is reported
+// with the provider's name and its error, a success with none, so an Orker
+// can say how its last call ended.
+func TestEngine_EveryCallSaysHowItEnded(t *testing.T) {
+	var mu sync.Mutex
+	var calls []error
+	var names []string
+	r := newRig(t, 30*time.Minute, 0, func(c *provider.EngineConfig) {
+		c.Hooks.Called = func(name string, err error) {
+			mu.Lock()
+			defer mu.Unlock()
+			names, calls = append(names, name), append(calls, err)
+		}
+	})
+	r.setup()
+	mu.Lock()
+	if len(calls) < 2 || slices.ContainsFunc(calls, func(err error) bool { return err != nil }) || slices.ContainsFunc(names, func(n string) bool { return n != "kv" }) {
+		t.Fatalf("setup's calls = %v by %v; want a login and an issue, each ok, by kv", calls, names)
+	}
+	before := len(calls)
+	mu.Unlock()
+	r.p.Down()
+	r.tickFor(29 * time.Minute)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) == before || calls[len(calls)-1] == nil || provider.ClassOf(calls[len(calls)-1]) != provider.Unavailable {
+		t.Fatalf("calls after the provider went down = %v; want the last one failed unavailable", calls[before:])
+	}
+}
+
+// violation is a provider image's answer that broke its contract.
+func violation(op string) error {
+	return &provider.Error{Class: provider.Unavailable, Op: op, Code: "SERVICE_CONTRACT_VIOLATION", Err: provider.ErrContractViolation}
+}
+
+// TestEngine_AContractViolationAtSetupEndsTheAttemptOnce: an answer that
+// broke its contract, before the task runs, fails the attempt
+// PROVIDER_CONTRACT_VIOLATION at once, not retried: the operator's image is
+// wrong, and asking again could not differ.
+func TestEngine_AContractViolationAtSetupEndsTheAttemptOnce(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	if err := r.engine.Open(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.p.Script("credential", violation("issue"))
+	err := r.engine.Issue(context.Background())
+	var f *provider.Failure
+	if !errors.As(err, &f) || f.Outcome != provider.OutcomeContractViolation || f.Retryable || !strings.Contains(f.Detail, "SERVICE_CONTRACT_VIOLATION") {
+		t.Fatalf("Issue = %v; want PROVIDER_CONTRACT_VIOLATION, not retried, naming the code", err)
+	}
+	if n := r.p.Issued(); n != 0 {
+		t.Errorf("%d credentials issued after a violation; it is asked once", n)
+	}
+}
+
+// TestEngine_AContractViolationAtARefreshEndsNothing: at a refresh, an
+// answer that broke its contract is not put in place and the credential is
+// asked for no more; the task goes on with what it holds, and a required
+// credential stops it only at expiry.
+func TestEngine_AContractViolationAtARefreshEndsNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.setup()
+	r.p.Script("credential", violation("issue"))
+	r.tickFor(13 * time.Minute)
+	r.notStopped()
+	if r.file("password") != "password-serial-0001-secret-0" {
+		t.Fatal("an answer that broke its contract replaced the credential")
+	}
+	if r.linesWith("refreshed no more") != 1 {
+		t.Errorf("no line said the credential is refreshed no more")
+	}
+	issued := r.p.Issued()
+	r.tickFor(10 * time.Minute)
+	if r.p.Issued() != issued {
+		t.Errorf("the loop asked again after a violation")
+	}
+	r.tickFor(10 * time.Minute)
+	if f, ok := r.stopped(); !ok || f.Reason != provider.ReasonCredentialRefreshFailed {
+		t.Fatalf("at expiry: %+v, %v; want CREDENTIAL_REFRESH_FAILED", f, ok)
+	}
+}
+
+// unusable is a provider image's credential that lives longer than its
+// max_lifetime: refused, and not to be asked for again.
+func unusable(op string) error {
+	return &provider.Error{Class: provider.Refused, Op: op, Code: "LIFETIME_OVER_MAX", Err: provider.ErrUnusableAnswer}
+}
+
+// TestEngine_AnUnusableAnswerAtSetupIsFinalAtOnce: an answer that cannot
+// be used fails the attempt by its class at once, CREDENTIAL_REFUSED for a
+// credential, without the wait that believes a refusal: asking again would
+// issue another such credential.
+func TestEngine_AnUnusableAnswerAtSetupIsFinalAtOnce(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	if err := r.engine.Open(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.p.Script("credential", unusable("issue"))
+	start := r.clock.Boot()
+	err := r.engine.Issue(context.Background())
+	var f *provider.Failure
+	if !errors.As(err, &f) || f.Reason != provider.ReasonCredentialRefused || r.clock.Boot() != start {
+		t.Fatalf("Issue = %v after %s; want CREDENTIAL_REFUSED at once", err, r.clock.Boot()-start)
+	}
+}
+
+// TestEngine_AnUnusableAnswerAtARefreshEndsNothing: at a refresh it is
+// not put in place, the credential is asked for no more, and the task goes
+// on until its expiry.
+func TestEngine_AnUnusableAnswerAtARefreshEndsNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.setup()
+	r.p.Script("credential", unusable("issue"))
+	r.tickFor(13 * time.Minute)
+	r.notStopped()
+	if r.linesWith("refreshed no more") != 1 {
+		t.Errorf("no line said the credential is refreshed no more")
+	}
+	issued := r.p.Issued()
+	r.tickFor(10 * time.Minute)
+	if r.p.Issued() != issued {
+		t.Errorf("the loop asked again after an unusable answer")
 	}
 }

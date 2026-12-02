@@ -13,8 +13,10 @@ package vault
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,7 +47,7 @@ func (Type) Name() string { return typeName }
 // login, by the Orker, since ork declares the same provider and need not hold
 // the file.
 func (Type) New(name string, c *provider.Config) (provider.Provider, error) {
-	p := &vaultProvider{name: name, authMount: defaultAuthMount, maxLoginTTL: defaultMaxLoginTTL, now: time.Now}
+	p := &vaultProvider{name: name, authMount: defaultAuthMount, maxLoginTTL: defaultMaxLoginTTL, maxIssueTTL: defaultMaxIssueTTL, now: time.Now}
 	if address, ok := c.String("address"); !ok {
 		c.Errorf("address", "is required")
 	} else if err := validAddress(address); err != nil {
@@ -85,6 +87,11 @@ func (Type) New(name string, c *provider.Config) (provider.Provider, error) {
 			}
 		}
 	}
+	p.readWriteMounts(c)
+	if d, ok := c.Duration("max_issue_ttl", minMaxIssueTTL, maxMaxIssueTTL); ok {
+		p.maxIssueTTL = d
+	}
+	p.revokeIssued, _ = c.Bool("revoke_issued")
 	p.http = &httpClient{caFile: p.caFile}
 	return p, nil
 }
@@ -118,9 +125,12 @@ func validMount(mount string) error {
 
 type vaultProvider struct {
 	name, address, audience, caFile, authMount, namespace string
-	maxLoginTTL                                           time.Duration
+	maxLoginTTL, maxIssueTTL                              time.Duration
 	kv2Mounts                                             []string
-	http                                                  *httpClient
+	// writeMounts are the mounts that issue on a write, by kind (§8.3).
+	writeMounts  map[string]writeKind
+	revokeIssued bool
+	http         *httpClient
 	// now is the clock lives are counted on; a test steps it.
 	now func() time.Time
 }
@@ -138,15 +148,27 @@ func (p *vaultProvider) Describe() provider.Description {
 	if len(p.kv2Mounts) > 0 {
 		fields["kv2_mounts"] = strings.Join(p.kv2Mounts, ", ")
 	}
+	if len(p.writeMounts) > 0 {
+		mounts := make([]string, 0, len(p.writeMounts))
+		for _, mount := range slices.Sorted(maps.Keys(p.writeMounts)) {
+			mounts = append(mounts, mount+"="+string(p.writeMounts[mount]))
+		}
+		fields["write_mounts"] = strings.Join(mounts, ", ")
+		fields["max_issue_ttl"] = p.maxIssueTTL.String()
+		fields["revoke_issued"] = strconv.FormatBool(p.revokeIssued)
+	}
 	return provider.Description{Type: typeName, Audience: p.audience, Fields: fields}
 }
 
 // detail is a reference as Parse read it: the API path, the field of a
 // secret, and whether the path is under a KV version 2 mount, where a
-// secret's fields are one level further in.
+// secret's fields are one level further in. A path under a write mount has
+// its kind, its mount and its role.
 type detail struct {
 	path, field string
 	kv2         bool
+	write       writeKind
+	mount, role string
 }
 
 // Parse checks a reference. Which mount is KV version 2 is configuration,
@@ -156,10 +178,10 @@ func (p *vaultProvider) Parse(ref provider.Ref) (provider.Parsed, error) {
 	if len(ref.Ciphertext) > 0 {
 		return provider.Parsed{}, fmt.Errorf("provider %s decrypts nothing: it takes no ciphertext", p.name)
 	}
-	if err := provider.ValidParams(ref.Params, nil); err != nil {
-		return provider.Parsed{}, err
-	}
 	if ref.Kind == provider.KindCredential && ref.Locator == "" {
+		if err := provider.ValidParams(ref.Params, nil); err != nil {
+			return provider.Parsed{}, err
+		}
 		return provider.Parsed{Ref: ref, Detail: detail{}}, nil
 	}
 	if ref.Kind != provider.KindSecret && ref.Kind != provider.KindCredential {
@@ -173,6 +195,12 @@ func (p *vaultProvider) Parse(ref provider.Ref) (provider.Parsed, error) {
 	}
 	d := detail{}
 	d.path, d.field, _ = strings.Cut(ref.Locator, "#")
+	if mount, kind, ok := p.writeMount(d.path); ok {
+		return parseWrite(ref, d, mount, kind)
+	}
+	if err := provider.ValidParams(ref.Params, nil); err != nil {
+		return provider.Parsed{}, err
+	}
 	mount, kv2 := p.kv2Mount(d.path)
 	d.kv2 = kv2
 	switch {

@@ -247,6 +247,8 @@ const VISITS: Visit[] = [
 	// This engine serves no event source, so the list and a source's page say why under their header; the icon is the header's either way.
 	{ route: 'admin/event-sources', name: 'event sources', url: () => `/admin/event-sources?ns=${NS}`, ready: 'event-sources-scope', icon: 'page-cli', labels: ['The sources'] },
 	{ route: 'admin/event-sources/[name]', name: 'one event source', url: () => `/admin/event-sources/orders?ns=${NS}`, ready: 'event-source-name', icon: 'page-cli', labels: ['This source and its state'] },
+	// This engine issues no token, so the page says task identity is off under its header; the icon is the header's either way.
+	{ route: 'admin/identity', name: 'identity, off', url: () => `/admin/identity?ns=${NS}`, ready: 'identity-scope', icon: 'page-cli', labels: ['The issuer and what the engine last read', 'The signing keys'] },
 	{ route: 'admin/image-policy', name: 'image policy', url: () => `/admin/image-policy?ns=${NS}`, ready: 'page-cli-trigger', icon: 'page-cli', labels: ['The policy', 'Change it'] },
 	{ route: 'admin/namespaces/[name]', name: 'one namespace', url: () => `/admin/namespaces/${NS}?ns=${NS}`, ready: 'namespace-facts', icon: 'page-cli', labels: ['This namespace', 'Set this budget'] },
 	{ route: 'admin/namespaces', name: 'namespaces', url: () => `/admin/namespaces?ns=${NS}`, ready: 'namespace-list', icon: 'page-cli', labels: ['The namespaces'] },

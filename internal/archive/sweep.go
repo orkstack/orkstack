@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -63,6 +64,13 @@ type Sweeper struct {
 	// (WithEndings); nil asks every run the same.
 	resumed ResumedRunLister
 	newest  *NewestEndings
+
+	// need, when set, is what the cluster's retention must hold, checked on
+	// every pass (WithRetentionCheck). check and hasCheck, guarded by mu,
+	// are the latest pass's answer.
+	need     RetentionNeed
+	check    RetentionCheck
+	hasCheck bool
 }
 
 // LastCompletedSweep reports this replica's latest pass that ran to its end.
@@ -96,6 +104,10 @@ type HistoryArchiver interface {
 	// verified now as just that, which unverified reports: the cluster is
 	// about to delete it, and no later pass may ask again.
 	ArchiveLastResort(ctx context.Context, runID string) (unverified bool, err error)
+	// ArchiveWithoutKey is ArchiveLastResort at a run's final pass that also
+	// archives a run whose key no engine holds, from what is plaintext, with
+	// a gap line for what is sealed (payload-encryption.md section 7).
+	ArchiveWithoutKey(ctx context.Context, runID string) (unverified bool, err error)
 }
 
 // ClusterRetention reads the cluster's own retention, which dates the risk.
@@ -119,6 +131,13 @@ type SweepResult struct {
 	Unverified int
 	// Failed is how many it tried to archive and could not.
 	Failed int
+	// KeyUnavailable is how many of those are sealed under an engines'
+	// payload key no engine holds: each is archived, with a gap for what it
+	// cannot open, only at its last chance (payload-encryption.md section 7).
+	KeyUnavailable int
+	// ArchivedWithoutKey is how many of Archived were such runs, archived at
+	// their final pass with what is plaintext.
+	ArchivedWithoutKey int
 	// Expired is how many the cluster no longer held when this pass came to
 	// archive them: they were lost.
 	Expired int
@@ -141,6 +160,9 @@ type SweepResult struct {
 	// a run can close, wait out the interval a pass leaves it alone for and the
 	// pass after that, and be gone before the sweep ever looks at it.
 	IntervalTooLong bool
+	// RetentionCheck is the pass's check of the cluster's retention, nil
+	// when none is wired.
+	RetentionCheck *RetentionCheck
 }
 
 const (
@@ -286,7 +308,7 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 			}
 		}
 	}
-	retention := s.clusterRetention(ctx)
+	retention, retentionErr := s.clusterRetention(ctx)
 	s.mu.Lock()
 	if retention > 0 {
 		s.retention = retention
@@ -339,7 +361,7 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 			if has {
 				return nil
 			}
-			s.archive(ctx, runID, closedAt, s.lastChance(closedAt, dated), &result, note, risk)
+			s.archive(ctx, runID, closedAt, dated, &result, note, risk)
 			return nil
 		})
 	if walkErr != nil {
@@ -347,6 +369,18 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 		note(fmt.Errorf("archive sweep: list finished runs: %w", walkErr))
 	}
 	s.reportRisk(&result, atRisk, retention)
+	// A stopping engine makes no check: its reads fail for the shutdown, not
+	// for the cluster. Clean below stays what the artifact GC reads (every
+	// run confirmed archived); a retention that is not confirmed is said by
+	// the check itself.
+	if s.need != nil && ctx.Err() == nil {
+		var oldest time.Time
+		if len(atRisk) > 0 {
+			oldest = atRisk[0].closedAt
+		}
+		check := s.checkRetention(ctx, retention, retentionErr, result.Unconfirmed, oldest, result.ListFailed)
+		result.RetentionCheck = &check
+	}
 	if ctx.Err() == nil {
 		s.mu.Lock()
 		s.last = SweepPass{
@@ -381,10 +415,10 @@ func (s *Sweeper) sweepResumed(
 	case !run.closedAt.IsZero() && !run.closedAt.Before(s.now().Add(-s.config.Interval)):
 		// It closed a moment ago: its own terminal publish archives it.
 	case run.closedAt.IsZero():
-		s.archive(ctx, runID, listedAt, s.lastChance(listedAt, retention), result, note, risk)
+		s.archive(ctx, runID, listedAt, retention, result, note, risk)
 	default:
 		// The cluster deletes its newest execution, and what that holds, last.
-		s.archive(ctx, runID, run.closedAt, s.lastChance(run.closedAt, retention), result, note, risk)
+		s.archive(ctx, runID, run.closedAt, retention, result, note, risk)
 	}
 }
 
@@ -393,7 +427,7 @@ func (s *Sweeper) archive(
 	ctx context.Context,
 	runID string,
 	closedAt time.Time,
-	lastChance bool,
+	retention time.Duration,
 	result *SweepResult,
 	note func(error),
 	risk func(string, time.Time),
@@ -402,10 +436,19 @@ func (s *Sweeper) archive(
 	defer cancel()
 	var unverified bool
 	var err error
-	if lastChance {
+	if s.lastChance(closedAt, retention) {
 		unverified, err = s.history.ArchiveLastResort(runCtx, runID)
 	} else {
 		err = s.history.ArchiveFromHistory(runCtx, runID)
+	}
+	if errors.Is(err, payloadcrypt.ErrEngineKeyMissing) && s.finalPass(closedAt, retention) {
+		// No engine has held its key in time: archived from what is
+		// plaintext, with a gap line for what is sealed.
+		if unverified, err = s.history.ArchiveWithoutKey(runCtx, runID); err == nil {
+			result.ArchivedWithoutKey++
+			s.logger.Error("encrypted run archived without its key before the cluster deletes it: what is sealed is a gap in its archive",
+				"run_id", runID, "closed_at", closedAt)
+		}
 	}
 	switch {
 	case err == nil && unverified:
@@ -422,6 +465,13 @@ func (s *Sweeper) archive(
 		note(fmt.Errorf("archive sweep: run %q was gone from the cluster before it could be archived: %w", runID, err))
 		s.logger.Error("run lost: it was gone from the cluster before it could be archived",
 			"run_id", runID, "closed_at", closedAt, "error", err)
+	case errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+		result.Failed++
+		result.KeyUnavailable++
+		note(fmt.Errorf("archive sweep: run %q: %w", runID, err))
+		s.logger.Error("archive sweep could not archive an encrypted run: no engine holds its key; give the engines the key file, or it is archived with gaps at its last chance",
+			"run_id", runID, "closed_at", closedAt, "error", err)
+		risk(runID, closedAt)
 	default:
 		result.Failed++
 		note(fmt.Errorf("archive sweep: run %q: %w", runID, err))
@@ -442,18 +492,30 @@ func (s *Sweeper) lastChance(closedAt time.Time, retention time.Duration) bool {
 	return retention > 0 && !s.now().Before(closedAt.Add(max(retention-sweepLastChance*s.config.Interval, retention/2)))
 }
 
-// clusterRetention reads the cluster's retention now, zero when it cannot. It
-// only dates the risk and checks the interval against it, so a failure is
-// logged and the pass goes on.
-func (s *Sweeper) clusterRetention(ctx context.Context) time.Duration {
+// sweepFinalPass is how many cleanup intervals before the cluster deletes a
+// run its final pass begins: one whole pass to spare (payload-encryption.md
+// section 7).
+const sweepFinalPass = 2
+
+// finalPass reports whether the cluster deletes a run that closed at closedAt
+// within sweepFinalPass cleanup intervals: the pass that archives a run whose
+// key no engine holds, which no later pass can.
+func (s *Sweeper) finalPass(closedAt time.Time, retention time.Duration) bool {
+	return retention > 0 && !s.now().Before(closedAt.Add(max(retention-sweepFinalPass*s.config.Interval, retention/2)))
+}
+
+// clusterRetention reads the cluster's retention now, zero and the error when
+// it cannot. It dates the risk, checks the interval and is what the retention
+// check compares, so a failure is logged and the pass goes on.
+func (s *Sweeper) clusterRetention(ctx context.Context) (time.Duration, error) {
 	askCtx, cancel := context.WithTimeout(ctx, s.questionBudget)
 	defer cancel()
 	retention, err := s.cluster.NamespaceRetention(askCtx, s.config.TemporalNamespace)
 	if err != nil {
 		s.logger.Warn("archive sweep could not read the cluster's retention, so it cannot date the risk or check its interval", "error", err)
-		return 0
+		return 0, err
 	}
-	return retention
+	return retention, nil
 }
 
 // reportRisk dates the pass's unconfirmed runs and says so: the error line an

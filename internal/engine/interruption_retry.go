@@ -150,6 +150,7 @@ func (s *runState) requeueUnit(ctx workflow.Context, id string, index int32, row
 	// (orkctl run attempts), never the PENDING row's.
 	row.Status = orkstackv1.Status_STATUS_PENDING
 	row.Error = nil
+	row.UnrecordedUpstream = ""
 	row.FinishedAt = nil
 	row.StartedAt = nil
 	row.ExitCode = 0

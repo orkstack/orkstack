@@ -746,6 +746,78 @@ func (HeartbeatUnavailableReason) EnumDescriptor() ([]byte, []int) {
 	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{10}
 }
 
+type CancelRunsOutcome int32
+
+const (
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_UNSPECIFIED CancelRunsOutcome = 0
+	// A preview: a confirm of it would ask this run to cancel.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_WOULD_CANCEL CancelRunsOutcome = 1
+	// A preview: a child run, never acted on; cancelling its root reaches it.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD CancelRunsOutcome = 2
+	// A confirm: the run was asked to cancel. It stays open until it ends.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED CancelRunsOutcome = 3
+	// A confirm: the run had already ended.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_ALREADY_ENDED CancelRunsOutcome = 4
+	// A confirm: the run no longer matches the filter, is no longer in the
+	// namespace, or is a child run.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED CancelRunsOutcome = 5
+	// A confirm: asking it to cancel failed.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_FAILED CancelRunsOutcome = 6
+	// A confirm: its time bound ended before it was asked.
+	CancelRunsOutcome_CANCEL_RUNS_OUTCOME_NOT_REACHED CancelRunsOutcome = 7
+)
+
+// Enum value maps for CancelRunsOutcome.
+var (
+	CancelRunsOutcome_name = map[int32]string{
+		0: "CANCEL_RUNS_OUTCOME_UNSPECIFIED",
+		1: "CANCEL_RUNS_OUTCOME_WOULD_CANCEL",
+		2: "CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD",
+		3: "CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED",
+		4: "CANCEL_RUNS_OUTCOME_ALREADY_ENDED",
+		5: "CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED",
+		6: "CANCEL_RUNS_OUTCOME_FAILED",
+		7: "CANCEL_RUNS_OUTCOME_NOT_REACHED",
+	}
+	CancelRunsOutcome_value = map[string]int32{
+		"CANCEL_RUNS_OUTCOME_UNSPECIFIED":      0,
+		"CANCEL_RUNS_OUTCOME_WOULD_CANCEL":     1,
+		"CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD":   2,
+		"CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED": 3,
+		"CANCEL_RUNS_OUTCOME_ALREADY_ENDED":    4,
+		"CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED":  5,
+		"CANCEL_RUNS_OUTCOME_FAILED":           6,
+		"CANCEL_RUNS_OUTCOME_NOT_REACHED":      7,
+	}
+)
+
+func (x CancelRunsOutcome) Enum() *CancelRunsOutcome {
+	p := new(CancelRunsOutcome)
+	*p = x
+	return p
+}
+
+func (x CancelRunsOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CancelRunsOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_run_service_proto_enumTypes[11].Descriptor()
+}
+
+func (CancelRunsOutcome) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_run_service_proto_enumTypes[11]
+}
+
+func (x CancelRunsOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CancelRunsOutcome.Descriptor instead.
+func (CancelRunsOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{11}
+}
+
 // ForceCancelState is what became of a request for a force cancel.
 type ForceCancelState int32
 
@@ -810,11 +882,11 @@ func (x ForceCancelState) String() string {
 }
 
 func (ForceCancelState) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_run_service_proto_enumTypes[11].Descriptor()
+	return file_orkstack_v1_run_service_proto_enumTypes[12].Descriptor()
 }
 
 func (ForceCancelState) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_run_service_proto_enumTypes[11]
+	return &file_orkstack_v1_run_service_proto_enumTypes[12]
 }
 
 func (x ForceCancelState) Number() protoreflect.EnumNumber {
@@ -823,7 +895,7 @@ func (x ForceCancelState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ForceCancelState.Descriptor instead.
 func (ForceCancelState) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{11}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{12}
 }
 
 // ForceCancelCascadeState is where a cascade stands.
@@ -871,11 +943,11 @@ func (x ForceCancelCascadeState) String() string {
 }
 
 func (ForceCancelCascadeState) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_run_service_proto_enumTypes[12].Descriptor()
+	return file_orkstack_v1_run_service_proto_enumTypes[13].Descriptor()
 }
 
 func (ForceCancelCascadeState) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_run_service_proto_enumTypes[12]
+	return &file_orkstack_v1_run_service_proto_enumTypes[13]
 }
 
 func (x ForceCancelCascadeState) Number() protoreflect.EnumNumber {
@@ -884,7 +956,7 @@ func (x ForceCancelCascadeState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ForceCancelCascadeState.Descriptor instead.
 func (ForceCancelCascadeState) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{12}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{13}
 }
 
 // LiveIdentityState is whether an attempt's identity is current.
@@ -928,11 +1000,11 @@ func (x LiveIdentityState) String() string {
 }
 
 func (LiveIdentityState) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_run_service_proto_enumTypes[13].Descriptor()
+	return file_orkstack_v1_run_service_proto_enumTypes[14].Descriptor()
 }
 
 func (LiveIdentityState) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_run_service_proto_enumTypes[13]
+	return &file_orkstack_v1_run_service_proto_enumTypes[14]
 }
 
 func (x LiveIdentityState) Number() protoreflect.EnumNumber {
@@ -941,7 +1013,7 @@ func (x LiveIdentityState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LiveIdentityState.Descriptor instead.
 func (LiveIdentityState) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{13}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{14}
 }
 
 // LiveUsageUnavailableReason is why a running attempt shows no live CPU and
@@ -1020,11 +1092,11 @@ func (x LiveUsageUnavailableReason) String() string {
 }
 
 func (LiveUsageUnavailableReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_run_service_proto_enumTypes[14].Descriptor()
+	return file_orkstack_v1_run_service_proto_enumTypes[15].Descriptor()
 }
 
 func (LiveUsageUnavailableReason) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_run_service_proto_enumTypes[14]
+	return &file_orkstack_v1_run_service_proto_enumTypes[15]
 }
 
 func (x LiveUsageUnavailableReason) Number() protoreflect.EnumNumber {
@@ -1033,7 +1105,7 @@ func (x LiveUsageUnavailableReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LiveUsageUnavailableReason.Descriptor instead.
 func (LiveUsageUnavailableReason) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{14}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{15}
 }
 
 type ResumeRunRequest struct {
@@ -5079,6 +5151,282 @@ func (x *CancelRunResponse) GetRun() *Run {
 	return nil
 }
 
+// CancelRunsRequest is a preview, or the confirm of one.
+type CancelRunsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is required: a bulk cancel names the tenant it acts in.
+	Namespace string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// filters selects the runs, in ListRuns' grammar; at least one is required.
+	// Only open runs (PENDING, RUNNING, PAUSED) are ever listed.
+	Filters []*FieldFilter `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
+	// reason is required: at most 512 bytes, with no control or invisible
+	// characters. Each run cancelled records it.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// max_runs bounds how many runs a preview lists: 0 is the deployment's
+	// engine.runs.bulk_cancel_default_max, and above engine.runs.bulk_cancel_max
+	// is refused BULK_CANCEL_TOO_MANY.
+	MaxRuns int32 `protobuf:"varint,4,opt,name=max_runs,json=maxRuns,proto3" json:"max_runs,omitempty"`
+	// confirm acts on run_ids; false previews.
+	Confirm bool `protobuf:"varint,5,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// run_ids and preview_digest are a preview's, unchanged; a confirm requires
+	// them. The digest binds a confirm to the preview it names, so drift
+	// between the two is refused; it is no proof the server listed those ids,
+	// and each run is checked again before it is acted on.
+	RunIds        []string `protobuf:"bytes,6,rep,name=run_ids,json=runIds,proto3" json:"run_ids,omitempty"`
+	PreviewDigest string   `protobuf:"bytes,7,opt,name=preview_digest,json=previewDigest,proto3" json:"preview_digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelRunsRequest) Reset() {
+	*x = CancelRunsRequest{}
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelRunsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelRunsRequest) ProtoMessage() {}
+
+func (x *CancelRunsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelRunsRequest.ProtoReflect.Descriptor instead.
+func (*CancelRunsRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *CancelRunsRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *CancelRunsRequest) GetFilters() []*FieldFilter {
+	if x != nil {
+		return x.Filters
+	}
+	return nil
+}
+
+func (x *CancelRunsRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *CancelRunsRequest) GetMaxRuns() int32 {
+	if x != nil {
+		return x.MaxRuns
+	}
+	return 0
+}
+
+func (x *CancelRunsRequest) GetConfirm() bool {
+	if x != nil {
+		return x.Confirm
+	}
+	return false
+}
+
+func (x *CancelRunsRequest) GetRunIds() []string {
+	if x != nil {
+		return x.RunIds
+	}
+	return nil
+}
+
+func (x *CancelRunsRequest) GetPreviewDigest() string {
+	if x != nil {
+		return x.PreviewDigest
+	}
+	return ""
+}
+
+type CancelRunsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// matched is how many runs a preview listed as would_cancel; on a confirm,
+	// how many ids it was given.
+	Matched int32 `protobuf:"varint,1,opt,name=matched,proto3" json:"matched,omitempty"`
+	// scanned is how many open runs a preview read, child runs included.
+	Scanned int32 `protobuf:"varint,2,opt,name=scanned,proto3" json:"scanned,omitempty"`
+	// truncated says a preview stopped before it had read every open run the
+	// filter matches: at max_runs, at its scan bound, or at its time bound.
+	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// preview_digest names a preview's namespace, filters and listed runs; a
+	// confirm carries it back.
+	PreviewDigest string              `protobuf:"bytes,4,opt,name=preview_digest,json=previewDigest,proto3" json:"preview_digest,omitempty"`
+	Results       []*CancelRunsResult `protobuf:"bytes,5,rep,name=results,proto3" json:"results,omitempty"`
+	// request_id names a confirm in the audit trail: each run's run.cancel
+	// record and the run.cancel.bulk summary carry it.
+	RequestId     string `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelRunsResponse) Reset() {
+	*x = CancelRunsResponse{}
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelRunsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelRunsResponse) ProtoMessage() {}
+
+func (x *CancelRunsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelRunsResponse.ProtoReflect.Descriptor instead.
+func (*CancelRunsResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *CancelRunsResponse) GetMatched() int32 {
+	if x != nil {
+		return x.Matched
+	}
+	return 0
+}
+
+func (x *CancelRunsResponse) GetScanned() int32 {
+	if x != nil {
+		return x.Scanned
+	}
+	return 0
+}
+
+func (x *CancelRunsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *CancelRunsResponse) GetPreviewDigest() string {
+	if x != nil {
+		return x.PreviewDigest
+	}
+	return ""
+}
+
+func (x *CancelRunsResponse) GetResults() []*CancelRunsResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+func (x *CancelRunsResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+type CancelRunsResult struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	RunId   string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Orkflow string                 `protobuf:"bytes,2,opt,name=orkflow,proto3" json:"orkflow,omitempty"`
+	Status  Status                 `protobuf:"varint,3,opt,name=status,proto3,enum=orkstack.v1.Status" json:"status,omitempty"`
+	Outcome CancelRunsOutcome      `protobuf:"varint,4,opt,name=outcome,proto3,enum=orkstack.v1.CancelRunsOutcome" json:"outcome,omitempty"`
+	// message says why, for skipped_changed, failed and not_reached.
+	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelRunsResult) Reset() {
+	*x = CancelRunsResult{}
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelRunsResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelRunsResult) ProtoMessage() {}
+
+func (x *CancelRunsResult) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelRunsResult.ProtoReflect.Descriptor instead.
+func (*CancelRunsResult) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *CancelRunsResult) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *CancelRunsResult) GetOrkflow() string {
+	if x != nil {
+		return x.Orkflow
+	}
+	return ""
+}
+
+func (x *CancelRunsResult) GetStatus() Status {
+	if x != nil {
+		return x.Status
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *CancelRunsResult) GetOutcome() CancelRunsOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return CancelRunsOutcome_CANCEL_RUNS_OUTCOME_UNSPECIFIED
+}
+
+func (x *CancelRunsResult) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type ForceCancelRunRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RunId     string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -5116,7 +5464,7 @@ type ForceCancelRunRequest struct {
 
 func (x *ForceCancelRunRequest) Reset() {
 	*x = ForceCancelRunRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[43]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5128,7 +5476,7 @@ func (x *ForceCancelRunRequest) String() string {
 func (*ForceCancelRunRequest) ProtoMessage() {}
 
 func (x *ForceCancelRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[43]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5141,7 +5489,7 @@ func (x *ForceCancelRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelRunRequest.ProtoReflect.Descriptor instead.
 func (*ForceCancelRunRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{43}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ForceCancelRunRequest) GetRunId() string {
@@ -5225,7 +5573,7 @@ type ForceCancelRunBelow struct {
 
 func (x *ForceCancelRunBelow) Reset() {
 	*x = ForceCancelRunBelow{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[44]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5237,7 +5585,7 @@ func (x *ForceCancelRunBelow) String() string {
 func (*ForceCancelRunBelow) ProtoMessage() {}
 
 func (x *ForceCancelRunBelow) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[44]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5250,7 +5598,7 @@ func (x *ForceCancelRunBelow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelRunBelow.ProtoReflect.Descriptor instead.
 func (*ForceCancelRunBelow) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{44}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ForceCancelRunBelow) GetRedacted() bool {
@@ -5331,7 +5679,7 @@ type ForceCancelSubtree struct {
 
 func (x *ForceCancelSubtree) Reset() {
 	*x = ForceCancelSubtree{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[45]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5343,7 +5691,7 @@ func (x *ForceCancelSubtree) String() string {
 func (*ForceCancelSubtree) ProtoMessage() {}
 
 func (x *ForceCancelSubtree) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[45]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5356,7 +5704,7 @@ func (x *ForceCancelSubtree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelSubtree.ProtoReflect.Descriptor instead.
 func (*ForceCancelSubtree) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{45}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ForceCancelSubtree) GetRuns() []*ForceCancelRunBelow {
@@ -5393,7 +5741,7 @@ type ForceCancelExclusion struct {
 
 func (x *ForceCancelExclusion) Reset() {
 	*x = ForceCancelExclusion{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[46]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5405,7 +5753,7 @@ func (x *ForceCancelExclusion) String() string {
 func (*ForceCancelExclusion) ProtoMessage() {}
 
 func (x *ForceCancelExclusion) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[46]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5418,7 +5766,7 @@ func (x *ForceCancelExclusion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelExclusion.ProtoReflect.Descriptor instead.
 func (*ForceCancelExclusion) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{46}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ForceCancelExclusion) GetRunId() string {
@@ -5465,7 +5813,7 @@ type ForceCancelCascade struct {
 
 func (x *ForceCancelCascade) Reset() {
 	*x = ForceCancelCascade{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[47]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5477,7 +5825,7 @@ func (x *ForceCancelCascade) String() string {
 func (*ForceCancelCascade) ProtoMessage() {}
 
 func (x *ForceCancelCascade) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[47]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5490,7 +5838,7 @@ func (x *ForceCancelCascade) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelCascade.ProtoReflect.Descriptor instead.
 func (*ForceCancelCascade) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{47}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ForceCancelCascade) GetState() ForceCancelCascadeState {
@@ -5592,7 +5940,7 @@ type ForceCancelOpenAfter struct {
 
 func (x *ForceCancelOpenAfter) Reset() {
 	*x = ForceCancelOpenAfter{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[48]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5604,7 +5952,7 @@ func (x *ForceCancelOpenAfter) String() string {
 func (*ForceCancelOpenAfter) ProtoMessage() {}
 
 func (x *ForceCancelOpenAfter) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[48]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5617,7 +5965,7 @@ func (x *ForceCancelOpenAfter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelOpenAfter.ProtoReflect.Descriptor instead.
 func (*ForceCancelOpenAfter) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{48}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ForceCancelOpenAfter) GetCount() int32 {
@@ -5675,7 +6023,7 @@ type ForceCancelRunResponse struct {
 
 func (x *ForceCancelRunResponse) Reset() {
 	*x = ForceCancelRunResponse{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[49]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5687,7 +6035,7 @@ func (x *ForceCancelRunResponse) String() string {
 func (*ForceCancelRunResponse) ProtoMessage() {}
 
 func (x *ForceCancelRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[49]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5700,7 +6048,7 @@ func (x *ForceCancelRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceCancelRunResponse.ProtoReflect.Descriptor instead.
 func (*ForceCancelRunResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{49}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ForceCancelRunResponse) GetState() ForceCancelState {
@@ -5799,7 +6147,7 @@ type GetForceCancelRequest struct {
 
 func (x *GetForceCancelRequest) Reset() {
 	*x = GetForceCancelRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[50]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5811,7 +6159,7 @@ func (x *GetForceCancelRequest) String() string {
 func (*GetForceCancelRequest) ProtoMessage() {}
 
 func (x *GetForceCancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[50]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5824,7 +6172,7 @@ func (x *GetForceCancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForceCancelRequest.ProtoReflect.Descriptor instead.
 func (*GetForceCancelRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{50}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetForceCancelRequest) GetRunId() string {
@@ -5882,7 +6230,7 @@ type GetForceCancelResponse struct {
 
 func (x *GetForceCancelResponse) Reset() {
 	*x = GetForceCancelResponse{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[51]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5894,7 +6242,7 @@ func (x *GetForceCancelResponse) String() string {
 func (*GetForceCancelResponse) ProtoMessage() {}
 
 func (x *GetForceCancelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[51]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5907,7 +6255,7 @@ func (x *GetForceCancelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForceCancelResponse.ProtoReflect.Descriptor instead.
 func (*GetForceCancelResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{51}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetForceCancelResponse) GetRequestId() string {
@@ -6023,7 +6371,7 @@ type PauseRunRequest struct {
 
 func (x *PauseRunRequest) Reset() {
 	*x = PauseRunRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[52]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6035,7 +6383,7 @@ func (x *PauseRunRequest) String() string {
 func (*PauseRunRequest) ProtoMessage() {}
 
 func (x *PauseRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[52]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6048,7 +6396,7 @@ func (x *PauseRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseRunRequest.ProtoReflect.Descriptor instead.
 func (*PauseRunRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{52}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *PauseRunRequest) GetRunId() string {
@@ -6104,7 +6452,7 @@ type PauseRunResponse struct {
 
 func (x *PauseRunResponse) Reset() {
 	*x = PauseRunResponse{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[53]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6116,7 +6464,7 @@ func (x *PauseRunResponse) String() string {
 func (*PauseRunResponse) ProtoMessage() {}
 
 func (x *PauseRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[53]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6129,7 +6477,7 @@ func (x *PauseRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseRunResponse.ProtoReflect.Descriptor instead.
 func (*PauseRunResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{53}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *PauseRunResponse) GetRequestId() string {
@@ -6165,7 +6513,7 @@ type UnpauseRunRequest struct {
 
 func (x *UnpauseRunRequest) Reset() {
 	*x = UnpauseRunRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[54]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6177,7 +6525,7 @@ func (x *UnpauseRunRequest) String() string {
 func (*UnpauseRunRequest) ProtoMessage() {}
 
 func (x *UnpauseRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[54]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6190,7 +6538,7 @@ func (x *UnpauseRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpauseRunRequest.ProtoReflect.Descriptor instead.
 func (*UnpauseRunRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{54}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UnpauseRunRequest) GetRunId() string {
@@ -6228,7 +6576,7 @@ type UnpauseRunResponse struct {
 
 func (x *UnpauseRunResponse) Reset() {
 	*x = UnpauseRunResponse{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[55]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6240,7 +6588,7 @@ func (x *UnpauseRunResponse) String() string {
 func (*UnpauseRunResponse) ProtoMessage() {}
 
 func (x *UnpauseRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[55]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6253,7 +6601,7 @@ func (x *UnpauseRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpauseRunResponse.ProtoReflect.Descriptor instead.
 func (*UnpauseRunResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{55}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *UnpauseRunResponse) GetRequestId() string {
@@ -6281,7 +6629,7 @@ type StreamEventsRequest struct {
 
 func (x *StreamEventsRequest) Reset() {
 	*x = StreamEventsRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[56]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6293,7 +6641,7 @@ func (x *StreamEventsRequest) String() string {
 func (*StreamEventsRequest) ProtoMessage() {}
 
 func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[56]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6306,7 +6654,7 @@ func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEventsRequest.ProtoReflect.Descriptor instead.
 func (*StreamEventsRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{56}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *StreamEventsRequest) GetRunId() string {
@@ -6385,7 +6733,7 @@ type StreamTaskLogsRequest struct {
 
 func (x *StreamTaskLogsRequest) Reset() {
 	*x = StreamTaskLogsRequest{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[57]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6397,7 +6745,7 @@ func (x *StreamTaskLogsRequest) String() string {
 func (*StreamTaskLogsRequest) ProtoMessage() {}
 
 func (x *StreamTaskLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[57]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6410,7 +6758,7 @@ func (x *StreamTaskLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamTaskLogsRequest.ProtoReflect.Descriptor instead.
 func (*StreamTaskLogsRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{57}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *StreamTaskLogsRequest) GetRunId() string {
@@ -6501,7 +6849,7 @@ type TaskLogChunk struct {
 
 func (x *TaskLogChunk) Reset() {
 	*x = TaskLogChunk{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[58]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6513,7 +6861,7 @@ func (x *TaskLogChunk) String() string {
 func (*TaskLogChunk) ProtoMessage() {}
 
 func (x *TaskLogChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[58]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6526,7 +6874,7 @@ func (x *TaskLogChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskLogChunk.ProtoReflect.Descriptor instead.
 func (*TaskLogChunk) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{58}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *TaskLogChunk) GetRunId() string {
@@ -6605,7 +6953,7 @@ type LiveIdentity struct {
 
 func (x *LiveIdentity) Reset() {
 	*x = LiveIdentity{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[59]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6617,7 +6965,7 @@ func (x *LiveIdentity) String() string {
 func (*LiveIdentity) ProtoMessage() {}
 
 func (x *LiveIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[59]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6630,7 +6978,7 @@ func (x *LiveIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveIdentity.ProtoReflect.Descriptor instead.
 func (*LiveIdentity) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{59}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *LiveIdentity) GetName() string {
@@ -6697,7 +7045,7 @@ type LiveUsage struct {
 
 func (x *LiveUsage) Reset() {
 	*x = LiveUsage{}
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[60]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6709,7 +7057,7 @@ func (x *LiveUsage) String() string {
 func (*LiveUsage) ProtoMessage() {}
 
 func (x *LiveUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_service_proto_msgTypes[60]
+	mi := &file_orkstack_v1_run_service_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6722,7 +7070,7 @@ func (x *LiveUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveUsage.ProtoReflect.Descriptor instead.
 func (*LiveUsage) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{60}
+	return file_orkstack_v1_run_service_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *LiveUsage) GetAvailable() bool {
@@ -7164,7 +7512,29 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1c\n" +
 	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"7\n" +
 	"\x11CancelRunResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.orkstack.v1.RunR\x03run\"\x89\x02\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.orkstack.v1.RunR\x03run\"\xf2\x01\n" +
+	"\x11CancelRunsRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x122\n" +
+	"\afilters\x18\x02 \x03(\v2\x18.orkstack.v1.FieldFilterR\afilters\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x19\n" +
+	"\bmax_runs\x18\x04 \x01(\x05R\amaxRuns\x12\x18\n" +
+	"\aconfirm\x18\x05 \x01(\bR\aconfirm\x12\x17\n" +
+	"\arun_ids\x18\x06 \x03(\tR\x06runIds\x12%\n" +
+	"\x0epreview_digest\x18\a \x01(\tR\rpreviewDigest\"\xe5\x01\n" +
+	"\x12CancelRunsResponse\x12\x18\n" +
+	"\amatched\x18\x01 \x01(\x05R\amatched\x12\x18\n" +
+	"\ascanned\x18\x02 \x01(\x05R\ascanned\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12%\n" +
+	"\x0epreview_digest\x18\x04 \x01(\tR\rpreviewDigest\x127\n" +
+	"\aresults\x18\x05 \x03(\v2\x1d.orkstack.v1.CancelRunsResultR\aresults\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\"\xc4\x01\n" +
+	"\x10CancelRunsResult\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
+	"\aorkflow\x18\x02 \x01(\tR\aorkflow\x12+\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x13.orkstack.v1.StatusR\x06status\x128\n" +
+	"\aoutcome\x18\x04 \x01(\x0e2\x1e.orkstack.v1.CancelRunsOutcomeR\aoutcome\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\"\x89\x02\n" +
 	"\x15ForceCancelRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x16\n" +
@@ -7395,7 +7765,16 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"(HEARTBEAT_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12,\n" +
 	"(HEARTBEAT_UNAVAILABLE_REASON_NOT_STARTED\x10\x01\x121\n" +
 	"-HEARTBEAT_UNAVAILABLE_REASON_NO_HEARTBEAT_YET\x10\x02\x12,\n" +
-	"(HEARTBEAT_UNAVAILABLE_REASON_UNDECODABLE\x10\x03*\xc3\x02\n" +
+	"(HEARTBEAT_UNAVAILABLE_REASON_UNDECODABLE\x10\x03*\xc5\x02\n" +
+	"\x11CancelRunsOutcome\x12#\n" +
+	"\x1fCANCEL_RUNS_OUTCOME_UNSPECIFIED\x10\x00\x12$\n" +
+	" CANCEL_RUNS_OUTCOME_WOULD_CANCEL\x10\x01\x12&\n" +
+	"\"CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD\x10\x02\x12(\n" +
+	"$CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED\x10\x03\x12%\n" +
+	"!CANCEL_RUNS_OUTCOME_ALREADY_ENDED\x10\x04\x12'\n" +
+	"#CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED\x10\x05\x12\x1e\n" +
+	"\x1aCANCEL_RUNS_OUTCOME_FAILED\x10\x06\x12#\n" +
+	"\x1fCANCEL_RUNS_OUTCOME_NOT_REACHED\x10\a*\xc3\x02\n" +
 	"\x10ForceCancelState\x12\"\n" +
 	"\x1eFORCE_CANCEL_STATE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cFORCE_CANCEL_STATE_REQUESTED\x10\x01\x12\x1e\n" +
@@ -7430,7 +7809,7 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	")LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED\x10\t\x12.\n" +
 	"*LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED\x10\n" +
 	"\x123\n" +
-	"/LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED\x10\v2\x98\r\n" +
+	"/LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED\x10\v2\xe7\r\n" +
 	"\n" +
 	"RunService\x12J\n" +
 	"\tSubmitRun\x12\x1d.orkstack.v1.SubmitRunRequest\x1a\x1e.orkstack.v1.SubmitRunResponse\x12A\n" +
@@ -7438,7 +7817,9 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\bListRuns\x12\x1c.orkstack.v1.ListRunsRequest\x1a\x1d.orkstack.v1.ListRunsResponse\x12J\n" +
 	"\tCancelRun\x12\x1d.orkstack.v1.CancelRunRequest\x1a\x1e.orkstack.v1.CancelRunResponse\x12Y\n" +
 	"\x0eForceCancelRun\x12\".orkstack.v1.ForceCancelRunRequest\x1a#.orkstack.v1.ForceCancelRunResponse\x12Y\n" +
-	"\x0eGetForceCancel\x12\".orkstack.v1.GetForceCancelRequest\x1a#.orkstack.v1.GetForceCancelResponse\x12G\n" +
+	"\x0eGetForceCancel\x12\".orkstack.v1.GetForceCancelRequest\x1a#.orkstack.v1.GetForceCancelResponse\x12M\n" +
+	"\n" +
+	"CancelRuns\x12\x1e.orkstack.v1.CancelRunsRequest\x1a\x1f.orkstack.v1.CancelRunsResponse\x12G\n" +
 	"\bPauseRun\x12\x1c.orkstack.v1.PauseRunRequest\x1a\x1d.orkstack.v1.PauseRunResponse\x12M\n" +
 	"\n" +
 	"UnpauseRun\x12\x1e.orkstack.v1.UnpauseRunRequest\x1a\x1f.orkstack.v1.UnpauseRunResponse\x12F\n" +
@@ -7469,8 +7850,8 @@ func file_orkstack_v1_run_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_run_service_proto_rawDescData
 }
 
-var file_orkstack_v1_run_service_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
-var file_orkstack_v1_run_service_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
+var file_orkstack_v1_run_service_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
+var file_orkstack_v1_run_service_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
 var file_orkstack_v1_run_service_proto_goTypes = []any{
 	(ResumeCategory)(0),                   // 0: orkstack.v1.ResumeCategory
 	(ResumeMemoState)(0),                  // 1: orkstack.v1.ResumeMemoState
@@ -7483,229 +7864,239 @@ var file_orkstack_v1_run_service_proto_goTypes = []any{
 	(ReferenceState)(0),                   // 8: orkstack.v1.ReferenceState
 	(LiveAttemptState)(0),                 // 9: orkstack.v1.LiveAttemptState
 	(HeartbeatUnavailableReason)(0),       // 10: orkstack.v1.HeartbeatUnavailableReason
-	(ForceCancelState)(0),                 // 11: orkstack.v1.ForceCancelState
-	(ForceCancelCascadeState)(0),          // 12: orkstack.v1.ForceCancelCascadeState
-	(LiveIdentityState)(0),                // 13: orkstack.v1.LiveIdentityState
-	(LiveUsageUnavailableReason)(0),       // 14: orkstack.v1.LiveUsageUnavailableReason
-	(*ResumeRunRequest)(nil),              // 15: orkstack.v1.ResumeRunRequest
-	(*ResumeRunResponse)(nil),             // 16: orkstack.v1.ResumeRunResponse
-	(*ResumeTask)(nil),                    // 17: orkstack.v1.ResumeTask
-	(*ResumeCount)(nil),                   // 18: orkstack.v1.ResumeCount
-	(*ResumeDiff)(nil),                    // 19: orkstack.v1.ResumeDiff
-	(*ResumeUnitRef)(nil),                 // 20: orkstack.v1.ResumeUnitRef
-	(*ResumeWarning)(nil),                 // 21: orkstack.v1.ResumeWarning
-	(*ResumeRefusal)(nil),                 // 22: orkstack.v1.ResumeRefusal
-	(*RecordedResult)(nil),                // 23: orkstack.v1.RecordedResult
-	(*ListRecordedResultsRequest)(nil),    // 24: orkstack.v1.ListRecordedResultsRequest
-	(*ListRecordedResultsResponse)(nil),   // 25: orkstack.v1.ListRecordedResultsResponse
-	(*SubmitRunRequest)(nil),              // 26: orkstack.v1.SubmitRunRequest
-	(*AwaitCallback)(nil),                 // 27: orkstack.v1.AwaitCallback
-	(*SubmitRunResponse)(nil),             // 28: orkstack.v1.SubmitRunResponse
-	(*ResolveAwaitRequest)(nil),           // 29: orkstack.v1.ResolveAwaitRequest
-	(*ResolveAwaitResponse)(nil),          // 30: orkstack.v1.ResolveAwaitResponse
-	(*GetRunRequest)(nil),                 // 31: orkstack.v1.GetRunRequest
-	(*GetRunResponse)(nil),                // 32: orkstack.v1.GetRunResponse
-	(*ListRunsRequest)(nil),               // 33: orkstack.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),              // 34: orkstack.v1.ListRunsResponse
-	(*RunArtifact)(nil),                   // 35: orkstack.v1.RunArtifact
-	(*ListRunArtifactsRequest)(nil),       // 36: orkstack.v1.ListRunArtifactsRequest
-	(*ListRunArtifactsResponse)(nil),      // 37: orkstack.v1.ListRunArtifactsResponse
-	(*ReadArtifactRequest)(nil),           // 38: orkstack.v1.ReadArtifactRequest
-	(*ArtifactChunk)(nil),                 // 39: orkstack.v1.ArtifactChunk
-	(*ListTaskAttemptsRequest)(nil),       // 40: orkstack.v1.ListTaskAttemptsRequest
-	(*ListTaskAttemptsResponse)(nil),      // 41: orkstack.v1.ListTaskAttemptsResponse
-	(*TaskAttemptsTiming)(nil),            // 42: orkstack.v1.TaskAttemptsTiming
-	(*GetArtifactProvenanceRequest)(nil),  // 43: orkstack.v1.GetArtifactProvenanceRequest
-	(*ArtifactReference)(nil),             // 44: orkstack.v1.ArtifactReference
-	(*GetArtifactProvenanceResponse)(nil), // 45: orkstack.v1.GetArtifactProvenanceResponse
-	(*InspectRunRequest)(nil),             // 46: orkstack.v1.InspectRunRequest
-	(*LiveAttempt)(nil),                   // 47: orkstack.v1.LiveAttempt
-	(*StoreOutageWait)(nil),               // 48: orkstack.v1.StoreOutageWait
-	(*CapacityWait)(nil),                  // 49: orkstack.v1.CapacityWait
-	(*InspectRunResponse)(nil),            // 50: orkstack.v1.InspectRunResponse
-	(*DiffRunsRequest)(nil),               // 51: orkstack.v1.DiffRunsRequest
-	(*RunFieldDiff)(nil),                  // 52: orkstack.v1.RunFieldDiff
-	(*DiffRunsResponse)(nil),              // 53: orkstack.v1.DiffRunsResponse
-	(*ExportRunEvidenceRequest)(nil),      // 54: orkstack.v1.ExportRunEvidenceRequest
-	(*EvidenceChunk)(nil),                 // 55: orkstack.v1.EvidenceChunk
-	(*CancelRunRequest)(nil),              // 56: orkstack.v1.CancelRunRequest
-	(*CancelRunResponse)(nil),             // 57: orkstack.v1.CancelRunResponse
-	(*ForceCancelRunRequest)(nil),         // 58: orkstack.v1.ForceCancelRunRequest
-	(*ForceCancelRunBelow)(nil),           // 59: orkstack.v1.ForceCancelRunBelow
-	(*ForceCancelSubtree)(nil),            // 60: orkstack.v1.ForceCancelSubtree
-	(*ForceCancelExclusion)(nil),          // 61: orkstack.v1.ForceCancelExclusion
-	(*ForceCancelCascade)(nil),            // 62: orkstack.v1.ForceCancelCascade
-	(*ForceCancelOpenAfter)(nil),          // 63: orkstack.v1.ForceCancelOpenAfter
-	(*ForceCancelRunResponse)(nil),        // 64: orkstack.v1.ForceCancelRunResponse
-	(*GetForceCancelRequest)(nil),         // 65: orkstack.v1.GetForceCancelRequest
-	(*GetForceCancelResponse)(nil),        // 66: orkstack.v1.GetForceCancelResponse
-	(*PauseRunRequest)(nil),               // 67: orkstack.v1.PauseRunRequest
-	(*PauseRunResponse)(nil),              // 68: orkstack.v1.PauseRunResponse
-	(*UnpauseRunRequest)(nil),             // 69: orkstack.v1.UnpauseRunRequest
-	(*UnpauseRunResponse)(nil),            // 70: orkstack.v1.UnpauseRunResponse
-	(*StreamEventsRequest)(nil),           // 71: orkstack.v1.StreamEventsRequest
-	(*StreamTaskLogsRequest)(nil),         // 72: orkstack.v1.StreamTaskLogsRequest
-	(*TaskLogChunk)(nil),                  // 73: orkstack.v1.TaskLogChunk
-	(*LiveIdentity)(nil),                  // 74: orkstack.v1.LiveIdentity
-	(*LiveUsage)(nil),                     // 75: orkstack.v1.LiveUsage
-	(*RunResume)(nil),                     // 76: orkstack.v1.RunResume
-	(ResumeAction)(0),                     // 77: orkstack.v1.ResumeAction
-	(Status)(0),                           // 78: orkstack.v1.Status
-	(*timestamppb.Timestamp)(nil),         // 79: google.protobuf.Timestamp
-	(AwaitResolvedVia)(0),                 // 80: orkstack.v1.AwaitResolvedVia
-	(*Payload)(nil),                       // 81: orkstack.v1.Payload
-	(*Run)(nil),                           // 82: orkstack.v1.Run
-	(*FieldFilter)(nil),                   // 83: orkstack.v1.FieldFilter
-	(*ArtifactRef)(nil),                   // 84: orkstack.v1.ArtifactRef
-	(*TaskAttempt)(nil),                   // 85: orkstack.v1.TaskAttempt
-	(*TimingQuantity)(nil),                // 86: orkstack.v1.TimingQuantity
-	(*ReservedResources)(nil),             // 87: orkstack.v1.ReservedResources
-	(*ResourceQuantity)(nil),              // 88: orkstack.v1.ResourceQuantity
-	(*durationpb.Duration)(nil),           // 89: google.protobuf.Duration
-	(*Event)(nil),                         // 90: orkstack.v1.Event
+	(CancelRunsOutcome)(0),                // 11: orkstack.v1.CancelRunsOutcome
+	(ForceCancelState)(0),                 // 12: orkstack.v1.ForceCancelState
+	(ForceCancelCascadeState)(0),          // 13: orkstack.v1.ForceCancelCascadeState
+	(LiveIdentityState)(0),                // 14: orkstack.v1.LiveIdentityState
+	(LiveUsageUnavailableReason)(0),       // 15: orkstack.v1.LiveUsageUnavailableReason
+	(*ResumeRunRequest)(nil),              // 16: orkstack.v1.ResumeRunRequest
+	(*ResumeRunResponse)(nil),             // 17: orkstack.v1.ResumeRunResponse
+	(*ResumeTask)(nil),                    // 18: orkstack.v1.ResumeTask
+	(*ResumeCount)(nil),                   // 19: orkstack.v1.ResumeCount
+	(*ResumeDiff)(nil),                    // 20: orkstack.v1.ResumeDiff
+	(*ResumeUnitRef)(nil),                 // 21: orkstack.v1.ResumeUnitRef
+	(*ResumeWarning)(nil),                 // 22: orkstack.v1.ResumeWarning
+	(*ResumeRefusal)(nil),                 // 23: orkstack.v1.ResumeRefusal
+	(*RecordedResult)(nil),                // 24: orkstack.v1.RecordedResult
+	(*ListRecordedResultsRequest)(nil),    // 25: orkstack.v1.ListRecordedResultsRequest
+	(*ListRecordedResultsResponse)(nil),   // 26: orkstack.v1.ListRecordedResultsResponse
+	(*SubmitRunRequest)(nil),              // 27: orkstack.v1.SubmitRunRequest
+	(*AwaitCallback)(nil),                 // 28: orkstack.v1.AwaitCallback
+	(*SubmitRunResponse)(nil),             // 29: orkstack.v1.SubmitRunResponse
+	(*ResolveAwaitRequest)(nil),           // 30: orkstack.v1.ResolveAwaitRequest
+	(*ResolveAwaitResponse)(nil),          // 31: orkstack.v1.ResolveAwaitResponse
+	(*GetRunRequest)(nil),                 // 32: orkstack.v1.GetRunRequest
+	(*GetRunResponse)(nil),                // 33: orkstack.v1.GetRunResponse
+	(*ListRunsRequest)(nil),               // 34: orkstack.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),              // 35: orkstack.v1.ListRunsResponse
+	(*RunArtifact)(nil),                   // 36: orkstack.v1.RunArtifact
+	(*ListRunArtifactsRequest)(nil),       // 37: orkstack.v1.ListRunArtifactsRequest
+	(*ListRunArtifactsResponse)(nil),      // 38: orkstack.v1.ListRunArtifactsResponse
+	(*ReadArtifactRequest)(nil),           // 39: orkstack.v1.ReadArtifactRequest
+	(*ArtifactChunk)(nil),                 // 40: orkstack.v1.ArtifactChunk
+	(*ListTaskAttemptsRequest)(nil),       // 41: orkstack.v1.ListTaskAttemptsRequest
+	(*ListTaskAttemptsResponse)(nil),      // 42: orkstack.v1.ListTaskAttemptsResponse
+	(*TaskAttemptsTiming)(nil),            // 43: orkstack.v1.TaskAttemptsTiming
+	(*GetArtifactProvenanceRequest)(nil),  // 44: orkstack.v1.GetArtifactProvenanceRequest
+	(*ArtifactReference)(nil),             // 45: orkstack.v1.ArtifactReference
+	(*GetArtifactProvenanceResponse)(nil), // 46: orkstack.v1.GetArtifactProvenanceResponse
+	(*InspectRunRequest)(nil),             // 47: orkstack.v1.InspectRunRequest
+	(*LiveAttempt)(nil),                   // 48: orkstack.v1.LiveAttempt
+	(*StoreOutageWait)(nil),               // 49: orkstack.v1.StoreOutageWait
+	(*CapacityWait)(nil),                  // 50: orkstack.v1.CapacityWait
+	(*InspectRunResponse)(nil),            // 51: orkstack.v1.InspectRunResponse
+	(*DiffRunsRequest)(nil),               // 52: orkstack.v1.DiffRunsRequest
+	(*RunFieldDiff)(nil),                  // 53: orkstack.v1.RunFieldDiff
+	(*DiffRunsResponse)(nil),              // 54: orkstack.v1.DiffRunsResponse
+	(*ExportRunEvidenceRequest)(nil),      // 55: orkstack.v1.ExportRunEvidenceRequest
+	(*EvidenceChunk)(nil),                 // 56: orkstack.v1.EvidenceChunk
+	(*CancelRunRequest)(nil),              // 57: orkstack.v1.CancelRunRequest
+	(*CancelRunResponse)(nil),             // 58: orkstack.v1.CancelRunResponse
+	(*CancelRunsRequest)(nil),             // 59: orkstack.v1.CancelRunsRequest
+	(*CancelRunsResponse)(nil),            // 60: orkstack.v1.CancelRunsResponse
+	(*CancelRunsResult)(nil),              // 61: orkstack.v1.CancelRunsResult
+	(*ForceCancelRunRequest)(nil),         // 62: orkstack.v1.ForceCancelRunRequest
+	(*ForceCancelRunBelow)(nil),           // 63: orkstack.v1.ForceCancelRunBelow
+	(*ForceCancelSubtree)(nil),            // 64: orkstack.v1.ForceCancelSubtree
+	(*ForceCancelExclusion)(nil),          // 65: orkstack.v1.ForceCancelExclusion
+	(*ForceCancelCascade)(nil),            // 66: orkstack.v1.ForceCancelCascade
+	(*ForceCancelOpenAfter)(nil),          // 67: orkstack.v1.ForceCancelOpenAfter
+	(*ForceCancelRunResponse)(nil),        // 68: orkstack.v1.ForceCancelRunResponse
+	(*GetForceCancelRequest)(nil),         // 69: orkstack.v1.GetForceCancelRequest
+	(*GetForceCancelResponse)(nil),        // 70: orkstack.v1.GetForceCancelResponse
+	(*PauseRunRequest)(nil),               // 71: orkstack.v1.PauseRunRequest
+	(*PauseRunResponse)(nil),              // 72: orkstack.v1.PauseRunResponse
+	(*UnpauseRunRequest)(nil),             // 73: orkstack.v1.UnpauseRunRequest
+	(*UnpauseRunResponse)(nil),            // 74: orkstack.v1.UnpauseRunResponse
+	(*StreamEventsRequest)(nil),           // 75: orkstack.v1.StreamEventsRequest
+	(*StreamTaskLogsRequest)(nil),         // 76: orkstack.v1.StreamTaskLogsRequest
+	(*TaskLogChunk)(nil),                  // 77: orkstack.v1.TaskLogChunk
+	(*LiveIdentity)(nil),                  // 78: orkstack.v1.LiveIdentity
+	(*LiveUsage)(nil),                     // 79: orkstack.v1.LiveUsage
+	(*RunResume)(nil),                     // 80: orkstack.v1.RunResume
+	(ResumeAction)(0),                     // 81: orkstack.v1.ResumeAction
+	(Status)(0),                           // 82: orkstack.v1.Status
+	(*timestamppb.Timestamp)(nil),         // 83: google.protobuf.Timestamp
+	(AwaitResolvedVia)(0),                 // 84: orkstack.v1.AwaitResolvedVia
+	(*Payload)(nil),                       // 85: orkstack.v1.Payload
+	(*Run)(nil),                           // 86: orkstack.v1.Run
+	(*FieldFilter)(nil),                   // 87: orkstack.v1.FieldFilter
+	(*ArtifactRef)(nil),                   // 88: orkstack.v1.ArtifactRef
+	(*TaskAttempt)(nil),                   // 89: orkstack.v1.TaskAttempt
+	(*TimingQuantity)(nil),                // 90: orkstack.v1.TimingQuantity
+	(*ReservedResources)(nil),             // 91: orkstack.v1.ReservedResources
+	(*ResourceQuantity)(nil),              // 92: orkstack.v1.ResourceQuantity
+	(*durationpb.Duration)(nil),           // 93: google.protobuf.Duration
+	(*Event)(nil),                         // 94: orkstack.v1.Event
 }
 var file_orkstack_v1_run_service_proto_depIdxs = []int32{
-	76,  // 0: orkstack.v1.ResumeRunResponse.resume:type_name -> orkstack.v1.RunResume
-	17,  // 1: orkstack.v1.ResumeRunResponse.tasks:type_name -> orkstack.v1.ResumeTask
-	18,  // 2: orkstack.v1.ResumeRunResponse.counts:type_name -> orkstack.v1.ResumeCount
-	19,  // 3: orkstack.v1.ResumeRunResponse.diff:type_name -> orkstack.v1.ResumeDiff
-	77,  // 4: orkstack.v1.ResumeRunResponse.action:type_name -> orkstack.v1.ResumeAction
-	21,  // 5: orkstack.v1.ResumeRunResponse.warnings:type_name -> orkstack.v1.ResumeWarning
+	80,  // 0: orkstack.v1.ResumeRunResponse.resume:type_name -> orkstack.v1.RunResume
+	18,  // 1: orkstack.v1.ResumeRunResponse.tasks:type_name -> orkstack.v1.ResumeTask
+	19,  // 2: orkstack.v1.ResumeRunResponse.counts:type_name -> orkstack.v1.ResumeCount
+	20,  // 3: orkstack.v1.ResumeRunResponse.diff:type_name -> orkstack.v1.ResumeDiff
+	81,  // 4: orkstack.v1.ResumeRunResponse.action:type_name -> orkstack.v1.ResumeAction
+	22,  // 5: orkstack.v1.ResumeRunResponse.warnings:type_name -> orkstack.v1.ResumeWarning
 	0,   // 6: orkstack.v1.ResumeTask.category:type_name -> orkstack.v1.ResumeCategory
-	78,  // 7: orkstack.v1.ResumeTask.previous_outcome:type_name -> orkstack.v1.Status
+	82,  // 7: orkstack.v1.ResumeTask.previous_outcome:type_name -> orkstack.v1.Status
 	1,   // 8: orkstack.v1.ResumeTask.memo:type_name -> orkstack.v1.ResumeMemoState
 	0,   // 9: orkstack.v1.ResumeCount.category:type_name -> orkstack.v1.ResumeCategory
-	20,  // 10: orkstack.v1.ResumeDiff.added:type_name -> orkstack.v1.ResumeUnitRef
-	20,  // 11: orkstack.v1.ResumeDiff.dropped:type_name -> orkstack.v1.ResumeUnitRef
+	21,  // 10: orkstack.v1.ResumeDiff.added:type_name -> orkstack.v1.ResumeUnitRef
+	21,  // 11: orkstack.v1.ResumeDiff.dropped:type_name -> orkstack.v1.ResumeUnitRef
 	2,   // 12: orkstack.v1.ResumeWarning.kind:type_name -> orkstack.v1.ResumeWarningKind
-	79,  // 13: orkstack.v1.ResumeWarning.last_seen_at:type_name -> google.protobuf.Timestamp
-	79,  // 14: orkstack.v1.ResumeWarning.until:type_name -> google.protobuf.Timestamp
+	83,  // 13: orkstack.v1.ResumeWarning.last_seen_at:type_name -> google.protobuf.Timestamp
+	83,  // 14: orkstack.v1.ResumeWarning.until:type_name -> google.protobuf.Timestamp
 	3,   // 15: orkstack.v1.ResumeRefusal.class:type_name -> orkstack.v1.ResumeRefusalClass
-	19,  // 16: orkstack.v1.ResumeRefusal.diff:type_name -> orkstack.v1.ResumeDiff
+	20,  // 16: orkstack.v1.ResumeRefusal.diff:type_name -> orkstack.v1.ResumeDiff
 	4,   // 17: orkstack.v1.RecordedResult.kind:type_name -> orkstack.v1.RecordedResultKind
 	5,   // 18: orkstack.v1.RecordedResult.state:type_name -> orkstack.v1.RecordedResultState
-	79,  // 19: orkstack.v1.RecordedResult.asked_at:type_name -> google.protobuf.Timestamp
-	79,  // 20: orkstack.v1.RecordedResult.stored_at:type_name -> google.protobuf.Timestamp
-	80,  // 21: orkstack.v1.RecordedResult.via:type_name -> orkstack.v1.AwaitResolvedVia
-	78,  // 22: orkstack.v1.RecordedResult.task_status:type_name -> orkstack.v1.Status
-	79,  // 23: orkstack.v1.RecordedResult.deadline:type_name -> google.protobuf.Timestamp
-	23,  // 24: orkstack.v1.ListRecordedResultsResponse.results:type_name -> orkstack.v1.RecordedResult
+	83,  // 19: orkstack.v1.RecordedResult.asked_at:type_name -> google.protobuf.Timestamp
+	83,  // 20: orkstack.v1.RecordedResult.stored_at:type_name -> google.protobuf.Timestamp
+	84,  // 21: orkstack.v1.RecordedResult.via:type_name -> orkstack.v1.AwaitResolvedVia
+	82,  // 22: orkstack.v1.RecordedResult.task_status:type_name -> orkstack.v1.Status
+	83,  // 23: orkstack.v1.RecordedResult.deadline:type_name -> google.protobuf.Timestamp
+	24,  // 24: orkstack.v1.ListRecordedResultsResponse.results:type_name -> orkstack.v1.RecordedResult
 	6,   // 25: orkstack.v1.ListRecordedResultsResponse.incomplete_reason:type_name -> orkstack.v1.RecordedReadStop
-	81,  // 26: orkstack.v1.SubmitRunRequest.input:type_name -> orkstack.v1.Payload
-	82,  // 27: orkstack.v1.SubmitRunResponse.run:type_name -> orkstack.v1.Run
-	27,  // 28: orkstack.v1.SubmitRunResponse.await_callbacks:type_name -> orkstack.v1.AwaitCallback
-	79,  // 29: orkstack.v1.ResolveAwaitResponse.told_at:type_name -> google.protobuf.Timestamp
-	82,  // 30: orkstack.v1.GetRunResponse.run:type_name -> orkstack.v1.Run
-	83,  // 31: orkstack.v1.ListRunsRequest.filters:type_name -> orkstack.v1.FieldFilter
-	82,  // 32: orkstack.v1.ListRunsResponse.runs:type_name -> orkstack.v1.Run
+	85,  // 26: orkstack.v1.SubmitRunRequest.input:type_name -> orkstack.v1.Payload
+	86,  // 27: orkstack.v1.SubmitRunResponse.run:type_name -> orkstack.v1.Run
+	28,  // 28: orkstack.v1.SubmitRunResponse.await_callbacks:type_name -> orkstack.v1.AwaitCallback
+	83,  // 29: orkstack.v1.ResolveAwaitResponse.told_at:type_name -> google.protobuf.Timestamp
+	86,  // 30: orkstack.v1.GetRunResponse.run:type_name -> orkstack.v1.Run
+	87,  // 31: orkstack.v1.ListRunsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	86,  // 32: orkstack.v1.ListRunsResponse.runs:type_name -> orkstack.v1.Run
 	7,   // 33: orkstack.v1.RunArtifact.kind:type_name -> orkstack.v1.ArtifactKind
-	84,  // 34: orkstack.v1.RunArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
-	35,  // 35: orkstack.v1.ListRunArtifactsResponse.artifacts:type_name -> orkstack.v1.RunArtifact
+	88,  // 34: orkstack.v1.RunArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
+	36,  // 35: orkstack.v1.ListRunArtifactsResponse.artifacts:type_name -> orkstack.v1.RunArtifact
 	7,   // 36: orkstack.v1.ReadArtifactRequest.kind:type_name -> orkstack.v1.ArtifactKind
-	84,  // 37: orkstack.v1.ArtifactChunk.artifact:type_name -> orkstack.v1.ArtifactRef
-	85,  // 38: orkstack.v1.ListTaskAttemptsResponse.attempts:type_name -> orkstack.v1.TaskAttempt
-	42,  // 39: orkstack.v1.ListTaskAttemptsResponse.timings:type_name -> orkstack.v1.TaskAttemptsTiming
-	86,  // 40: orkstack.v1.TaskAttemptsTiming.queue_wait:type_name -> orkstack.v1.TimingQuantity
+	88,  // 37: orkstack.v1.ArtifactChunk.artifact:type_name -> orkstack.v1.ArtifactRef
+	89,  // 38: orkstack.v1.ListTaskAttemptsResponse.attempts:type_name -> orkstack.v1.TaskAttempt
+	43,  // 39: orkstack.v1.ListTaskAttemptsResponse.timings:type_name -> orkstack.v1.TaskAttemptsTiming
+	90,  // 40: orkstack.v1.TaskAttemptsTiming.queue_wait:type_name -> orkstack.v1.TimingQuantity
 	7,   // 41: orkstack.v1.GetArtifactProvenanceRequest.kind:type_name -> orkstack.v1.ArtifactKind
 	7,   // 42: orkstack.v1.ArtifactReference.kind:type_name -> orkstack.v1.ArtifactKind
-	78,  // 43: orkstack.v1.ArtifactReference.run_status:type_name -> orkstack.v1.Status
-	79,  // 44: orkstack.v1.ArtifactReference.run_created_at:type_name -> google.protobuf.Timestamp
-	84,  // 45: orkstack.v1.GetArtifactProvenanceResponse.artifact:type_name -> orkstack.v1.ArtifactRef
+	82,  // 43: orkstack.v1.ArtifactReference.run_status:type_name -> orkstack.v1.Status
+	83,  // 44: orkstack.v1.ArtifactReference.run_created_at:type_name -> google.protobuf.Timestamp
+	88,  // 45: orkstack.v1.GetArtifactProvenanceResponse.artifact:type_name -> orkstack.v1.ArtifactRef
 	8,   // 46: orkstack.v1.GetArtifactProvenanceResponse.own_reference:type_name -> orkstack.v1.ReferenceState
-	79,  // 47: orkstack.v1.GetArtifactProvenanceResponse.released_at:type_name -> google.protobuf.Timestamp
-	44,  // 48: orkstack.v1.GetArtifactProvenanceResponse.references:type_name -> orkstack.v1.ArtifactReference
-	79,  // 49: orkstack.v1.GetArtifactProvenanceResponse.computed_at:type_name -> google.protobuf.Timestamp
+	83,  // 47: orkstack.v1.GetArtifactProvenanceResponse.released_at:type_name -> google.protobuf.Timestamp
+	45,  // 48: orkstack.v1.GetArtifactProvenanceResponse.references:type_name -> orkstack.v1.ArtifactReference
+	83,  // 49: orkstack.v1.GetArtifactProvenanceResponse.computed_at:type_name -> google.protobuf.Timestamp
 	9,   // 50: orkstack.v1.LiveAttempt.state:type_name -> orkstack.v1.LiveAttemptState
-	79,  // 51: orkstack.v1.LiveAttempt.attempt_scheduled_at:type_name -> google.protobuf.Timestamp
-	79,  // 52: orkstack.v1.LiveAttempt.attempt_started_at:type_name -> google.protobuf.Timestamp
-	79,  // 53: orkstack.v1.LiveAttempt.next_attempt_at:type_name -> google.protobuf.Timestamp
-	79,  // 54: orkstack.v1.LiveAttempt.expires_at:type_name -> google.protobuf.Timestamp
+	83,  // 51: orkstack.v1.LiveAttempt.attempt_scheduled_at:type_name -> google.protobuf.Timestamp
+	83,  // 52: orkstack.v1.LiveAttempt.attempt_started_at:type_name -> google.protobuf.Timestamp
+	83,  // 53: orkstack.v1.LiveAttempt.next_attempt_at:type_name -> google.protobuf.Timestamp
+	83,  // 54: orkstack.v1.LiveAttempt.expires_at:type_name -> google.protobuf.Timestamp
 	10,  // 55: orkstack.v1.LiveAttempt.heartbeat_unavailable_reason:type_name -> orkstack.v1.HeartbeatUnavailableReason
-	79,  // 56: orkstack.v1.LiveAttempt.last_heartbeat_at:type_name -> google.protobuf.Timestamp
-	79,  // 57: orkstack.v1.LiveAttempt.heartbeat_deadline_at:type_name -> google.protobuf.Timestamp
-	49,  // 58: orkstack.v1.LiveAttempt.capacity_wait:type_name -> orkstack.v1.CapacityWait
-	48,  // 59: orkstack.v1.LiveAttempt.store_outage_wait:type_name -> orkstack.v1.StoreOutageWait
-	75,  // 60: orkstack.v1.LiveAttempt.usage:type_name -> orkstack.v1.LiveUsage
-	87,  // 61: orkstack.v1.LiveAttempt.reserved:type_name -> orkstack.v1.ReservedResources
-	74,  // 62: orkstack.v1.LiveAttempt.identity:type_name -> orkstack.v1.LiveIdentity
-	79,  // 63: orkstack.v1.StoreOutageWait.since:type_name -> google.protobuf.Timestamp
-	88,  // 64: orkstack.v1.CapacityWait.reserved:type_name -> orkstack.v1.ResourceQuantity
-	88,  // 65: orkstack.v1.CapacityWait.capacity:type_name -> orkstack.v1.ResourceQuantity
-	78,  // 66: orkstack.v1.InspectRunResponse.run_status:type_name -> orkstack.v1.Status
-	47,  // 67: orkstack.v1.InspectRunResponse.attempts:type_name -> orkstack.v1.LiveAttempt
-	79,  // 68: orkstack.v1.InspectRunResponse.computed_at:type_name -> google.protobuf.Timestamp
-	82,  // 69: orkstack.v1.DiffRunsResponse.from:type_name -> orkstack.v1.Run
-	82,  // 70: orkstack.v1.DiffRunsResponse.to:type_name -> orkstack.v1.Run
-	52,  // 71: orkstack.v1.DiffRunsResponse.differences:type_name -> orkstack.v1.RunFieldDiff
-	82,  // 72: orkstack.v1.CancelRunResponse.run:type_name -> orkstack.v1.Run
-	89,  // 73: orkstack.v1.ForceCancelRunRequest.grace:type_name -> google.protobuf.Duration
-	11,  // 74: orkstack.v1.ForceCancelRunBelow.state:type_name -> orkstack.v1.ForceCancelState
-	59,  // 75: orkstack.v1.ForceCancelSubtree.runs:type_name -> orkstack.v1.ForceCancelRunBelow
-	61,  // 76: orkstack.v1.ForceCancelSubtree.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
-	12,  // 77: orkstack.v1.ForceCancelCascade.state:type_name -> orkstack.v1.ForceCancelCascadeState
-	79,  // 78: orkstack.v1.ForceCancelCascade.as_of:type_name -> google.protobuf.Timestamp
-	59,  // 79: orkstack.v1.ForceCancelCascade.runs:type_name -> orkstack.v1.ForceCancelRunBelow
-	61,  // 80: orkstack.v1.ForceCancelCascade.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
-	63,  // 81: orkstack.v1.ForceCancelCascade.open_after:type_name -> orkstack.v1.ForceCancelOpenAfter
-	11,  // 82: orkstack.v1.ForceCancelRunResponse.state:type_name -> orkstack.v1.ForceCancelState
-	89,  // 83: orkstack.v1.ForceCancelRunResponse.grace:type_name -> google.protobuf.Duration
-	60,  // 84: orkstack.v1.ForceCancelRunResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
-	11,  // 85: orkstack.v1.GetForceCancelResponse.state:type_name -> orkstack.v1.ForceCancelState
-	79,  // 86: orkstack.v1.GetForceCancelResponse.started_at:type_name -> google.protobuf.Timestamp
-	89,  // 87: orkstack.v1.GetForceCancelResponse.grace:type_name -> google.protobuf.Duration
-	62,  // 88: orkstack.v1.GetForceCancelResponse.cascade:type_name -> orkstack.v1.ForceCancelCascade
-	60,  // 89: orkstack.v1.GetForceCancelResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
-	89,  // 90: orkstack.v1.PauseRunRequest.timeout:type_name -> google.protobuf.Duration
-	79,  // 91: orkstack.v1.LiveIdentity.last_refresh:type_name -> google.protobuf.Timestamp
-	79,  // 92: orkstack.v1.LiveIdentity.expires_at:type_name -> google.protobuf.Timestamp
-	13,  // 93: orkstack.v1.LiveIdentity.state:type_name -> orkstack.v1.LiveIdentityState
-	14,  // 94: orkstack.v1.LiveUsage.unavailable_reason:type_name -> orkstack.v1.LiveUsageUnavailableReason
-	79,  // 95: orkstack.v1.LiveUsage.sampled_at:type_name -> google.protobuf.Timestamp
-	26,  // 96: orkstack.v1.RunService.SubmitRun:input_type -> orkstack.v1.SubmitRunRequest
-	31,  // 97: orkstack.v1.RunService.GetRun:input_type -> orkstack.v1.GetRunRequest
-	33,  // 98: orkstack.v1.RunService.ListRuns:input_type -> orkstack.v1.ListRunsRequest
-	56,  // 99: orkstack.v1.RunService.CancelRun:input_type -> orkstack.v1.CancelRunRequest
-	58,  // 100: orkstack.v1.RunService.ForceCancelRun:input_type -> orkstack.v1.ForceCancelRunRequest
-	65,  // 101: orkstack.v1.RunService.GetForceCancel:input_type -> orkstack.v1.GetForceCancelRequest
-	67,  // 102: orkstack.v1.RunService.PauseRun:input_type -> orkstack.v1.PauseRunRequest
-	69,  // 103: orkstack.v1.RunService.UnpauseRun:input_type -> orkstack.v1.UnpauseRunRequest
-	71,  // 104: orkstack.v1.RunService.StreamEvents:input_type -> orkstack.v1.StreamEventsRequest
-	72,  // 105: orkstack.v1.RunService.StreamTaskLogs:input_type -> orkstack.v1.StreamTaskLogsRequest
-	36,  // 106: orkstack.v1.RunService.ListRunArtifacts:input_type -> orkstack.v1.ListRunArtifactsRequest
-	38,  // 107: orkstack.v1.RunService.ReadArtifact:input_type -> orkstack.v1.ReadArtifactRequest
-	40,  // 108: orkstack.v1.RunService.ListTaskAttempts:input_type -> orkstack.v1.ListTaskAttemptsRequest
-	29,  // 109: orkstack.v1.RunService.ResolveAwait:input_type -> orkstack.v1.ResolveAwaitRequest
-	43,  // 110: orkstack.v1.RunService.GetArtifactProvenance:input_type -> orkstack.v1.GetArtifactProvenanceRequest
-	46,  // 111: orkstack.v1.RunService.InspectRun:input_type -> orkstack.v1.InspectRunRequest
-	51,  // 112: orkstack.v1.RunService.DiffRuns:input_type -> orkstack.v1.DiffRunsRequest
-	54,  // 113: orkstack.v1.RunService.ExportRunEvidence:input_type -> orkstack.v1.ExportRunEvidenceRequest
-	15,  // 114: orkstack.v1.RunService.ResumeRun:input_type -> orkstack.v1.ResumeRunRequest
-	24,  // 115: orkstack.v1.RunService.ListRecordedResults:input_type -> orkstack.v1.ListRecordedResultsRequest
-	28,  // 116: orkstack.v1.RunService.SubmitRun:output_type -> orkstack.v1.SubmitRunResponse
-	32,  // 117: orkstack.v1.RunService.GetRun:output_type -> orkstack.v1.GetRunResponse
-	34,  // 118: orkstack.v1.RunService.ListRuns:output_type -> orkstack.v1.ListRunsResponse
-	57,  // 119: orkstack.v1.RunService.CancelRun:output_type -> orkstack.v1.CancelRunResponse
-	64,  // 120: orkstack.v1.RunService.ForceCancelRun:output_type -> orkstack.v1.ForceCancelRunResponse
-	66,  // 121: orkstack.v1.RunService.GetForceCancel:output_type -> orkstack.v1.GetForceCancelResponse
-	68,  // 122: orkstack.v1.RunService.PauseRun:output_type -> orkstack.v1.PauseRunResponse
-	70,  // 123: orkstack.v1.RunService.UnpauseRun:output_type -> orkstack.v1.UnpauseRunResponse
-	90,  // 124: orkstack.v1.RunService.StreamEvents:output_type -> orkstack.v1.Event
-	73,  // 125: orkstack.v1.RunService.StreamTaskLogs:output_type -> orkstack.v1.TaskLogChunk
-	37,  // 126: orkstack.v1.RunService.ListRunArtifacts:output_type -> orkstack.v1.ListRunArtifactsResponse
-	39,  // 127: orkstack.v1.RunService.ReadArtifact:output_type -> orkstack.v1.ArtifactChunk
-	41,  // 128: orkstack.v1.RunService.ListTaskAttempts:output_type -> orkstack.v1.ListTaskAttemptsResponse
-	30,  // 129: orkstack.v1.RunService.ResolveAwait:output_type -> orkstack.v1.ResolveAwaitResponse
-	45,  // 130: orkstack.v1.RunService.GetArtifactProvenance:output_type -> orkstack.v1.GetArtifactProvenanceResponse
-	50,  // 131: orkstack.v1.RunService.InspectRun:output_type -> orkstack.v1.InspectRunResponse
-	53,  // 132: orkstack.v1.RunService.DiffRuns:output_type -> orkstack.v1.DiffRunsResponse
-	55,  // 133: orkstack.v1.RunService.ExportRunEvidence:output_type -> orkstack.v1.EvidenceChunk
-	16,  // 134: orkstack.v1.RunService.ResumeRun:output_type -> orkstack.v1.ResumeRunResponse
-	25,  // 135: orkstack.v1.RunService.ListRecordedResults:output_type -> orkstack.v1.ListRecordedResultsResponse
-	116, // [116:136] is the sub-list for method output_type
-	96,  // [96:116] is the sub-list for method input_type
-	96,  // [96:96] is the sub-list for extension type_name
-	96,  // [96:96] is the sub-list for extension extendee
-	0,   // [0:96] is the sub-list for field type_name
+	83,  // 56: orkstack.v1.LiveAttempt.last_heartbeat_at:type_name -> google.protobuf.Timestamp
+	83,  // 57: orkstack.v1.LiveAttempt.heartbeat_deadline_at:type_name -> google.protobuf.Timestamp
+	50,  // 58: orkstack.v1.LiveAttempt.capacity_wait:type_name -> orkstack.v1.CapacityWait
+	49,  // 59: orkstack.v1.LiveAttempt.store_outage_wait:type_name -> orkstack.v1.StoreOutageWait
+	79,  // 60: orkstack.v1.LiveAttempt.usage:type_name -> orkstack.v1.LiveUsage
+	91,  // 61: orkstack.v1.LiveAttempt.reserved:type_name -> orkstack.v1.ReservedResources
+	78,  // 62: orkstack.v1.LiveAttempt.identity:type_name -> orkstack.v1.LiveIdentity
+	83,  // 63: orkstack.v1.StoreOutageWait.since:type_name -> google.protobuf.Timestamp
+	92,  // 64: orkstack.v1.CapacityWait.reserved:type_name -> orkstack.v1.ResourceQuantity
+	92,  // 65: orkstack.v1.CapacityWait.capacity:type_name -> orkstack.v1.ResourceQuantity
+	82,  // 66: orkstack.v1.InspectRunResponse.run_status:type_name -> orkstack.v1.Status
+	48,  // 67: orkstack.v1.InspectRunResponse.attempts:type_name -> orkstack.v1.LiveAttempt
+	83,  // 68: orkstack.v1.InspectRunResponse.computed_at:type_name -> google.protobuf.Timestamp
+	86,  // 69: orkstack.v1.DiffRunsResponse.from:type_name -> orkstack.v1.Run
+	86,  // 70: orkstack.v1.DiffRunsResponse.to:type_name -> orkstack.v1.Run
+	53,  // 71: orkstack.v1.DiffRunsResponse.differences:type_name -> orkstack.v1.RunFieldDiff
+	86,  // 72: orkstack.v1.CancelRunResponse.run:type_name -> orkstack.v1.Run
+	87,  // 73: orkstack.v1.CancelRunsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	61,  // 74: orkstack.v1.CancelRunsResponse.results:type_name -> orkstack.v1.CancelRunsResult
+	82,  // 75: orkstack.v1.CancelRunsResult.status:type_name -> orkstack.v1.Status
+	11,  // 76: orkstack.v1.CancelRunsResult.outcome:type_name -> orkstack.v1.CancelRunsOutcome
+	93,  // 77: orkstack.v1.ForceCancelRunRequest.grace:type_name -> google.protobuf.Duration
+	12,  // 78: orkstack.v1.ForceCancelRunBelow.state:type_name -> orkstack.v1.ForceCancelState
+	63,  // 79: orkstack.v1.ForceCancelSubtree.runs:type_name -> orkstack.v1.ForceCancelRunBelow
+	65,  // 80: orkstack.v1.ForceCancelSubtree.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
+	13,  // 81: orkstack.v1.ForceCancelCascade.state:type_name -> orkstack.v1.ForceCancelCascadeState
+	83,  // 82: orkstack.v1.ForceCancelCascade.as_of:type_name -> google.protobuf.Timestamp
+	63,  // 83: orkstack.v1.ForceCancelCascade.runs:type_name -> orkstack.v1.ForceCancelRunBelow
+	65,  // 84: orkstack.v1.ForceCancelCascade.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
+	67,  // 85: orkstack.v1.ForceCancelCascade.open_after:type_name -> orkstack.v1.ForceCancelOpenAfter
+	12,  // 86: orkstack.v1.ForceCancelRunResponse.state:type_name -> orkstack.v1.ForceCancelState
+	93,  // 87: orkstack.v1.ForceCancelRunResponse.grace:type_name -> google.protobuf.Duration
+	64,  // 88: orkstack.v1.ForceCancelRunResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
+	12,  // 89: orkstack.v1.GetForceCancelResponse.state:type_name -> orkstack.v1.ForceCancelState
+	83,  // 90: orkstack.v1.GetForceCancelResponse.started_at:type_name -> google.protobuf.Timestamp
+	93,  // 91: orkstack.v1.GetForceCancelResponse.grace:type_name -> google.protobuf.Duration
+	66,  // 92: orkstack.v1.GetForceCancelResponse.cascade:type_name -> orkstack.v1.ForceCancelCascade
+	64,  // 93: orkstack.v1.GetForceCancelResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
+	93,  // 94: orkstack.v1.PauseRunRequest.timeout:type_name -> google.protobuf.Duration
+	83,  // 95: orkstack.v1.LiveIdentity.last_refresh:type_name -> google.protobuf.Timestamp
+	83,  // 96: orkstack.v1.LiveIdentity.expires_at:type_name -> google.protobuf.Timestamp
+	14,  // 97: orkstack.v1.LiveIdentity.state:type_name -> orkstack.v1.LiveIdentityState
+	15,  // 98: orkstack.v1.LiveUsage.unavailable_reason:type_name -> orkstack.v1.LiveUsageUnavailableReason
+	83,  // 99: orkstack.v1.LiveUsage.sampled_at:type_name -> google.protobuf.Timestamp
+	27,  // 100: orkstack.v1.RunService.SubmitRun:input_type -> orkstack.v1.SubmitRunRequest
+	32,  // 101: orkstack.v1.RunService.GetRun:input_type -> orkstack.v1.GetRunRequest
+	34,  // 102: orkstack.v1.RunService.ListRuns:input_type -> orkstack.v1.ListRunsRequest
+	57,  // 103: orkstack.v1.RunService.CancelRun:input_type -> orkstack.v1.CancelRunRequest
+	62,  // 104: orkstack.v1.RunService.ForceCancelRun:input_type -> orkstack.v1.ForceCancelRunRequest
+	69,  // 105: orkstack.v1.RunService.GetForceCancel:input_type -> orkstack.v1.GetForceCancelRequest
+	59,  // 106: orkstack.v1.RunService.CancelRuns:input_type -> orkstack.v1.CancelRunsRequest
+	71,  // 107: orkstack.v1.RunService.PauseRun:input_type -> orkstack.v1.PauseRunRequest
+	73,  // 108: orkstack.v1.RunService.UnpauseRun:input_type -> orkstack.v1.UnpauseRunRequest
+	75,  // 109: orkstack.v1.RunService.StreamEvents:input_type -> orkstack.v1.StreamEventsRequest
+	76,  // 110: orkstack.v1.RunService.StreamTaskLogs:input_type -> orkstack.v1.StreamTaskLogsRequest
+	37,  // 111: orkstack.v1.RunService.ListRunArtifacts:input_type -> orkstack.v1.ListRunArtifactsRequest
+	39,  // 112: orkstack.v1.RunService.ReadArtifact:input_type -> orkstack.v1.ReadArtifactRequest
+	41,  // 113: orkstack.v1.RunService.ListTaskAttempts:input_type -> orkstack.v1.ListTaskAttemptsRequest
+	30,  // 114: orkstack.v1.RunService.ResolveAwait:input_type -> orkstack.v1.ResolveAwaitRequest
+	44,  // 115: orkstack.v1.RunService.GetArtifactProvenance:input_type -> orkstack.v1.GetArtifactProvenanceRequest
+	47,  // 116: orkstack.v1.RunService.InspectRun:input_type -> orkstack.v1.InspectRunRequest
+	52,  // 117: orkstack.v1.RunService.DiffRuns:input_type -> orkstack.v1.DiffRunsRequest
+	55,  // 118: orkstack.v1.RunService.ExportRunEvidence:input_type -> orkstack.v1.ExportRunEvidenceRequest
+	16,  // 119: orkstack.v1.RunService.ResumeRun:input_type -> orkstack.v1.ResumeRunRequest
+	25,  // 120: orkstack.v1.RunService.ListRecordedResults:input_type -> orkstack.v1.ListRecordedResultsRequest
+	29,  // 121: orkstack.v1.RunService.SubmitRun:output_type -> orkstack.v1.SubmitRunResponse
+	33,  // 122: orkstack.v1.RunService.GetRun:output_type -> orkstack.v1.GetRunResponse
+	35,  // 123: orkstack.v1.RunService.ListRuns:output_type -> orkstack.v1.ListRunsResponse
+	58,  // 124: orkstack.v1.RunService.CancelRun:output_type -> orkstack.v1.CancelRunResponse
+	68,  // 125: orkstack.v1.RunService.ForceCancelRun:output_type -> orkstack.v1.ForceCancelRunResponse
+	70,  // 126: orkstack.v1.RunService.GetForceCancel:output_type -> orkstack.v1.GetForceCancelResponse
+	60,  // 127: orkstack.v1.RunService.CancelRuns:output_type -> orkstack.v1.CancelRunsResponse
+	72,  // 128: orkstack.v1.RunService.PauseRun:output_type -> orkstack.v1.PauseRunResponse
+	74,  // 129: orkstack.v1.RunService.UnpauseRun:output_type -> orkstack.v1.UnpauseRunResponse
+	94,  // 130: orkstack.v1.RunService.StreamEvents:output_type -> orkstack.v1.Event
+	77,  // 131: orkstack.v1.RunService.StreamTaskLogs:output_type -> orkstack.v1.TaskLogChunk
+	38,  // 132: orkstack.v1.RunService.ListRunArtifacts:output_type -> orkstack.v1.ListRunArtifactsResponse
+	40,  // 133: orkstack.v1.RunService.ReadArtifact:output_type -> orkstack.v1.ArtifactChunk
+	42,  // 134: orkstack.v1.RunService.ListTaskAttempts:output_type -> orkstack.v1.ListTaskAttemptsResponse
+	31,  // 135: orkstack.v1.RunService.ResolveAwait:output_type -> orkstack.v1.ResolveAwaitResponse
+	46,  // 136: orkstack.v1.RunService.GetArtifactProvenance:output_type -> orkstack.v1.GetArtifactProvenanceResponse
+	51,  // 137: orkstack.v1.RunService.InspectRun:output_type -> orkstack.v1.InspectRunResponse
+	54,  // 138: orkstack.v1.RunService.DiffRuns:output_type -> orkstack.v1.DiffRunsResponse
+	56,  // 139: orkstack.v1.RunService.ExportRunEvidence:output_type -> orkstack.v1.EvidenceChunk
+	17,  // 140: orkstack.v1.RunService.ResumeRun:output_type -> orkstack.v1.ResumeRunResponse
+	26,  // 141: orkstack.v1.RunService.ListRecordedResults:output_type -> orkstack.v1.ListRecordedResultsResponse
+	121, // [121:142] is the sub-list for method output_type
+	100, // [100:121] is the sub-list for method input_type
+	100, // [100:100] is the sub-list for extension type_name
+	100, // [100:100] is the sub-list for extension extendee
+	0,   // [0:100] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_run_service_proto_init() }
@@ -7732,16 +8123,16 @@ func file_orkstack_v1_run_service_proto_init() {
 	file_orkstack_v1_run_service_proto_msgTypes[32].OneofWrappers = []any{}
 	file_orkstack_v1_run_service_proto_msgTypes[37].OneofWrappers = []any{}
 	file_orkstack_v1_run_service_proto_msgTypes[39].OneofWrappers = []any{}
-	file_orkstack_v1_run_service_proto_msgTypes[57].OneofWrappers = []any{}
-	file_orkstack_v1_run_service_proto_msgTypes[58].OneofWrappers = []any{}
 	file_orkstack_v1_run_service_proto_msgTypes[60].OneofWrappers = []any{}
+	file_orkstack_v1_run_service_proto_msgTypes[61].OneofWrappers = []any{}
+	file_orkstack_v1_run_service_proto_msgTypes[63].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_run_service_proto_rawDesc), len(file_orkstack_v1_run_service_proto_rawDesc)),
-			NumEnums:      15,
-			NumMessages:   61,
+			NumEnums:      16,
+			NumMessages:   64,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

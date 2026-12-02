@@ -17,6 +17,7 @@ func recordMeasured(record *orkstackv1.TaskAttempt, u measuredUsage) {
 		ContainerStartedAt: instant(u.started),
 		ContainerExitedAt:  instant(u.exited),
 		OomKilled:          u.oomKilled,
+		OomUnknown:         u.oomUnknown,
 	}
 	if u.method == usageUnmeasured {
 		m.UnmeasuredReason = unmeasuredReasonProto(u.reason)

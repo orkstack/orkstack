@@ -134,6 +134,7 @@
 		originRootRunPath,
 		originReferenceURL
 	} from '#lib/origin.ts';
+	import { runContextFact, scheduleFireFacts, type FireFact } from '#lib/scheduleFire.ts';
 	import { stampClass } from '#lib/statusMarks.ts';
 	import { digestHead } from '#lib/runDetail.ts';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -163,6 +164,7 @@
 	import { match } from '#lib/palette/rank.ts';
 	import { STAGE_ROWS_MAX, mapGeometry, mapSectionsOf, revealBy, scrollToCard, twoFrames, type MapTask } from '#lib/taskMap.ts';
 	import AttemptTimeline from '#lib/components/AttemptTimeline.svelte';
+	import TaskIdentityPanel from '#lib/components/TaskIdentityPanel.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: { data: PageProps['data'] } = $props();
@@ -187,6 +189,11 @@
 		status: Status;
 		attempt: number;
 		message: string;
+		// pendingReason is the engine's sentence for a row that has not run
+		// (TaskRun.pending_reason): why it waits, or, on a run that ended with
+		// no ending of its own, that it stopped when the run ended. It is the
+		// snapshot's, so an event that moves the row's status clears it.
+		pendingReason: string;
 		// error is the WHOLE terminal error, not a flattened string, so the
 		// page can render its §8.1 category and §8.2 reason code rather than
 		// only the sentence. Absent while a task has not failed.
@@ -320,6 +327,9 @@
 				() => undefined
 			);
 	});
+	// What a schedule fire told the run, and a run context its tasks lack.
+	const fireFacts = $derived(scheduleFireFacts(run));
+	const contextFact = $derived(runContextFact(run));
 
 	// runError is the STRUCTURED terminal error from the GetRun snapshot — the
 	// only source that carries a §8.1 category. It is $derived rather than
@@ -826,6 +836,7 @@
 				status: Status.PENDING,
 				attempt: 0,
 				message: '',
+				pendingReason: '',
 				artifacts: [],
 				systemArtifacts: [],
 				pool: '',
@@ -858,6 +869,7 @@
 				status: tr.status,
 				attempt: tr.attempt,
 				message: tr.error?.message ?? '',
+				pendingReason: tr.pendingReason,
 				error: hasError(tr.error) ? tr.error : undefined,
 				retryState: tr.retryState,
 				exitCode: measuredExitCode(tr),
@@ -915,6 +927,7 @@
 				message:
 					tr.error?.message ??
 					(keepsEventMessage(tr.status) ? (existing?.message ?? '') : ''),
+				pendingReason: tr.pendingReason,
 				error: hasError(tr.error) ? tr.error : undefined,
 				retryState: tr.retryState,
 				exitCode: measuredExitCode(tr),
@@ -1001,10 +1014,15 @@
 		batchTasks(() => {
 			const existing = findTask(taskId);
 			if (existing && (Object.keys(patch) as (keyof TaskView)[]).every((key) => patch[key] === existing[key])) return;
+			// A reason the snapshot gave is about the status it read: on a live run, an event that moves
+			// the status ends it. On a run the snapshot read as ended, the replayed events are older than
+			// the reason (a row that stopped when the run ended), so they never clear it.
+			const stale =
+				!!existing && patch.status !== undefined && patch.status !== existing.status && patch.pendingReason === undefined && !isTerminal(data.run?.status ?? Status.UNSPECIFIED);
 			const list = tasksDraft!;
 			list[existing ? taskAt.get(taskId)! : list.length] = existing
-				? { ...existing, ...patch }
-				: { id: taskId, activity: '', status: Status.PENDING, attempt: 0, message: '', artifacts: [], systemArtifacts: [], pool: '', pin: '', orkerId: '', items: [], ...patch };
+				? { ...existing, ...patch, ...(stale ? { pendingReason: '' } : {}) }
+				: { id: taskId, activity: '', status: Status.PENDING, attempt: 0, message: '', pendingReason: '', artifacts: [], systemArtifacts: [], pool: '', pin: '', orkerId: '', items: [], ...patch };
 		});
 	}
 
@@ -1768,6 +1786,13 @@
 	const chosenTask = $derived(selectedTask && findTask(selectedTask) ? selectedTask : '');
 	const activeTask = $derived(chosenTask || (selectionCleared ? '' : autoTask));
 	const activeView = $derived(activeTask ? findTask(activeTask) : undefined);
+	// The tasks whose results the engine must hold before a task may start, in
+	// a run whose results it records (TaskRun.follows): GetRun's alone.
+	const followsOf = $derived(new Map((data.run?.taskRuns ?? []).map((t) => [t.taskId, t.follows])));
+	// The task the engine named as having no result on record, on a task it
+	// refused for that (REQUIRED_RESULT_NOT_RECORDED): this run's, or the
+	// parent run's when a composed child's start follows its parent's task.
+	const unrecordedOf = $derived(new Map((data.run?.taskRuns ?? []).filter((t) => t.unrecordedUpstream).map((t) => [t.taskId, t.unrecordedUpstream])));
 	const activeItem = $derived.by((): number | undefined => {
 		const task = activeView;
 		if (!task || !isFanOut(task.id)) return undefined;
@@ -2340,9 +2365,16 @@
 	// task of a failed run that never started (its pill alone would read Pending),
 	// and a task that was retried. Everything else is on its panel.
 	function rowSecondLine(task: TaskView, kind: RowKind): boolean {
-		if (kind.never || taskStoppedByRunTimeout(task)) return true;
+		if (kind.never || taskStoppedByRunTimeout(task) || task.pendingReason) return true;
 		if (kind.fanOut) return retriedItemsLabel(task.items) !== null;
 		return flakesByTask.has(task.id) || attemptsSeen(attemptsByTask.get(task.id) ?? NO_ATTEMPTS) > 1;
+	}
+	// An item's pending reason, as its row's (TaskRun.pending_reason on the item):
+	// only while the item is in the status the snapshot read it in.
+	function itemPendingWords(item: ItemView, itemRun: TaskRun | undefined): string {
+		const reason = itemRun?.pendingReason ?? '';
+		if (!reason || itemRun?.status !== item.status) return '';
+		return isTerminal(runStatus) ? reason : `waits: ${reason}`;
 	}
 	// One drawing per declared icon in the page's own sprite, however many tasks run the image.
 	const declaredSprites = $derived.by(() => {
@@ -2630,6 +2662,12 @@
 	<!-- The deadline is the tip's, so the value is a tab stop as a TimeAgo is. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	{#snippet timeoutWhen()}{#if timeoutFact}<span class="num" data-testid="run-timeout-value" data-state={timeoutFact.state} data-tip={timeoutFact.tip || undefined} tabindex={timeoutFact.tip ? 0 : undefined}>{timeoutFact.text}</span>{#if timeoutFact.tip}<span class="sr">, {timeoutFact.tip}</span>{/if}{/if}{/snippet}
+	<!-- A fire's fact carries its whole statement in a tip, so the value is a tab stop as a TimeAgo is. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	{#snippet tipFact(fact: FireFact, testid: string, figures: boolean)}<span class={figures ? 'num' : undefined} data-testid={testid} data-tip={fact.tip} tabindex="0">{fact.text}</span><span class="sr">, {fact.tip}</span>{/snippet}
+	{#snippet fireFact()}{#if fireFacts}{@render tipFact(fireFacts.fire, 'run-fire-value', true)}{/if}{/snippet}
+	{#snippet intervalFact()}{#if fireFacts}{@render tipFact(fireFacts.interval, 'run-data-interval-value', true)}{/if}{/snippet}
+	{#snippet runContextNote()}{#if contextFact}{@render tipFact(contextFact, 'run-context-value', false)}{/if}{/snippet}
 	{#snippet lastedFor()}<b class="num" data-testid="run-lasted">{lasted}</b>{/snippet}
 	{#snippet progressFact()}<ProgressRing {progress} status={runStatus} testid="run-progress" />{#if isTerminal(runStatus) && (progress.skipped > 0 || neverTasks.length > 0)}<span class="text-sm text-ink-3" data-testid="run-progress-words">{[`${progress.ran} ran`, progress.skipped ? `${progress.skipped} skipped` : '', neverTasks.length ? `${neverTasks.length} never started` : ''].filter(Boolean).join(' · ')}</span>{/if}{/snippet}
 	{#snippet lastPauseFact()}{#if run?.lastPause}<span data-testid="run-last-pause">{howLastPauseEnded(run.lastPause.end)}{#if run.lastPause.pausedBy}, paused by <Principal name={run.lastPause.pausedBy} verified={run.lastPause.pausedByVerified} />{/if}</span>{/if}{/snippet}
@@ -2660,6 +2698,7 @@
 	{/snippet}
 	{#snippet receivedFact()}{@render passedArtifacts(run?.inputArtifacts ?? [], 'run-received')}{/snippet}
 	{#snippet returnedFact()}{@render passedArtifacts(run?.outputArtifacts ?? [], 'run-returned')}{/snippet}
+	{#snippet supersededBy()}{#if run?.supersededBy}<a class="link font-mono" data-testid="run-superseded-by-link" href={runHref(run.supersededBy)} title={run.supersededBy}>{shortRunId(run.supersededBy)}</a>{/if}{/snippet}
 	{#snippet canceledBy()}{#if run?.canceledBy}<span data-testid="run-canceled-by">by <Principal name={run.canceledBy} verified={run.canceledByVerified} /></span>{/if}{/snippet}
 
 	<header class="rh" data-testid="run-header">
@@ -2731,12 +2770,19 @@
 			<Plate key="run" value={run.id} short={shortRunId(run.id)} copyLabel="Copy run id" testid="run-id" />
 			<a class="plate-open" data-testid="run-version-link" href={withNamespace(`/orkflows/${encodeURIComponent(run.orkflowName)}?version=${encodeURIComponent(run.orkflowVersion)}`, orkflowOwner(run, data.namespace))} aria-label="Version {shortVersion(run.orkflowVersion)}{versionTip(run.orkflowVersion) ? ` (${run.orkflowVersion})` : ''} of {run.orkflowName}" data-tip="Open this version"><Plate key="version" value={run.orkflowVersion} testid="run-version" inLink /></a>
 			{#if run.orkflowNamespace}<Plate key="shared from" value={run.orkflowNamespace} tip="This child run ran an Orkflow of namespace {run.orkflowNamespace}, shared with this one through composition" testid="run-orkflow-namespace" />{/if}
+			{#if run.resultsRecorded}<Plate key="results" value="recorded by the engine" tip="This run, or a run of its tree, holds a task identity: the engine, not an Orker, records each task's result, and a task starts only once the results it follows are on record" testid="run-results-recorded" />{/if}
 		</div>
 		<div class="rh-facts">
 			<FactsStrip
 				facts={[
 					{ label: originSlug === 'submit' ? 'Submitted by' : 'Started by', value: startedBy },
 					{ label: 'Started', value: startedWhen },
+					...(fireFacts
+						? [
+								{ label: 'Fire', value: fireFact, testid: 'run-fire' },
+								{ label: 'Data interval', value: intervalFact, testid: 'run-data-interval' }
+							]
+						: []),
 					...(isTerminal(runStatus) && (finishedAt ?? run.finishedAt) ? [{ label: 'Finished', value: finishedWhen }] : []),
 					{ label: isTerminal(runStatus) ? 'Ran for' : 'Running for', value: lastedFor },
 					...(timeoutFact ? [{ label: 'Timeout', value: timeoutWhen, testid: 'run-timeout' }] : []),
@@ -2744,7 +2790,9 @@
 					...(run.inputArtifacts.length ? [{ label: 'Received', value: receivedFact, testid: 'run-received-fact' }] : []),
 					...(run.outputArtifacts.length ? [{ label: 'Returned', value: returnedFact, testid: 'run-returned-fact' }] : []),
 					...(runStatus === Status.CANCELED && run.canceledBy ? [{ label: 'Canceled', value: canceledBy }] : []),
-					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : [])
+					...(run.supersededBy ? [{ label: 'Superseded by', value: supersededBy, testid: 'run-superseded-by' }] : []),
+					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : []),
+					...(contextFact ? [{ label: 'Run context', value: runContextNote, testid: 'run-context' }] : [])
 				] satisfies Fact[]}
 			/>
 			{#if !isTerminal(runStatus)}
@@ -3045,7 +3093,9 @@
 									><button type="button" class="tname" aria-pressed="false" data-testid="task-deep-link-{task.id}" onclick={() => toggleRow(task.id)}
 										><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" class="rico"><use href={lit ? iconHref(task.id, kind) : undefined} /></svg>{task.id}</button
 									>{#if kind.kindWord}<span class="sr">{`, ${kind.kindWord}`}</span>{/if}{#if task.pin}<span class="sr">{`, pin ${task.pin}`}</span>{/if}{#if task.status === Status.RUNNING}{@const live = liveByTask.get(task.id)}{#if live && !live.heartbeatAvailable && line.words === ''}<span class="sr">{liveLine(live, liveNowMs).text}</span>{/if}{/if}{#if rowSecondLine(task, kind)}<small class="tsub"
-										>{#if kind.never}<span data-testid="task-{task.id}-status-note" data-tip={task.message || undefined}>never started</span>{:else if taskStoppedByRunTimeout(task)}<span data-testid="task-{task.id}-status-note">stopped when the run timed out</span>{/if}{@render rowMarks(task, kind)}</small
+										>{#if kind.never}<span data-testid="task-{task.id}-status-note" data-tip={task.message || undefined}>never started</span>{:else if taskStoppedByRunTimeout(task)}<span data-testid="task-{task.id}-status-note">stopped when the run timed out</span>{:else if task.pendingReason}<span data-testid="task-{task.id}-pending-reason"
+											>{isTerminal(runStatus) ? task.pendingReason : `waits: ${task.pendingReason}`}</span
+										>{/if}{@render rowMarks(task, kind)}</small
 									>{/if}</span
 								><span class="tl" role={line.bars.length ? 'img' : undefined} aria-label={line.bars.length ? line.words : undefined} data-testid="task-{task.id}-timing"
 									>{#each line.bars as bar, i (i)}<i class="tl-{bar.kind}" data-testid="task-{task.id}-{bar.kind === 'wait' ? 'wait' : 'run'}-segment" style:left="{bar.left * 100}%" style:width="{bar.width * 100}%"></i>{/each}</span
@@ -3337,7 +3387,11 @@
 					reason={current || activeView.error ? '' : activeView.message}
 					resolved={!current && task_isAwait(activeView) && activeView.status === Status.SUCCEEDED ? { runId: run.id, namespace: data.namespace, taskId: activeView.id, output: activeView.output, valuesRef: activeView.valuesRef } : undefined}
 					imageReference={activityByTask.get(activeView.id)?.reference || def?.image?.reference}
-					note={fanned && !current ? 'Select an item to see its attempts and log.' : ''}
+					note={current
+						? itemPendingWords(current, itemRun)
+						: fanned
+							? 'Select an item to see its attempts and log.'
+							: ''}
 					pin={!current && activeView.pin ? { name: activeView.pin, accent: pinAccent(activeView.pin) } : undefined}
 					join={!current && joinWords(activeView.join) ? { words: joinWords(activeView.join), tip: joinTitle(activeView.join, def?.needs ?? []) } : undefined}
 					waitsFor={!current && rowKind(activeView).waiting ? blockingNeeds(activeView) : undefined}
@@ -3393,6 +3447,11 @@
 						{/if}
 					{:else if !fanned}
 						{#if activeView.cache || def?.cache}<div class="insp-row"><CacheBadge cache={activeView.cache} declared={def?.cache !== undefined} succeeded={activeView.status === Status.SUCCEEDED && activeView.factsRead === true} namespace={data.namespace} testid="task-{activeView.id}-cache" /></div>{/if}
+						{@const follows = followsOf.get(activeView.id) ?? []}
+						{@const unrecorded = unrecordedOf.get(activeView.id)}
+						{#if unrecorded}<p class="insp-row text-fail" data-testid="task-{activeView.id}-unrecorded-upstream">Refused: the engine has no result on record for {#if findTask(unrecorded)}<button type="button" class="link font-mono" onclick={() => selectTask(unrecorded)}>{unrecorded}</button>{:else}the parent run’s task <span class="font-mono">{unrecorded}</span>{/if}, which it follows.</p>{/if}
+						{#if follows.length}<p class="insp-row text-ink-2" data-testid="task-{activeView.id}-follows">Starts once the engine has on record the results of {#each follows as f, i (f)}{i ? ', ' : ''}{#if findTask(f)}<button type="button" class="link font-mono" onclick={() => selectTask(f)}>{f}</button>{:else}<span class="font-mono">{f}</span>{/if}{/each}.</p>{/if}
+						{#if def && (def.identities.length || def.credentials.length)}<div class="insp-row">{#key activeView.id}<TaskIdentityPanel runId={run.id} namespace={data.namespace} taskId={activeView.id} {def} live={liveNow} attempts={facts} nowMs={liveNowMs} />{/key}</div>{/if}
 						{@render selectedLog()}
 						<div class="insp-more">
 							<button type="button" class="btn btn-sm btn-quiet btn-disclosure" data-testid="task-inspect-toggle-{activeView.id}" aria-expanded={inspectOpenByTask[activeView.id] ?? false} onclick={() => (inspectOpenByTask[activeView!.id] = !inspectOpenByTask[activeView!.id])}>{inspectOpenByTask[activeView.id] ? 'Hide inspect' : 'Inspect'}</button>
@@ -3507,6 +3566,14 @@
 							<FailurePanel error={runError} testid="run-error" tone="note" />
 						{:else}
 							<div data-testid="run-error" role="status" class="text-dense text-ink">{plainFailure(runErrorMessage).text}</div>
+						{/if}
+						<!-- A run that ended with no ending of its own: what its close said, one level deep,
+						     and the last failure it did record, as orkctl run get's Cause and Last failure. -->
+						{#if runError?.cause && hasError(runError.cause)}
+							<div class="border-t border-rule pt-2.5" data-testid="run-error-cause"><p class="mb-1 text-sm font-semibold text-ink-3">Cause</p><FailurePanel error={runError.cause} testid="run-error-cause-panel" tone="note" flat compact /></div>
+						{/if}
+						{#if run?.lastFailure && hasError(run.lastFailure) && (run.lastFailure.code !== runError?.code || run.lastFailure.message !== runError?.message)}
+							<div class="border-t border-rule pt-2.5" data-testid="run-last-failure"><p class="mb-1 text-sm font-semibold text-ink-3">Last failure</p><FailurePanel error={run.lastFailure} testid="run-last-failure-panel" tone="note" flat compact /></div>
 						{/if}
 					</div>
 				</section>

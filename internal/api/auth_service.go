@@ -127,7 +127,7 @@ func (h authHandler) GetSignin(ctx context.Context, _ *connect.Request[orkstackv
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("an authenticated caller is required"))
 	}
 	out := &orkstackv1.GetSigninResponse{PrincipalId: p.ID, Display: p.Display, Issuer: p.Issuer, Method: p.Method,
-		Kind: string(p.Kind), Groups: slices.Clone(p.Groups), OrkerId: p.OrkerID}
+		Kind: string(p.Kind), Groups: slices.Clone(p.Groups), OrkerId: p.OrkerID, Attestor: string(p.Attestor)}
 	if v := authn.SigninFrom(ctx); v != nil {
 		out.Signin = &orkstackv1.Signin{PublicId: v.PublicID, PrincipalId: p.ID, CreatedAt: timestamppb.New(v.CreatedAt),
 			ExpiresAt: timestamppb.New(v.ExpiresAt), ValidatedUntil: timestamppb.New(v.ValidatedUntil),

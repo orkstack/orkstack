@@ -185,9 +185,36 @@ type Manifest struct {
 	// object storage before the run was archived, or never published. The
 	// archive body (run.jsonl) records the same ranges as gap lines.
 	EventGaps []EventGap `json:"event_gaps,omitempty"`
+	// RecordLosses is set only when a record of the run states that part of
+	// it was lost before it was archived (its tasks' record, or the plan it
+	// started with): every ending's, the first ending's first, each naming
+	// its ending's scope and stated in the engine's own sentence, as that
+	// ending's body states it in a loss line.
+	RecordLosses []RecordLoss `json:"record_losses,omitempty"`
 	// Endings is set only for a run that was resumed: each of its endings, the
 	// first first and the one this bundle is of last.
 	Endings []Ending `json:"endings,omitempty"`
+}
+
+// RecordLossMaxBytes bounds one loss's sentence, as the engine bounds the
+// loss lines it writes (engine.ArchiveLossMaxBytes): far below a verifier's
+// line bound, so an honest body's loss is never skipped.
+const RecordLossMaxBytes = 4096
+
+// RecordLoss is one loss a run's record states: of the ending under Scope
+// (0 for the run's first), in the engine's own sentence.
+type RecordLoss struct {
+	Scope  uint64 `json:"scope"`
+	Reason string `json:"reason"`
+}
+
+// Sentence is the notice a reader prints for the loss, naming its ending
+// when the run ended more than once.
+func (l RecordLoss) Sentence(resumed bool) string {
+	if !resumed {
+		return l.Reason
+	}
+	return fmt.Sprintf("%s (the ending at %d)", l.Reason, l.Scope)
 }
 
 // EventGap is one range of a run's event sequence its archive does not hold,
@@ -373,5 +400,34 @@ func ParseManifest(document []byte) (*Manifest, error) {
 			return nil, fmt.Errorf("evidence: MANIFEST.json event gap %d–%d is not a range", gap.First, gap.Last)
 		}
 	}
+	if err := checkRecordLosses(&manifest); err != nil {
+		return nil, err
+	}
 	return &manifest, nil
+}
+
+// checkRecordLosses holds every stated loss to say something, of an ending
+// the manifest names (only the first, 0, for a run that ended once), in the
+// order of its endings.
+func checkRecordLosses(m *Manifest) error {
+	known := map[uint64]bool{0: true}
+	if len(m.Endings) > 0 {
+		known = map[uint64]bool{}
+		for _, ending := range m.Endings {
+			known[ending.Scope] = true
+		}
+	}
+	for i, loss := range m.RecordLosses {
+		switch {
+		case strings.TrimSpace(loss.Reason) == "":
+			return fmt.Errorf("evidence: MANIFEST.json states an empty record loss")
+		case len(loss.Reason) > RecordLossMaxBytes:
+			return fmt.Errorf("evidence: MANIFEST.json states a record loss over %d bytes", RecordLossMaxBytes)
+		case !known[loss.Scope]:
+			return fmt.Errorf("evidence: MANIFEST.json states a record loss of an ending at %d it does not name", loss.Scope)
+		case i > 0 && loss.Scope < m.RecordLosses[i-1].Scope:
+			return fmt.Errorf("evidence: MANIFEST.json states record losses out of their endings' order")
+		}
+	}
+	return nil
 }

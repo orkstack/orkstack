@@ -389,3 +389,10 @@ var sourceReports = map[orkstackv1.InstanceReport]string{
 	orkstackv1.InstanceReport_INSTANCE_REPORT_INVALID: eventsource.ReportInvalid,
 	orkstackv1.InstanceReport_INSTANCE_REPORT_HEALTHY: eventsource.ReportHealthy,
 }
+
+// Revoked relays a revoke an instance's mint answered, as the door does at
+// a confirmation: the workflow records it and its hold-down decides any
+// pause. A workflow that has closed is told by what starts it again.
+func (s *SourceStarter) Revoked(ctx context.Context, sourceID, digest, save, cause string) error {
+	return s.signal(ctx, sourceID, "", SignalSourceRevoked, SourceRevoked{Cause: cause, Digest: digest, Save: save})
+}

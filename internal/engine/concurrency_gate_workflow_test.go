@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,6 +35,19 @@ type gateHarness struct {
 	// it upserted of its resets.
 	records []ConcurrencyResetRecord
 	memo    *gateResetMemo
+	// log is every supersede record written and supersede sent, in order,
+	// as "record:<kind>:<run>" and "signal:<run>"; supersedeErr fails a
+	// supersede.
+	logMu        sync.Mutex
+	log          []string
+	superseded   []ConcurrencySupersede
+	supersedeErr func(ConcurrencySupersede) error
+}
+
+func (h *gateHarness) note(line string) {
+	h.logMu.Lock()
+	defer h.logMu.Unlock()
+	h.log = append(h.log, line)
 }
 
 func newGateHarness(t *testing.T) *gateHarness {
@@ -70,6 +84,22 @@ func newGateHarness(t *testing.T) *gateHarness {
 		h.records = append(h.records, r)
 		return nil
 	}, activity.RegisterOptions{Name: ActivityRecordConcurrencyReset})
+	h.env.RegisterActivityWithOptions(func(_ context.Context, r ConcurrencySupersedeRecord) error {
+		h.note("record:" + r.Kind + ":" + r.Supersede.Run)
+		return nil
+	}, activity.RegisterOptions{Name: ActivityRecordSupersede})
+	h.env.OnSignalExternalWorkflow(mock.Anything, mock.Anything, "", ConcurrencySupersedeSignal, mock.Anything).Return(
+		func(_, _, _, _ string, arg any) error {
+			s := arg.(ConcurrencySupersede)
+			h.note("signal:" + s.Run)
+			h.logMu.Lock()
+			h.superseded = append(h.superseded, s)
+			h.logMu.Unlock()
+			if h.supersedeErr != nil {
+				return h.supersedeErr(s)
+			}
+			return nil
+		})
 	h.env.OnUpsertMemo(mock.Anything).Return(nil).Run(func(args mock.Arguments) {
 		m := args.Get(0).(map[string]any)[gateResetsMemoKey].(gateResetMemo)
 		m.Resets = slices.Clone(m.Resets)
@@ -461,5 +491,74 @@ func TestGateWorkflow_AnAcquireWithTheStartWaitsForTheRebuild(t *testing.T) {
 				t.Fatalf("grants %+v, want new's once old released", h.granted)
 			}
 		})
+	}
+}
+
+// A replace arrival at a full key supersedes the queued replace run: its
+// record is written before it is told, and it is told by whom. The gate
+// closes once the rest have released.
+func TestGateWorkflow_ReplaceSupersedesTheQueuedRun(t *testing.T) {
+	h := newGateHarness(t)
+	h.acquireAt(time.Second, runAcquire("r1", 1, gateStrategyReplace))
+	r2 := h.acquireAt(2*time.Second, runAcquire("r2", 1, gateStrategyReplace))
+	r3 := h.acquireAt(3*time.Second, runAcquire("r3", 1, gateStrategyReplace))
+	h.signalAt(4*time.Second, GateSignalRelease, GateRelease{Run: "r1", SeqBase: 1, TaskIx: gateRunLevel})
+	h.signalAt(5*time.Second, GateSignalRelease, GateRelease{Run: "r3", SeqBase: 1, TaskIx: gateRunLevel})
+	h.run(GatePreviousClean, DefaultGateTunables())
+	h.closedEmpty()
+	if r2.answer.Answer != gateAnswerQueued || r3.answer.Answer != gateAnswerQueued {
+		t.Fatalf("r2 %+v, r3 %+v; want both queued", r2, r3)
+	}
+	if want := []string{"record:" + SupersedeRecordApplied + ":r2", "signal:r2"}; !slices.Equal(h.log, want) {
+		t.Fatalf("log %v, want %v", h.log, want)
+	}
+	if s := h.superseded[0]; s.By != "r3" || s.Strategy != gateStrategyReplace || s.TaskIx != gateRunLevel {
+		t.Fatalf("supersede %+v, want r2 replaced by r3", s)
+	}
+	if len(h.granted) != 1 || h.granted[0].Run != "r3" {
+		t.Fatalf("grants %+v, want r3's", h.granted)
+	}
+}
+
+// A cancel_oldest arrival at a full key supersedes the oldest holder, which
+// keeps its slot until it ends; the arrival is granted once it has.
+func TestGateWorkflow_CancelOldestSupersedesTheOldestHolder(t *testing.T) {
+	h := newGateHarness(t)
+	h.acquireAt(time.Second, runAcquire("r1", 1, gateStrategyCancelOldest))
+	r2 := h.acquireAt(2*time.Second, runAcquire("r2", 1, gateStrategyCancelOldest))
+	h.signalAt(10*time.Second, GateSignalRelease, GateRelease{Run: "r1", SeqBase: 1, TaskIx: gateRunLevel})
+	h.signalAt(20*time.Second, GateSignalRelease, GateRelease{Run: "r2", SeqBase: 1, TaskIx: gateRunLevel})
+	h.run(GatePreviousClean, DefaultGateTunables())
+	h.closedEmpty()
+	if r2.answer.Answer != gateAnswerQueued || r2.answer.Position != 1 {
+		t.Fatalf("r2 %+v, want queued first", r2)
+	}
+	if want := []string{"record:" + SupersedeRecordApplied + ":r1", "signal:r1"}; !slices.Equal(h.log, want) {
+		t.Fatalf("log %v, want %v", h.log, want)
+	}
+	if s := h.superseded[0]; s.By != "r2" || s.Strategy != gateStrategyCancelOldest {
+		t.Fatalf("supersede %+v, want r1 by r2 under cancel_oldest", s)
+	}
+	if len(h.granted) != 1 || h.granted[0].Run != "r2" || h.grantAt[0].Before(h.env.Now().Add(-time.Hour)) {
+		t.Fatalf("grants %+v, want r2's", h.granted)
+	}
+}
+
+// A cancel_oldest victim the cluster no longer knows is recorded not applied
+// and its slot is released at once, so the arrival is granted without it.
+func TestGateWorkflow_ASupersedeOfAnUnknownRunFreesItsSlot(t *testing.T) {
+	h := newGateHarness(t)
+	h.supersedeErr = func(ConcurrencySupersede) error { return &temporal.UnknownExternalWorkflowExecutionError{} }
+	h.acquireAt(time.Second, runAcquire("ghost", 1, gateStrategyCancelOldest))
+	h.acquireAt(2*time.Second, runAcquire("r2", 1, gateStrategyCancelOldest))
+	h.signalAt(30*time.Second, GateSignalRelease, GateRelease{Run: "r2", SeqBase: 1, TaskIx: gateRunLevel})
+	h.run(GatePreviousClean, DefaultGateTunables())
+	h.closedEmpty()
+	want := []string{"record:" + SupersedeRecordApplied + ":ghost", "signal:ghost", "record:" + SupersedeRecordNotApplied + ":ghost"}
+	if !slices.Equal(h.log, want) {
+		t.Fatalf("log %v, want %v", h.log, want)
+	}
+	if len(h.granted) != 1 || h.granted[0].Run != "r2" {
+		t.Fatalf("grants %+v, want r2's", h.granted)
 	}
 }

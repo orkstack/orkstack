@@ -165,3 +165,40 @@ func TestRunEvidence_AnEngineOfAnotherSchema(t *testing.T) {
 		check("run", "evidence", "verify", held, "--against-store", "--server", serve(document))
 	}
 }
+
+// TestEvidenceVerifyCommand_StatesARecordLoss: a bundle whose run's record
+// states a loss verifies, and verify prints that loss under its own label,
+// in text and in --json.
+func TestEvidenceVerifyCommand_StatesARecordLoss(t *testing.T) {
+	lost := "the plan this run started with can no longer be read from its history, so its ending names no task"
+	body := []byte(`{"kind":"run","run":{"id":"ork-lost"}}` + "\n" + `{"kind":"loss","loss":"` + lost + `"}` + "\n")
+	sum := sha256.Sum256(body)
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	manifest := &evidence.Manifest{
+		SchemaVersion: evidence.SchemaVersion, RunID: "ork-lost", Namespace: "default",
+		OrkflowName: "deploy", OrkflowVersion: "1.0.0", RunStatus: "FAILED",
+		RunCreatedAt: at, RunFinishedAt: at, ExportedAt: at, EngineVersion: "v0.9.3",
+		Definition: evidence.Definition{State: evidence.StateReclaimed, Reason: evidence.ReasonDefinitionDeleted},
+		Tasks:      []evidence.TaskEntry{},
+		Members: []evidence.Member{{Path: "run.jsonl", Kind: evidence.KindRun, Origin: "metadata/runs/ork-lost.jsonl",
+			SizeBytes: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), State: evidence.StatePresent}},
+		RecordLosses: []evidence.RecordLoss{{Reason: lost}},
+	}
+	manifest.Counts = evidence.CountMembers(manifest.Members)
+	var bundle bytes.Buffer
+	must.OK(t, evidence.Write(context.Background(), &bundle, manifest, runJSONLSource(body)))
+	path := filepath.Join(t.TempDir(), "lost.tar.gz")
+	must.OK(t, os.WriteFile(path, bundle.Bytes(), 0o644))
+	f := newFixture(t)
+	res := f.run("run", "evidence", "verify", path)
+	if res.code != exitOK || !strings.Contains(res.stdout, "record losses") || !strings.Contains(res.stdout, lost) {
+		t.Fatalf("exit %d, verify output lacks the stated loss:\n%s%s", res.code, res.stdout, res.stderr)
+	}
+	jsonRes := f.run("run", "evidence", "verify", path, "--json")
+	var report struct {
+		RecordLosses []evidence.RecordLoss `json:"record_losses"`
+	}
+	if err := json.Unmarshal([]byte(jsonRes.stdout), &report); err != nil || len(report.RecordLosses) != 1 {
+		t.Fatalf("--json record_losses = %+v, %v\n%s", report.RecordLosses, err, jsonRes.stdout)
+	}
+}

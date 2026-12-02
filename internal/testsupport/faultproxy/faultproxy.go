@@ -20,6 +20,10 @@
 //
 // Every mode change is counted, as is every connection by the mode it met,
 // so a test can quote what its clients saw.
+//
+// Every mode acts on both directions of a link. A fault in one direction,
+// such as a request that reaches its server while its answer never reaches
+// the client, is Toxiproxy's (internal/testsupport/toxiproxytest).
 package faultproxy
 
 import (

@@ -125,9 +125,13 @@ test('the Orkflow page names the run timeout', async ({ page }) => {
 	await shot(page, 'screenshot-orkflow.png');
 });
 
+/** The run the timeout ended, for the test after it. */
+let endedRun = '';
+
 test('the run header counts down, and past the deadline says the run timed out and why the row stopped', async ({ page }) => {
 	const answer = await rpc<RunAnswer>('RunService/SubmitRun', { orkflowName: NAME, namespace: NS });
 	const runId = answer.run?.id ?? '';
+	endedRun = runId;
 	expect(runId).not.toBe('');
 
 	// Precondition: the run started and its deadline is recorded, before it.
@@ -170,6 +174,61 @@ test('the run header counts down, and past the deadline says the run timed out a
 	expect(final.run?.taskRuns?.find((t) => t.taskId === 'soak')?.error?.code).toBe('TASK_STOPPED_BY_RUN_TIMEOUT');
 	note(`run ${runId}: FAILED RUN_TIMED_OUT; header "1m · timed out at ${clock}"; soak stopped, report succeeded`);
 	await shot(page, 'screenshot-timed-out.png');
+});
+
+// A run that ended without recording its own ending (E85; docs/UI_CLI_PARITY.md,
+// "Run browsing"): its last state could not be stored, so a row that had not
+// ended keeps its status with the engine's sentence that it stopped, its error
+// carries what its close said, and the run its last recorded failure. This
+// stack cannot make that on demand: it needs the object store to refuse
+// exactly the close's write. So the run is the real one the timeout just
+// ended, and its read is rewritten for exactly those three fields, with the
+// engine's own words (internal/engine, the ending built with no terminal
+// event of its own; cmd/orkctl TestRunGet_SaysWhatTheCloseSaid). The real
+// run's events record soak's failure, which such a run's events would not
+// (they end at an earlier event), so its event socket is refused for this
+// read, and the page draws the rows from the rewritten read alone.
+test('a run whose last state could not be stored says how a row stopped, what its close said and its last failure', async ({ page }) => {
+	expect(endedRun, 'the timed-out run of the test before').not.toBe('');
+	const stopped = 'stopped when the run ended, as of an earlier event';
+	await page.route('**/orkstack.v1.RunService/GetRun', async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as {
+			run?: { id?: string; error?: Record<string, unknown>; lastFailure?: unknown; taskRuns?: Record<string, unknown>[] };
+		};
+		if (body.run?.id === endedRun) {
+			body.run.error = { ...(body.run.error ?? {}), cause: { code: 'RUN_STATE_UNWRITABLE', message: 'write snapshot for event 7: the object store refused the write' } };
+			body.run.lastFailure = { code: 'TASK_STOPPED_BY_RUN_TIMEOUT', message: 'the run timed out' };
+			for (const row of body.run.taskRuns ?? []) {
+				if (row.taskId === 'soak') {
+					row.status = 'STATUS_RUNNING';
+					delete row.error;
+					row.pendingReason = stopped;
+				}
+			}
+		}
+		await route.fulfill({ response, json: body });
+	});
+	await page.routeWebSocket(
+		(url) => url.pathname === `/ws/runs/${endedRun}`,
+		(ws) => ws.close({ code: 1011, reason: 'this read stands for a run whose events end earlier' })
+	);
+	try {
+		await page.goto(`${UI}/runs/${endedRun}?ns=${NS}`);
+		await expect(page.getByTestId('run-status')).toHaveText('Failed');
+		// The row keeps the status it last recorded, and says it stopped, not that it waits.
+		await expect(page.getByTestId('task-soak-status')).toHaveText('Running');
+		await expect(page.getByTestId('task-soak-pending-reason')).toHaveText(stopped);
+		await expect(page.getByTestId('run-error-cause')).toContainText('Cause');
+		await expect(page.getByTestId('run-error-cause')).toContainText('RUN_STATE_UNWRITABLE');
+		await expect(page.getByTestId('run-last-failure')).toContainText('Last failure');
+		await expect(page.getByTestId('run-last-failure')).toContainText('TASK_STOPPED_BY_RUN_TIMEOUT');
+		await shot(page, 'screenshot-ended-without-ending.png');
+		note(`run ${endedRun}, read as one whose last state could not be stored: the row, the cause and the last failure`);
+	} finally {
+		await page.unroute('**/orkstack.v1.RunService/GetRun');
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+	}
 });
 
 test('the editor refuses an integer timeout', async ({ page }) => {

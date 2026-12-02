@@ -68,7 +68,7 @@ func (s *Service) refuseOpenChildren(ctx context.Context, base *resumeBase) erro
 	var since time.Time              // when the longest-open of them started
 	composing := map[string]string{} // child run id → its composed task
 	if base.start.Plan.Identity != nil {
-		forceCanceled := base.planInput(nil).Class == engine.ResumeBaseForceCanceled
+		forceCanceled := base.planInput(nil).Class.Unfinished()
 		for _, row := range base.run.GetTaskRuns() {
 			c := base.start.Plan.Children[row.GetTaskId()]
 			if c != nil && c.RunID != "" && engine.ComposedOnRecordCandidate(row, forceCanceled) {

@@ -57,18 +57,20 @@ func listMethods(t *testing.T) map[string]protoreflect.MethodDescriptor {
 // "Filtering lists"): child listings of one parent, a computed report, and
 // a handful of names from one setting.
 var exempt = map[string]string{
-	"ListOrkflowVersions":      "a child listing of one Orkflow",
-	"ListOrkflowCallers":       "a computed report about one Orkflow",
-	"ListRunArtifacts":         "a child listing of one run",
-	"ListTaskAttempts":         "a child listing of one run",
-	"ListTelemetrySinks":       "a handful of names from one setting",
-	"ListPermissions":          "the closed catalogue, compiled in",
-	"ListSignins":              "a child listing of one principal",
-	"ListAccessRevisions":      "a child listing of one document",
-	"ListSigningKeys":          "the keys of one document, bounded at 1024",
-	"ListIssuedTokens":         "a child listing of one run",
-	"ListRecordedResults":      "a child listing of one run",
-	"ListEventSourceHandovers": "a computed report over the deployment's sources",
+	"ListOrkflowVersions":            "a child listing of one Orkflow",
+	"ListOrkflowCallers":             "a computed report about one Orkflow",
+	"ListRunArtifacts":               "a child listing of one run",
+	"ListTaskAttempts":               "a child listing of one run",
+	"ListTelemetrySinks":             "a handful of names from one setting",
+	"ListPermissions":                "the closed catalogue, compiled in",
+	"ListSignins":                    "a child listing of one principal",
+	"ListAccessRevisions":            "a child listing of one document",
+	"ListSigningKeys":                "the keys of one document, bounded at 1024",
+	"ListIssuedTokens":               "a child listing of one run",
+	"ListRecordedResults":            "a child listing of one run",
+	"ListEventSourceHandovers":       "a computed report over the deployment's sources",
+	"ListProviders":                  "a computed report of the fleet, which one pool narrows",
+	"ListNamespaceIdentityRevisions": "a child listing of one namespace's policy",
 }
 
 func TestSpec_EveryListRequestDeclaresItsFilters(t *testing.T) {

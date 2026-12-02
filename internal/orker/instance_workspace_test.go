@@ -3,6 +3,7 @@ package orker
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestServiceWorkspace(t *testing.T) {
 	if name != "evs-0123456789abcdef-1-7-2" {
 		t.Errorf("a start's name is %q", name)
 	}
-	w, f := a.newServiceWorkspace(name, contextOf(t, spec), spec)
+	w, f := a.newServiceWorkspace(name, contextOf(t, spec), spec, nil)
 	if f != nil {
 		t.Fatal(f)
 	}
@@ -73,7 +74,7 @@ func TestServiceWorkspace(t *testing.T) {
 	must.OK(t, (*serviceWorkspace)(nil).remove())
 
 	spec.With = nil
-	w, f = a.newServiceWorkspace(name, contextOf(t, spec), spec)
+	w, f = a.newServiceWorkspace(name, contextOf(t, spec), spec, nil)
 	if f != nil {
 		t.Fatal(f)
 	}
@@ -81,7 +82,7 @@ func TestServiceWorkspace(t *testing.T) {
 		t.Errorf("no configuration is %q", raw)
 	}
 	// Another start of the same name is never made over this one, nor removes it.
-	if _, f := a.newServiceWorkspace(name, contextOf(t, spec), spec); f == nil || f.Reason != "SERVICE_HOST_STALLED" {
+	if _, f := a.newServiceWorkspace(name, contextOf(t, spec), spec, nil); f == nil || f.Reason != "SERVICE_HOST_STALLED" {
 		t.Errorf("a second start of one name: %v", f)
 	}
 	if _, err := os.Stat(filepath.Join(own, name, "input/config.json")); err != nil {
@@ -123,7 +124,7 @@ func TestServiceWorkspace_Fails(t *testing.T) {
 			if name == "a start named by a path" {
 				start = "../one"
 			}
-			w, f := a.newServiceWorkspace(start, contextOf(t, spec), spec)
+			w, f := a.newServiceWorkspace(start, contextOf(t, spec), spec, nil)
 			if w != nil || f == nil || f.Reason != tc.reason || f.Cause != tc.cause {
 				t.Fatalf("%+v, %+v; want %s", w, f, tc.reason)
 			}
@@ -134,5 +135,35 @@ func TestServiceWorkspace_Fails(t *testing.T) {
 				t.Errorf("left behind: %v", err)
 			}
 		})
+	}
+}
+
+// TestServiceWorkspace_ASecretReadThroughAGrant: a secret read through a
+// grant is written as the login read it, and never resolved from this
+// Orker's own sources; one with no value read through its grant fails the
+// start before anything is written.
+func TestServiceWorkspace_ASecretReadThroughAGrant(t *testing.T) {
+	t.Setenv("DB", "from-the-orkers-own-env")
+	a, spec, own := workspaceRig(t)
+	spec.Secrets = []eventsources.SpecSecret{{Name: "db-url", Source: "env:DB", Grant: "db"}}
+	name := instanceName("evs-0123456789abcdef", 1, 7, 3)
+	granted := &instanceGrants{secrets: []secretValue{{name: "db-url", value: []byte("through-the-grant")}},
+		masked: []secretValue{{name: "secret/db-url/also", value: []byte("dGhyb3VnaC10aGUtZ3JhbnQ=")}}}
+	w, f := a.newServiceWorkspace(name, contextOf(t, spec), spec, granted)
+	if f != nil {
+		t.Fatal(f)
+	}
+	if !slices.ContainsFunc(w.secrets, func(v secretValue) bool { return string(v.value) == "dGhyb3VnaC10aGUtZ3JhbnQ=" }) {
+		t.Fatalf("the workspace's secrets to mask = %+v, want the login's other forms too", w.secrets)
+	}
+	if raw, err := os.ReadFile(filepath.Join(own, name, "input/secrets/db-url")); err != nil || string(raw) != "through-the-grant" {
+		t.Fatalf("db-url = %q, %v", raw, err)
+	}
+	must.OK(t, w.remove())
+	if _, f := a.newServiceWorkspace(name, contextOf(t, spec), spec, nil); f == nil || f.Reason != eventsources.ReasonSecretUnresolved {
+		t.Fatalf("no value read through the grant: %v", f)
+	}
+	if _, err := os.Stat(filepath.Join(own, name)); !os.IsNotExist(err) {
+		t.Fatalf("a failed start left %v", err)
 	}
 }

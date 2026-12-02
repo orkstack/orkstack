@@ -39,6 +39,9 @@ type GateLine struct {
 	Present bool
 	Holders int
 	Queued  int
+	// QueuedReplace is how many of the queued entries arrived with replace:
+	// those a replace arrival removes before it joins the line (§6.2).
+	QueuedReplace int
 
 	// What GetRun reads to say where a queued run stands (LiveQueued):
 	// the line in order, run-level and task-level entries alike; the runs
@@ -248,9 +251,16 @@ func (r *TemporalConcurrencyReader) GateLine(ctx context.Context, gateID string)
 // gateLineOf reads a gate's state as GateLine.
 func gateLineOf(g gateState) GateLine {
 	line := GateLine{Present: true, Holders: len(g.Holders), Queued: len(g.Queue)}
+	// The line's order: the superseding group first (§6.1), each part by
+	// arrival, then the gate's sequence.
 	queue := slices.Clone(g.Queue)
 	slices.SortStableFunc(queue, func(a, b gateEntry) int {
 		switch {
+		case a.Superseding != b.Superseding:
+			if a.Superseding {
+				return -1
+			}
+			return 1
 		case a.before(b.ArrivedAt, b.Seq):
 			return -1
 		case b.before(a.ArrivedAt, a.Seq):
@@ -260,6 +270,9 @@ func gateLineOf(g gateState) GateLine {
 	})
 	for _, e := range queue {
 		line.Line = append(line.Line, GateLineEntry{Run: e.Run, RunLevel: e.TaskIx == gateRunLevel})
+		if e.Strategy == gateStrategyReplace {
+			line.QueuedReplace++
+		}
 	}
 	// A run holds as many entries as it has slots of the key (its own and
 	// its tasks'); it is named once, where it was first granted.

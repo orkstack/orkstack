@@ -51,6 +51,7 @@ func newEventSourceCommand(g *globalFlags) *cobra.Command {
 		newEventSourceResumeCommand(g),
 		newEventSourceRestartCommand(g),
 		newEventSourceReceiptsCommand(g),
+		newEventSourceTokensCommand(g),
 		newEventSourceLogsCommand(g),
 		newEventSourceDeleteCommand(g),
 		newEventSourceEvaluateCommand(g),
@@ -474,6 +475,16 @@ func renderSource(out io.Writer, src *orkstackv1.EventSource, st *orkstackv1.Eve
 		fmt.Fprintln(out, "At-most-once: a message this source does not accept is lost.")
 	}
 	return renderSourceStatus(out, st)
+}
+
+// binderLabel is a binder as a person reads it: who, and whether OrkStack
+// verified them or only recorded what a gateway asserted. No binder is a
+// dash, with no note.
+func binderLabel(by string, verified bool) string {
+	if by == "" {
+		return "-"
+	}
+	return terminalSafe(by) + verifiedNote(verified)
 }
 
 func verifiedNote(verified bool) string {

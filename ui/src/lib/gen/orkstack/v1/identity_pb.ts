@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/identity.proto.
  */
 export const file_orkstack_v1_identity: GenFile = /*@__PURE__*/
-  fileDesc("ChpvcmtzdGFjay92MS9pZGVudGl0eS5wcm90bxILb3Jrc3RhY2sudjEisgMKClNpZ25pbmdLZXkSDgoGa2V5X2lkGAEgASgJEhEKCWFsZ29yaXRobRgCIAEoCRIRCglwdWJsaXNoZWQYAyABKAgSMAoMcHVibGlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxwdWJsaXNoZWRfYnkYBSABKAkSMAoMYWN0aXZhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXRpcmVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpyZXRpcmVkX2J5GAggASgJEhEKCWhlbGRfaGVyZRgJIAEoCBIOCgZhY3RpdmUYCiABKAgSFwoPaW5hY3RpdmVfcmVhc29uGAsgASgJEi4KB2hvbGRlcnMYDCADKAsyHS5vcmtzdGFjay52MS5TaWduaW5nS2V5SG9sZGVyEg4KBnVuaGVsZBgNIAEoCBI0ChBjb21wcm9taXNlZF9mcm9tGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJiChBTaWduaW5nS2V5SG9sZGVyEg4KBmVuZ2luZRgBIAEoCRIwCgxjb25maXJtZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGxpdmUYAyABKAhCqQEKD2NvbS5vcmtzdGFjay52MUINSWRlbnRpdHlQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChpvcmtzdGFjay92MS9pZGVudGl0eS5wcm90bxILb3Jrc3RhY2sudjEiwwMKClNpZ25pbmdLZXkSDgoGa2V5X2lkGAEgASgJEhEKCWFsZ29yaXRobRgCIAEoCRIRCglwdWJsaXNoZWQYAyABKAgSMAoMcHVibGlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxwdWJsaXNoZWRfYnkYBSABKAkSMAoMYWN0aXZhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXRpcmVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpyZXRpcmVkX2J5GAggASgJEhEKCWhlbGRfaGVyZRgJIAEoCBIOCgZhY3RpdmUYCiABKAgSFwoPaW5hY3RpdmVfcmVhc29uGAsgASgJEi4KB2hvbGRlcnMYDCADKAsyHS5vcmtzdGFjay52MS5TaWduaW5nS2V5SG9sZGVyEg4KBnVuaGVsZBgNIAEoCBI0ChBjb21wcm9taXNlZF9mcm9tGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdzaWduaW5nGA8gASgIImIKEFNpZ25pbmdLZXlIb2xkZXISDgoGZW5naW5lGAEgASgJEjAKDGNvbmZpcm1lZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEbGl2ZRgDIAEoCEKpAQoPY29tLm9ya3N0YWNrLnYxQg1JZGVudGl0eVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * SigningKey is one signing key as the engine that answers sees it.
@@ -81,8 +81,9 @@ export type SigningKey = Message<"orkstack.v1.SigningKey"> & {
   heldHere: boolean;
 
   /**
-   * active says this engine would sign with it now; inactive_reason says
-   * why not.
+   * active says the key is eligible to sign on this engine: published, not
+   * retired and activated, and its engine holds it; inactive_reason says why
+   * not. Several keys may be active at once; signing says which one signs.
    *
    * @generated from field: bool active = 10;
    */
@@ -116,6 +117,17 @@ export type SigningKey = Message<"orkstack.v1.SigningKey"> & {
    * @generated from field: google.protobuf.Timestamp compromised_from = 14;
    */
   compromisedFrom?: Timestamp | undefined;
+
+  /**
+   * signing is true for exactly the key this engine signs a task's token
+   * with at the moment of the answer: the first active key in its
+   * identity.signing.key_files order, while its copy of the published keys
+   * is fresh. It is false for every key when the engine can sign with none.
+   * It is per engine: during a rotation it may differ between engines.
+   *
+   * @generated from field: bool signing = 15;
+   */
+  signing: boolean;
 };
 
 /**

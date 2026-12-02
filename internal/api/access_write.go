@@ -355,6 +355,17 @@ func (s *Service) pinOnce(ctx context.Context, scope string) func() (string, err
 	}
 }
 
+// refuseAttested refuses a written binding that says attested: an attested
+// binding is an auth.orkers entry's (attested:), never the document's, and a
+// write that asked for one must not be stored without it.
+func refuseAttested(b *orkstackv1.Binding) error {
+	if b.GetAttested() == "" {
+		return nil
+	}
+	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
+		"binding %q: attested is output only: an Orker binding that requires an attestor is an auth.orkers entry that says attested", b.GetName()))
+}
+
 // storedBinding is the binding as a write stores it: output-only fields
 // cleared, the pin held as it was.
 func storedBinding(b *orkstackv1.Binding) *orkstackv1.Binding {
@@ -362,6 +373,7 @@ func storedBinding(b *orkstackv1.Binding) *orkstackv1.Binding {
 	out.Pin = orkstackv1.BindingPin_BINDING_PIN_UNSPECIFIED
 	out.PinnedAt = nil
 	out.FromConfiguration = false
+	out.Attested = "" // refuseAttested has refused a write that sets it; cleared all the same
 	return out
 }
 
@@ -382,6 +394,9 @@ func (h accessHandler) CreateBinding(ctx context.Context, req *connect.Request[o
 	in := req.Msg.GetBinding()
 	if in == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("binding is required"))
+	}
+	if err := refuseAttested(in); err != nil {
+		return nil, err
 	}
 	b := storedBinding(in)
 	b.ScopeId = ""
@@ -424,6 +439,9 @@ func (h accessHandler) UpdateBinding(ctx context.Context, req *connect.Request[o
 	if repin && !pinsByIncarnation(in.GetScope()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
 			"a binding at %s is not pinned: only one at a namespace or an Orkflow is", in.GetScope()))
+	}
+	if err := refuseAttested(in); err != nil {
+		return nil, err
 	}
 	b := storedBinding(in)
 	pin := h.svc.pinOnce(ctx, b.GetScope())
