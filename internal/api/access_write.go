@@ -363,7 +363,7 @@ func refuseAttested(b *orkstackv1.Binding) error {
 		return nil
 	}
 	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
-		"binding %q: attested is output only: an Orker binding that requires an attestor is an auth.orkers entry with attested:", b.GetName()))
+		"binding %q: attested is output only: an Orker binding that requires an attestor is an auth.orkers entry that says attested", b.GetName()))
 }
 
 // storedBinding is the binding as a write stores it: output-only fields
