@@ -541,7 +541,9 @@ export type NamespaceIdentity = Message<"orkstack.v1.NamespaceIdentity"> & {
   /**
    * attempts_extra_max is the deployment's bound on attempts_extra (its
    * identity.attempts.max_extra setting), answered with the namespace's own
-   * allowance. Output only.
+   * allowance. Output only, and only where identity is answered: by
+   * GetNamespace and by an UpdateNamespace that changes the policy, never by
+   * ListNamespaces, CreateNamespace or an update of the document alone.
    *
    * @generated from field: int32 attempts_extra_max = 8;
    */

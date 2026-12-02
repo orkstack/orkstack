@@ -660,7 +660,9 @@ type NamespaceIdentity struct {
 	NamespaceId string `protobuf:"bytes,6,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
 	// attempts_extra_max is the deployment's bound on attempts_extra (its
 	// identity.attempts.max_extra setting), answered with the namespace's own
-	// allowance. Output only.
+	// allowance. Output only, and only where identity is answered: by
+	// GetNamespace and by an UpdateNamespace that changes the policy, never by
+	// ListNamespaces, CreateNamespace or an update of the document alone.
 	AttemptsExtraMax int32 `protobuf:"varint,8,opt,name=attempts_extra_max,json=attemptsExtraMax,proto3" json:"attempts_extra_max,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
