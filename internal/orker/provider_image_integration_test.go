@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/orkstack/orkstack/internal/orker/servicehost"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/provider/image"
+	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/testsupport/localcatalog"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
@@ -465,8 +468,8 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 // answer is TestSession_NoAnswerIsRepeatedOnlyForAnIdempotentImage; the
 // attempt failing PROVIDER_CONTRACT_VIOLATION once is
 // TestEngine_AContractViolationAtSetupEndsTheAttemptOnce; a helper left by an
-// Orker that died is removed at its next boot by TestBoot_ReapsItsOwnStateVolumes
-// and the boot's container reap, not yet against a real runtime here.
+// Orker that was killed is removed at its next boot, on a real runtime, by
+// TestIntegration_ProviderImage_AKilledOrkersHelpersGoAtItsNextBoot.
 func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	requireDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
@@ -531,5 +534,164 @@ func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	// the close), did exist.
 	if state, answer, _ := watch.counts(ctx, owner); state != len(cases) || answer != 2*len(cases) {
 		t.Fatalf("holders created: %d of state, %d of answers; want %d and %d", state, answer, len(cases), 2*len(cases))
+	}
+}
+
+// heldProviderVar names the spec of a child role: an Orker in this test
+// binary that logs in to a provider image and is mid-operation when the test
+// SIGKILLs it, so no Close and no undo of the operation runs.
+const heldProviderVar = "ORK_TEST_HELD_PROVIDER"
+
+// heldProviderSpec is what the child is given.
+type heldProviderSpec struct {
+	OrkerID  string `json:"orker_id"`
+	WorkRoot string `json:"work_root"`
+	Storage  string `json:"storage"`
+	Uses     string `json:"uses"`
+}
+
+// runHeldProvider is the child: it declares the fixture in its hanging mode,
+// logs in (a state volume and its holder) and asks a secret it never
+// answers (an answer volume, its holder and the operation's container),
+// and waits there to be killed.
+func runHeldProvider(path string) int {
+	fail := func(what string, err error) int {
+		fmt.Fprintf(os.Stderr, "held provider: %s: %v\n", what, err)
+		return 1
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return fail("read the spec", err)
+	}
+	var spec heldProviderSpec
+	if err := json.Unmarshal(body, &spec); err != nil {
+		return fail("decode the spec", err)
+	}
+	doc := "providers:\n  fixture:\n    type: image\n    uses: " + spec.Uses + "\n    audience: fixture\n    network: none\n    timeout: 5m\n" +
+		"    with:\n      secrets:\n        app:\n          db: pw\n      mode: hang\n"
+	set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+	if err != nil {
+		return fail("declare the fixture", err)
+	}
+	p, _ := set.ByName("fixture")
+	ip := p.(*image.Provider)
+	host := orker.NewImageProviderHostAt(orker.NewDockerRuntime(), spec.OrkerID, spec.WorkRoot, spec.Storage)
+	if err := host.BindProviders(ip); err != nil {
+		return fail("bind", err)
+	}
+	ctx := context.Background()
+	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jccrash", TaskID: "t", Attempt: 1}
+	s, err := ip.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
+	if err != nil {
+		return fail("log in", err)
+	}
+	ref, err := ip.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "db"})
+	if err != nil {
+		return fail("parse", err)
+	}
+	_, err = s.Secret(ctx, ref)
+	return fail("the hanging secret returned before the kill", err)
+}
+
+// held lists, by kind, the holders running for owner (by the volume each
+// holds) and the volumes carrying its label.
+func held(ctx context.Context, t *testing.T, owner string) (stateHolders, answerHolders, others, volumes int) {
+	t.Helper()
+	cli := containerCLI(t)
+	out, err := exec.CommandContext(ctx, cli, "ps", "--filter", "label=ork.orker="+owner,
+		"--format", `{{.Label "`+orker.StateHolderLabel+`"}}|`).CombinedOutput()
+	must.OKf(t, err, "the runtime's containers: %s", out)
+	for _, line := range strings.Fields(string(out)) {
+		switch v := strings.TrimSuffix(line, "|"); {
+		case strings.HasPrefix(v, "ork-state-"):
+			stateHolders++
+		case strings.HasPrefix(v, "ork-answer-"):
+			answerHolders++
+		default:
+			others++
+		}
+	}
+	out, err = exec.CommandContext(ctx, cli, "volume", "ls", "-q", "--filter", "label=ork.orker="+owner).CombinedOutput()
+	must.OKf(t, err, "the runtime's volumes: %s", out)
+	return stateHolders, answerHolders, others, len(strings.Fields(string(out)))
+}
+
+// TestIntegration_ProviderImage_AKilledOrkersHelpersGoAtItsNextBoot is
+// AGENTS.md §11's "no helper container outlives its Orker's next boot" on a
+// real runtime: an Orker killed (SIGKILL: no Close, no undo) while logged in
+// to a provider image and mid-operation leaves its state volume and holder,
+// the operation's answer volume and holder and its container; the next boot
+// of an Orker with the same id removes them all. (control: each of them was
+// running, and still there after the kill, before that boot.)
+func TestIntegration_ProviderImage_AKilledOrkersHelpersGoAtItsNextBoot(t *testing.T) {
+	requireDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	owner := proof.OrkerID("pvdcrash")
+	uses := providerFixture(ctx, t, owner)
+	rt := orker.NewDockerRuntime()
+	_, err := rt.Pull(ctx, orker.BindProbeImage)
+	must.OKf(t, err, "pull %s", orker.BindProbeImage)
+	workRoot := removalWorkRoot(t, "pvdcrash")
+	body, err := stablejson.Marshal(heldProviderSpec{OrkerID: owner, WorkRoot: workRoot, Storage: t.TempDir(), Uses: uses})
+	must.OK(t, err)
+	specPath := filepath.Join(t.TempDir(), "held-provider.json")
+	must.OK(t, os.WriteFile(specPath, body, 0o600))
+	exe, err := os.Executable()
+	must.OK(t, err)
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), heldProviderVar+"="+specPath)
+	output := &boundedOutput{}
+	cmd.Stdout, cmd.Stderr = output, output
+	must.OKf(t, cmd.Start(), "start the Orker")
+	exited := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(exited) }()
+	var once sync.Once
+	kill := func() {
+		once.Do(func() {
+			_ = cmd.Process.Signal(syscall.SIGKILL)
+			<-exited
+		})
+	}
+	t.Cleanup(kill)
+	// Whatever the test leaves, a later run's boot would not reap: it is
+	// removed by hand only once the test has judged.
+	t.Cleanup(func() {
+		for _, what := range leftBehind(context.WithoutCancel(ctx), t, owner) {
+			kind, id, _ := strings.Cut(what, " ")
+			switch kind {
+			case "ps":
+				_ = exec.Command(containerCLI(t), "rm", "-f", id).Run()
+			case "volume":
+				_ = exec.Command(containerCLI(t), "volume", "rm", id).Run()
+			}
+		}
+	})
+
+	// The control: the login's holder, the operation's holder and its
+	// container all run, and two volumes carry the Orker's label.
+	wait, stop := context.WithTimeout(ctx, 2*time.Minute)
+	defer stop()
+	for {
+		s, a, o, v := held(wait, t, owner)
+		if s == 1 && a == 1 && o >= 1 && v == 2 {
+			break
+		}
+		select {
+		case <-exited:
+			t.Fatalf("the Orker exited before its operation was in flight: %s", output.String())
+		case <-wait.Done():
+			t.Fatalf("the operation was never in flight (%d state holders, %d answer holders, %d others, %d volumes): %s", s, a, o, v, output.String())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	kill()
+	if left := leftBehind(ctx, t, owner); len(left) < 5 {
+		t.Fatalf("the kill left %v; want both holders, the operation's container and both volumes", left)
+	}
+
+	_, logged := bootLogged(ctx, t, owner, workRoot)
+	if left := leftBehind(ctx, t, owner); len(left) != 0 {
+		t.Fatalf("the killed Orker's helpers survived the next boot: %v\n%s", left, logged)
 	}
 }

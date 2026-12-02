@@ -328,6 +328,16 @@ func OpenStateMount(ctx context.Context, rt *DockerRuntime, orkerID string, byte
 // in storage, fit to host as a clean reach probe would leave it.
 type ImageProviderHost struct{ a *Activities }
 
+// NewImageProviderHostAt is NewImageProviderHost with its work root given,
+// for a child process that has no test of its own.
+func NewImageProviderHostAt(rt *DockerRuntime, orkerID, workRoot, storage string) *ImageProviderHost {
+	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: workRoot, OrkerID: orkerID})
+	a.services.setStorage(storage)
+	a.services.setAnswerFS(true)
+	a.services.setProbe(servicehost.ProbeResult{Ran: true, Fitness: servicehost.Fitness{Fit: true}}, time.Now())
+	return &ImageProviderHost{a: a}
+}
+
 // NewImageProviderHost is an Orker named orkerID on rt.
 func NewImageProviderHost(t *testing.T, rt *DockerRuntime, orkerID, storage string) *ImageProviderHost {
 	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: t.TempDir(), OrkerID: orkerID})
