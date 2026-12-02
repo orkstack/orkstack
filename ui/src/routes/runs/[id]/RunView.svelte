@@ -2698,7 +2698,7 @@
 	{/snippet}
 	{#snippet receivedFact()}{@render passedArtifacts(run?.inputArtifacts ?? [], 'run-received')}{/snippet}
 	{#snippet returnedFact()}{@render passedArtifacts(run?.outputArtifacts ?? [], 'run-returned')}{/snippet}
-	{#snippet supersededBy()}{#if run?.supersededBy}<a class="link font-mono" data-testid="run-superseded-by-link" href={runHref(run.supersededBy)} aria-label="Run {run.supersededBy}">{shortRunId(run.supersededBy)}</a>{/if}{/snippet}
+	{#snippet supersededBy()}{#if run?.supersededBy}<a class="link font-mono" data-testid="run-superseded-by-link" href={runHref(run.supersededBy)} title={run.supersededBy}>{shortRunId(run.supersededBy)}</a>{/if}{/snippet}
 	{#snippet canceledBy()}{#if run?.canceledBy}<span data-testid="run-canceled-by">by <Principal name={run.canceledBy} verified={run.canceledByVerified} /></span>{/if}{/snippet}
 
 	<header class="rh" data-testid="run-header">
