@@ -385,3 +385,16 @@ func TestArchiveFromHistory_AGapIsBoundedByWhatTheRunNumbered(t *testing.T) {
 		}
 	})
 }
+
+// A keyless run that carried on, with no snapshot in the bucket to number
+// its earlier histories by, is archived saying on its record that they are
+// not in its archive: no gap line can name numbers nothing records.
+func TestArchiveFromHistory_AKeylessContinuedRunWithNoRecordSaysWhatIsMissing(t *testing.T) {
+	f := newSealedArchiveFixture(t, nil, &orkstackv1.RunContinuation{EventSequence: 5}, foreign)
+	f.reader.WithPayloadKeys(f.keys)
+	run, _, gaps, err := f.archived(t, false)
+	must.OKf(t, err, "ArchiveFromHistory")
+	if len(gaps) != 0 || !strings.Contains(run.GetError().GetDetails(), "earlier histories") {
+		t.Fatalf("gaps = %s, error = %v; want the loss said on the run's record", gapsOf(gaps), run.GetError())
+	}
+}

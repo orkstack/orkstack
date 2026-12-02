@@ -162,6 +162,13 @@ func settleRunForArchive(projection *runProjection, st *scanState, status orksta
 			run.Error = cause
 		}
 	}
+	if st.carryLoss != "" {
+		if st.recordLoss == "" {
+			st.recordLoss = st.carryLoss
+		} else {
+			st.recordLoss += "; " + st.carryLoss
+		}
+	}
 	if st.recordLoss == "" {
 		return
 	}

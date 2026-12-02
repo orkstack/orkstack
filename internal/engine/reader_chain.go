@@ -92,6 +92,9 @@ type scanState struct {
 	unreadThrough int64
 	unreadCarry   bool
 	withoutKey    bool
+	// carryLoss says, on the archived record, that earlier histories that
+	// did not open could not be numbered (flushUnread).
+	carryLoss string
 }
 
 // clearUnread forgets the events set aside: they are bounded, or have no

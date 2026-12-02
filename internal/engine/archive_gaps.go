@@ -153,7 +153,11 @@ func (r *TemporalRunReader) flushUnread(ctx context.Context, runID string, st *s
 	}
 	if last <= st.lastSequence {
 		slog.Error("archive: events of a run that do not open hold no number of their own; no gap is recorded for them",
-			"run_id", runID, "reason", st.unread, "set_aside", st.unreadCount)
+			"run_id", runID, "reason", st.unread, "set_aside", st.unreadCount, "carry_unread", st.unreadCarry)
+		if st.unreadCarry {
+			// Nothing numbers its earlier histories: the record says so.
+			st.carryLoss = unreadCarrySentence
+		}
 		st.clearUnread()
 		return nil
 	}
@@ -163,6 +167,10 @@ func (r *TemporalRunReader) flushUnread(ctx context.Context, runID string, st *s
 	st.clearUnread()
 	return nil
 }
+
+// unreadCarrySentence is what a run's archived record says when its earlier
+// histories do not open and nothing in the bucket numbers them.
+const unreadCarrySentence = "its earlier histories do not open under its key, and nothing numbers them, so they are not in its archive"
 
 // logPayloadGap says, once per gap, that a run is archived without events
 // that do not open.
