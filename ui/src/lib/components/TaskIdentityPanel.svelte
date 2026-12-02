@@ -117,7 +117,7 @@
 				{:else if tokens.length === 0 && !tokensError}
 					<p class="mt-2 text-ink-3" data-testid="task-{taskId}-tokens-none">The engine has recorded no token issued to this task.</p>
 				{:else if tokens.length}
-					<div class="mt-2 overflow-x-auto">
+					<div class="mt-2 overflow-x-auto" data-testid="task-{taskId}-tokens-scroll">
 						<table class="register register-stacked register-pairs tokens-reg" data-testid="task-{taskId}-tokens">
 							<thead class="max-sm:sr-only"><tr><th>Issued</th><th>Identity</th><th>Token</th><th>Expires</th><th>Orker</th></tr></thead>
 							<tbody>

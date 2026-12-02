@@ -310,9 +310,13 @@ export interface OrkerIdentity {
  */
 export function orkerIdentity(orker: Orker): OrkerIdentity | null {
 	if (orker.unavailableReason) return null;
+	// An Orker that says it does not serve identity says why; one that says
+	// neither (an older build) is not reported, never "no identity".
 	const serves = orker.identitySupported
 		? { word: 'Serves identity', mark: 'mark-square', detail: '' }
-		: { word: 'No identity', mark: 'mark-tri', detail: orker.identityUnsupportedReason };
+		: orker.identityUnsupportedReason
+			? { word: 'No identity', mark: 'mark-tri', detail: orker.identityUnsupportedReason }
+			: { word: 'Identity not reported', mark: 'mark-hollow', detail: '' };
 	const storage = orker.identityStorage === IdentityStorage.MEMORY ? 'tokens in memory' : orker.identityStorage === IdentityStorage.DISK ? 'tokens on disk' : '';
 	let store: OrkerIdentity['store'];
 	switch (orker.storeScope) {

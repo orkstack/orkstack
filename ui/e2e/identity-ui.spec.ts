@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { browserServerOwner } from './browser-server';
@@ -152,14 +152,15 @@ let approvalRunId = '';
 
 // The spec's own store, whose Orker credential is scoped (scoped-store.ts).
 let store: ScopedStore | undefined;
+// The spec's keys and tokens, removed when it ends.
+let dir = '';
 
 test.beforeAll(async () => {
 	ensureActivityImages();
 	mkdirSync(proof('..'), { recursive: true });
 	if (!(await temporalReachable())) throw new Error(`Temporal is not reachable on ${temporalAddress()}`);
-	if (!(await tcpOpen(9000))) throw new Error('the object store is not reachable on 127.0.0.1:9000');
 	for (const p of [PORT, IDP_PORT]) if (await tcpOpen(p)) throw new Error(`port ${p} already in use`);
-	const dir = mkdtempSync(path.join(os.tmpdir(), 'identity-ui-spec-'));
+	dir = mkdtempSync(path.join(os.tmpdir(), 'identity-ui-spec-'));
 	store = await startScopedStore(BUCKET);
 	const keys = path.join(dir, 'keys');
 	execFileSync(bin('devtoken'), ['init', '-dir', keys], { cwd: repoRoot });
@@ -253,7 +254,8 @@ test.afterAll(async () => {
 	try {
 		if (dexID) execFileSync(bin('dexrun'), ['stop', dexID], { cwd: repoRoot });
 	} finally {
-		if (store) stopScopedStore(store.container);
+		if (store) stopScopedStore(store);
+		if (dir) rmSync(dir, { recursive: true, force: true });
 	}
 });
 
@@ -264,6 +266,11 @@ test('Identity → Issuer shows the issuer, its keys and a subject, and retires 
 	await expect(page.getByTestId('identity-subject-ork')).toContainText('ork:namespace:payments:orkflow:settle:task:upload');
 	await expect(page.getByTestId('identity-keys').locator('[data-stage="signing"]')).toHaveCount(1);
 	expect(keyB, 'a second key the engine holds').not.toBe('');
+	// A key id reads whole: its box is one line high, never folded to a few
+	// characters a line.
+	const kid = page.getByTestId(`identity-key-id-${keyB}`);
+	const kidLines = await kid.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+	expect(kidLines, 'the key id’s height in lines').toBeLessThan(1.5);
 	await expect(page.getByTestId(`identity-key-state-${keyB}`)).toHaveText('Can sign');
 	await expect(page.getByTestId('identity-doc-jwks')).toBeVisible();
 	// The Orker declares no provider: its pool says so rather than nothing.
@@ -336,6 +343,9 @@ test('a run’s task shows its identity, what its attempt was issued, and the to
 	await expect(rows).toHaveCount(1);
 	await expect(rows.first()).toContainText(AUDIENCE);
 	await expect(rows.first()).toContainText(ORKER_ID);
+	// The tokens fit the task's panel: nothing to scroll sideways.
+	const fits = await page.getByTestId('task-mint-tokens-scroll').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+	expect(fits.scroll, `the tokens table is ${fits.scroll}px wide in a ${fits.client}px panel`).toBeLessThanOrEqual(fits.client);
 	await shot(page, 'run-task-identity.png');
 });
 
@@ -355,7 +365,9 @@ test('an approval of a run whose results the engine records reads from the engin
 	await shot(page, 'run-approval-record.png');
 	// mint follows the approval: it starts only once that result is on record.
 	await selectTask(page, 'mint');
-	await expect(page.getByTestId('task-mint-follows')).toContainText('approval');
+	const follows = page.getByTestId('task-mint-follows');
+	await expect(follows).toContainText('Starts once the engine has on record the results of');
+	await expect(follows.getByRole('button', { name: 'approval' })).toBeVisible();
 });
 
 test('a binding pinned to a namespace says to which, and goes stale when the name is made again', async ({ page }) => {
@@ -407,6 +419,8 @@ test('a task refused for a result not on record names that task: this run’s as
 	let upstream = 'approval';
 	await page.route('**/orkstack.v1.RunService/GetRun', async (route) => {
 		const response = await route.fetch();
+		// The UI speaks Connect JSON; a binary answer would make this rewrite meaningless.
+		expect(response.headers()['content-type'] ?? '').toContain('json');
 		const body = (await response.json()) as { run?: { taskRuns?: { taskId: string; unrecordedUpstream?: string }[] } };
 		for (const t of body.run?.taskRuns ?? []) if (t.taskId === 'mint') t.unrecordedUpstream = upstream;
 		await route.fulfill({ response, json: body });

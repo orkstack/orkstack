@@ -304,7 +304,7 @@
 								<td role="cell" data-label="Identity" data-testid="orker-identity-{orker.orkerId}">
 									{#if ident}
 										<span class="flex flex-wrap gap-1">
-											<span class="stamp stamp-sm {ident.serves.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : 'bg-succeeded-bg text-succeeded-fg'} {ident.serves.mark}" data-testid="orker-identity-serves-{orker.orkerId}">{ident.serves.word}</span>
+											<span class="stamp stamp-sm {ident.serves.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : ident.serves.mark === 'mark-square' ? 'bg-succeeded-bg text-succeeded-fg' : 'pill-outline bg-pending-bg text-pending-fg'} {ident.serves.mark}" data-testid="orker-identity-serves-{orker.orkerId}">{ident.serves.word}</span>
 											<span class="stamp stamp-sm {ident.store.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : ident.store.mark === 'mark-square' ? 'bg-succeeded-bg text-succeeded-fg' : 'pill-outline bg-pending-bg text-pending-fg'} {ident.store.mark}" data-testid="orker-identity-store-{orker.orkerId}">{ident.store.word}</span>
 										</span>
 										{#if ident.serves.detail}<small class="ork-sub ork-note">{ident.serves.detail}</small>{/if}

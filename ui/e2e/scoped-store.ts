@@ -15,7 +15,7 @@
 // TestIntegration_TheDocumentedOrkerPolicyHoldsOnSeaweedFS runs the same
 // store in Go.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { browserServerOwner } from './browser-server';
@@ -24,6 +24,8 @@ import { bin, repoRoot, storeEnv, waitFor } from './harness';
 export interface ScopedStore {
 	/** The container, for stopScopedStore. */
 	container: string;
+	/** The directory holding its identity file, which stopScopedStore removes. */
+	dir: string;
 	/** What the spec's engine is started with: the store, its bucket and the administrator's key. */
 	engineEnv: Record<string, string>;
 	/** What the spec's Orker is started with: the store, its bucket and the key the Orker policy scopes. */
@@ -79,23 +81,35 @@ export async function startScopedStore(bucket: string): Promise<ScopedStore> {
 		const port = published.slice(published.lastIndexOf(':') + 1);
 		if (!port) throw new Error(`docker published no port for the scoped store ${container}`);
 		const store = { ...storeEnv(bucket), ORK_S3_ENDPOINT: `http://127.0.0.1:${port}` };
-		await waitFor(`the scoped store ${container} and its bucket ${bucket}`, async () => {
-			execFileSync(bin('bucket-ensure'), [], { cwd: repoRoot, env: { ...process.env, ...store, ...ADMIN_KEY, ORK_BUCKET_ACTION: 'ensure' }, stdio: 'pipe' });
-			return true;
-		}, 90_000);
-		return { container, engineEnv: { ...store, ...ADMIN_KEY }, orkerEnv: { ...store, ...ORKER_KEY } };
+		// The bucket, made by the administrator once the store answers; the last
+		// refusal is kept, so a store that never answers says why.
+		let last = '';
+		try {
+			await waitFor(`the scoped store ${container} and its bucket ${bucket}`, async () => {
+				try {
+					execFileSync(bin('bucket-ensure'), [], { cwd: repoRoot, env: { ...process.env, ...store, ...ADMIN_KEY, ORK_BUCKET_ACTION: 'ensure' }, stdio: 'pipe' });
+					return true;
+				} catch (err) {
+					last = String((err as { stderr?: Buffer }).stderr ?? err);
+					return false;
+				}
+			}, 90_000);
+		} catch (err) {
+			throw new Error(`${err}: the last answer: ${last}`);
+		}
+		return { container, dir, engineEnv: { ...store, ...ADMIN_KEY }, orkerEnv: { ...store, ...ORKER_KEY } };
 	} catch (err) {
-		stopScopedStore(container);
+		stopScopedStore({ container, dir });
 		throw err;
 	}
 }
 
-/** stopScopedStore stops exactly the container startScopedStore started; `--rm` removes it and its data. */
-export function stopScopedStore(container: string): void {
-	if (!container) return;
+/** stopScopedStore stops exactly the container startScopedStore started (`--rm` removes it and its data) and removes its identity file. */
+export function stopScopedStore(store: Pick<ScopedStore, 'container' | 'dir'>): void {
 	try {
-		execFileSync('docker', ['stop', '-t', '2', container], { stdio: 'ignore' });
+		if (store.container) execFileSync('docker', ['stop', '-t', '2', store.container], { stdio: 'ignore' });
 	} catch {
 		// Already gone: the daemon restarted, or a sweep took it.
 	}
+	rmSync(store.dir, { recursive: true, force: true });
 }

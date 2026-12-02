@@ -25,11 +25,14 @@
 	const end = $derived(loaded ? historyEnd(revisions, nextToken) : '');
 
 	async function more() {
+		// One read at a time: a second would ask for the same page again.
+		if (loading) return;
 		loading = true;
 		error = '';
 		try {
 			const res = await namespaceClient(fetch).listNamespaceIdentityRevisions({ namespace, pageToken: nextToken });
-			revisions = [...revisions, ...res.revisions];
+			const have = new Set(revisions.map((r) => r.revision));
+			revisions = [...revisions, ...res.revisions.filter((r) => !have.has(r.revision))];
 			nextToken = res.nextPageToken;
 			loaded = true;
 		} catch (e) {

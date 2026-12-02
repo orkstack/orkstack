@@ -205,7 +205,7 @@
 						{#each data.keys as k (k.keyId)}
 							{@const life = keyLife(k, anySigning)}
 							<tr data-testid="identity-key-{k.keyId}">
-								<td><span class="font-mono break-all">{k.keyId}</span><span class="block text-sm text-ink-3">{k.algorithm}</span></td>
+								<td><span class="key-id font-mono" data-testid="identity-key-id-{k.keyId}">{k.keyId}</span><span class="block text-sm text-ink-3">{k.algorithm}</span></td>
 								<td data-label="State">
 									<span class="stamp stamp-sm {life.mark}" data-testid="identity-key-state-{k.keyId}" data-stage={life.stage}>{life.word}</span>
 									{#if life.detail}<span class="mt-1 block text-sm text-ink-3">{life.detail}</span>{/if}
@@ -373,8 +373,9 @@
 		.keys-reg {
 			min-width: 900px;
 		}
-		.keys-reg td:first-child {
-			min-width: 15rem;
+		/* A key id reads whole on one line; the table scrolls where it must. */
+		.keys-reg .key-id {
+			white-space: nowrap;
 		}
 	}
 	@media (max-width: 639.98px) {

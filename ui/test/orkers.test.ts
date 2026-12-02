@@ -252,6 +252,7 @@ test('orkerIdentity says whether an Orker serves task identity, how far its stor
 	expect(refused?.results).toBe('results of every namespace');
 	const old = orkerIdentity(create(OrkerSchema, { orkerId: 'o' }));
 	expect(old?.store).toEqual({ word: 'Store not checked', mark: 'mark-dotted', detail: '' });
+	expect(old?.serves).toEqual({ word: 'Identity not reported', mark: 'mark-hollow', detail: '' });
 	expect(old?.storage).toBe('');
 	expect(old?.results).toBe('');
 	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', storeScope: StoreScope.UNKNOWN, storeScopeDetail: 'AccessDenied?' }))?.store.word).toBe('Store scope unclear');
