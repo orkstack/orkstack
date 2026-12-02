@@ -53,7 +53,9 @@ export const OPERATE_PAGES: readonly NavPage[] = [
 	{ id: 'image-policy', href: '/admin/image-policy', label: 'Image policy', title: 'Image policy', mode: 'operate', icon: 'shield' },
 	{ id: 'audit', href: '/admin/audit', label: 'Audit', title: 'Audit', mode: 'operate', icon: 'audit' },
 	// Who may do what: its own screens are tabs under it (/admin/access/…).
-	{ id: 'access', href: '/admin/access', label: 'Access', title: 'Access', mode: 'operate', icon: 'shield' }
+	{ id: 'access', href: '/admin/access', label: 'Access', title: 'Access', mode: 'operate', icon: 'shield' },
+	// The task identity issuer and its signing keys (docs/TASK_IDENTITY.md).
+	{ id: 'identity', href: '/admin/identity', label: 'Identity', title: 'Identity', mode: 'operate', icon: 'key' }
 ];
 
 /** Access's screens, one tab each, in the order its tab bar shows them; the

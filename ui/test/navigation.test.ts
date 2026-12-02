@@ -15,6 +15,8 @@ scanTest('every admin page has exactly one Operate entry and a palette command',
 		.filter((rel) => !rel.includes('['))
 		// Access's screens are tabs of its one entry.
 		.filter((rel) => !rel.startsWith('access/') || rel === 'access/+page.svelte')
+		// So are Identity's (Issuer, Providers).
+		.filter((rel) => !rel.startsWith('identity/') || rel === 'identity/+page.svelte')
 		.map((rel) => (rel === '+page.svelte' ? '/admin' : `/admin/${rel.replace(/\/\+page\.svelte$/, '')}`));
 	expect(pages.length).toBe(15);
 	const commands = pageCommands('default');
