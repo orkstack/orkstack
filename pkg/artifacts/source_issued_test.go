@@ -24,7 +24,7 @@ func TestSourceIssuedKey_Shape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "metadata/identity/event-sources/payments/" + testSourceID + "/issued/2-7/00003/20261201T120000.000000005Z-0123456789abcdef.json"
+	want := "metadata/identity/event-sources/payments/" + testSourceID + "/issued/0000000002-0000000000000000007/00003/20261201T120000.000000005Z-0123456789abcdef.json"
 	if key != want {
 		t.Fatalf("key = %s\nwant  %s", key, want)
 	}
@@ -83,7 +83,7 @@ func TestSourceIssued_WriteThenList(t *testing.T) {
 	if err != nil || len(one) != 1 || one[0].Value.Index != 3 {
 		t.Fatalf("one instance = %+v, %v", one, err)
 	}
-	// Instance 2's prefix is not instance 20's.
+	// Instance 2's prefix is not instance 20's, and epoch 10 sorts after 9.
 	twenty := testSourceIssued(base.Add(3 * time.Second))
 	twenty.Index = 20
 	if _, err := s.WriteSourceIssued(ctx, twenty); err != nil {
@@ -92,6 +92,17 @@ func TestSourceIssued_WriteThenList(t *testing.T) {
 	two, _, err := s.ListSourceIssued(ctx, SourceIssuedQuery{Namespace: "payments", EventSourceID: testSourceID, Instance: 2, InstanceSet: true})
 	if err != nil || len(two) != 2 {
 		t.Fatalf("instance 2 = %d rows, %v; want 2", len(two), err)
+	}
+	for _, epoch := range []int64{10, 9} {
+		r := testSourceIssued(base.Add(time.Minute))
+		r.Index, r.Epoch = 5, epoch
+		if _, err := s.WriteSourceIssued(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	five, _, err := s.ListSourceIssued(ctx, SourceIssuedQuery{Namespace: "payments", EventSourceID: testSourceID, Instance: 5, InstanceSet: true})
+	if err != nil || len(five) != 2 || five[0].Value.Epoch != 9 || five[1].Value.Epoch != 10 {
+		t.Fatalf("instance 5 = %+v, %v; want epoch 9 before epoch 10", five, err)
 	}
 }
 

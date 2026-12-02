@@ -192,6 +192,14 @@ ork:namespace:<namespace>:orkflow:<orkflow>:task:<task>:grant:<grant>
 ork:namespace:<namespace>:orkflow:<owner>/<orkflow>:task:<task>
 ```
 
+An event source's instance is named by its source, never by an Orkflow or a
+task ([An event source's instance](#an-event-sources-instance)):
+
+```text
+ork:namespace:<namespace>:event-source:<name>
+ork:namespace:<namespace>:event-source:<name>:grant:<grant>
+```
+
 The third form is a shared Orkflow, named by its owner. A name holds no `:`
 and no `/`, so a subject parses one way. A subject longer than 255 bytes is
 refused, `IDENTITY_SUBJECT_TOO_LONG`, naming the task: when the Orkflow is
@@ -327,8 +335,8 @@ try a trust policy with your own account.
 
 Each namespace has an identity policy: the token audiences its tasks may
 ask for (a trailing `*` matches any rest), its grants (a provider, the
-principal there, the Orkflows that may use it, whether only a current
-version may, and the kinds of start it serves), `identities_current_only`,
+principal there, the Orkflows and the event sources that may use it, whether
+only a current version may, and the kinds of start it serves), `identities_current_only`,
 and `attempts_extra`, how many attempts past a task's own retries may hold
 its identity, at most the deployment's `identity.attempts.max_extra`. The
 API shows it as `Namespace.identity`, beside the namespace's id and, as
@@ -840,6 +848,55 @@ and lifetime. No token is ever recorded. `orkctl run tokens RUN [-t TASK]
 which needs `run.read`). While an attempt runs, `orkctl run inspect` shows
 each identity it holds: when it was last minted and when that expires,
 `FRESH` until then and `EXPIRED` after.
+
+What an event source's instances were issued is recorded beside the source
+the same way, by instance, epoch and attempt. `orkctl event-source tokens
+NAME [--instance N]` lists it, fifty records a page (`ListIssuedTokens` with
+`event_source`, which needs `eventsource.read` at the source's Orkflow).
+
+## An event source's instance
+
+An Orker that hosts an event source's instance asks the same mint for what
+the instance holds, naming the instance and its service spec's digest in
+place of a run's task. The engine answers in this order, and nothing the
+request chooses pauses a source:
+
+1. Each calling Orker's instance mints are held to a token bucket in the
+   replica's memory, and each instance's to a smaller one, before anything
+   is read. A credential that names no Orker is refused
+   `SOURCE_HOST_NOT_PERMITTED` before anything is read.
+2. The held check ([EVENT_SOURCES.md](./EVENT_SOURCES.md#how-its-instances-are-kept)):
+   the Orker holds the instance's attempt, the source is neither deleted,
+   paused nor being deleted, and the Orker holds `eventsource.host` and
+   `identity.token.mint` at the source's pool.
+3. Nothing is given for a save whose revoke is pending.
+4. Each token asked must be in the admission record of the save the attempt
+   was confirmed with, and, where a newer save withdraws at once, in that
+   save's record too. A grant's token may name no audience: the engine
+   answers the provider's.
+5. The save is still allowed: each audience listed, each grant there with
+   its provider and principal and still listing the source and the Orkflow
+   it binds, and the save's writer still holding `eventsource.write` through
+   the binding that let them save. A revocation is relayed to the source's
+   workflow, whose hold-down decides any pause.
+6. The tokens are signed with the instance's claims (`ork_event_source`,
+   `ork_event_source_id`, `ork_instance`, `ork_epoch`, `ork_service_digest`;
+   none of a run's, a task's or an Orkflow's), each living at most
+   `identity.token.instance_max_ttl` (2 hours), and the record of what was
+   issued is written first. The answer names that ceiling and each grant's
+   provider, principal and audience, from the save's record: the Orker logs
+   in through those alone, never through what the spec says of a grant.
+
+Every answer that is not a refusal is `IDENTITY_UNAVAILABLE`, with which of
+a closed set in the `Ork-Held` header and never in the message: `not-held`,
+`tombstoned`, `other-id`, `no-document`, `paused-or-marked`, `unanswered`,
+`revoke-pending`, `request-not-declared` and `record-missing`. The Orker asks
+again within `orker.identity.setup_budget` at an instance's start; only
+`SOURCE_HOST_NOT_PERMITTED` ends a start at once, and an instance is never
+stopped for `IDENTITY_REVOKED`. A source's save still refuses identities,
+credentials and grant secrets, so no instance is issued anything yet, and
+until a source's workflow names its newest save every instance's mint
+answers `record-missing`.
 
 ## Which run a token is for
 

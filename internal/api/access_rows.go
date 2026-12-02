@@ -395,6 +395,15 @@ var eventSourceNamed = resolver{
 	},
 }
 
+// issuedSourceNamed is the stored source a ListIssuedTokens request names
+// by event_source: its Orkflow.
+var issuedSourceNamed = resolver{
+	shallow: inNamespace("namespace").shallow,
+	deep: func(ctx context.Context, s *Service, msg proto.Message) (authz.Resource, error) {
+		return s.storedSourceResource(ctx, strField(msg, "namespace"), strField(msg, "event_source"))
+	},
+}
+
 // storedSourceResource is a stored source's Orkflow; a source that is not
 // there is decided at its namespace, and its handler answers it.
 func (s *Service) storedSourceResource(ctx context.Context, namespace, name string) (authz.Resource, error) {
@@ -917,7 +926,11 @@ var accessRows = map[string]accessRow{
 	// both at the deployment, which no Orker's pool binding holds.
 	orkstackv1connect.IdentityServiceMintAttemptTokensProcedure: {res: deployment, decidedByHandler: true,
 		checks: perms(authz.PermIdentityTokenMint, authz.PermTaskResultCommit)},
-	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {res: runIn("run_id"), checks: perms(authz.PermRunRead), notFound: true},
+	// A run's tokens are read as the run is; a source's instances' as the
+	// source is, at its Orkflow.
+	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {res: runIn("run_id"), notFound: true, checks: []check{
+		{perm: authz.PermRunRead, when: func(m proto.Message) bool { return strField(m, "event_source") == "" }},
+		{perm: authz.PermEventSourceRead, res: &issuedSourceNamed, named: true, when: func(m proto.Message) bool { return strField(m, "event_source") != "" }}}},
 	// AttemptService: an Orker's calls for an attempt it holds. The commit
 	// asks task.result.commit at the pool the run's admission names, which
 	// only its handler reads (attempt_commit.go).

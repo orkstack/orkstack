@@ -51,6 +51,7 @@ func newEventSourceCommand(g *globalFlags) *cobra.Command {
 		newEventSourceResumeCommand(g),
 		newEventSourceRestartCommand(g),
 		newEventSourceReceiptsCommand(g),
+		newEventSourceTokensCommand(g),
 		newEventSourceLogsCommand(g),
 		newEventSourceDeleteCommand(g),
 		newEventSourceEvaluateCommand(g),

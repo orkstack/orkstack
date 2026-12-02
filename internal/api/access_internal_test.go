@@ -150,6 +150,10 @@ func requestFor(t testing.TB, procedure string) proto.Message {
 // generated matrix has one case for each (docs/ACCESS.md, "Where it is
 // enforced").
 var matrixVariants = map[string]map[string]func(proto.Message){
+	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {
+		"a run's":               func(proto.Message) {},
+		"a source's instances'": func(m proto.Message) { m.(*orkstackv1.ListIssuedTokensRequest).EventSource = "orders" },
+	},
 	orkstackv1connect.RunServiceForceCancelRunProcedure: {
 		"run":     func(proto.Message) {},
 		"cascade": func(m proto.Message) { m.(*orkstackv1.ForceCancelRunRequest).Cascade = true },
@@ -1673,7 +1677,7 @@ func TestAuthz_EveryListHasItsRule(t *testing.T) {
 		orkstackv1connect.RunServiceListTaskAttemptsProcedure:                     "one run",
 		orkstackv1connect.RunServiceListRecordedResultsProcedure:                  "one run",
 		orkstackv1connect.RunServiceListRunArtifactsProcedure:                     "one run; artifact kinds by their own permissions",
-		orkstackv1connect.IdentityServiceListIssuedTokensProcedure:                "one run",
+		orkstackv1connect.IdentityServiceListIssuedTokensProcedure:                "one run, or one event source",
 		orkstackv1connect.ConcurrencyServiceListConcurrencyLimitsProcedure:        "the namespace, whole",
 		orkstackv1connect.NamespaceServiceListPoolsProcedure:                      "the namespace, whole",
 		orkstackv1connect.EventSourceServiceListReceiptsProcedure:                 "one event source",
@@ -1759,5 +1763,28 @@ func TestPolicyCache_PolicyAt(t *testing.T) {
 	now = now.Add(time.Minute)
 	if _, _, err = c.PolicyAt(ctx, now); !errors.Is(err, ErrPolicyUnavailable) {
 		t.Fatalf("a read after now with the store down = %v", err)
+	}
+}
+
+// TestAccessRows_IssuedTokensChecks: a run's issued tokens are read with
+// run.read, a source's instances' with eventsource.read, and never the one
+// for the other.
+func TestAccessRows_IssuedTokensChecks(t *testing.T) {
+	procedure := orkstackv1connect.IdentityServiceListIssuedTokensProcedure
+	for variant, want := range map[string][]authz.Permission{
+		"a run's":               {authz.PermRunRead},
+		"a source's instances'": {authz.PermEventSourceRead},
+	} {
+		t.Run(variant, func(t *testing.T) {
+			msg := requestFor(t, procedure)
+			matrixVariants[procedure][variant](msg)
+			var got []authz.Permission
+			for _, c := range applicable(t, newAccessService(t), procedure, msg) {
+				got = append(got, c.perm)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("asked %v, want %v", got, want)
+			}
+		})
 	}
 }

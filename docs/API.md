@@ -3067,6 +3067,8 @@ IssuedTokenRecord is what one granted mint issued.
 | `orker_id` | `string` | orker_id is the Orker its credential names. |
 | `issued_at` | `google.protobuf.Timestamp` |  |
 | `tokens` | repeated [`IssuedTokenEntry`](#issuedtokenentry) |  |
+| `instance` | optional `int32` | instance is the event source instance the tokens were issued to; set only on an event source instance's rows, unset on a run's. |
+| `epoch` | `int64` | epoch is that instance's epoch; set only on an event source instance's rows, unset (0) on a run's. |
 
 ### JudgingSpec
 
@@ -3219,6 +3221,8 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | `item` | optional `int32` | item narrows it to one item of task_id. |
 | `page_size` | `int32` | page_size is at most 100; 0 is 50. |
 | `page_token` | `string` |  |
+| `event_source` | `string` | event_source lists what a source's instances were issued instead of a run's attempts: run_id, task_id and item are then unset. Needs eventsource.read on the source's Orkflow. |
+| `instance` | optional `int32` | instance narrows a source's list to one instance, every epoch of it. |
 
 ### ListIssuedTokensResponse
 

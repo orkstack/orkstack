@@ -124,7 +124,12 @@ message ListIssuedTokensRequest {
   // page_size is at most 100; 0 is 50.
   int32 page_size = 5;
   string page_token = 6;
-  reserved 7, 8;
+  // event_source lists what a source's instances were issued instead of a
+  // run's attempts: run_id, task_id and item are then unset. Needs
+  // eventsource.read on the source's Orkflow.
+  string event_source = 7;
+  // instance narrows a source's list to one instance, every epoch of it.
+  optional int32 instance = 8;
 }
 
 message ListIssuedTokensResponse {
@@ -144,6 +149,12 @@ message IssuedTokenRecord {
   string orker_id = 5;
   google.protobuf.Timestamp issued_at = 6;
   repeated IssuedTokenEntry tokens = 7;
+  // instance is the event source instance the tokens were issued to; set
+  // only on an event source instance's rows, unset on a run's.
+  optional int32 instance = 8;
+  // epoch is that instance's epoch; set only on an event source instance's
+  // rows, unset (0) on a run's.
+  int64 epoch = 9;
 }
 
 // IssuedTokenEntry is one issued token's claims.

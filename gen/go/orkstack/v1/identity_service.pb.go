@@ -412,8 +412,14 @@ type ListIssuedTokensRequest struct {
 	// item narrows it to one item of task_id.
 	Item *int32 `protobuf:"varint,4,opt,name=item,proto3,oneof" json:"item,omitempty"`
 	// page_size is at most 100; 0 is 50.
-	PageSize      int32  `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageSize  int32  `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// event_source lists what a source's instances were issued instead of a
+	// run's attempts: run_id, task_id and item are then unset. Needs
+	// eventsource.read on the source's Orkflow.
+	EventSource string `protobuf:"bytes,7,opt,name=event_source,json=eventSource,proto3" json:"event_source,omitempty"`
+	// instance narrows a source's list to one instance, every epoch of it.
+	Instance      *int32 `protobuf:"varint,8,opt,name=instance,proto3,oneof" json:"instance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -490,6 +496,20 @@ func (x *ListIssuedTokensRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListIssuedTokensRequest) GetEventSource() string {
+	if x != nil {
+		return x.EventSource
+	}
+	return ""
+}
+
+func (x *ListIssuedTokensRequest) GetInstance() int32 {
+	if x != nil && x.Instance != nil {
+		return *x.Instance
+	}
+	return 0
+}
+
 type ListIssuedTokensResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Records []*IssuedTokenRecord   `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
@@ -552,9 +572,15 @@ type IssuedTokenRecord struct {
 	// principal is the caller's verified principal.
 	Principal string `protobuf:"bytes,4,opt,name=principal,proto3" json:"principal,omitempty"`
 	// orker_id is the Orker its credential names.
-	OrkerId       string                 `protobuf:"bytes,5,opt,name=orker_id,json=orkerId,proto3" json:"orker_id,omitempty"`
-	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
-	Tokens        []*IssuedTokenEntry    `protobuf:"bytes,7,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	OrkerId  string                 `protobuf:"bytes,5,opt,name=orker_id,json=orkerId,proto3" json:"orker_id,omitempty"`
+	IssuedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	Tokens   []*IssuedTokenEntry    `protobuf:"bytes,7,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	// instance is the event source instance the tokens were issued to; set
+	// only on an event source instance's rows, unset on a run's.
+	Instance *int32 `protobuf:"varint,8,opt,name=instance,proto3,oneof" json:"instance,omitempty"`
+	// epoch is that instance's epoch; set only on an event source instance's
+	// rows, unset (0) on a run's.
+	Epoch         int64 `protobuf:"varint,9,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -636,6 +662,20 @@ func (x *IssuedTokenRecord) GetTokens() []*IssuedTokenEntry {
 		return x.Tokens
 	}
 	return nil
+}
+
+func (x *IssuedTokenRecord) GetInstance() int32 {
+	if x != nil && x.Instance != nil {
+		return *x.Instance
+	}
+	return 0
+}
+
+func (x *IssuedTokenRecord) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
 }
 
 // IssuedTokenEntry is one issued token's claims.
@@ -1451,7 +1491,7 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\x12expires_in_seconds\x18\x04 \x01(\x05R\x10expiresInSeconds\x127\n" +
 	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x12\x10\n" +
 	"\x03jti\x18\x06 \x01(\tR\x03jti\x12\x10\n" +
-	"\x03kid\x18\a \x01(\tR\x03kid\"\xd1\x01\n" +
+	"\x03kid\x18\a \x01(\tR\x03kid\"\x96\x02\n" +
 	"\x17ListIssuedTokensRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1459,11 +1499,14 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\x04item\x18\x04 \x01(\x05H\x00R\x04item\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageTokenB\a\n" +
-	"\x05_itemJ\x04\b\a\x10\bJ\x04\b\b\x10\t\"|\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12!\n" +
+	"\fevent_source\x18\a \x01(\tR\veventSource\x12\x1f\n" +
+	"\binstance\x18\b \x01(\x05H\x01R\binstance\x88\x01\x01B\a\n" +
+	"\x05_itemB\v\n" +
+	"\t_instance\"|\n" +
 	"\x18ListIssuedTokensResponse\x128\n" +
 	"\arecords\x18\x01 \x03(\v2\x1e.orkstack.v1.IssuedTokenRecordR\arecords\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x91\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd5\x02\n" +
 	"\x11IssuedTokenRecord\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x17\n" +
 	"\x04item\x18\x02 \x01(\x05H\x00R\x04item\x88\x01\x01\x12\x18\n" +
@@ -1471,8 +1514,11 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\tprincipal\x18\x04 \x01(\tR\tprincipal\x12\x19\n" +
 	"\borker_id\x18\x05 \x01(\tR\aorkerId\x127\n" +
 	"\tissued_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x125\n" +
-	"\x06tokens\x18\a \x03(\v2\x1d.orkstack.v1.IssuedTokenEntryR\x06tokensB\a\n" +
-	"\x05_item\"\xf4\x01\n" +
+	"\x06tokens\x18\a \x03(\v2\x1d.orkstack.v1.IssuedTokenEntryR\x06tokens\x12\x1f\n" +
+	"\binstance\x18\b \x01(\x05H\x01R\binstance\x88\x01\x01\x12\x14\n" +
+	"\x05epoch\x18\t \x01(\x03R\x05epochB\a\n" +
+	"\x05_itemB\v\n" +
+	"\t_instance\"\xf4\x01\n" +
 	"\x10IssuedTokenEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\baudience\x18\x02 \x01(\tR\baudience\x12\x18\n" +

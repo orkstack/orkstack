@@ -36,7 +36,9 @@ type SourceIssuedRecord struct {
 }
 
 // SourceIssuedRecordKey renders the key of one record:
-// metadata/identity/event-sources/{ns}/{event-source-id}/issued/{index}-{epoch}/{attempt:05}/{stamp}-{id}.json,
+// metadata/identity/event-sources/{ns}/{event-source-id}/issued/{index:010}-{epoch:019}/{attempt:05}/{stamp}-{id}.json,
+// index and epoch zero-padded so key order is instance, epoch, attempt and
+// issue order,
 // the stamp the record's time in UTC to the nanosecond and id 16 lowercase
 // hex digits.
 func SourceIssuedRecordKey(namespace, sourceID string, index int32, epoch int64, attempt int32, at time.Time, id string) (string, error) {
@@ -68,7 +70,7 @@ func sourceIssuedInstancePrefix(namespace, sourceID string, index int32, epoch i
 	if index < 0 || epoch < 0 {
 		return "", fmt.Errorf("artifacts: source issued record key: index %d and epoch %d are not an instance's: %w", index, epoch, ErrInvalidRecordKey)
 	}
-	return fmt.Sprintf("%s%d-%d/", prefix, index, epoch), nil
+	return fmt.Sprintf("%s%010d-%019d/", prefix, index, epoch), nil
 }
 
 func sourceIssuedAttemptPrefix(namespace, sourceID string, index int32, epoch int64, attempt int32) (string, error) {
@@ -142,9 +144,8 @@ func (s *RecordStore) ListSourceIssued(ctx context.Context, q SourceIssuedQuery)
 		if q.Instance < 0 {
 			return nil, "", fmt.Errorf("artifacts: source issued records: instance %d is no instance: %w", q.Instance, ErrInvalidRecordKey)
 		}
-		// Every epoch of the instance: "{index}-", which instance 20's
-		// "20-" does not share with instance 2's.
-		prefix += fmt.Sprintf("%d-", q.Instance)
+		// Every epoch of the instance, its index zero-padded as the key's.
+		prefix += fmt.Sprintf("%010d-", q.Instance)
 	}
 	if q.After != "" && !strings.HasPrefix(q.After, prefix) {
 		return nil, "", fmt.Errorf("artifacts: source issued records: the page does not continue this listing: %w", ErrInvalidRecordKey)
