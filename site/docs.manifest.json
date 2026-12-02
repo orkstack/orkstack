@@ -596,6 +596,16 @@
 					]
 				},
 				{
+					"route": "docs/operate/provider-images",
+					"title": "Add a provider as an image",
+					"description": "Ship a credential or secret provider as an OCI image, and test it with orkctl service test.",
+					"parts": [
+						{
+							"source": "site/content/how-to/provider-images.md"
+						}
+					]
+				},
+				{
 					"route": "docs/operate/audit",
 					"title": "Audit",
 					"description": "Read who changed what: the immutable records of control-plane writes.",

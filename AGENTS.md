@@ -251,6 +251,12 @@ Treat the OCI Activity Contract as a versioned ABI. Do not communicate required
 platform state through environment variables. The stable `idempotencyKey` must
 remain unchanged across retries of one logical activity.
 
+A provider image is a service of the provider profile of the Orker Service
+Contract (§3.4), for an image that issues credentials or reads secrets for
+one attempt: one container an operation, files in, files out and an exit,
+no SDK, the same sandbox. It is public, and a fixture in Bash is held to it
+(`docs/PROVIDER_CONTRACT.md`).
+
 ### 3.1 Files, values, and artifacts
 
 The activity receives its inputs through files and writes its results to files.
@@ -1647,6 +1653,11 @@ bound, a refreshed credential). It gives the image no network unless asked
 to. Keep the Bash, Go and Python fixtures of each profile under
 `test/fixtures/`; the Bash one is mandatory.
 
+For a provider image, `orkctl service test --profile provider` runs each
+operation its interface declares with a token made for the test. The
+provider fixtures live under `test/fixtures/` beside the others, and the
+Bash one is mandatory.
+
 `orkctl task run` runs one task of an Orkflow locally through the same
 dispatcher, renderer and workspace, against a run's recorded bytes or local
 files. It writes nothing to the deployment; a local run is a new logical
@@ -1722,6 +1733,10 @@ includes:
   `PIN_UNAVAILABLE` after the full creation timeout rather than immediately,
   no pin directory is created for it, and the run already holding the slot is
   undisturbed;
+- a provider image that hangs, exits without an answer, or breaks its
+  contract: the attempt waits and asks again, or fails
+  `PROVIDER_CONTRACT_VIOLATION` once; no helper container outlives its
+  Orker's next boot;
 - a Worker Deployment Version rollout while a task pin is open: the pin's
   remaining members must stay on the process that opened it, never move to the
   new version's Orker, and the run's unpinned tasks must keep their own
@@ -2584,6 +2599,7 @@ internal/hostpolicy/   The Host allowlist every listener applies (API and admin)
 internal/held/         The held check for an event source's instance: one function, which
                        the engine's door and the identity mint both call
 images/                First-party OCI activity images and source images; public ABI, no SDK
+internal/provider/     Credential and secret providers: the one interface, the closed registry of types (aws, vault, image), and the host of a provider image
 pkg/artifacts/         Local and S3-compatible artifact storage
 pkg/logstream/         Live task-log line framing and secret masking
 pkg/triggers/          Inbound trigger registry and token hashing
@@ -2688,6 +2704,19 @@ Do not build:
 - a multi-cloud abstraction framework;
 - PostgreSQL, MySQL, Redis, Kafka, NATS, RabbitMQ, Elasticsearch, ZooKeeper,
   etcd, SQLite, or another required durable system.
+
+Credential and secret providers (§6) are not a plugin framework. A
+provider is one of a closed set of types compiled into `ork` and `orker`
+behind one interface (`internal/provider`), or a **provider image**: an
+OCI image the deployment's configuration names by digest, which an Orker
+runs in the activity sandbox, one operation at a time, under the
+provider profile of the Orker Service Contract
+(`docs/PROVIDER_CONTRACT.md`). A deployment
+selects among them by configuration. No code is loaded into `ork` or
+`orker`, no command runs on a host, no network protocol joins an Orker
+and a provider, and nothing registers a third party's provider: a
+provider image is chosen by the operator alone, and a namespace, an
+Orkflow or a task can name none.
 
 A broker is supported by a source image, never by code in `ork` or `orker`:
 neither links a broker's client library. A source image is an OCI image

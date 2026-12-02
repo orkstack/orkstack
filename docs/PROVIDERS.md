@@ -394,6 +394,15 @@ refused, and no login is made again for it
 | 400 or 403 to a login or a credential, 403 to a read | refused |
 | 404 to a secret or a credential, or a field that is not there | `SECRET_NOT_FOUND` |
 
+## The `image` type
+
+A provider image is an OCI image the operator names by digest, which an
+Orker runs one container an operation under the provider profile of the
+Orker Service Contract: how to declare one, what the image reads and writes,
+and how to test it are in [PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md). It
+is still this one compiled-in type: no code is loaded into `ork` or
+`orker`, and a namespace, an Orkflow or a task can name no image.
+
 ## Adding a provider type
 
 A type is compiled in, selected by `type:`, from a set fixed when the binary
@@ -401,4 +410,6 @@ is built: there is no plugin, no command run on the host and no discovery.
 To add one: implement it under `internal/provider/<type>/`, add one line to
 `internal/provider/types/types.go`, give it a `LoginScheme`, name in each bundle's `Secrets` what is certainly secret, give its `Parse` a fuzz target, and pass
 `providertest.Conformance` against the real system it talks to (for
-example LocalStack for AWS, a Vault dev server for Vault).
+example LocalStack for AWS, a Vault dev server for Vault). A provider that
+needs no release of OrkStack is a provider image instead
+([PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md)).

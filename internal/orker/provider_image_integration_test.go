@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -371,5 +372,75 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	// network of its own.
 	if state, answer, networks := made(ctx, t, owner, since); state != 1 || answer != 2 || networks < 2 {
 		t.Fatalf("created: %d state holders, %d answer holders, %d provider networks; want 1, 2 and at least 2", state, answer, networks)
+	}
+}
+
+// TestIntegration_ProviderImage_MisbehavingImage: the Bash fixture that
+// hangs is stopped at its timeout (SERVICE_UNRESPONSIVE), one that exits
+// with no answer is SERVICE_EXITED, one that fails is SERVICE_FAILED, and one
+// that breaks the contract (seq 2) is a contract violation: none is put in
+// place, and nothing of the Orker's is left. (control: the same image in its
+// ordinary mode answers in the same test.)
+func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
+	requireDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	owner := proof.OrkerID("pvdmisbehave")
+	uses := providerFixture(ctx, t, owner)
+	since := time.Now()
+	cases := []struct {
+		mode, code string
+		violation  bool
+	}{
+		{mode: "", code: ""},
+		{mode: "hang", code: "SERVICE_UNRESPONSIVE"},
+		{mode: "no-answer", code: "SERVICE_EXITED"},
+		{mode: "fail", code: "SERVICE_FAILED"},
+		{mode: "bad-seq", code: image.CodeViolation, violation: true},
+	}
+	var providers []*image.Provider
+	for _, c := range cases {
+		with := "secrets:\n  app:\n    db: pw\n"
+		if c.mode != "" {
+			with += "mode: " + c.mode + "\n"
+		}
+		doc := "providers:\n  fixture:\n    type: image\n    uses: " + uses + "\n    audience: fixture\n    network: none\n    timeout: 2s\n    with:\n"
+		for _, line := range strings.Split(strings.TrimRight(with, "\n"), "\n") {
+			doc += "      " + line + "\n"
+		}
+		set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+		must.OKf(t, err, "declare the fixture in mode %q", c.mode)
+		p, _ := set.ByName("fixture")
+		providers = append(providers, p.(*image.Provider))
+	}
+	fixtureHost(ctx, t, owner, providers...)
+	for i, c := range cases {
+		p := providers[i]
+		who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcmis-" + c.mode, TaskID: "t", Attempt: 1}
+		s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
+		must.OKf(t, err, "log in, mode %q", c.mode)
+		ref, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "db"})
+		must.OK(t, err)
+		v, err := s.Secret(ctx, ref)
+		// The image's close misbehaves as its secret did: only the
+		// control's close must answer; every session's state goes either way.
+		closeErr := s.Close(ctx)
+		if c.code == "" {
+			must.OKf(t, closeErr, "close, the ordinary mode")
+			if err != nil || string(v.Bytes) != "pw" {
+				t.Fatalf("the ordinary mode (the control): %q, %v", v.Bytes, err)
+			}
+			continue
+		}
+		var pe *provider.Error
+		if !errors.As(err, &pe) || pe.Code != c.code || errors.Is(err, provider.ErrContractViolation) != c.violation {
+			t.Errorf("mode %q: %v; want code %s, violation %v", c.mode, err, c.code, c.violation)
+		}
+	}
+	// The control of the leftover check: a state holder for each session,
+	// and an answer holder for each of its two operations (the secret and
+	// the close), did exist.
+	if state, answer, _ := made(ctx, t, owner, since); state != len(cases) || answer != 2*len(cases) {
+		t.Fatalf("holders created: %d of state, %d of answers; want %d and %d", state, answer, len(cases), 2*len(cases))
 	}
 }
