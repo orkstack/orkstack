@@ -59,7 +59,8 @@ func TestConcurrencyRun_AForeignSupersedeIsIgnored(t *testing.T) {
 }
 
 // A cancel_oldest holder that a newer run superseded stops its running task
-// and ends CANCELED RUN_SUPERSEDED; its failure handler does not start.
+// and ends CANCELED RUN_SUPERSEDED, whatever ordinal the gate named; its
+// failure handler does not start.
 func TestConcurrencyRun_AHolderSupersededStopsAndStartsNoHandler(t *testing.T) {
 	h := newConcRunHarness(t, granted(1))
 	ran := map[string]int{}
@@ -72,7 +73,7 @@ func TestConcurrencyRun_AHolderSupersededStopsAndStartsNoHandler(t *testing.T) {
 		}).After(time.Hour)
 	h.env.RegisterDelayedCallback(func() {
 		h.env.SignalWorkflow(ConcurrencySupersedeSignal, ConcurrencySupersede{Gate: "ork-conc-test", Run: concRunID, TaskIx: gateRunLevel,
-			SeqBase: 1, Seq: 1, By: "ork-newer", Strategy: gateStrategyCancelOldest})
+			SeqBase: 1, Seq: 1, N: 3, By: "ork-newer", Strategy: gateStrategyCancelOldest})
 	}, time.Minute)
 	wf := concOrkflow()
 	wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: "cleanup", Image: &orkstackv1.ImageRef{Reference: "alpine"}, Needs: []string{"apply"},
