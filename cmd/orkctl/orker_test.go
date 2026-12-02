@@ -608,3 +608,34 @@ func TestOrkerGet_ShowsEachMetadataAddress(t *testing.T) {
 		t.Errorf("an Orker that ran no probe speaks of one:\n%s", off)
 	}
 }
+
+// withInstances is a drain step of a source host that runs n event-source
+// instances.
+func withInstances(step *orkstackv1.DescribeOrkerResult, n int32) *orkstackv1.DescribeOrkerResult {
+	step.ServiceHost = &orkstackv1.ServiceHost{Fit: true, MaxInstances: 4, Instances: n}
+	return step
+}
+
+// A drain ends only once the Orker hosts no event-source instance either:
+// an instance never ends by itself, and the cordon the drain set moves it.
+func TestOrkerDrain_WaitsForEventSourceInstances(t *testing.T) {
+	useFakeDrainClock(t, drainStart, 5*time.Second)
+	f := newOrkerFixture(t, drainFleet(withInstances(drainStep(0, 0, true), 2), withInstances(drainStep(0, 0, true), 1),
+		withInstances(drainStep(0, 0, true), 0)))
+	out := f.run("orker", "drain", "orker-7f3a", "--watch").requireExit(t, exitOK)
+	for _, want := range []string{"0 tasks, 0 pins, 2 event-source instances", "0 tasks, 0 pins, 1 event-source instance\n",
+		"orker-7f3a is drained; it is safe to stop this process."} {
+		if !strings.Contains(out.stdout, want) {
+			t.Fatalf("drain output lacks %q:\n%s", want, out.stdout)
+		}
+	}
+
+	f = newOrkerFixture(t, drainFleet(withInstances(drainStep(0, 0, true), 1)))
+	out = f.run("orker", "drain", "orker-7f3a", "--timeout", "12s").requireExit(t, exitDrainTimedOut)
+	for _, want := range []string{"is NOT drained after 12s: 0 tasks, 0 pins, 1 event-source instance still running",
+		"stopping the process now moves 1 event-source instance to another source host of its pool, where one has room."} {
+		if !strings.Contains(out.stdout, want) {
+			t.Fatalf("timeout output lacks %q:\n%s", want, out.stdout)
+		}
+	}
+}

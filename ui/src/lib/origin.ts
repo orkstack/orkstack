@@ -72,6 +72,12 @@ export function originLinkPath(origin: RunOrigin | undefined, orkflowName: strin
 		case RunOriginKind.RUN_AGAIN:
 		case RunOriginKind.PARENT_RUN:
 			return `/runs/${encodeURIComponent(origin.id)}`;
+		case RunOriginKind.EVENT_SOURCE:
+			// By its name, which the description keeps, and the id that started
+			// the run: a source made since under that name is told apart there.
+			return origin.description
+				? `/admin/event-sources/${encodeURIComponent(origin.description)}?${new URLSearchParams({ id: origin.id })}`
+				: null;
 		default:
 			return null;
 	}
@@ -111,6 +117,16 @@ export function originRoot(origin: RunOrigin | undefined): { orkflow: string; st
 		orkflow: origin && origin.rootRunId !== origin.id ? originOrkflow(origin.rootOrkflow) : '',
 		startedBy: root && originKindSlug(root.kind) ? originLabel(root) : ''
 	};
+}
+
+/**
+ * originEventSource is what a run an event source started is said by: the
+ * source's name and the message's identity, which a publisher chose and which
+ * is text. Null for any other run.
+ */
+export function originEventSource(origin: RunOrigin | undefined): { name: string; message: string } | null {
+	if (origin?.kind !== RunOriginKind.EVENT_SOURCE) return null;
+	return { name: origin.description || origin.id, message: origin.reference };
 }
 
 /** The caption on an unrecorded origin. */

@@ -122,14 +122,20 @@ const recordedRun = "ork-1"
 
 func newRecordedDoor(t *testing.T) *recordedDoor {
 	t.Helper()
-	dir := t.TempDir()
+	return newRecordedDoorIn(t, t.TempDir(), time.Now())
+}
+
+// newRecordedDoorIn is a door over the records under dir, whose own clock
+// reads now: two of them over one dir are two replicas over one store.
+func newRecordedDoorIn(t *testing.T, dir string, now time.Time) *recordedDoor {
+	t.Helper()
 	cfg := artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: dir}
 	store, err := artifacts.NewRecordStore(context.Background(), cfg)
 	must.OK(t, err)
 	values, err := artifacts.NewLocalStore(dir)
 	must.OK(t, err)
 	fast := &artifacts.RecordSpacings{MissConfirm: time.Millisecond, ReaskInitial: time.Millisecond, ReaskMax: 2 * time.Millisecond, AttemptMargin: time.Millisecond}
-	d := &recordedDoor{t: t, dir: dir, records: &faultyRecords{RecordStore: store}, clock: &testClock{now: time.Now()}}
+	d := &recordedDoor{t: t, dir: dir, records: &faultyRecords{RecordStore: store}, clock: &testClock{now: now}}
 	d.awaitFixture = newAwaitFixture(t, func(c *api.Config) {
 		c.ArtifactStore = values
 		c.AwaitRecords, c.AwaitChecks, c.AwaitSpacings = d.records, &identity.FollowsCheck{Store: store, Spacing: fast}, fast
@@ -814,4 +820,48 @@ func TestRecordedDoor_ARepeatAfterTheRunMovedOn(t *testing.T) {
 	applied(d, first.GetValuesSha256())
 	_, err = d.approve(approved, "alice")
 	d.refused(err, connect.CodeFailedPrecondition, "accepts no resolution")
+}
+
+// TestRecordedDoor_TheClockIsTheStores: two doors over one store, their own
+// clocks five minutes either side of the store's, judge a deadline by the
+// store's instant alone, and an answer's time is the store's (proof plan
+// §3.6, "The clock is the store's").
+func TestRecordedDoor_TheClockIsTheStores(t *testing.T) {
+	doors := func(t *testing.T, deadline time.Duration) (behind, ahead *recordedDoor) {
+		dir := t.TempDir()
+		behind = newRecordedDoorIn(t, dir, time.Now().Add(-5*time.Minute))
+		ahead = newRecordedDoorIn(t, dir, time.Now().Add(5*time.Minute))
+		behind.seed(deadline)
+		ahead.seed(deadline)
+		return behind, ahead
+	}
+	t.Run("a deadline the store has not reached is open at the door whose clock has", func(t *testing.T) {
+		behind, ahead := doors(t, 2*time.Minute)
+		before := time.Now()
+		_, err := ahead.approve(approved, "alice")
+		must.OK(t, err)
+		found := ahead.onRecord()
+		if found == nil {
+			t.Fatal("the answer is not on record")
+		}
+		if at := found.AskedAt(); at.Before(before.Add(-2*time.Second)) || at.After(time.Now().Add(2*time.Second)) {
+			t.Fatalf("the record says it was asked at %s, not the store's time %s", at, before)
+		}
+		resp, err := behind.approve(approved, "alice")
+		if err != nil || !resp.GetRepeat() || resp.GetDeadlinePassed() {
+			t.Fatalf("the other door: %v, %v", resp, err)
+		}
+	})
+	t.Run("a deadline the store has passed is passed at the door whose clock has not", func(t *testing.T) {
+		behind, ahead := doors(t, -time.Second)
+		for name, d := range map[string]*recordedDoor{"behind": behind, "ahead": ahead} {
+			_, err := d.approve(approved, "alice")
+			if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "AWAIT_DEADLINE_PASSED") {
+				t.Fatalf("the door %s: %v", name, err)
+			}
+		}
+		if behind.onRecord() != nil {
+			t.Fatal("a late answer was recorded")
+		}
+	})
 }

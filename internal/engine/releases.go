@@ -81,6 +81,9 @@ type ReleaseCluster interface {
 	// on any release or none; ok is false where the cluster does not index
 	// them.
 	RunningIdentityRuns(ctx context.Context) (n int64, ok bool, err error)
+	// ReleaseEventSources counts the event sources whose workflow is pinned
+	// to one release and open.
+	ReleaseEventSources(ctx context.Context, buildID string) (int64, error)
 	// SetRouting makes exactly one cluster call moving from obs.Routing to
 	// want.
 	SetRouting(ctx context.Context, obs ReleaseObservation, want Routing) error
@@ -599,6 +602,18 @@ func (c *TemporalReleaseCluster) RunningIdentityRuns(ctx context.Context) (int64
 		return 0, false, c.fail(ReleaseOpRead, "count the runs that use task identity", "", err)
 	}
 	return n, ok, nil
+}
+
+// ReleaseEventSources delegates to the run reader with this deployment's
+// name.
+func (c *TemporalReleaseCluster) ReleaseEventSources(ctx context.Context, buildID string) (int64, error) {
+	readCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	n, err := c.runs.ReleaseEventSources(readCtx, c.deployment, buildID)
+	if err != nil {
+		return 0, c.fail(ReleaseOpRead, "count the event sources on a release", buildID, err)
+	}
+	return n, nil
 }
 
 // ReleaseResumableRuns delegates to the run reader with this deployment's

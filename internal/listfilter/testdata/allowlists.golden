@@ -110,6 +110,15 @@ Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
 
+== ListReceipts (orkstack.v1.Receipt)
+Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
+  FIELD         OPERATORS   VALUES
+  outcome       = != =a,b   ACCEPTED DUPLICATE FILTERED REJECTED RELEASED DEAD_LETTERED DROPPED
+  message_id    =           text
+  received_at   >= <        RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
+Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
+A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
+
 == ListReleases (orkstack.v1.Release)
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES

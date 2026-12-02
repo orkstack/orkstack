@@ -77,7 +77,14 @@ const (
 	kUnversioned = orkstackv1.ReleaseBlockerKind_RELEASE_BLOCKER_KIND_UNVERSIONED_RUNS
 	kUnverified  = orkstackv1.ReleaseBlockerKind_RELEASE_BLOCKER_KIND_UNVERIFIED
 	kCapability  = orkstackv1.ReleaseBlockerKind_RELEASE_BLOCKER_KIND_CAPABILITY_MISSING
+	kSources     = orkstackv1.ReleaseBlockerKind_RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED
 )
+
+// sourceHost makes row a source host for up to four instances, hosting n.
+func sourceHost(row *orkstackv1.Orker, n int32, fit bool) *orkstackv1.Orker {
+	row.ServiceHost = &orkstackv1.ServiceHost{Fit: fit, MaxInstances: 4, Instances: n}
+	return row
+}
 
 // engineOf is one engine process of build advertising caps.
 func engineOf(id, build string, caps ...string) engine.EnginePresence {
@@ -209,6 +216,22 @@ func judgeCases() []judgeCase {
 			inventory: []*orkstackv1.Orker{pinHost(row("orker-7f3a", "main", "v1")), row("orker-v2a", "main", "v2")},
 			want: []*orkstackv1.ReleaseBlocker{blocker(kPins, "main",
 				`pool "main" hosts pins (orker-7f3a of release v1 is a pin host) and no Orker of release v2 in it hosts pins, so a pin its runs open there would open on another release's Orker. Start one with ORK_BUILD_ID=v2 ORK_ORKER_POOL=main ORK_ORKER_MAX_PINS=1 (or more; set the same value on every Orker of the pool).`)},
+		},
+		{
+			name:   "source host missing",
+			target: "v2",
+			obs:    baseObs(),
+			inventory: []*orkstackv1.Orker{sourceHost(row("orker-7f3a", "main", "v1"), 2, true),
+				sourceHost(row("orker-v2a", "main", "v2"), 0, false)},
+			want: []*orkstackv1.ReleaseBlocker{blocker(kSources, "main",
+				`pool "main" hosts event-source instances (orker-7f3a of release v1 hosts 2) and no fit source host of release v2 in it takes them, so its sources would have nowhere to run. Start one with ORK_BUILD_ID=v2 ORK_ORKER_POOL=main ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES=1 (or more; set the same value on every Orker of the pool).`)},
+		},
+		{
+			name:   "source host present passes",
+			target: "v2",
+			obs:    baseObs(),
+			inventory: []*orkstackv1.Orker{sourceHost(row("orker-7f3a", "main", "v1"), 2, true),
+				sourceHost(row("orker-v2a", "main", "v2"), 0, true)},
 		},
 		{
 			name:   "pin host present passes",

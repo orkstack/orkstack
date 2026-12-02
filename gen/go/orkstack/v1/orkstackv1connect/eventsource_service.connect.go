@@ -51,15 +51,27 @@ const (
 	// EventSourceServiceResumeEventSourceProcedure is the fully-qualified name of the
 	// EventSourceService's ResumeEventSource RPC.
 	EventSourceServiceResumeEventSourceProcedure = "/orkstack.v1.EventSourceService/ResumeEventSource"
+	// EventSourceServiceRestartEventSourceProcedure is the fully-qualified name of the
+	// EventSourceService's RestartEventSource RPC.
+	EventSourceServiceRestartEventSourceProcedure = "/orkstack.v1.EventSourceService/RestartEventSource"
 	// EventSourceServiceDeleteEventSourceProcedure is the fully-qualified name of the
 	// EventSourceService's DeleteEventSource RPC.
 	EventSourceServiceDeleteEventSourceProcedure = "/orkstack.v1.EventSourceService/DeleteEventSource"
 	// EventSourceServiceEvaluateEventSourceMessageProcedure is the fully-qualified name of the
 	// EventSourceService's EvaluateEventSourceMessage RPC.
 	EventSourceServiceEvaluateEventSourceMessageProcedure = "/orkstack.v1.EventSourceService/EvaluateEventSourceMessage"
+	// EventSourceServiceListReceiptsProcedure is the fully-qualified name of the EventSourceService's
+	// ListReceipts RPC.
+	EventSourceServiceListReceiptsProcedure = "/orkstack.v1.EventSourceService/ListReceipts"
+	// EventSourceServiceStreamEventSourceLogsProcedure is the fully-qualified name of the
+	// EventSourceService's StreamEventSourceLogs RPC.
+	EventSourceServiceStreamEventSourceLogsProcedure = "/orkstack.v1.EventSourceService/StreamEventSourceLogs"
 	// EventSourceServiceInspectSourceImageProcedure is the fully-qualified name of the
 	// EventSourceService's InspectSourceImage RPC.
 	EventSourceServiceInspectSourceImageProcedure = "/orkstack.v1.EventSourceService/InspectSourceImage"
+	// EventSourceServiceListEventSourceHandoversProcedure is the fully-qualified name of the
+	// EventSourceService's ListEventSourceHandovers RPC.
+	EventSourceServiceListEventSourceHandoversProcedure = "/orkstack.v1.EventSourceService/ListEventSourceHandovers"
 )
 
 // EventSourceServiceClient is a client for the orkstack.v1.EventSourceService service.
@@ -81,6 +93,12 @@ type EventSourceServiceClient interface {
 	// ResumeEventSource clears a source's pause, after the checks a create
 	// makes other than its quotas. It neither rebinds nor consents.
 	ResumeEventSource(context.Context, *connect.Request[v1.ResumeEventSourceRequest]) (*connect.Response[v1.ResumeEventSourceResponse], error)
+	// RestartEventSource replaces a source's instances one at a time, each
+	// beside the one it replaces, without changing the source: for a rotated
+	// secret, or, with refresh_image, to resolve a reference in uses again.
+	// On a pool with no room for one more instance it waits for room, unless
+	// in_place.
+	RestartEventSource(context.Context, *connect.Request[v1.RestartEventSourceRequest]) (*connect.Response[v1.RestartEventSourceResponse], error)
 	// DeleteEventSource deletes a source, named by its name and, from every
 	// OrkStack client, its id.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
@@ -88,9 +106,20 @@ type EventSourceServiceClient interface {
 	// parse, filter and mapping over a message given in the request, and
 	// says what would happen. It starts nothing and writes nothing.
 	EvaluateEventSourceMessage(context.Context, *connect.Request[v1.EvaluateEventSourceMessageRequest]) (*connect.Response[v1.EvaluateEventSourceMessageResponse], error)
+	// ListReceipts returns one source's receipts, newest first: what was
+	// decided about each message delivery.
+	ListReceipts(context.Context, *connect.Request[v1.ListReceiptsRequest]) (*connect.Response[v1.ListReceiptsResponse], error)
+	// StreamEventSourceLogs streams one instance's stdout or stderr, of one
+	// start, from what was stored, following it when asked.
+	StreamEventSourceLogs(context.Context, *connect.Request[v1.StreamEventSourceLogsRequest]) (*connect.ServerStreamForClient[v1.StreamEventSourceLogsResponse], error)
 	// InspectSourceImage reads what one image declares, or lists the
 	// first-party source images this release ships.
 	InspectSourceImage(context.Context, *connect.Request[v1.InspectSourceImageRequest]) (*connect.Response[v1.InspectSourceImageResponse], error)
+	// ListEventSourceHandovers returns which release each source runs on and,
+	// for one on a release the deployment no longer routes to, or one nothing
+	// can be applied to, what it waits for. Asked for every namespace and
+	// every release, it also returns each pool's room.
+	ListEventSourceHandovers(context.Context, *connect.Request[v1.ListEventSourceHandoversRequest]) (*connect.Response[v1.ListEventSourceHandoversResponse], error)
 }
 
 // NewEventSourceServiceClient constructs a client for the orkstack.v1.EventSourceService service.
@@ -140,6 +169,12 @@ func NewEventSourceServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(eventSourceServiceMethods.ByName("ResumeEventSource")),
 			connect.WithClientOptions(opts...),
 		),
+		restartEventSource: connect.NewClient[v1.RestartEventSourceRequest, v1.RestartEventSourceResponse](
+			httpClient,
+			baseURL+EventSourceServiceRestartEventSourceProcedure,
+			connect.WithSchema(eventSourceServiceMethods.ByName("RestartEventSource")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteEventSource: connect.NewClient[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse](
 			httpClient,
 			baseURL+EventSourceServiceDeleteEventSourceProcedure,
@@ -152,10 +187,28 @@ func NewEventSourceServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(eventSourceServiceMethods.ByName("EvaluateEventSourceMessage")),
 			connect.WithClientOptions(opts...),
 		),
+		listReceipts: connect.NewClient[v1.ListReceiptsRequest, v1.ListReceiptsResponse](
+			httpClient,
+			baseURL+EventSourceServiceListReceiptsProcedure,
+			connect.WithSchema(eventSourceServiceMethods.ByName("ListReceipts")),
+			connect.WithClientOptions(opts...),
+		),
+		streamEventSourceLogs: connect.NewClient[v1.StreamEventSourceLogsRequest, v1.StreamEventSourceLogsResponse](
+			httpClient,
+			baseURL+EventSourceServiceStreamEventSourceLogsProcedure,
+			connect.WithSchema(eventSourceServiceMethods.ByName("StreamEventSourceLogs")),
+			connect.WithClientOptions(opts...),
+		),
 		inspectSourceImage: connect.NewClient[v1.InspectSourceImageRequest, v1.InspectSourceImageResponse](
 			httpClient,
 			baseURL+EventSourceServiceInspectSourceImageProcedure,
 			connect.WithSchema(eventSourceServiceMethods.ByName("InspectSourceImage")),
+			connect.WithClientOptions(opts...),
+		),
+		listEventSourceHandovers: connect.NewClient[v1.ListEventSourceHandoversRequest, v1.ListEventSourceHandoversResponse](
+			httpClient,
+			baseURL+EventSourceServiceListEventSourceHandoversProcedure,
+			connect.WithSchema(eventSourceServiceMethods.ByName("ListEventSourceHandovers")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -169,9 +222,13 @@ type eventSourceServiceClient struct {
 	updateEventSource          *connect.Client[v1.UpdateEventSourceRequest, v1.UpdateEventSourceResponse]
 	pauseEventSource           *connect.Client[v1.PauseEventSourceRequest, v1.PauseEventSourceResponse]
 	resumeEventSource          *connect.Client[v1.ResumeEventSourceRequest, v1.ResumeEventSourceResponse]
+	restartEventSource         *connect.Client[v1.RestartEventSourceRequest, v1.RestartEventSourceResponse]
 	deleteEventSource          *connect.Client[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse]
 	evaluateEventSourceMessage *connect.Client[v1.EvaluateEventSourceMessageRequest, v1.EvaluateEventSourceMessageResponse]
+	listReceipts               *connect.Client[v1.ListReceiptsRequest, v1.ListReceiptsResponse]
+	streamEventSourceLogs      *connect.Client[v1.StreamEventSourceLogsRequest, v1.StreamEventSourceLogsResponse]
 	inspectSourceImage         *connect.Client[v1.InspectSourceImageRequest, v1.InspectSourceImageResponse]
+	listEventSourceHandovers   *connect.Client[v1.ListEventSourceHandoversRequest, v1.ListEventSourceHandoversResponse]
 }
 
 // CreateEventSource calls orkstack.v1.EventSourceService.CreateEventSource.
@@ -204,6 +261,11 @@ func (c *eventSourceServiceClient) ResumeEventSource(ctx context.Context, req *c
 	return c.resumeEventSource.CallUnary(ctx, req)
 }
 
+// RestartEventSource calls orkstack.v1.EventSourceService.RestartEventSource.
+func (c *eventSourceServiceClient) RestartEventSource(ctx context.Context, req *connect.Request[v1.RestartEventSourceRequest]) (*connect.Response[v1.RestartEventSourceResponse], error) {
+	return c.restartEventSource.CallUnary(ctx, req)
+}
+
 // DeleteEventSource calls orkstack.v1.EventSourceService.DeleteEventSource.
 func (c *eventSourceServiceClient) DeleteEventSource(ctx context.Context, req *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error) {
 	return c.deleteEventSource.CallUnary(ctx, req)
@@ -214,9 +276,24 @@ func (c *eventSourceServiceClient) EvaluateEventSourceMessage(ctx context.Contex
 	return c.evaluateEventSourceMessage.CallUnary(ctx, req)
 }
 
+// ListReceipts calls orkstack.v1.EventSourceService.ListReceipts.
+func (c *eventSourceServiceClient) ListReceipts(ctx context.Context, req *connect.Request[v1.ListReceiptsRequest]) (*connect.Response[v1.ListReceiptsResponse], error) {
+	return c.listReceipts.CallUnary(ctx, req)
+}
+
+// StreamEventSourceLogs calls orkstack.v1.EventSourceService.StreamEventSourceLogs.
+func (c *eventSourceServiceClient) StreamEventSourceLogs(ctx context.Context, req *connect.Request[v1.StreamEventSourceLogsRequest]) (*connect.ServerStreamForClient[v1.StreamEventSourceLogsResponse], error) {
+	return c.streamEventSourceLogs.CallServerStream(ctx, req)
+}
+
 // InspectSourceImage calls orkstack.v1.EventSourceService.InspectSourceImage.
 func (c *eventSourceServiceClient) InspectSourceImage(ctx context.Context, req *connect.Request[v1.InspectSourceImageRequest]) (*connect.Response[v1.InspectSourceImageResponse], error) {
 	return c.inspectSourceImage.CallUnary(ctx, req)
+}
+
+// ListEventSourceHandovers calls orkstack.v1.EventSourceService.ListEventSourceHandovers.
+func (c *eventSourceServiceClient) ListEventSourceHandovers(ctx context.Context, req *connect.Request[v1.ListEventSourceHandoversRequest]) (*connect.Response[v1.ListEventSourceHandoversResponse], error) {
+	return c.listEventSourceHandovers.CallUnary(ctx, req)
 }
 
 // EventSourceServiceHandler is an implementation of the orkstack.v1.EventSourceService service.
@@ -238,6 +315,12 @@ type EventSourceServiceHandler interface {
 	// ResumeEventSource clears a source's pause, after the checks a create
 	// makes other than its quotas. It neither rebinds nor consents.
 	ResumeEventSource(context.Context, *connect.Request[v1.ResumeEventSourceRequest]) (*connect.Response[v1.ResumeEventSourceResponse], error)
+	// RestartEventSource replaces a source's instances one at a time, each
+	// beside the one it replaces, without changing the source: for a rotated
+	// secret, or, with refresh_image, to resolve a reference in uses again.
+	// On a pool with no room for one more instance it waits for room, unless
+	// in_place.
+	RestartEventSource(context.Context, *connect.Request[v1.RestartEventSourceRequest]) (*connect.Response[v1.RestartEventSourceResponse], error)
 	// DeleteEventSource deletes a source, named by its name and, from every
 	// OrkStack client, its id.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
@@ -245,9 +328,20 @@ type EventSourceServiceHandler interface {
 	// parse, filter and mapping over a message given in the request, and
 	// says what would happen. It starts nothing and writes nothing.
 	EvaluateEventSourceMessage(context.Context, *connect.Request[v1.EvaluateEventSourceMessageRequest]) (*connect.Response[v1.EvaluateEventSourceMessageResponse], error)
+	// ListReceipts returns one source's receipts, newest first: what was
+	// decided about each message delivery.
+	ListReceipts(context.Context, *connect.Request[v1.ListReceiptsRequest]) (*connect.Response[v1.ListReceiptsResponse], error)
+	// StreamEventSourceLogs streams one instance's stdout or stderr, of one
+	// start, from what was stored, following it when asked.
+	StreamEventSourceLogs(context.Context, *connect.Request[v1.StreamEventSourceLogsRequest], *connect.ServerStream[v1.StreamEventSourceLogsResponse]) error
 	// InspectSourceImage reads what one image declares, or lists the
 	// first-party source images this release ships.
 	InspectSourceImage(context.Context, *connect.Request[v1.InspectSourceImageRequest]) (*connect.Response[v1.InspectSourceImageResponse], error)
+	// ListEventSourceHandovers returns which release each source runs on and,
+	// for one on a release the deployment no longer routes to, or one nothing
+	// can be applied to, what it waits for. Asked for every namespace and
+	// every release, it also returns each pool's room.
+	ListEventSourceHandovers(context.Context, *connect.Request[v1.ListEventSourceHandoversRequest]) (*connect.Response[v1.ListEventSourceHandoversResponse], error)
 }
 
 // NewEventSourceServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -293,6 +387,12 @@ func NewEventSourceServiceHandler(svc EventSourceServiceHandler, opts ...connect
 		connect.WithSchema(eventSourceServiceMethods.ByName("ResumeEventSource")),
 		connect.WithHandlerOptions(opts...),
 	)
+	eventSourceServiceRestartEventSourceHandler := connect.NewUnaryHandler(
+		EventSourceServiceRestartEventSourceProcedure,
+		svc.RestartEventSource,
+		connect.WithSchema(eventSourceServiceMethods.ByName("RestartEventSource")),
+		connect.WithHandlerOptions(opts...),
+	)
 	eventSourceServiceDeleteEventSourceHandler := connect.NewUnaryHandler(
 		EventSourceServiceDeleteEventSourceProcedure,
 		svc.DeleteEventSource,
@@ -305,10 +405,28 @@ func NewEventSourceServiceHandler(svc EventSourceServiceHandler, opts ...connect
 		connect.WithSchema(eventSourceServiceMethods.ByName("EvaluateEventSourceMessage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	eventSourceServiceListReceiptsHandler := connect.NewUnaryHandler(
+		EventSourceServiceListReceiptsProcedure,
+		svc.ListReceipts,
+		connect.WithSchema(eventSourceServiceMethods.ByName("ListReceipts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	eventSourceServiceStreamEventSourceLogsHandler := connect.NewServerStreamHandler(
+		EventSourceServiceStreamEventSourceLogsProcedure,
+		svc.StreamEventSourceLogs,
+		connect.WithSchema(eventSourceServiceMethods.ByName("StreamEventSourceLogs")),
+		connect.WithHandlerOptions(opts...),
+	)
 	eventSourceServiceInspectSourceImageHandler := connect.NewUnaryHandler(
 		EventSourceServiceInspectSourceImageProcedure,
 		svc.InspectSourceImage,
 		connect.WithSchema(eventSourceServiceMethods.ByName("InspectSourceImage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	eventSourceServiceListEventSourceHandoversHandler := connect.NewUnaryHandler(
+		EventSourceServiceListEventSourceHandoversProcedure,
+		svc.ListEventSourceHandovers,
+		connect.WithSchema(eventSourceServiceMethods.ByName("ListEventSourceHandovers")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/orkstack.v1.EventSourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -325,12 +443,20 @@ func NewEventSourceServiceHandler(svc EventSourceServiceHandler, opts ...connect
 			eventSourceServicePauseEventSourceHandler.ServeHTTP(w, r)
 		case EventSourceServiceResumeEventSourceProcedure:
 			eventSourceServiceResumeEventSourceHandler.ServeHTTP(w, r)
+		case EventSourceServiceRestartEventSourceProcedure:
+			eventSourceServiceRestartEventSourceHandler.ServeHTTP(w, r)
 		case EventSourceServiceDeleteEventSourceProcedure:
 			eventSourceServiceDeleteEventSourceHandler.ServeHTTP(w, r)
 		case EventSourceServiceEvaluateEventSourceMessageProcedure:
 			eventSourceServiceEvaluateEventSourceMessageHandler.ServeHTTP(w, r)
+		case EventSourceServiceListReceiptsProcedure:
+			eventSourceServiceListReceiptsHandler.ServeHTTP(w, r)
+		case EventSourceServiceStreamEventSourceLogsProcedure:
+			eventSourceServiceStreamEventSourceLogsHandler.ServeHTTP(w, r)
 		case EventSourceServiceInspectSourceImageProcedure:
 			eventSourceServiceInspectSourceImageHandler.ServeHTTP(w, r)
+		case EventSourceServiceListEventSourceHandoversProcedure:
+			eventSourceServiceListEventSourceHandoversHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -364,6 +490,10 @@ func (UnimplementedEventSourceServiceHandler) ResumeEventSource(context.Context,
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.ResumeEventSource is not implemented"))
 }
 
+func (UnimplementedEventSourceServiceHandler) RestartEventSource(context.Context, *connect.Request[v1.RestartEventSourceRequest]) (*connect.Response[v1.RestartEventSourceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.RestartEventSource is not implemented"))
+}
+
 func (UnimplementedEventSourceServiceHandler) DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.DeleteEventSource is not implemented"))
 }
@@ -372,6 +502,18 @@ func (UnimplementedEventSourceServiceHandler) EvaluateEventSourceMessage(context
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.EvaluateEventSourceMessage is not implemented"))
 }
 
+func (UnimplementedEventSourceServiceHandler) ListReceipts(context.Context, *connect.Request[v1.ListReceiptsRequest]) (*connect.Response[v1.ListReceiptsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.ListReceipts is not implemented"))
+}
+
+func (UnimplementedEventSourceServiceHandler) StreamEventSourceLogs(context.Context, *connect.Request[v1.StreamEventSourceLogsRequest], *connect.ServerStream[v1.StreamEventSourceLogsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.StreamEventSourceLogs is not implemented"))
+}
+
 func (UnimplementedEventSourceServiceHandler) InspectSourceImage(context.Context, *connect.Request[v1.InspectSourceImageRequest]) (*connect.Response[v1.InspectSourceImageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.InspectSourceImage is not implemented"))
+}
+
+func (UnimplementedEventSourceServiceHandler) ListEventSourceHandovers(context.Context, *connect.Request[v1.ListEventSourceHandoversRequest]) (*connect.Response[v1.ListEventSourceHandoversResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.EventSourceService.ListEventSourceHandovers is not implemented"))
 }

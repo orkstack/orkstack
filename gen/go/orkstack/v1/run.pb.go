@@ -1241,6 +1241,118 @@ func (RunDispatchHold) EnumDescriptor() ([]byte, []int) {
 	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{17}
 }
 
+// ScheduleFireKind is what explains a schedule's fire.
+type ScheduleFireKind int32
+
+const (
+	ScheduleFireKind_SCHEDULE_FIRE_KIND_UNSPECIFIED ScheduleFireKind = 0
+	// SCHEDULED: one of the schedule's matching times explains the fire: on
+	// time, late (catch-up) or by backfill.
+	ScheduleFireKind_SCHEDULE_FIRE_KIND_SCHEDULED ScheduleFireKind = 1
+	// BY_HAND: no matching time explains it: `orkctl schedule fire` or the UI.
+	ScheduleFireKind_SCHEDULE_FIRE_KIND_BY_HAND ScheduleFireKind = 2
+)
+
+// Enum value maps for ScheduleFireKind.
+var (
+	ScheduleFireKind_name = map[int32]string{
+		0: "SCHEDULE_FIRE_KIND_UNSPECIFIED",
+		1: "SCHEDULE_FIRE_KIND_SCHEDULED",
+		2: "SCHEDULE_FIRE_KIND_BY_HAND",
+	}
+	ScheduleFireKind_value = map[string]int32{
+		"SCHEDULE_FIRE_KIND_UNSPECIFIED": 0,
+		"SCHEDULE_FIRE_KIND_SCHEDULED":   1,
+		"SCHEDULE_FIRE_KIND_BY_HAND":     2,
+	}
+)
+
+func (x ScheduleFireKind) Enum() *ScheduleFireKind {
+	p := new(ScheduleFireKind)
+	*p = x
+	return p
+}
+
+func (x ScheduleFireKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScheduleFireKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_run_proto_enumTypes[18].Descriptor()
+}
+
+func (ScheduleFireKind) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_run_proto_enumTypes[18]
+}
+
+func (x ScheduleFireKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScheduleFireKind.Descriptor instead.
+func (ScheduleFireKind) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{18}
+}
+
+// DataIntervalAbsence is why a fire's run has no data interval.
+type DataIntervalAbsence int32
+
+const (
+	DataIntervalAbsence_DATA_INTERVAL_ABSENCE_UNSPECIFIED DataIntervalAbsence = 0
+	// FIRST_FIRE_TIME: no fire time precedes this one (the spec's start_at).
+	DataIntervalAbsence_DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME DataIntervalAbsence = 1
+	// SEARCH_EXHAUSTED: no earlier fire time was found within five years, or
+	// within the lookup's budget of calls.
+	DataIntervalAbsence_DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED DataIntervalAbsence = 2
+	// JITTERED: the schedule's spec has jitter, and the cluster lists only
+	// jittered fire times, so no interval has clean bounds. A data interval
+	// needs `jitter: 0`.
+	DataIntervalAbsence_DATA_INTERVAL_ABSENCE_JITTERED DataIntervalAbsence = 3
+)
+
+// Enum value maps for DataIntervalAbsence.
+var (
+	DataIntervalAbsence_name = map[int32]string{
+		0: "DATA_INTERVAL_ABSENCE_UNSPECIFIED",
+		1: "DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME",
+		2: "DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED",
+		3: "DATA_INTERVAL_ABSENCE_JITTERED",
+	}
+	DataIntervalAbsence_value = map[string]int32{
+		"DATA_INTERVAL_ABSENCE_UNSPECIFIED":      0,
+		"DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME":  1,
+		"DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED": 2,
+		"DATA_INTERVAL_ABSENCE_JITTERED":         3,
+	}
+)
+
+func (x DataIntervalAbsence) Enum() *DataIntervalAbsence {
+	p := new(DataIntervalAbsence)
+	*p = x
+	return p
+}
+
+func (x DataIntervalAbsence) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DataIntervalAbsence) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_run_proto_enumTypes[19].Descriptor()
+}
+
+func (DataIntervalAbsence) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_run_proto_enumTypes[19]
+}
+
+func (x DataIntervalAbsence) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DataIntervalAbsence.Descriptor instead.
+func (DataIntervalAbsence) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{19}
+}
+
 // InterruptionPhase is how far an interrupted attempt had got when it was
 // interrupted.
 type InterruptionPhase int32
@@ -1291,11 +1403,11 @@ func (x InterruptionPhase) String() string {
 }
 
 func (InterruptionPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_run_proto_enumTypes[18].Descriptor()
+	return file_orkstack_v1_run_proto_enumTypes[20].Descriptor()
 }
 
 func (InterruptionPhase) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_run_proto_enumTypes[18]
+	return &file_orkstack_v1_run_proto_enumTypes[20]
 }
 
 func (x InterruptionPhase) Number() protoreflect.EnumNumber {
@@ -1304,7 +1416,7 @@ func (x InterruptionPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InterruptionPhase.Descriptor instead.
 func (InterruptionPhase) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{18}
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{20}
 }
 
 // TaskEach is a fan-out task's own state on the run snapshot. It is SET for
@@ -3816,7 +3928,8 @@ func (x *RunCancelRequest) GetPrincipalVerified() bool {
 // on the replay-pinned plan exactly as the definition digest and the
 // telemetry selection do (internal/engine/plan.go): recorded in history,
 // identical on every replay, readable by any replica. It records; nothing
-// in OrkStack reads it to decide anything.
+// in OrkStack reads it to decide anything, except an author's condition:
+// over its kind and schedule fire (docs/DSL.md, "The run and the task").
 type RunOrigin struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  RunOriginKind          `protobuf:"varint,1,opt,name=kind,proto3,enum=orkstack.v1.RunOriginKind" json:"kind,omitempty"`
@@ -3857,7 +3970,8 @@ type RunOrigin struct {
 	// of a child, a new top-level run, has none. An empty value names no root.
 	// Opaque, like id.
 	RootRunId string `protobuf:"bytes,6,opt,name=root_run_id,json=rootRunId,proto3" json:"root_run_id,omitempty"`
-	// schedule is set from E86; unset until it lands (v0.4.0 proto batch).
+	// schedule is what the fire told the run, set on a SCHEDULE origin and
+	// unset on every other kind.
 	Schedule *RunScheduleFire `protobuf:"bytes,9,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	// parent_task_id is the composed task that started this run, in the parent
 	// run id names. Set on a PARENT_RUN origin and empty on every other kind.
@@ -5946,12 +6060,38 @@ func (x *RunResultsKept) GetReadBackSeconds() float64 {
 	return 0
 }
 
-// RunScheduleFire is E86's; it is empty until E86 lands (v0.4.0 proto
-// batch).
+// RunScheduleFire is what a schedule's fire tells the run it started
+// (docs/ORKFLOW_SCHEDULES.md, "What a fire tells its run"). It is decided
+// once, when the fire is prepared, from the cluster's own record of the fire
+// and the schedule's matching times, and pinned with the run's origin: every
+// attempt of every task reads the same values, for the run's whole life. OrkStack computes no
+// fire time itself; it reads them from the cluster.
 type RunScheduleFire struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// nominal_time is the time the cluster stamped on the fire: the slot of
+	// the schedule's spec, jitter not included, for a fire the spec explains;
+	// when the cluster handled it for a fire by hand.
+	NominalTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=nominal_time,json=nominalTime,proto3" json:"nominal_time,omitempty"`
+	// nominal_time_local is nominal_time in time_zone, RFC 3339 with the
+	// zone's offset, rendered once when the fire was prepared.
+	NominalTimeLocal string `protobuf:"bytes,2,opt,name=nominal_time_local,json=nominalTimeLocal,proto3" json:"nominal_time_local,omitempty"`
+	// fired_at is when the fire started: nominal_time plus its jitter and any
+	// lateness.
+	FiredAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=fired_at,json=firedAt,proto3" json:"fired_at,omitempty"`
+	// kind is SCHEDULED when one of the schedule's matching times explains the
+	// fire, on time, late or by backfill, and BY_HAND otherwise.
+	Kind ScheduleFireKind `protobuf:"varint,4,opt,name=kind,proto3,enum=orkstack.v1.ScheduleFireKind" json:"kind,omitempty"`
+	// time_zone is the IANA zone the schedule's spec is evaluated in; "UTC"
+	// when the spec names none.
+	TimeZone string `protobuf:"bytes,5,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// data_interval is [previous fire time, this fire time): the interval that
+	// closed when the fire came due. Unset when it is absent.
+	DataInterval *DataInterval `protobuf:"bytes,6,opt,name=data_interval,json=dataInterval,proto3" json:"data_interval,omitempty"`
+	// data_interval_absent says why data_interval is unset; set exactly when it
+	// is.
+	DataIntervalAbsent DataIntervalAbsence `protobuf:"varint,7,opt,name=data_interval_absent,json=dataIntervalAbsent,proto3,enum=orkstack.v1.DataIntervalAbsence" json:"data_interval_absent,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RunScheduleFire) Reset() {
@@ -5984,6 +6124,144 @@ func (*RunScheduleFire) Descriptor() ([]byte, []int) {
 	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{38}
 }
 
+func (x *RunScheduleFire) GetNominalTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NominalTime
+	}
+	return nil
+}
+
+func (x *RunScheduleFire) GetNominalTimeLocal() string {
+	if x != nil {
+		return x.NominalTimeLocal
+	}
+	return ""
+}
+
+func (x *RunScheduleFire) GetFiredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FiredAt
+	}
+	return nil
+}
+
+func (x *RunScheduleFire) GetKind() ScheduleFireKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ScheduleFireKind_SCHEDULE_FIRE_KIND_UNSPECIFIED
+}
+
+func (x *RunScheduleFire) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
+}
+
+func (x *RunScheduleFire) GetDataInterval() *DataInterval {
+	if x != nil {
+		return x.DataInterval
+	}
+	return nil
+}
+
+func (x *RunScheduleFire) GetDataIntervalAbsent() DataIntervalAbsence {
+	if x != nil {
+		return x.DataIntervalAbsent
+	}
+	return DataIntervalAbsence_DATA_INTERVAL_ABSENCE_UNSPECIFIED
+}
+
+// DataInterval is the interval a fire covers, [start, end): its bounds are two
+// of the schedule's consecutive fire times.
+type DataInterval struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Start *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	End   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
+	// start_local and end_local are the bounds in the schedule's time zone,
+	// RFC 3339 with the zone's offset, rendered once.
+	StartLocal string `protobuf:"bytes,3,opt,name=start_local,json=startLocal,proto3" json:"start_local,omitempty"`
+	EndLocal   string `protobuf:"bytes,4,opt,name=end_local,json=endLocal,proto3" json:"end_local,omitempty"`
+	// start_date and end_date are the bounds' local dates, YYYY-MM-DD.
+	StartDate     string `protobuf:"bytes,5,opt,name=start_date,json=startDate,proto3" json:"start_date,omitempty"`
+	EndDate       string `protobuf:"bytes,6,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataInterval) Reset() {
+	*x = DataInterval{}
+	mi := &file_orkstack_v1_run_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataInterval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataInterval) ProtoMessage() {}
+
+func (x *DataInterval) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_run_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataInterval.ProtoReflect.Descriptor instead.
+func (*DataInterval) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *DataInterval) GetStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *DataInterval) GetEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+func (x *DataInterval) GetStartLocal() string {
+	if x != nil {
+		return x.StartLocal
+	}
+	return ""
+}
+
+func (x *DataInterval) GetEndLocal() string {
+	if x != nil {
+		return x.EndLocal
+	}
+	return ""
+}
+
+func (x *DataInterval) GetStartDate() string {
+	if x != nil {
+		return x.StartDate
+	}
+	return ""
+}
+
+func (x *DataInterval) GetEndDate() string {
+	if x != nil {
+		return x.EndDate
+	}
+	return ""
+}
+
 // RunTimeout is the run's own time limit, from the Orkflow's top-level
 // `timeout:` (docs/DSL.md "Run timeout"). It is unset on a run whose Orkflow
 // declares none.
@@ -6008,7 +6286,7 @@ type RunTimeout struct {
 
 func (x *RunTimeout) Reset() {
 	*x = RunTimeout{}
-	mi := &file_orkstack_v1_run_proto_msgTypes[39]
+	mi := &file_orkstack_v1_run_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6020,7 +6298,7 @@ func (x *RunTimeout) String() string {
 func (*RunTimeout) ProtoMessage() {}
 
 func (x *RunTimeout) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_proto_msgTypes[39]
+	mi := &file_orkstack_v1_run_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6033,7 +6311,7 @@ func (x *RunTimeout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunTimeout.ProtoReflect.Descriptor instead.
 func (*RunTimeout) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{39}
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RunTimeout) GetSeconds() int64 {
@@ -6103,7 +6381,7 @@ type TaskInterruption struct {
 
 func (x *TaskInterruption) Reset() {
 	*x = TaskInterruption{}
-	mi := &file_orkstack_v1_run_proto_msgTypes[40]
+	mi := &file_orkstack_v1_run_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6115,7 +6393,7 @@ func (x *TaskInterruption) String() string {
 func (*TaskInterruption) ProtoMessage() {}
 
 func (x *TaskInterruption) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_proto_msgTypes[40]
+	mi := &file_orkstack_v1_run_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6128,7 +6406,7 @@ func (x *TaskInterruption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskInterruption.ProtoReflect.Descriptor instead.
 func (*TaskInterruption) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{40}
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TaskInterruption) GetReason() string {
@@ -6227,7 +6505,7 @@ type TaskInterruptions struct {
 
 func (x *TaskInterruptions) Reset() {
 	*x = TaskInterruptions{}
-	mi := &file_orkstack_v1_run_proto_msgTypes[41]
+	mi := &file_orkstack_v1_run_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6239,7 +6517,7 @@ func (x *TaskInterruptions) String() string {
 func (*TaskInterruptions) ProtoMessage() {}
 
 func (x *TaskInterruptions) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_run_proto_msgTypes[41]
+	mi := &file_orkstack_v1_run_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6252,7 +6530,7 @@ func (x *TaskInterruptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskInterruptions.ProtoReflect.Descriptor instead.
 func (*TaskInterruptions) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{41}
+	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TaskInterruptions) GetLost() int32 {
@@ -6734,8 +7012,24 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\n" +
 	"kept_count\x18\x01 \x01(\x05R\tkeptCount\x12#\n" +
 	"\rsettled_count\x18\x02 \x01(\x05R\fsettledCount\x12*\n" +
-	"\x11read_back_seconds\x18\x03 \x01(\x01R\x0freadBackSeconds\"\x11\n" +
-	"\x0fRunScheduleFire\"\xdc\x01\n" +
+	"\x11read_back_seconds\x18\x03 \x01(\x01R\x0freadBackSeconds\"\x99\x03\n" +
+	"\x0fRunScheduleFire\x12=\n" +
+	"\fnominal_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vnominalTime\x12,\n" +
+	"\x12nominal_time_local\x18\x02 \x01(\tR\x10nominalTimeLocal\x125\n" +
+	"\bfired_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\afiredAt\x121\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x1d.orkstack.v1.ScheduleFireKindR\x04kind\x12\x1b\n" +
+	"\ttime_zone\x18\x05 \x01(\tR\btimeZone\x12>\n" +
+	"\rdata_interval\x18\x06 \x01(\v2\x19.orkstack.v1.DataIntervalR\fdataInterval\x12R\n" +
+	"\x14data_interval_absent\x18\a \x01(\x0e2 .orkstack.v1.DataIntervalAbsenceR\x12dataIntervalAbsent\"\xe6\x01\n" +
+	"\fDataInterval\x120\n" +
+	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
+	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12\x1f\n" +
+	"\vstart_local\x18\x03 \x01(\tR\n" +
+	"startLocal\x12\x1b\n" +
+	"\tend_local\x18\x04 \x01(\tR\bendLocal\x12\x1d\n" +
+	"\n" +
+	"start_date\x18\x05 \x01(\tR\tstartDate\x12\x19\n" +
+	"\bend_date\x18\x06 \x01(\tR\aendDate\"\xdc\x01\n" +
 	"\n" +
 	"RunTimeout\x12\x18\n" +
 	"\aseconds\x18\x01 \x01(\x03R\aseconds\x126\n" +
@@ -6897,7 +7191,16 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x0fRunDispatchHold\x12!\n" +
 	"\x1dRUN_DISPATCH_HOLD_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fRUN_DISPATCH_HOLD_IN_FLIGHT_CAP\x10\x01\x12!\n" +
-	"\x1dRUN_DISPATCH_HOLD_CARRYING_ON\x10\x02*\xc0\x01\n" +
+	"\x1dRUN_DISPATCH_HOLD_CARRYING_ON\x10\x02*x\n" +
+	"\x10ScheduleFireKind\x12\"\n" +
+	"\x1eSCHEDULE_FIRE_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cSCHEDULE_FIRE_KIND_SCHEDULED\x10\x01\x12\x1e\n" +
+	"\x1aSCHEDULE_FIRE_KIND_BY_HAND\x10\x02*\xb7\x01\n" +
+	"\x13DataIntervalAbsence\x12%\n" +
+	"!DATA_INTERVAL_ABSENCE_UNSPECIFIED\x10\x00\x12)\n" +
+	"%DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME\x10\x01\x12*\n" +
+	"&DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED\x10\x02\x12\"\n" +
+	"\x1eDATA_INTERVAL_ABSENCE_JITTERED\x10\x03*\xc0\x01\n" +
 	"\x11InterruptionPhase\x12\"\n" +
 	"\x1eINTERRUPTION_PHASE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fINTERRUPTION_PHASE_BEFORE_START\x10\x01\x12\x1e\n" +
@@ -6918,8 +7221,8 @@ func file_orkstack_v1_run_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_run_proto_rawDescData
 }
 
-var file_orkstack_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 19)
-var file_orkstack_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_orkstack_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
+var file_orkstack_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_orkstack_v1_run_proto_goTypes = []any{
 	(TimingReason)(0),             // 0: orkstack.v1.TimingReason
 	(AwaitResolvedVia)(0),         // 1: orkstack.v1.AwaitResolvedVia
@@ -6939,210 +7242,220 @@ var file_orkstack_v1_run_proto_goTypes = []any{
 	(ResumeFromState)(0),          // 15: orkstack.v1.ResumeFromState
 	(RunContextStatus)(0),         // 16: orkstack.v1.RunContextStatus
 	(RunDispatchHold)(0),          // 17: orkstack.v1.RunDispatchHold
-	(InterruptionPhase)(0),        // 18: orkstack.v1.InterruptionPhase
-	(*TaskEach)(nil),              // 19: orkstack.v1.TaskEach
-	(*TaskChild)(nil),             // 20: orkstack.v1.TaskChild
-	(*TaskRun)(nil),               // 21: orkstack.v1.TaskRun
-	(*TimingQuantity)(nil),        // 22: orkstack.v1.TimingQuantity
-	(*TaskTiming)(nil),            // 23: orkstack.v1.TaskTiming
-	(*RunTiming)(nil),             // 24: orkstack.v1.RunTiming
-	(*AttemptTiming)(nil),         // 25: orkstack.v1.AttemptTiming
-	(*ResolutionDetail)(nil),      // 26: orkstack.v1.ResolutionDetail
-	(*TaskAwait)(nil),             // 27: orkstack.v1.TaskAwait
-	(*TaskSleep)(nil),             // 28: orkstack.v1.TaskSleep
-	(*AwaitSignal)(nil),           // 29: orkstack.v1.AwaitSignal
-	(*RunPauseSignal)(nil),        // 30: orkstack.v1.RunPauseSignal
-	(*PhaseSpan)(nil),             // 31: orkstack.v1.PhaseSpan
-	(*ReservedResources)(nil),     // 32: orkstack.v1.ReservedResources
-	(*TaskAttempt)(nil),           // 33: orkstack.v1.TaskAttempt
-	(*Run)(nil),                   // 34: orkstack.v1.Run
-	(*RunCancelRequest)(nil),      // 35: orkstack.v1.RunCancelRequest
-	(*RunOrigin)(nil),             // 36: orkstack.v1.RunOrigin
-	(*Event)(nil),                 // 37: orkstack.v1.Event
-	(*ConcurrencyWaitEnd)(nil),    // 38: orkstack.v1.ConcurrencyWaitEnd
-	(*AttemptCredential)(nil),     // 39: orkstack.v1.AttemptCredential
-	(*AttemptIdentity)(nil),       // 40: orkstack.v1.AttemptIdentity
-	(*ConcurrencyQueued)(nil),     // 41: orkstack.v1.ConcurrencyQueued
-	(*EffectiveProfile)(nil),      // 42: orkstack.v1.EffectiveProfile
-	(*InheritedPause)(nil),        // 43: orkstack.v1.InheritedPause
-	(*MeasuredUsage)(nil),         // 44: orkstack.v1.MeasuredUsage
-	(*NamedArtifact)(nil),         // 45: orkstack.v1.NamedArtifact
-	(*PauseWarning)(nil),          // 46: orkstack.v1.PauseWarning
-	(*RecordRef)(nil),             // 47: orkstack.v1.RecordRef
-	(*ResumeHint)(nil),            // 48: orkstack.v1.ResumeHint
-	(*ResumeTaskAction)(nil),      // 49: orkstack.v1.ResumeTaskAction
-	(*RunContextState)(nil),       // 50: orkstack.v1.RunContextState
-	(*RunPause)(nil),              // 51: orkstack.v1.RunPause
-	(*RunResume)(nil),             // 52: orkstack.v1.RunResume
-	(*RunResumeEnded)(nil),        // 53: orkstack.v1.RunResumeEnded
-	(*ResumeForceCanceledBy)(nil), // 54: orkstack.v1.ResumeForceCanceledBy
-	(*RunResumed)(nil),            // 55: orkstack.v1.RunResumed
-	(*RunResultsKept)(nil),        // 56: orkstack.v1.RunResultsKept
-	(*RunScheduleFire)(nil),       // 57: orkstack.v1.RunScheduleFire
-	(*RunTimeout)(nil),            // 58: orkstack.v1.RunTimeout
-	(*TaskInterruption)(nil),      // 59: orkstack.v1.TaskInterruption
-	(*TaskInterruptions)(nil),     // 60: orkstack.v1.TaskInterruptions
-	(*EachLines)(nil),             // 61: orkstack.v1.EachLines
-	(Status)(0),                   // 62: orkstack.v1.Status
-	(*Payload)(nil),               // 63: orkstack.v1.Payload
-	(*ArtifactRef)(nil),           // 64: orkstack.v1.ArtifactRef
-	(*Error)(nil),                 // 65: orkstack.v1.Error
-	(*timestamppb.Timestamp)(nil), // 66: google.protobuf.Timestamp
-	(*CommitRef)(nil),             // 67: orkstack.v1.CommitRef
-	(*CacheResult)(nil),           // 68: orkstack.v1.CacheResult
-	(JoinPolicy)(0),               // 69: orkstack.v1.JoinPolicy
-	(*durationpb.Duration)(nil),   // 70: google.protobuf.Duration
-	(*ImageRef)(nil),              // 71: orkstack.v1.ImageRef
-	(*TelemetrySelection)(nil),    // 72: orkstack.v1.TelemetrySelection
-	(*OrkflowRef)(nil),            // 73: orkstack.v1.OrkflowRef
-	(ConcurrencyStrategy)(0),      // 74: orkstack.v1.ConcurrencyStrategy
-	(ProfileKind)(0),              // 75: orkstack.v1.ProfileKind
-	(RecordedValuesKind)(0),       // 76: orkstack.v1.RecordedValuesKind
+	(ScheduleFireKind)(0),         // 18: orkstack.v1.ScheduleFireKind
+	(DataIntervalAbsence)(0),      // 19: orkstack.v1.DataIntervalAbsence
+	(InterruptionPhase)(0),        // 20: orkstack.v1.InterruptionPhase
+	(*TaskEach)(nil),              // 21: orkstack.v1.TaskEach
+	(*TaskChild)(nil),             // 22: orkstack.v1.TaskChild
+	(*TaskRun)(nil),               // 23: orkstack.v1.TaskRun
+	(*TimingQuantity)(nil),        // 24: orkstack.v1.TimingQuantity
+	(*TaskTiming)(nil),            // 25: orkstack.v1.TaskTiming
+	(*RunTiming)(nil),             // 26: orkstack.v1.RunTiming
+	(*AttemptTiming)(nil),         // 27: orkstack.v1.AttemptTiming
+	(*ResolutionDetail)(nil),      // 28: orkstack.v1.ResolutionDetail
+	(*TaskAwait)(nil),             // 29: orkstack.v1.TaskAwait
+	(*TaskSleep)(nil),             // 30: orkstack.v1.TaskSleep
+	(*AwaitSignal)(nil),           // 31: orkstack.v1.AwaitSignal
+	(*RunPauseSignal)(nil),        // 32: orkstack.v1.RunPauseSignal
+	(*PhaseSpan)(nil),             // 33: orkstack.v1.PhaseSpan
+	(*ReservedResources)(nil),     // 34: orkstack.v1.ReservedResources
+	(*TaskAttempt)(nil),           // 35: orkstack.v1.TaskAttempt
+	(*Run)(nil),                   // 36: orkstack.v1.Run
+	(*RunCancelRequest)(nil),      // 37: orkstack.v1.RunCancelRequest
+	(*RunOrigin)(nil),             // 38: orkstack.v1.RunOrigin
+	(*Event)(nil),                 // 39: orkstack.v1.Event
+	(*ConcurrencyWaitEnd)(nil),    // 40: orkstack.v1.ConcurrencyWaitEnd
+	(*AttemptCredential)(nil),     // 41: orkstack.v1.AttemptCredential
+	(*AttemptIdentity)(nil),       // 42: orkstack.v1.AttemptIdentity
+	(*ConcurrencyQueued)(nil),     // 43: orkstack.v1.ConcurrencyQueued
+	(*EffectiveProfile)(nil),      // 44: orkstack.v1.EffectiveProfile
+	(*InheritedPause)(nil),        // 45: orkstack.v1.InheritedPause
+	(*MeasuredUsage)(nil),         // 46: orkstack.v1.MeasuredUsage
+	(*NamedArtifact)(nil),         // 47: orkstack.v1.NamedArtifact
+	(*PauseWarning)(nil),          // 48: orkstack.v1.PauseWarning
+	(*RecordRef)(nil),             // 49: orkstack.v1.RecordRef
+	(*ResumeHint)(nil),            // 50: orkstack.v1.ResumeHint
+	(*ResumeTaskAction)(nil),      // 51: orkstack.v1.ResumeTaskAction
+	(*RunContextState)(nil),       // 52: orkstack.v1.RunContextState
+	(*RunPause)(nil),              // 53: orkstack.v1.RunPause
+	(*RunResume)(nil),             // 54: orkstack.v1.RunResume
+	(*RunResumeEnded)(nil),        // 55: orkstack.v1.RunResumeEnded
+	(*ResumeForceCanceledBy)(nil), // 56: orkstack.v1.ResumeForceCanceledBy
+	(*RunResumed)(nil),            // 57: orkstack.v1.RunResumed
+	(*RunResultsKept)(nil),        // 58: orkstack.v1.RunResultsKept
+	(*RunScheduleFire)(nil),       // 59: orkstack.v1.RunScheduleFire
+	(*DataInterval)(nil),          // 60: orkstack.v1.DataInterval
+	(*RunTimeout)(nil),            // 61: orkstack.v1.RunTimeout
+	(*TaskInterruption)(nil),      // 62: orkstack.v1.TaskInterruption
+	(*TaskInterruptions)(nil),     // 63: orkstack.v1.TaskInterruptions
+	(*EachLines)(nil),             // 64: orkstack.v1.EachLines
+	(Status)(0),                   // 65: orkstack.v1.Status
+	(*Payload)(nil),               // 66: orkstack.v1.Payload
+	(*ArtifactRef)(nil),           // 67: orkstack.v1.ArtifactRef
+	(*Error)(nil),                 // 68: orkstack.v1.Error
+	(*timestamppb.Timestamp)(nil), // 69: google.protobuf.Timestamp
+	(*CommitRef)(nil),             // 70: orkstack.v1.CommitRef
+	(*CacheResult)(nil),           // 71: orkstack.v1.CacheResult
+	(JoinPolicy)(0),               // 72: orkstack.v1.JoinPolicy
+	(*durationpb.Duration)(nil),   // 73: google.protobuf.Duration
+	(*ImageRef)(nil),              // 74: orkstack.v1.ImageRef
+	(*TelemetrySelection)(nil),    // 75: orkstack.v1.TelemetrySelection
+	(*OrkflowRef)(nil),            // 76: orkstack.v1.OrkflowRef
+	(ConcurrencyStrategy)(0),      // 77: orkstack.v1.ConcurrencyStrategy
+	(ProfileKind)(0),              // 78: orkstack.v1.ProfileKind
+	(RecordedValuesKind)(0),       // 79: orkstack.v1.RecordedValuesKind
 }
 var file_orkstack_v1_run_proto_depIdxs = []int32{
-	61,  // 0: orkstack.v1.TaskEach.lines:type_name -> orkstack.v1.EachLines
-	45,  // 1: orkstack.v1.TaskChild.input_artifacts:type_name -> orkstack.v1.NamedArtifact
-	62,  // 2: orkstack.v1.TaskRun.status:type_name -> orkstack.v1.Status
-	63,  // 3: orkstack.v1.TaskRun.output:type_name -> orkstack.v1.Payload
-	64,  // 4: orkstack.v1.TaskRun.artifacts:type_name -> orkstack.v1.ArtifactRef
-	65,  // 5: orkstack.v1.TaskRun.error:type_name -> orkstack.v1.Error
-	66,  // 6: orkstack.v1.TaskRun.started_at:type_name -> google.protobuf.Timestamp
-	66,  // 7: orkstack.v1.TaskRun.finished_at:type_name -> google.protobuf.Timestamp
-	64,  // 8: orkstack.v1.TaskRun.values_ref:type_name -> orkstack.v1.ArtifactRef
-	67,  // 9: orkstack.v1.TaskRun.commit:type_name -> orkstack.v1.CommitRef
-	64,  // 10: orkstack.v1.TaskRun.system_artifacts:type_name -> orkstack.v1.ArtifactRef
+	64,  // 0: orkstack.v1.TaskEach.lines:type_name -> orkstack.v1.EachLines
+	47,  // 1: orkstack.v1.TaskChild.input_artifacts:type_name -> orkstack.v1.NamedArtifact
+	65,  // 2: orkstack.v1.TaskRun.status:type_name -> orkstack.v1.Status
+	66,  // 3: orkstack.v1.TaskRun.output:type_name -> orkstack.v1.Payload
+	67,  // 4: orkstack.v1.TaskRun.artifacts:type_name -> orkstack.v1.ArtifactRef
+	68,  // 5: orkstack.v1.TaskRun.error:type_name -> orkstack.v1.Error
+	69,  // 6: orkstack.v1.TaskRun.started_at:type_name -> google.protobuf.Timestamp
+	69,  // 7: orkstack.v1.TaskRun.finished_at:type_name -> google.protobuf.Timestamp
+	67,  // 8: orkstack.v1.TaskRun.values_ref:type_name -> orkstack.v1.ArtifactRef
+	70,  // 9: orkstack.v1.TaskRun.commit:type_name -> orkstack.v1.CommitRef
+	67,  // 10: orkstack.v1.TaskRun.system_artifacts:type_name -> orkstack.v1.ArtifactRef
 	3,   // 11: orkstack.v1.TaskRun.retry_state:type_name -> orkstack.v1.RetryState
-	66,  // 12: orkstack.v1.TaskRun.scheduled_at:type_name -> google.protobuf.Timestamp
-	27,  // 13: orkstack.v1.TaskRun.await:type_name -> orkstack.v1.TaskAwait
-	19,  // 14: orkstack.v1.TaskRun.each:type_name -> orkstack.v1.TaskEach
-	21,  // 15: orkstack.v1.TaskRun.items:type_name -> orkstack.v1.TaskRun
-	20,  // 16: orkstack.v1.TaskRun.child:type_name -> orkstack.v1.TaskChild
-	68,  // 17: orkstack.v1.TaskRun.cache:type_name -> orkstack.v1.CacheResult
-	69,  // 18: orkstack.v1.TaskRun.join:type_name -> orkstack.v1.JoinPolicy
-	23,  // 19: orkstack.v1.TaskRun.timing:type_name -> orkstack.v1.TaskTiming
-	28,  // 20: orkstack.v1.TaskRun.sleep:type_name -> orkstack.v1.TaskSleep
-	60,  // 21: orkstack.v1.TaskRun.interruptions:type_name -> orkstack.v1.TaskInterruptions
-	41,  // 22: orkstack.v1.TaskRun.queued:type_name -> orkstack.v1.ConcurrencyQueued
+	69,  // 12: orkstack.v1.TaskRun.scheduled_at:type_name -> google.protobuf.Timestamp
+	29,  // 13: orkstack.v1.TaskRun.await:type_name -> orkstack.v1.TaskAwait
+	21,  // 14: orkstack.v1.TaskRun.each:type_name -> orkstack.v1.TaskEach
+	23,  // 15: orkstack.v1.TaskRun.items:type_name -> orkstack.v1.TaskRun
+	22,  // 16: orkstack.v1.TaskRun.child:type_name -> orkstack.v1.TaskChild
+	71,  // 17: orkstack.v1.TaskRun.cache:type_name -> orkstack.v1.CacheResult
+	72,  // 18: orkstack.v1.TaskRun.join:type_name -> orkstack.v1.JoinPolicy
+	25,  // 19: orkstack.v1.TaskRun.timing:type_name -> orkstack.v1.TaskTiming
+	30,  // 20: orkstack.v1.TaskRun.sleep:type_name -> orkstack.v1.TaskSleep
+	63,  // 21: orkstack.v1.TaskRun.interruptions:type_name -> orkstack.v1.TaskInterruptions
+	43,  // 22: orkstack.v1.TaskRun.queued:type_name -> orkstack.v1.ConcurrencyQueued
 	13,  // 23: orkstack.v1.TaskRun.resume_disposition:type_name -> orkstack.v1.ResumeDisposition
-	66,  // 24: orkstack.v1.TaskRun.wake_at:type_name -> google.protobuf.Timestamp
-	47,  // 25: orkstack.v1.TaskRun.record:type_name -> orkstack.v1.RecordRef
-	70,  // 26: orkstack.v1.TimingQuantity.duration:type_name -> google.protobuf.Duration
+	69,  // 24: orkstack.v1.TaskRun.wake_at:type_name -> google.protobuf.Timestamp
+	49,  // 25: orkstack.v1.TaskRun.record:type_name -> orkstack.v1.RecordRef
+	73,  // 26: orkstack.v1.TimingQuantity.duration:type_name -> google.protobuf.Duration
 	0,   // 27: orkstack.v1.TimingQuantity.reason:type_name -> orkstack.v1.TimingReason
-	22,  // 28: orkstack.v1.TaskTiming.wait:type_name -> orkstack.v1.TimingQuantity
-	22,  // 29: orkstack.v1.TaskTiming.run:type_name -> orkstack.v1.TimingQuantity
-	22,  // 30: orkstack.v1.TaskTiming.total:type_name -> orkstack.v1.TimingQuantity
-	22,  // 31: orkstack.v1.TaskTiming.since_scheduled:type_name -> orkstack.v1.TimingQuantity
-	22,  // 32: orkstack.v1.RunTiming.elapsed:type_name -> orkstack.v1.TimingQuantity
-	22,  // 33: orkstack.v1.RunTiming.wait_sum:type_name -> orkstack.v1.TimingQuantity
-	66,  // 34: orkstack.v1.RunTiming.computed_at:type_name -> google.protobuf.Timestamp
+	24,  // 28: orkstack.v1.TaskTiming.wait:type_name -> orkstack.v1.TimingQuantity
+	24,  // 29: orkstack.v1.TaskTiming.run:type_name -> orkstack.v1.TimingQuantity
+	24,  // 30: orkstack.v1.TaskTiming.total:type_name -> orkstack.v1.TimingQuantity
+	24,  // 31: orkstack.v1.TaskTiming.since_scheduled:type_name -> orkstack.v1.TimingQuantity
+	24,  // 32: orkstack.v1.RunTiming.elapsed:type_name -> orkstack.v1.TimingQuantity
+	24,  // 33: orkstack.v1.RunTiming.wait_sum:type_name -> orkstack.v1.TimingQuantity
+	69,  // 34: orkstack.v1.RunTiming.computed_at:type_name -> google.protobuf.Timestamp
 	0,   // 35: orkstack.v1.AttemptTiming.phases_reason:type_name -> orkstack.v1.TimingReason
 	1,   // 36: orkstack.v1.ResolutionDetail.via:type_name -> orkstack.v1.AwaitResolvedVia
-	66,  // 37: orkstack.v1.TaskAwait.deadline:type_name -> google.protobuf.Timestamp
+	69,  // 37: orkstack.v1.TaskAwait.deadline:type_name -> google.protobuf.Timestamp
 	1,   // 38: orkstack.v1.TaskAwait.resolved_via:type_name -> orkstack.v1.AwaitResolvedVia
-	66,  // 39: orkstack.v1.TaskSleep.wake_at:type_name -> google.protobuf.Timestamp
-	64,  // 40: orkstack.v1.AwaitSignal.values:type_name -> orkstack.v1.ArtifactRef
+	69,  // 39: orkstack.v1.TaskSleep.wake_at:type_name -> google.protobuf.Timestamp
+	67,  // 40: orkstack.v1.AwaitSignal.values:type_name -> orkstack.v1.ArtifactRef
 	1,   // 41: orkstack.v1.AwaitSignal.via:type_name -> orkstack.v1.AwaitResolvedVia
-	66,  // 42: orkstack.v1.RunPauseSignal.origin_expires_at:type_name -> google.protobuf.Timestamp
-	66,  // 43: orkstack.v1.PhaseSpan.started_at:type_name -> google.protobuf.Timestamp
-	66,  // 44: orkstack.v1.PhaseSpan.finished_at:type_name -> google.protobuf.Timestamp
-	22,  // 45: orkstack.v1.PhaseSpan.duration:type_name -> orkstack.v1.TimingQuantity
+	69,  // 42: orkstack.v1.RunPauseSignal.origin_expires_at:type_name -> google.protobuf.Timestamp
+	69,  // 43: orkstack.v1.PhaseSpan.started_at:type_name -> google.protobuf.Timestamp
+	69,  // 44: orkstack.v1.PhaseSpan.finished_at:type_name -> google.protobuf.Timestamp
+	24,  // 45: orkstack.v1.PhaseSpan.duration:type_name -> orkstack.v1.TimingQuantity
 	2,   // 46: orkstack.v1.TaskAttempt.outcome:type_name -> orkstack.v1.AttemptOutcome
-	65,  // 47: orkstack.v1.TaskAttempt.error:type_name -> orkstack.v1.Error
-	66,  // 48: orkstack.v1.TaskAttempt.started_at:type_name -> google.protobuf.Timestamp
-	66,  // 49: orkstack.v1.TaskAttempt.finished_at:type_name -> google.protobuf.Timestamp
-	71,  // 50: orkstack.v1.TaskAttempt.image:type_name -> orkstack.v1.ImageRef
-	64,  // 51: orkstack.v1.TaskAttempt.system_artifacts:type_name -> orkstack.v1.ArtifactRef
-	31,  // 52: orkstack.v1.TaskAttempt.phases:type_name -> orkstack.v1.PhaseSpan
-	32,  // 53: orkstack.v1.TaskAttempt.resources:type_name -> orkstack.v1.ReservedResources
-	68,  // 54: orkstack.v1.TaskAttempt.cache:type_name -> orkstack.v1.CacheResult
-	25,  // 55: orkstack.v1.TaskAttempt.timing:type_name -> orkstack.v1.AttemptTiming
-	42,  // 56: orkstack.v1.TaskAttempt.profiles:type_name -> orkstack.v1.EffectiveProfile
-	44,  // 57: orkstack.v1.TaskAttempt.measured:type_name -> orkstack.v1.MeasuredUsage
-	40,  // 58: orkstack.v1.TaskAttempt.identities:type_name -> orkstack.v1.AttemptIdentity
-	39,  // 59: orkstack.v1.TaskAttempt.credentials:type_name -> orkstack.v1.AttemptCredential
-	62,  // 60: orkstack.v1.Run.status:type_name -> orkstack.v1.Status
-	63,  // 61: orkstack.v1.Run.input:type_name -> orkstack.v1.Payload
-	63,  // 62: orkstack.v1.Run.output:type_name -> orkstack.v1.Payload
-	65,  // 63: orkstack.v1.Run.error:type_name -> orkstack.v1.Error
-	21,  // 64: orkstack.v1.Run.task_runs:type_name -> orkstack.v1.TaskRun
-	66,  // 65: orkstack.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	66,  // 66: orkstack.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	66,  // 67: orkstack.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
-	72,  // 68: orkstack.v1.Run.telemetry:type_name -> orkstack.v1.TelemetrySelection
-	36,  // 69: orkstack.v1.Run.origin:type_name -> orkstack.v1.RunOrigin
-	24,  // 70: orkstack.v1.Run.timing:type_name -> orkstack.v1.RunTiming
-	45,  // 71: orkstack.v1.Run.input_artifacts:type_name -> orkstack.v1.NamedArtifact
-	45,  // 72: orkstack.v1.Run.output_artifacts:type_name -> orkstack.v1.NamedArtifact
-	50,  // 73: orkstack.v1.Run.run_context:type_name -> orkstack.v1.RunContextState
-	41,  // 74: orkstack.v1.Run.queued:type_name -> orkstack.v1.ConcurrencyQueued
-	52,  // 75: orkstack.v1.Run.resumes:type_name -> orkstack.v1.RunResume
-	48,  // 76: orkstack.v1.Run.resume_hint:type_name -> orkstack.v1.ResumeHint
-	51,  // 77: orkstack.v1.Run.pause:type_name -> orkstack.v1.RunPause
-	51,  // 78: orkstack.v1.Run.last_pause:type_name -> orkstack.v1.RunPause
-	43,  // 79: orkstack.v1.Run.paused_by_parent:type_name -> orkstack.v1.InheritedPause
-	46,  // 80: orkstack.v1.Run.pause_warnings:type_name -> orkstack.v1.PauseWarning
-	58,  // 81: orkstack.v1.Run.timeout:type_name -> orkstack.v1.RunTimeout
+	68,  // 47: orkstack.v1.TaskAttempt.error:type_name -> orkstack.v1.Error
+	69,  // 48: orkstack.v1.TaskAttempt.started_at:type_name -> google.protobuf.Timestamp
+	69,  // 49: orkstack.v1.TaskAttempt.finished_at:type_name -> google.protobuf.Timestamp
+	74,  // 50: orkstack.v1.TaskAttempt.image:type_name -> orkstack.v1.ImageRef
+	67,  // 51: orkstack.v1.TaskAttempt.system_artifacts:type_name -> orkstack.v1.ArtifactRef
+	33,  // 52: orkstack.v1.TaskAttempt.phases:type_name -> orkstack.v1.PhaseSpan
+	34,  // 53: orkstack.v1.TaskAttempt.resources:type_name -> orkstack.v1.ReservedResources
+	71,  // 54: orkstack.v1.TaskAttempt.cache:type_name -> orkstack.v1.CacheResult
+	27,  // 55: orkstack.v1.TaskAttempt.timing:type_name -> orkstack.v1.AttemptTiming
+	44,  // 56: orkstack.v1.TaskAttempt.profiles:type_name -> orkstack.v1.EffectiveProfile
+	46,  // 57: orkstack.v1.TaskAttempt.measured:type_name -> orkstack.v1.MeasuredUsage
+	42,  // 58: orkstack.v1.TaskAttempt.identities:type_name -> orkstack.v1.AttemptIdentity
+	41,  // 59: orkstack.v1.TaskAttempt.credentials:type_name -> orkstack.v1.AttemptCredential
+	65,  // 60: orkstack.v1.Run.status:type_name -> orkstack.v1.Status
+	66,  // 61: orkstack.v1.Run.input:type_name -> orkstack.v1.Payload
+	66,  // 62: orkstack.v1.Run.output:type_name -> orkstack.v1.Payload
+	68,  // 63: orkstack.v1.Run.error:type_name -> orkstack.v1.Error
+	23,  // 64: orkstack.v1.Run.task_runs:type_name -> orkstack.v1.TaskRun
+	69,  // 65: orkstack.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	69,  // 66: orkstack.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	69,  // 67: orkstack.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	75,  // 68: orkstack.v1.Run.telemetry:type_name -> orkstack.v1.TelemetrySelection
+	38,  // 69: orkstack.v1.Run.origin:type_name -> orkstack.v1.RunOrigin
+	26,  // 70: orkstack.v1.Run.timing:type_name -> orkstack.v1.RunTiming
+	47,  // 71: orkstack.v1.Run.input_artifacts:type_name -> orkstack.v1.NamedArtifact
+	47,  // 72: orkstack.v1.Run.output_artifacts:type_name -> orkstack.v1.NamedArtifact
+	52,  // 73: orkstack.v1.Run.run_context:type_name -> orkstack.v1.RunContextState
+	43,  // 74: orkstack.v1.Run.queued:type_name -> orkstack.v1.ConcurrencyQueued
+	54,  // 75: orkstack.v1.Run.resumes:type_name -> orkstack.v1.RunResume
+	50,  // 76: orkstack.v1.Run.resume_hint:type_name -> orkstack.v1.ResumeHint
+	53,  // 77: orkstack.v1.Run.pause:type_name -> orkstack.v1.RunPause
+	53,  // 78: orkstack.v1.Run.last_pause:type_name -> orkstack.v1.RunPause
+	45,  // 79: orkstack.v1.Run.paused_by_parent:type_name -> orkstack.v1.InheritedPause
+	48,  // 80: orkstack.v1.Run.pause_warnings:type_name -> orkstack.v1.PauseWarning
+	61,  // 81: orkstack.v1.Run.timeout:type_name -> orkstack.v1.RunTimeout
 	17,  // 82: orkstack.v1.Run.dispatch_hold:type_name -> orkstack.v1.RunDispatchHold
 	4,   // 83: orkstack.v1.RunOrigin.kind:type_name -> orkstack.v1.RunOriginKind
-	57,  // 84: orkstack.v1.RunOrigin.schedule:type_name -> orkstack.v1.RunScheduleFire
-	73,  // 85: orkstack.v1.RunOrigin.parent_orkflow:type_name -> orkstack.v1.OrkflowRef
-	73,  // 86: orkstack.v1.RunOrigin.root_orkflow:type_name -> orkstack.v1.OrkflowRef
-	36,  // 87: orkstack.v1.RunOrigin.root_origin:type_name -> orkstack.v1.RunOrigin
+	59,  // 84: orkstack.v1.RunOrigin.schedule:type_name -> orkstack.v1.RunScheduleFire
+	76,  // 85: orkstack.v1.RunOrigin.parent_orkflow:type_name -> orkstack.v1.OrkflowRef
+	76,  // 86: orkstack.v1.RunOrigin.root_orkflow:type_name -> orkstack.v1.OrkflowRef
+	38,  // 87: orkstack.v1.RunOrigin.root_origin:type_name -> orkstack.v1.RunOrigin
 	5,   // 88: orkstack.v1.Event.type:type_name -> orkstack.v1.EventType
-	62,  // 89: orkstack.v1.Event.status:type_name -> orkstack.v1.Status
-	63,  // 90: orkstack.v1.Event.data:type_name -> orkstack.v1.Payload
-	66,  // 91: orkstack.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
-	55,  // 92: orkstack.v1.Event.resumed:type_name -> orkstack.v1.RunResumed
-	59,  // 93: orkstack.v1.Event.interruption:type_name -> orkstack.v1.TaskInterruption
+	65,  // 89: orkstack.v1.Event.status:type_name -> orkstack.v1.Status
+	66,  // 90: orkstack.v1.Event.data:type_name -> orkstack.v1.Payload
+	69,  // 91: orkstack.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
+	57,  // 92: orkstack.v1.Event.resumed:type_name -> orkstack.v1.RunResumed
+	62,  // 93: orkstack.v1.Event.interruption:type_name -> orkstack.v1.TaskInterruption
 	10,  // 94: orkstack.v1.Event.pause_transition:type_name -> orkstack.v1.PauseTransition
-	38,  // 95: orkstack.v1.Event.wait_end:type_name -> orkstack.v1.ConcurrencyWaitEnd
-	56,  // 96: orkstack.v1.Event.results_kept:type_name -> orkstack.v1.RunResultsKept
+	40,  // 95: orkstack.v1.Event.wait_end:type_name -> orkstack.v1.ConcurrencyWaitEnd
+	58,  // 96: orkstack.v1.Event.results_kept:type_name -> orkstack.v1.RunResultsKept
 	6,   // 97: orkstack.v1.ConcurrencyWaitEnd.outcome:type_name -> orkstack.v1.ConcurrencyWaitOutcome
-	70,  // 98: orkstack.v1.ConcurrencyWaitEnd.waited:type_name -> google.protobuf.Duration
-	74,  // 99: orkstack.v1.ConcurrencyWaitEnd.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
-	66,  // 100: orkstack.v1.AttemptCredential.last_expires_at:type_name -> google.protobuf.Timestamp
-	66,  // 101: orkstack.v1.AttemptIdentity.last_expires_at:type_name -> google.protobuf.Timestamp
-	74,  // 102: orkstack.v1.ConcurrencyQueued.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
-	66,  // 103: orkstack.v1.ConcurrencyQueued.queued_since:type_name -> google.protobuf.Timestamp
-	66,  // 104: orkstack.v1.ConcurrencyQueued.times_out_at:type_name -> google.protobuf.Timestamp
+	73,  // 98: orkstack.v1.ConcurrencyWaitEnd.waited:type_name -> google.protobuf.Duration
+	77,  // 99: orkstack.v1.ConcurrencyWaitEnd.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
+	69,  // 100: orkstack.v1.AttemptCredential.last_expires_at:type_name -> google.protobuf.Timestamp
+	69,  // 101: orkstack.v1.AttemptIdentity.last_expires_at:type_name -> google.protobuf.Timestamp
+	77,  // 102: orkstack.v1.ConcurrencyQueued.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
+	69,  // 103: orkstack.v1.ConcurrencyQueued.queued_since:type_name -> google.protobuf.Timestamp
+	69,  // 104: orkstack.v1.ConcurrencyQueued.times_out_at:type_name -> google.protobuf.Timestamp
 	7,   // 105: orkstack.v1.ConcurrencyQueued.cause:type_name -> orkstack.v1.ConcurrencyQueueCause
-	75,  // 106: orkstack.v1.EffectiveProfile.kind:type_name -> orkstack.v1.ProfileKind
-	66,  // 107: orkstack.v1.InheritedPause.since:type_name -> google.protobuf.Timestamp
-	66,  // 108: orkstack.v1.InheritedPause.backstop_at:type_name -> google.protobuf.Timestamp
+	78,  // 106: orkstack.v1.EffectiveProfile.kind:type_name -> orkstack.v1.ProfileKind
+	69,  // 107: orkstack.v1.InheritedPause.since:type_name -> google.protobuf.Timestamp
+	69,  // 108: orkstack.v1.InheritedPause.backstop_at:type_name -> google.protobuf.Timestamp
 	8,   // 109: orkstack.v1.MeasuredUsage.method:type_name -> orkstack.v1.MeasurementMethod
-	66,  // 110: orkstack.v1.MeasuredUsage.first_sampled_at:type_name -> google.protobuf.Timestamp
-	66,  // 111: orkstack.v1.MeasuredUsage.last_sampled_at:type_name -> google.protobuf.Timestamp
-	66,  // 112: orkstack.v1.MeasuredUsage.container_started_at:type_name -> google.protobuf.Timestamp
-	66,  // 113: orkstack.v1.MeasuredUsage.container_exited_at:type_name -> google.protobuf.Timestamp
+	69,  // 110: orkstack.v1.MeasuredUsage.first_sampled_at:type_name -> google.protobuf.Timestamp
+	69,  // 111: orkstack.v1.MeasuredUsage.last_sampled_at:type_name -> google.protobuf.Timestamp
+	69,  // 112: orkstack.v1.MeasuredUsage.container_started_at:type_name -> google.protobuf.Timestamp
+	69,  // 113: orkstack.v1.MeasuredUsage.container_exited_at:type_name -> google.protobuf.Timestamp
 	9,   // 114: orkstack.v1.MeasuredUsage.unmeasured_reason:type_name -> orkstack.v1.UnmeasuredReason
-	64,  // 115: orkstack.v1.NamedArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
-	76,  // 116: orkstack.v1.RecordRef.kind:type_name -> orkstack.v1.RecordedValuesKind
+	67,  // 115: orkstack.v1.NamedArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
+	79,  // 116: orkstack.v1.RecordRef.kind:type_name -> orkstack.v1.RecordedValuesKind
 	14,  // 117: orkstack.v1.ResumeHint.state:type_name -> orkstack.v1.ResumeHintState
-	49,  // 118: orkstack.v1.ResumeHint.task_actions:type_name -> orkstack.v1.ResumeTaskAction
+	51,  // 118: orkstack.v1.ResumeHint.task_actions:type_name -> orkstack.v1.ResumeTaskAction
 	16,  // 119: orkstack.v1.RunContextState.status:type_name -> orkstack.v1.RunContextStatus
-	66,  // 120: orkstack.v1.RunPause.paused_at:type_name -> google.protobuf.Timestamp
-	66,  // 121: orkstack.v1.RunPause.expires_at:type_name -> google.protobuf.Timestamp
+	69,  // 120: orkstack.v1.RunPause.paused_at:type_name -> google.protobuf.Timestamp
+	69,  // 121: orkstack.v1.RunPause.expires_at:type_name -> google.protobuf.Timestamp
 	11,  // 122: orkstack.v1.RunPause.end:type_name -> orkstack.v1.PauseEnd
-	66,  // 123: orkstack.v1.RunPause.ended_at:type_name -> google.protobuf.Timestamp
-	66,  // 124: orkstack.v1.RunResume.at:type_name -> google.protobuf.Timestamp
+	69,  // 123: orkstack.v1.RunPause.ended_at:type_name -> google.protobuf.Timestamp
+	69,  // 124: orkstack.v1.RunResume.at:type_name -> google.protobuf.Timestamp
 	12,  // 125: orkstack.v1.RunResume.action:type_name -> orkstack.v1.ResumeAction
-	53,  // 126: orkstack.v1.RunResume.ended:type_name -> orkstack.v1.RunResumeEnded
+	55,  // 126: orkstack.v1.RunResume.ended:type_name -> orkstack.v1.RunResumeEnded
 	15,  // 127: orkstack.v1.RunResume.from_state:type_name -> orkstack.v1.ResumeFromState
-	54,  // 128: orkstack.v1.RunResume.force_canceled_by:type_name -> orkstack.v1.ResumeForceCanceledBy
-	62,  // 129: orkstack.v1.RunResumeEnded.status:type_name -> orkstack.v1.Status
+	56,  // 128: orkstack.v1.RunResume.force_canceled_by:type_name -> orkstack.v1.ResumeForceCanceledBy
+	65,  // 129: orkstack.v1.RunResumeEnded.status:type_name -> orkstack.v1.Status
 	12,  // 130: orkstack.v1.RunResumed.action:type_name -> orkstack.v1.ResumeAction
-	66,  // 131: orkstack.v1.RunTimeout.deadline:type_name -> google.protobuf.Timestamp
-	66,  // 132: orkstack.v1.RunTimeout.hard_end:type_name -> google.protobuf.Timestamp
-	18,  // 133: orkstack.v1.TaskInterruption.phase:type_name -> orkstack.v1.InterruptionPhase
-	66,  // 134: orkstack.v1.TaskInterruption.at:type_name -> google.protobuf.Timestamp
-	66,  // 135: orkstack.v1.TaskInterruption.orker_stopping_since:type_name -> google.protobuf.Timestamp
-	59,  // 136: orkstack.v1.TaskInterruptions.last:type_name -> orkstack.v1.TaskInterruption
-	66,  // 137: orkstack.v1.TaskInterruptions.not_before:type_name -> google.protobuf.Timestamp
-	138, // [138:138] is the sub-list for method output_type
-	138, // [138:138] is the sub-list for method input_type
-	138, // [138:138] is the sub-list for extension type_name
-	138, // [138:138] is the sub-list for extension extendee
-	0,   // [0:138] is the sub-list for field type_name
+	69,  // 131: orkstack.v1.RunScheduleFire.nominal_time:type_name -> google.protobuf.Timestamp
+	69,  // 132: orkstack.v1.RunScheduleFire.fired_at:type_name -> google.protobuf.Timestamp
+	18,  // 133: orkstack.v1.RunScheduleFire.kind:type_name -> orkstack.v1.ScheduleFireKind
+	60,  // 134: orkstack.v1.RunScheduleFire.data_interval:type_name -> orkstack.v1.DataInterval
+	19,  // 135: orkstack.v1.RunScheduleFire.data_interval_absent:type_name -> orkstack.v1.DataIntervalAbsence
+	69,  // 136: orkstack.v1.DataInterval.start:type_name -> google.protobuf.Timestamp
+	69,  // 137: orkstack.v1.DataInterval.end:type_name -> google.protobuf.Timestamp
+	69,  // 138: orkstack.v1.RunTimeout.deadline:type_name -> google.protobuf.Timestamp
+	69,  // 139: orkstack.v1.RunTimeout.hard_end:type_name -> google.protobuf.Timestamp
+	20,  // 140: orkstack.v1.TaskInterruption.phase:type_name -> orkstack.v1.InterruptionPhase
+	69,  // 141: orkstack.v1.TaskInterruption.at:type_name -> google.protobuf.Timestamp
+	69,  // 142: orkstack.v1.TaskInterruption.orker_stopping_since:type_name -> google.protobuf.Timestamp
+	62,  // 143: orkstack.v1.TaskInterruptions.last:type_name -> orkstack.v1.TaskInterruption
+	69,  // 144: orkstack.v1.TaskInterruptions.not_before:type_name -> google.protobuf.Timestamp
+	145, // [145:145] is the sub-list for method output_type
+	145, // [145:145] is the sub-list for method input_type
+	145, // [145:145] is the sub-list for extension type_name
+	145, // [145:145] is the sub-list for extension extendee
+	0,   // [0:145] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_run_proto_init() }
@@ -7157,14 +7470,14 @@ func file_orkstack_v1_run_proto_init() {
 	file_orkstack_v1_run_proto_msgTypes[2].OneofWrappers = []any{}
 	file_orkstack_v1_run_proto_msgTypes[14].OneofWrappers = []any{}
 	file_orkstack_v1_run_proto_msgTypes[18].OneofWrappers = []any{}
-	file_orkstack_v1_run_proto_msgTypes[40].OneofWrappers = []any{}
+	file_orkstack_v1_run_proto_msgTypes[41].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_run_proto_rawDesc), len(file_orkstack_v1_run_proto_rawDesc)),
-			NumEnums:      19,
-			NumMessages:   42,
+			NumEnums:      21,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -36,6 +36,10 @@ type stubReleases struct {
 	runningIdentity    int64
 	runningIdentityOK  bool
 	runningIdentityErr error
+	// sources is each release's open event sources; sourcesErr fails the
+	// count.
+	sources    map[string]int64
+	sourcesErr error
 	// resumable is each release's failed runs that can be resumed.
 	resumable    map[string]int64
 	resumableErr error
@@ -776,5 +780,31 @@ func TestListReleases_CountsAReleasesPausedRuns(t *testing.T) {
 		if r.GetPausedRuns() != want {
 			t.Errorf("release %s paused_runs = %d, want %d", r.GetBuildId(), r.GetPausedRuns(), want)
 		}
+	}
+}
+
+func (s *stubReleases) ReleaseEventSources(_ context.Context, build string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sources[build], s.sourcesErr
+}
+
+// Each release says how many event sources run on it, counted by the
+// cluster as its runs are.
+func TestListReleases_CountsAReleasesEventSources(t *testing.T) {
+	stub := rolloutReleases()
+	stub.sources = map[string]int64{"v1": 3}
+	svc := api.NewService(api.Config{Fleet: releaseFleet(), Releases: stub, Now: func() time.Time { return releaseT0.Add(15 * time.Minute) }})
+	resp := listReleases(t, svc, "")
+	if got := releaseByBuild(resp, "v1").GetEventSources(); got != 3 {
+		t.Fatalf("v1 has %d event sources; want 3", got)
+	}
+	if got := releaseByBuild(resp, "v2").GetEventSources(); got != 0 {
+		t.Fatalf("v2 has %d event sources; want none", got)
+	}
+	// A count that could not be made is not a count of none.
+	stub.sourcesErr = errors.New("index down")
+	if got := releaseByBuild(listReleases(t, svc, ""), "v1").GetEventSources(); got != -1 {
+		t.Fatalf("an uncounted release reads %d; want -1", got)
 	}
 }

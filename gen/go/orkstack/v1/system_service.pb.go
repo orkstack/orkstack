@@ -167,6 +167,9 @@ const (
 	// limit is open, so sending new runs to it could leave those limits held by
 	// no one.
 	ReleaseBlockerKind_RELEASE_BLOCKER_KIND_CAPABILITY_MISSING ReleaseBlockerKind = 6
+	// SOURCES_NOT_HOSTED: a pool that hosts an event source has no source host
+	// on the target release, so its sources would have nowhere to run.
+	ReleaseBlockerKind_RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED ReleaseBlockerKind = 7
 )
 
 // Enum value maps for ReleaseBlockerKind.
@@ -179,6 +182,7 @@ var (
 		4: "RELEASE_BLOCKER_KIND_UNVERSIONED_RUNS",
 		5: "RELEASE_BLOCKER_KIND_UNVERIFIED",
 		6: "RELEASE_BLOCKER_KIND_CAPABILITY_MISSING",
+		7: "RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED",
 	}
 	ReleaseBlockerKind_value = map[string]int32{
 		"RELEASE_BLOCKER_KIND_UNSPECIFIED":        0,
@@ -188,6 +192,7 @@ var (
 		"RELEASE_BLOCKER_KIND_UNVERSIONED_RUNS":   4,
 		"RELEASE_BLOCKER_KIND_UNVERIFIED":         5,
 		"RELEASE_BLOCKER_KIND_CAPABILITY_MISSING": 6,
+		"RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED": 7,
 	}
 )
 
@@ -871,7 +876,8 @@ func (x *UpdateImagePolicyResponse) GetPolicy() *ImagePolicy {
 type ReleaseBlocker struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  ReleaseBlockerKind     `protobuf:"varint,1,opt,name=kind,proto3,enum=orkstack.v1.ReleaseBlockerKind" json:"kind,omitempty"`
-	// pool is set for POOL_NOT_SERVED and PINS_NOT_HOSTED, and empty otherwise.
+	// pool is set for POOL_NOT_SERVED, PINS_NOT_HOSTED and SOURCES_NOT_HOSTED,
+	// and empty otherwise.
 	Pool string `protobuf:"bytes,2,opt,name=pool,proto3" json:"pool,omitempty"`
 	// message is one complete sentence in OrkStack's words: what is wrong and
 	// what to start. It never names the cluster's own objects or mechanisms
@@ -1011,9 +1017,12 @@ type Release struct {
 	// engine.run_pause_timeout_max). 0 where the cluster does not index paused
 	// runs.
 	PausedRuns int64 `protobuf:"varint,19,opt,name=paused_runs,json=pausedRuns,proto3" json:"paused_runs,omitempty"`
-	// event_source_instances is set from E90; unset until it lands (v0.4.0 proto batch).
+	// event_source_instances is how many event-source instances this
+	// release's Orkers host, as they answered; -1 where an Orker did not
+	// answer, so the figure is not known.
 	EventSourceInstances int64 `protobuf:"varint,20,opt,name=event_source_instances,json=eventSourceInstances,proto3" json:"event_source_instances,omitempty"`
-	// event_sources is set from E90; unset until it lands (v0.4.0 proto batch).
+	// event_sources is how many event sources run on this release, counted
+	// as runs_in_flight is; -1 where they could not be counted.
 	EventSources int32 `protobuf:"varint,21,opt,name=event_sources,json=eventSources,proto3" json:"event_sources,omitempty"`
 	// unserved_pools are the pools this release has served, sorted, on which no
 	// ANSWERED Orker of it takes work now (every one cordoned, stopping or gone),
@@ -2628,7 +2637,7 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\x11ReleaseDrainState\x12#\n" +
 	"\x1fRELEASE_DRAIN_STATE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cRELEASE_DRAIN_STATE_DRAINING\x10\x01\x12\x1f\n" +
-	"\x1bRELEASE_DRAIN_STATE_DRAINED\x10\x02*\xaf\x02\n" +
+	"\x1bRELEASE_DRAIN_STATE_DRAINED\x10\x02*\xdc\x02\n" +
 	"\x12ReleaseBlockerKind\x12$\n" +
 	" RELEASE_BLOCKER_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eRELEASE_BLOCKER_KIND_NO_ENGINE\x10\x01\x12(\n" +
@@ -2636,7 +2645,8 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"$RELEASE_BLOCKER_KIND_PINS_NOT_HOSTED\x10\x03\x12)\n" +
 	"%RELEASE_BLOCKER_KIND_UNVERSIONED_RUNS\x10\x04\x12#\n" +
 	"\x1fRELEASE_BLOCKER_KIND_UNVERIFIED\x10\x05\x12+\n" +
-	"'RELEASE_BLOCKER_KIND_CAPABILITY_MISSING\x10\x062\xba\b\n" +
+	"'RELEASE_BLOCKER_KIND_CAPABILITY_MISSING\x10\x06\x12+\n" +
+	"'RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED\x10\a2\xba\b\n" +
 	"\rSystemService\x12V\n" +
 	"\rGetSystemInfo\x12!.orkstack.v1.GetSystemInfoRequest\x1a\".orkstack.v1.GetSystemInfoResponse\x12e\n" +
 	"\x12GetRetentionPolicy\x12&.orkstack.v1.GetRetentionPolicyRequest\x1a'.orkstack.v1.GetRetentionPolicyResponse\x12n\n" +

@@ -368,7 +368,7 @@ func (m *Machine) OnLoaded(now time.Time, l Load) []Command {
 		}
 		m.Loaded = &LoadedFacts{Revision: l.Target.Revision, Paused: l.Paused, Held: l.Held, Instances: l.Instances, ResumeSeq: l.ResumeSeq, TrialCode: l.TrialCode}
 		m.trials(was, l)
-		m.take(l)
+		m.take(now, l)
 	} else {
 		m.Revoke = nil
 		m.Loaded = &LoadedFacts{Deleting: true}
@@ -404,7 +404,7 @@ func (m *Machine) trials(was *LoadedFacts, l Load) {
 
 // take takes the target a load found. Its save follows the newest load, and a
 // new save ends what was seen of the one before it.
-func (m *Machine) take(l Load) {
+func (m *Machine) take(now time.Time, l Load) {
 	if m.Target != nil && m.Target.AdmissionSave != l.Target.AdmissionSave {
 		clear(m.UnreadFirstAt)
 	}
@@ -419,7 +419,7 @@ func (m *Machine) take(l Load) {
 	failed := m.Failed != nil && m.Failed.same(target)
 	switch {
 	case l.Refused != "" && !failed:
-		m.failTarget(l.Refused)
+		m.failTarget(now, l.Refused)
 		m.Failed.Refused = true
 	case l.Refused == "" && failed && m.Failed.Refused:
 		// A refusal whose cause cleared: the target is tried again.
@@ -427,8 +427,8 @@ func (m *Machine) take(l Load) {
 	}
 }
 
-func (m *Machine) failTarget(reason string) {
-	m.Failed = &FailedSpec{Spec: *m.Target, Reason: reason}
+func (m *Machine) failTarget(now time.Time, reason string) {
+	m.Failed = &FailedSpec{Spec: *m.Target, Reason: reason, At: now}
 }
 
 // backoff is base doubled tries times, at most bound.

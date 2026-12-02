@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
@@ -119,5 +121,30 @@ func TestRunContextObject_SharedChildOmitsRootPrincipalAndReference(t *testing.T
 	}
 	if obj2, err := artifacts.DecodeRunContextObject(raw2); err != nil || obj2.Root.OriginShared != nil {
 		t.Fatalf("unshared tree: %+v, %v", obj2.Root.OriginShared, err)
+	}
+}
+
+// TestRunContextObject_CarriesTheScheduleFire: a scheduled run tree's object
+// holds what the fire told the run, as task.json writes it, in its origin and
+// its shared origin alike.
+func TestRunContextObject_CarriesTheScheduleFire(t *testing.T) {
+	root, plan := runContextTree(t)
+	nominal := time.Date(2026, 11, 11, 5, 0, 0, 0, time.UTC)
+	plan.Origin = &engine.RunOrigin{Kind: "RUN_ORIGIN_KIND_SCHEDULE", ID: "sch-1", Reference: "2026-11-11T05:00:00Z",
+		Description: "nightly", Schedule: &engine.RunScheduleFirePlan{NominalTime: nominal, NominalTimeLocal: "2026-11-11T00:00:00-05:00",
+			FiredAt: nominal.Add(401 * time.Millisecond), Kind: "SCHEDULE_FIRE_KIND_BY_HAND", TimeZone: "America/New_York",
+			DataIntervalAbsent: "DATA_INTERVAL_ABSENCE_JITTERED"}}
+	raw, err := planRunContext(root, &plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj, err := artifacts.DecodeRunContextObject(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &artifacts.RunContextScheduleFire{NominalTime: "2026-11-11T05:00:00Z", NominalTimeLocal: "2026-11-11T00:00:00-05:00",
+		FiredAt: "2026-11-11T05:00:00.401Z", Kind: "BY_HAND", TimeZone: "America/New_York", DataIntervalAbsent: "JITTERED"}
+	if !reflect.DeepEqual(obj.Root.Origin.Schedule, want) || obj.Root.OriginShared == nil || !reflect.DeepEqual(obj.Root.OriginShared.Schedule, want) {
+		t.Fatalf("origin %+v, shared %+v", obj.Root.Origin.Schedule, obj.Root.OriginShared)
 	}
 }

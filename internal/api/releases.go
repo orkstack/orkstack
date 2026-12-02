@@ -353,6 +353,19 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 			release.RunsUnavailableReason = releaseMsgRunsUnknown
 			release.IdentityRunsUnavailableReason = identityRunsNotRead
 		}
+		for _, row := range release.GetOrkers() {
+			release.EventSourceInstances += int64(row.GetServiceHost().GetInstances())
+		}
+		if incomplete {
+			// An Orker that did not answer may host instances: not a figure.
+			release.EventSourceInstances = -1
+		}
+		if n, err := s.releases.ReleaseEventSources(ctx, observed.BuildID); err != nil {
+			s.logger.Warn("list releases: the event sources on a release could not be counted", "build_id", observed.BuildID, "error", err)
+			release.EventSources = -1
+		} else {
+			release.EventSources = int32(min(n, 1<<31-1))
+		}
 		if release.Role != orkstackv1.ReleaseRole_RELEASE_ROLE_CURRENT {
 			release.Blockers = judgeRelease(observed.BuildID, obs, inventory, invErr, runs, running, runningErr, caps)
 		}
@@ -675,6 +688,41 @@ func judgeRelease(target string, obs engine.ReleaseObservation, inventory []*ork
 					"there would open on another release's Orker. Start one with ORK_BUILD_ID=%s ORK_ORKER_POOL=%s "+
 					"ORK_ORKER_MAX_PINS=1 (or more; set the same value on every Orker of the pool).",
 				pool, pinHostEvidence(pinHost[pool]), target, target, pool))
+		}
+
+		// 4b. Source hosts: a pool whose Orkers of another release host
+		// event-source instances needs a fit, uncordoned source host of the
+		// target, or its sources would have nowhere to run once handed over.
+		hosting := map[string]*orkstackv1.Orker{}
+		targetSourceHosts := map[string]bool{}
+		for _, row := range answered {
+			sh := row.GetServiceHost()
+			if row.GetBuildId() == target {
+				if sh.GetMaxInstances() > 0 && sh.GetFit() && !row.GetCordoned() {
+					targetSourceHosts[row.GetPool()] = true
+				}
+				continue
+			}
+			// The busiest host of the pool names it, the first by id of equals.
+			if h := hosting[row.GetPool()]; sh.GetInstances() > 0 && (h == nil || sh.GetInstances() > h.GetServiceHost().GetInstances() ||
+				sh.GetInstances() == h.GetServiceHost().GetInstances() && row.GetOrkerId() < h.GetOrkerId()) {
+				hosting[row.GetPool()] = row
+			}
+		}
+		var sourcePools []string
+		for pool := range hosting {
+			if !targetSourceHosts[pool] {
+				sourcePools = append(sourcePools, pool)
+			}
+		}
+		sort.Strings(sourcePools)
+		for _, pool := range sourcePools {
+			h := hosting[pool]
+			add(orkstackv1.ReleaseBlockerKind_RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED, pool, fmt.Sprintf(
+				"pool %q hosts event-source instances (%s of release %s hosts %d) and no fit source host of release %s in it takes them, "+
+					"so its sources would have nowhere to run. Start one with ORK_BUILD_ID=%s ORK_ORKER_POOL=%s "+
+					"ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES=1 (or more; set the same value on every Orker of the pool).",
+				pool, h.GetOrkerId(), h.GetBuildId(), h.GetServiceHost().GetInstances(), target, target, pool))
 		}
 	}
 

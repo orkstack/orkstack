@@ -537,7 +537,7 @@ func (s *Service) GetEventSource(ctx context.Context, req *connect.Request[orkst
 	if err := s.recheckSource(ctx, authz.PermEventSourceRead, src); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&orkstackv1.GetEventSourceResponse{EventSource: s.sourceView(ctx, nil, src), Status: s.sourceStatus(src)}), nil
+	return connect.NewResponse(&orkstackv1.GetEventSourceResponse{EventSource: s.sourceView(ctx, nil, src), Status: s.sourceStatus(ctx, src)}), nil
 }
 
 // ListEventSources returns a namespace's sources, by name, narrowed by the
@@ -620,6 +620,11 @@ func (s *Service) UpdateEventSource(ctx context.Context, req *connect.Request[or
 	if err != nil {
 		return nil, err
 	}
+	if req.Msg.GetInPlace() {
+		if err := s.inPlaceRefusal(ctx, store, stored); err != nil {
+			return nil, err
+		}
+	}
 	// The table of workload-identity §3.2: a save that changes what the
 	// source submits binds its caller and needs a consent when the Orkflow
 	// asks for an identity; --rebind binds and keeps the consent; a consent
@@ -644,6 +649,9 @@ func (s *Service) UpdateEventSource(ctx context.Context, req *connect.Request[or
 	changed := service || next.GetImage() != stored.GetImage()
 	if changed {
 		next.ServiceRevision++
+		if req.Msg.GetInPlace() {
+			next.InPlaceRevision = next.ServiceRevision
+		}
 	}
 	if judging {
 		next.JudgingRevision++
@@ -1182,11 +1190,11 @@ func (s *Service) sourceView(ctx context.Context, memo asksMemo, src *orkstackv1
 	return out
 }
 
-// sourceStatus is a source's state, derived on read. No source runs in this
-// release, so a source is disabled, paused, or stored and waiting for a
-// release that runs it.
-func (s *Service) sourceStatus(src *orkstackv1.EventSource) *orkstackv1.EventSourceStatus {
-	st := &orkstackv1.EventSourceStatus{Delivery: eventsources.Effective(src, s.eventSourceSettings.Limits).GetDelivery()}
+// sourceStatus is a source's state, derived on read and never stored: what
+// its document says, then what its workflow and its instances' records say.
+func (s *Service) sourceStatus(ctx context.Context, src *orkstackv1.EventSource) *orkstackv1.EventSourceStatus {
+	delivery := eventsources.Effective(src, s.eventSourceSettings.Limits).GetDelivery()
+	st := &orkstackv1.EventSourceStatus{Delivery: delivery}
 	set := func(state orkstackv1.EventSourceState, reason, message string) *orkstackv1.EventSourceStatus {
 		st.State, st.Reason, st.Message = state, reason, message
 		return st
@@ -1210,10 +1218,10 @@ func (s *Service) sourceStatus(src *orkstackv1.EventSource) *orkstackv1.EventSou
 	case src.GetPause() != nil:
 		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_PAUSED, eventsources.ReasonPaused,
 			"paused: "+src.GetPause().GetReason())
-	default:
-		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_STARTING, eventsources.ReasonNotConverged,
-			"stored; this release of OrkStack runs no event source yet, so it consumes nothing")
 	}
+	st = s.runningStatus(ctx, src)
+	st.Delivery = delivery
+	return st
 }
 
 // writeServiceSpec stores the service spec of the source's service revision

@@ -51,6 +51,8 @@ type OutputsRender struct {
 	// digest they must have.
 	Upstream map[string]*orkstackv1.ArtifactRef
 	MaxBytes int64
+	// Run is .run (OutputsAsk.Run).
+	Run []byte
 }
 
 // ValuesRecorder records a child run's outputs and a composed task's values.
@@ -79,6 +81,9 @@ type OutputsAsk struct {
 	// Offered is, for each task that succeeded, the values the run holds.
 	Offered  map[string]*orkstackv1.ArtifactRef
 	MaxBytes int64
+	// Run is .run as the outputs read it, as the run decided it from its
+	// plan; nil when they do not read it.
+	Run []byte
 	// Spacing is the waits of one read; nil is the recorder's.
 	Spacing *artifacts.RecordSpacings
 }
@@ -358,7 +363,7 @@ func (r *ValuesRecorder) RecordOutputs(ctx context.Context, q OutputsAsk) (Recor
 	}
 	raw := []byte("{}")
 	if len(wf.GetOutputs()) > 0 {
-		if raw, err = r.Render(ctx, OutputsRender{Definition: wf, Input: q.Input, Upstream: src.upstream, MaxBytes: q.MaxBytes}); err != nil {
+		if raw, err = r.Render(ctx, OutputsRender{Definition: wf, Input: q.Input, Upstream: src.upstream, MaxBytes: q.MaxBytes, Run: q.Run}); err != nil {
 			return none, err
 		}
 	}

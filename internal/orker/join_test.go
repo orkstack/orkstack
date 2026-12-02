@@ -132,7 +132,7 @@ func TestStageInputs_AFailedNeedsArtifactsStageWithoutValues(t *testing.T) {
 	if len(staged.artifacts) != 1 || staged.artifacts[0].Producer != "deploy" || staged.artifacts[0].Name != "deploy.log" {
 		t.Fatalf("inputs.artifacts = %+v", staged.artifacts)
 	}
-	rendered, rf := h.dispatcher.render(context.Background(), in, staged, nil)
+	rendered, rf := h.dispatcher.render(context.Background(), in, staged, nil, nil)
 	if rf != nil {
 		t.Fatal(rf)
 	}

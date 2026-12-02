@@ -1329,8 +1329,11 @@ type EngineSeen struct {
 	// this engine holds otherwise than the answering one: `auth.admins`,
 	// `auth.orkers`. Empty when they agree, or the engine does not say.
 	SettingsDiffer []string `protobuf:"bytes,5,rep,name=settings_differ,json=settingsDiffer,proto3" json:"settings_differ,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// below_record is true when this engine says another Orker attestation than
+	// the mode record holds. Not set by this release; set once Orker attestation ships.
+	BelowRecord   bool `protobuf:"varint,6,opt,name=below_record,json=belowRecord,proto3" json:"below_record,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EngineSeen) Reset() {
@@ -1398,6 +1401,13 @@ func (x *EngineSeen) GetSettingsDiffer() []string {
 	return nil
 }
 
+func (x *EngineSeen) GetBelowRecord() bool {
+	if x != nil {
+		return x.BelowRecord
+	}
+	return false
+}
+
 // AccessStatus is what the Access page's banners and `auth lower` read: the
 // state of the deployment's authentication, as the answering replica sees
 // it.
@@ -1443,8 +1453,15 @@ type AccessStatus struct {
 	// is what it saw then. Unset before the first check that could read it,
 	// and on an engine that runs no fleet check (below enforce).
 	FleetCheckedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=fleet_checked_at,json=fleetCheckedAt,proto3" json:"fleet_checked_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// mode_record_problem says in words what is wrong with the mode record as
+	// this replica reads it; empty when nothing is. Not set by this release;
+	// set once Orker attestation ships.
+	ModeRecordProblem string `protobuf:"bytes,14,opt,name=mode_record_problem,json=modeRecordProblem,proto3" json:"mode_record_problem,omitempty"`
+	// orker_attestation_lag are the pools where this replica's Orker attestation
+	// differs from the mode record's. Empty in this release; set once Orker attestation ships.
+	OrkerAttestationLag []string `protobuf:"bytes,15,rep,name=orker_attestation_lag,json=orkerAttestationLag,proto3" json:"orker_attestation_lag,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *AccessStatus) Reset() {
@@ -1568,6 +1585,20 @@ func (x *AccessStatus) GetFleetCheckedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *AccessStatus) GetModeRecordProblem() string {
+	if x != nil {
+		return x.ModeRecordProblem
+	}
+	return ""
+}
+
+func (x *AccessStatus) GetOrkerAttestationLag() []string {
+	if x != nil {
+		return x.OrkerAttestationLag
+	}
+	return nil
+}
+
 var File_orkstack_v1_access_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_access_proto_rawDesc = "" +
@@ -1654,14 +1685,15 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\n" +
 	"written_by\x18\x05 \x01(\tR\twrittenBy\x12.\n" +
 	"\x13written_by_verified\x18\x06 \x01(\bR\x11writtenByVerified\x12\x16\n" +
-	"\x06change\x18\a \x01(\tR\x06change\"\xad\x01\n" +
+	"\x06change\x18\a \x01(\tR\x06change\"\xd0\x01\n" +
 	"\n" +
 	"EngineSeen\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bbuild_id\x18\x02 \x01(\tR\abuildId\x12\x12\n" +
 	"\x04mode\x18\x03 \x01(\tR\x04mode\x127\n" +
 	"\tlast_seen\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12'\n" +
-	"\x0fsettings_differ\x18\x05 \x03(\tR\x0esettingsDiffer\"\xbf\x05\n" +
+	"\x0fsettings_differ\x18\x05 \x03(\tR\x0esettingsDiffer\x12!\n" +
+	"\fbelow_record\x18\x06 \x01(\bR\vbelowRecord\"\xa3\x06\n" +
 	"\fAccessStatus\x12\x1f\n" +
 	"\vengine_mode\x18\x01 \x01(\tR\n" +
 	"engineMode\x12#\n" +
@@ -1677,7 +1709,9 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x10assertedSafeFrom\x123\n" +
 	"\x15acknowledged_revision\x18\v \x01(\x03R\x14acknowledgedRevision\x12(\n" +
 	"\x10mode_record_etag\x18\f \x01(\tR\x0emodeRecordEtag\x12D\n" +
-	"\x10fleet_checked_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0efleetCheckedAt*\x89\x01\n" +
+	"\x10fleet_checked_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0efleetCheckedAt\x12.\n" +
+	"\x13mode_record_problem\x18\x0e \x01(\tR\x11modeRecordProblem\x122\n" +
+	"\x15orker_attestation_lag\x18\x0f \x03(\tR\x13orkerAttestationLag*\x89\x01\n" +
 	"\tScopeKind\x12\x1a\n" +
 	"\x16SCOPE_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SCOPE_KIND_DEPLOYMENT\x10\x01\x12\x18\n" +

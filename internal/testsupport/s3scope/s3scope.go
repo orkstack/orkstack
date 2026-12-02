@@ -18,6 +18,7 @@
 package s3scope
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -30,6 +31,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Verb is one kind of request the policy allows on a prefix.
@@ -181,6 +183,52 @@ type Proxy struct {
 	lose     func(Request) bool
 	lost     int
 	lostSeen int
+	// dates rewrites the Date of every answer the store gives (Dates).
+	dates func(time.Time) (time.Time, bool)
+}
+
+// Dates sets a function the Date header of every answer passes through on
+// its way to the client: it answers the Date the client hears, or false to
+// send none. It is for a fault no store produces on demand: a store, or a
+// gateway in front of one, whose clock is off, or that dates nothing. Nil
+// leaves every Date as the store sent it.
+func (p *Proxy) Dates(fn func(time.Time) (time.Time, bool)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dates = fn
+}
+
+// datesKey carries, in a request's context, the Date rewrite taken once when
+// the request arrived, so the header serve sets and the rewrite dated makes
+// are of one Dates, whatever Dates is set to meanwhile.
+type datesKey struct{}
+
+// dated is modify, then the Date rewrite the request carries.
+func (p *Proxy) dated(modify func(*http.Response) error) func(*http.Response) error {
+	return func(resp *http.Response) error {
+		if modify != nil {
+			if err := modify(resp); err != nil {
+				return err
+			}
+		}
+		var fn func(time.Time) (time.Time, bool)
+		if resp.Request != nil {
+			fn, _ = resp.Request.Context().Value(datesKey{}).(func(time.Time) (time.Time, bool))
+		}
+		if fn == nil {
+			return nil
+		}
+		sent, err := http.ParseTime(resp.Header.Get("Date"))
+		if err != nil {
+			sent = time.Now()
+		}
+		if at, ok := fn(sent); ok {
+			resp.Header.Set("Date", at.UTC().Format(http.TimeFormat))
+		} else {
+			resp.Header.Del("Date")
+		}
+		return nil
+	}
 }
 
 // LoseAnswer makes the next n requests that match reach the store and then
@@ -208,8 +256,8 @@ func New(t testing.TB, upstream, bucket string, policy Policy) *Proxy {
 		t.Fatalf("s3scope: upstream %q: %v", upstream, err)
 	}
 	p := &Proxy{bucket: bucket, policy: policy, done: make(chan struct{})}
-	p.forward = reverseProxy(target, nil)
-	p.hiding = reverseProxy(target, hideMissing)
+	p.forward = reverseProxy(target, p.dated(nil))
+	p.hiding = reverseProxy(target, p.dated(hideMissing))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("s3scope: listen: %v", err)
@@ -350,6 +398,16 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request) {
 	if !req.Allowed {
 		writeError(w, http.StatusForbidden, "AccessDenied", "s3scope: the policy does not allow "+string(verb)+" on "+key)
 		return
+	}
+	p.mu.Lock()
+	dates := p.dates
+	p.mu.Unlock()
+	if dates != nil {
+		// The server dates an answer whose header has no Date key; a key
+		// with no value is one it leaves alone, so what dated sets, or
+		// takes away, is what the client hears.
+		w.Header()["Date"] = nil
+		r = r.WithContext(context.WithValue(r.Context(), datesKey{}, dates))
 	}
 	if open && after != nil {
 		answer := httptest.NewRecorder()

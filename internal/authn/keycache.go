@@ -2,12 +2,14 @@ package authn
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -54,12 +56,32 @@ type KeyCache struct {
 	lastFailure time.Time
 	lastErr     error
 	jwksURI     string // from the entry, or from discovery once it succeeded
+
+	// Logger says a jwks_file's failure, its stale bound and its recovery;
+	// nil is slog.Default. Set it before the first Key.
+	Logger *slog.Logger
+
+	// A jwks_file's state: the digest of the bytes the set was parsed from,
+	// when the file was last looked at, when it last read as good, why the
+	// last look failed, and the look in flight, if any (one at a time).
+	fileDigest  [sha256.Size]byte
+	fileChecked time.Time
+	fileGood    time.Time
+	fileErr     error
+	staleSaid   bool
+	looking     chan struct{}
+	lookBegan   time.Time // on the wall clock, which bounds the read
+	hungSaid    bool
+	// read reads the file and readTimeout bounds how long a caller waits for
+	// it; a test replaces read only to stall it.
+	read        func(path string) ([]byte, error)
+	readTimeout time.Duration
 }
 
 // NewKeyCache returns the cache for one issuer. client nil builds one that
 // trusts the issuer's ca_file (or the system roots) and follows no
-// redirect. now nil is time.Now. An issuer with jwks_file reads it here,
-// once, and never fetches.
+// redirect. now nil is time.Now. An issuer with jwks_file reads it here and
+// never fetches; it reads it again as Key says.
 func NewKeyCache(i *Issuer, client *http.Client, now func() time.Time) (*KeyCache, error) {
 	if i == nil {
 		return nil, errors.New("no issuer")
@@ -67,17 +89,20 @@ func NewKeyCache(i *Issuer, client *http.Client, now func() time.Time) (*KeyCach
 	if now == nil {
 		now = time.Now
 	}
-	k := &KeyCache{issuer: i, now: now, jwksURI: i.JWKSURI, refresh: make(chan struct{}, 1)}
+	k := &KeyCache{issuer: i, now: now, jwksURI: i.JWKSURI, refresh: make(chan struct{}, 1),
+		read: readKeySetFile, readTimeout: fetchTimeout}
 	if i.JWKSFile != "" {
-		raw, err := readBounded(i.JWKSFile, jwt.MaxKeySetBytes)
+		raw, err := k.read(i.JWKSFile)
 		if err != nil {
 			return nil, fmt.Errorf("issuer %q: jwks_file: %w", i.Name, err)
 		}
-		set, err := jwt.ParseKeySet(raw)
+		set, err := parseFileKeySet(raw)
 		if err != nil {
 			return nil, fmt.Errorf("issuer %q: jwks_file: %w", i.Name, err)
 		}
+		at := now()
 		k.set, k.have = set, true
+		k.fileDigest, k.fileChecked, k.fileGood = sha256.Sum256(raw), at, at
 		return k, nil
 	}
 	if client == nil {
@@ -112,12 +137,44 @@ func issuerClient(caFile string) (*http.Client, error) {
 	}, nil
 }
 
+// readKeySetFile reads a jwks_file, which must be a regular file (a FIFO or a
+// device would block or never end), bounded as a key set is.
+func readKeySetFile(path string) ([]byte, error) {
+	f, err := openNonBlocking(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return readAllBounded(f, path, jwt.MaxKeySetBytes)
+}
+
+// parseFileKeySet is a jwks_file's set: one with no key that verifies is a
+// failure, never a set to serve.
+func parseFileKeySet(raw []byte) (jwt.KeySet, error) {
+	set, err := jwt.ParseKeySet(raw)
+	if err == nil && set.Len() == 0 {
+		err = errors.New("the key set holds no key that verifies a token")
+	}
+	return set, err
+}
+
 func readBounded(path string, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	return readAllBounded(f, path, limit)
+}
+
+func readAllBounded(f *os.File, path string, limit int64) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
@@ -130,9 +187,8 @@ func readBounded(path string, limit int64) ([]byte, error) {
 
 // Key implements jwt.KeySource.
 func (k *KeyCache) Key(ctx context.Context, kid string) (jwt.PublicKey, bool, error) {
-	if k.client == nil { // jwks_file: fixed
-		key, ok := k.set.Lookup(kid)
-		return key, ok, nil
+	if k.client == nil {
+		return k.fileKey(ctx, kid)
 	}
 	now := k.now()
 	k.mu.Lock()
@@ -158,6 +214,119 @@ func (k *KeyCache) Key(ctx context.Context, kid string) (jwt.PublicKey, bool, er
 	}
 	key, found = k.set.Lookup(kid)
 	return key, found, nil
+}
+
+// fileKey is Key for an issuer whose keys are a jwks_file. The file is looked
+// at again at most once per UnknownKidInterval, one look at a time, and parsed
+// again only when its bytes changed: a digest, never its size or modification
+// time, which a copy that keeps the time of a same-size rotated set would
+// leave alike. The caller that starts a look waits for it at most readTimeout,
+// and a look still running then is a failure. While the file fails, the last
+// good set is served for the issuer's MaxStale from when the file last read as
+// good, and a kid it does not hold is unavailable, not unknown; past that
+// every kid is unavailable until the file reads as good again.
+func (k *KeyCache) fileKey(ctx context.Context, kid string) (jwt.PublicKey, bool, error) {
+	now := k.now()
+	k.mu.Lock()
+	var done chan struct{}
+	switch {
+	case k.looking == nil && now.Sub(k.fileChecked) >= UnknownKidInterval:
+		done = make(chan struct{})
+		k.looking, k.fileChecked, k.lookBegan, k.hungSaid = done, now, time.Now(), false
+	case k.looking != nil && !k.hungSaid && time.Since(k.lookBegan) >= k.readTimeout:
+		// Whoever asks next records a look that outlasted its bound, so a
+		// starter that left early does not leave a hung read served as good.
+		k.lookHung()
+	}
+	k.mu.Unlock()
+	if done != nil {
+		go k.lookAtFile(now, done)
+		timer := time.NewTimer(k.readTimeout)
+		select {
+		case <-done:
+		case <-timer.C:
+			k.mu.Lock()
+			if k.looking == done && !k.hungSaid {
+				k.lookHung()
+			}
+			k.mu.Unlock()
+		case <-ctx.Done():
+		}
+		timer.Stop()
+	}
+	now = k.now()
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.fileErr != nil {
+		if !now.Before(k.fileGood.Add(k.issuer.MaxStale)) {
+			if !k.staleSaid {
+				k.staleSaid = true
+				k.logger().Error("a trusted issuer's jwks_file has not read as a key set within its stale bound; its tokens are refused until it does",
+					"issuer", k.issuer.Name, "file", k.issuer.JWKSFile, "last_good", k.fileGood, "error", k.fileErr)
+			}
+			return jwt.PublicKey{}, false, jwt.Unavailable(
+				fmt.Sprintf("issuer %q's jwks_file has not read as a key set within its stale bound", k.issuer.Name), k.fileErr)
+		}
+		key, ok := k.set.Lookup(kid)
+		if !ok {
+			return jwt.PublicKey{}, false, jwt.Unavailable(
+				fmt.Sprintf("issuer %q's jwks_file does not read as a key set, and the last good set holds no such key", k.issuer.Name), k.fileErr)
+		}
+		return key, true, nil
+	}
+	key, ok := k.set.Lookup(kid)
+	return key, ok, nil
+}
+
+func (k *KeyCache) logger() *slog.Logger {
+	if k.Logger != nil {
+		return k.Logger
+	}
+	return slog.Default()
+}
+
+// lookAtFile reads the jwks_file and keeps its set when its bytes changed and
+// parse, or records why it could not; done is its look, closed when it ends.
+func (k *KeyCache) lookAtFile(now time.Time, done chan struct{}) {
+	defer close(done)
+	raw, err := k.read(k.issuer.JWKSFile)
+	var set jwt.KeySet
+	digest := sha256.Sum256(raw)
+	k.mu.Lock()
+	same := err == nil && digest == k.fileDigest
+	k.mu.Unlock()
+	if err == nil && !same {
+		set, err = parseFileKeySet(raw)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.looking = nil
+	if err != nil {
+		k.failed(err)
+		return
+	}
+	if k.fileErr != nil {
+		k.logger().Info("a trusted issuer's jwks_file reads as a key set again", "issuer", k.issuer.Name, "file", k.issuer.JWKSFile)
+	}
+	if !same {
+		k.set, k.fileDigest = set, digest
+	}
+	k.fileGood, k.fileErr, k.staleSaid = now, nil, false
+}
+
+// lookHung records the look in flight, which outlasted readTimeout, as a
+// failure; it stays in flight, so no other starts until it ends. k.mu is held.
+func (k *KeyCache) lookHung() {
+	k.hungSaid = true
+	k.failed(fmt.Errorf("the file did not read within %s", k.readTimeout))
+}
+
+// failed records why the jwks_file could not be used, and says it; the set held
+// stays. k.mu is held.
+func (k *KeyCache) failed(err error) {
+	k.fileErr = fmt.Errorf("issuer %q: jwks_file: %w", k.issuer.Name, err)
+	k.logger().Warn("a trusted issuer's jwks_file cannot be used; the last good key set is served until the stale bound",
+		"issuer", k.issuer.Name, "file", k.issuer.JWKSFile, "served_until", k.fileGood.Add(k.issuer.MaxStale), "error", err)
 }
 
 // refreshOnce fetches the key set unless another caller refreshed it while

@@ -29,14 +29,15 @@ func planRunContext(wf *orkstackv1.Orkflow, plan *engine.RunPlan) ([]byte, error
 	}
 	if o := plan.Origin; o != nil {
 		obj.Root.Origin = artifacts.RunContextOrigin{Kind: o.Kind, ID: o.ID, Reference: o.Reference,
-			Description: o.Description, Principal: o.Principal, PrincipalVerified: o.PrincipalVerified}
+			Description: o.Description, Principal: o.Principal, PrincipalVerified: o.PrincipalVerified,
+			Schedule: artifacts.RunContextScheduleFireOf(o.Schedule.Proto())}
 	}
 	if err := addRunContextEntries(&obj, 0, plan); err != nil {
 		return nil, err
 	}
 	if slices.ContainsFunc(obj.Entries, func(e artifacts.RunContextEntry) bool { return e.Shared }) {
 		o := obj.Root.Origin
-		obj.Root.OriginShared = &artifacts.RunContextOrigin{Kind: o.Kind, ID: o.ID, Description: o.Description}
+		obj.Root.OriginShared = &artifacts.RunContextOrigin{Kind: o.Kind, ID: o.ID, Description: o.Description, Schedule: o.Schedule}
 	}
 	raw, sha, err := artifacts.EncodeRunContextObject(obj)
 	if err != nil {
@@ -68,6 +69,7 @@ func addRunContextEntries(obj *artifacts.RunContextObject, parent int32, plan *e
 			Shared: wf.GetDefinitionNamespace() != "" || obj.Entries[parent].Shared,
 		})
 		child.Plan.RunContextIndex = index
+		child.Plan.RunContextShared = obj.Entries[index].Shared
 		if err := addRunContextEntries(obj, index, &child.Plan); err != nil {
 			return err
 		}

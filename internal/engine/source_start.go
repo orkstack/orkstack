@@ -13,7 +13,6 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	workflowpb "go.temporal.io/api/workflow/v1"
-	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 
@@ -55,7 +54,7 @@ const (
 
 // sourceClient is what is asked of the cluster about sources' workflows.
 type sourceClient interface {
-	DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error)
+	workflowDescriber
 	SignalWorkflow(ctx context.Context, workflowID, runID, signalName string, arg any) error
 	SignalWithStartWorkflow(ctx context.Context, workflowID, signalName string, signalArg any, options client.StartWorkflowOptions, workflow any, workflowArgs ...any) (client.WorkflowRun, error)
 }
@@ -119,7 +118,7 @@ func (e *sourceExecution) outside() bool {
 
 // describe is the source's latest execution; nil where it has none.
 func (s *SourceStarter) describe(ctx context.Context, sourceID string) (*sourceExecution, error) {
-	resp, err := s.Client.DescribeWorkflowExecution(ctx, sourceID, "")
+	resp, err := describeSource(ctx, s.Client, sourceID)
 	if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 		return nil, nil
 	}

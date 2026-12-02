@@ -675,6 +675,9 @@ func (a *Activities) DescribeOrker(ctx context.Context) (*orkstackv1.DescribeOrk
 		MaxConcurrent:     a.maxConc,
 		MaxConcurrentPins: a.maxPins,
 		RunningTasks:      a.running.load(),
+		// The namespaces it serves, none when it serves every one: the engine
+		// reads it to say why an instance waits (NAMESPACE_NOT_SERVED).
+		Namespaces: a.dispatcher.Namespaces.Names(),
 		// This build implements fan-out items and their fan-in staging; an
 		// Orker built before it answers false, and submit refuses a fan-out
 		// on its pool (docs/DEPLOY.md §1).

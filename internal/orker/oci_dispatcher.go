@@ -1255,6 +1255,10 @@ func (d *OCIDispatcher) execute(
 		eachLines   *taskJSONEachLines
 		rendered    map[string]any
 		preRendered bool
+		// runContext is the run's context object, read for a task that needs
+		// it (STEP 5b for a cached task that templates it, STEP 5d otherwise).
+		runContext      *artifacts.RunContextObject
+		readsRunContext = dsl.ReadsRunRoot(in.GetWith().AsMap())
 	)
 	if cached {
 		beat.Phase("memo")
@@ -1265,7 +1269,21 @@ func (d *OCIDispatcher) execute(
 				return nil, failure
 			}
 		}
-		rendered, failure = d.render(ctx, in, staged, eachItem)
+		// A cached task whose with: reads the run context reads its object
+		// here, before its key: the values it templates are in the key, and an
+		// object it cannot read refuses even a would-be hit.
+		var views *templateViews
+		if readsRunContext {
+			if d.LocalRunContext == nil {
+				if runContext, failure = d.runContextObject(ctx, in); failure != nil {
+					return nil, failure
+				}
+			}
+			if views, failure = d.templateViewsOf(ctx, in, runContext, attempt, startedAt); failure != nil {
+				return nil, failure
+			}
+		}
+		rendered, failure = d.render(ctx, in, staged, eachItem, views)
 		if failure != nil {
 			return nil, failure
 		}
@@ -1352,7 +1370,6 @@ func (d *OCIDispatcher) execute(
 	// keys task.json carries: after the commit check and the memo, so neither
 	// a commit nor a hit is ever refused for it, and before the image, so a
 	// read that fails pulls nothing.
-	var runContext *artifacts.RunContextObject
 	contextCached := cached || (d.LocalRunContext != nil && d.LocalRunContext.Cached)
 	if !contextCached && d.LocalRunContext == nil {
 		if runContext, failure = d.runContextObject(ctx, in); failure != nil {
@@ -1457,7 +1474,13 @@ func (d *OCIDispatcher) execute(
 				return nil, failure
 			}
 		}
-		rendered, failure = d.render(ctx, in, staged, eachItem)
+		var views *templateViews
+		if readsRunContext {
+			if views, failure = d.templateViewsOf(ctx, in, runContext, attempt, startedAt); failure != nil {
+				return nil, failure
+			}
+		}
+		rendered, failure = d.render(ctx, in, staged, eachItem, views)
 		if failure != nil {
 			return nil, failure
 		}
@@ -3749,6 +3772,7 @@ func (d *OCIDispatcher) render(
 	in *orkstackv1.ExecuteTaskInput,
 	staged *stagedInputs,
 	eachItem stablejson.RawJSON,
+	views *templateViews,
 ) (map[string]any, *Failure) {
 	with := map[string]any{}
 	if in.GetWith() != nil {
@@ -3767,6 +3791,7 @@ func (d *OCIDispatcher) render(
 		staged.paths,
 		d.EnvAllowlist,
 		eachData,
+		views,
 	).render(ctx, with)
 	if err != nil {
 		return nil, FailCause(ReasonRenderFailed, err, "%v", err)

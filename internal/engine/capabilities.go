@@ -91,11 +91,19 @@ const CapabilityConcurrency = "concurrency-1"
 // open (docs/DEPLOY.md §4).
 const CapabilityWorkloadIdentity = "workload-identity"
 
+// CapabilityRunTemplateRoots is what a run whose definition reads .run in a
+// template the engine renders (a condition, a composed task's with:, its
+// outputs:) needs of every process that could decide it: an older build
+// renders those with no .run, so the run would fail its condition or render
+// where this build would not.
+const CapabilityRunTemplateRoots = "run-template-roots"
+
 // EngineCapabilities is what this build can run, in the order it advertises
 // them. A later stage appends its own token; a token is never removed while a
 // release that relies on it may still poll.
 var EngineCapabilities = []string{CapabilityEachItems10k, CapabilityDefinitionRef, CapabilitySnapshotOverlay,
-	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency, CapabilityWorkloadIdentity}
+	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency, CapabilityWorkloadIdentity,
+	CapabilityRunTemplateRoots}
 
 // capabilitySuffix separates a process's SDK identity from what it advertises.
 const capabilitySuffix = " ork-caps="

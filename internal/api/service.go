@@ -195,6 +195,16 @@ type Config struct {
 	// it none is deleted.
 	SourceWorkflows SourceWorkflows
 	SourceRecords   SourceRecords
+	// SourceStatus reads a source's workflow, and SourceConfirms its
+	// instances' confirm records, for the status a person reads; with
+	// either nil a source's status says only what its document does.
+	SourceStatus   SourceStatusReader
+	SourceConfirms func(ctx context.Context, a artifacts.InstanceAttempt) (artifacts.ConfirmRecord, bool, error)
+	// SourceReceipts reads sources' receipts back; nil refuses ListReceipts.
+	SourceReceipts SourceReceipts
+	// SourceHandovers lists which release each source runs on; nil refuses
+	// ListEventSourceHandovers.
+	SourceHandovers SourceHandovers
 
 	// Schedules is the schedule seam (schedule.go): engine.TemporalScheduler
 	// in `ork`, so every schedule field is read from and written to the
@@ -698,6 +708,11 @@ type Service struct {
 	sourceInstances sourceInstances
 	sourceWorkflows SourceWorkflows
 	sourceRecords   SourceRecords
+	sourceStatusOf  SourceStatusReader
+	sourceConfirms  func(ctx context.Context, a artifacts.InstanceAttempt) (artifacts.ConfirmRecord, bool, error)
+	sourceReceipts  SourceReceipts
+	sourceHandovers SourceHandovers
+	handoverSweeps  *handoverSweeps
 	sourcePolicies  *sourcePolicies
 	// messageClaims binds messages to their runs; stagedParts is what Orkers
 	// staged for them.
@@ -930,6 +945,11 @@ func NewService(cfg Config) *Service {
 		eventSourceSettings:      cfg.EventSourceSettings,
 		sourceWorkflows:          cfg.SourceWorkflows,
 		sourceRecords:            cfg.SourceRecords,
+		sourceStatusOf:           cfg.SourceStatus,
+		sourceConfirms:           cfg.SourceConfirms,
+		sourceReceipts:           cfg.SourceReceipts,
+		sourceHandovers:          cfg.SourceHandovers,
+		handoverSweeps:           &handoverSweeps{},
 		sourceCeiling:            newSourceCeiling(cfg.EventSourceSettings.Limits),
 		sourcePolicies:           newSourcePolicies(),
 		doorPools:                newKeptPools(time.Now),
@@ -1562,6 +1582,10 @@ func (s *Service) prepareOrkflow(ctx context.Context, source []byte, requestedNa
 	// join can leave absent. Never an ERROR; rules 37–42 already refused in
 	// Compile.
 	issues = append(issues, dsl.JoinWarnings(wf)...)
+	// The run context's apply warnings: a cached task that never hits or
+	// reuses another interval, and a caller's text printed without sh. Never
+	// an ERROR (docs/DSL.md "The run and the task").
+	issues = append(issues, dsl.ContextWarnings(wf)...)
 	// A concurrency limit the deployment could not hold now: a warning,
 	// never a refusal of the document.
 	issues = append(issues, s.concurrencyIssues(ctx, ns, wf)...)

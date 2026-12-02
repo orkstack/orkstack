@@ -234,6 +234,14 @@ func FuzzDecodeRunContextObject(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(good)
+	scheduled := sampleRunContextObject()
+	scheduled.Root.Origin = RunContextOrigin{Kind: "RUN_ORIGIN_KIND_SCHEDULE", ID: "sch-1", Schedule: sampleScheduleFire()}
+	scheduled.Root.OriginShared = &RunContextOrigin{Kind: "RUN_ORIGIN_KIND_SCHEDULE", ID: "sch-1", Schedule: sampleScheduleFire()}
+	if raw, _, err := EncodeRunContextObject(scheduled); err == nil {
+		f.Add(raw)
+	} else {
+		f.Fatal(err)
+	}
 	f.Add([]byte(`{"format":1,"root":{"orkflow":{},"origin":{}},"entries":[{}]}`))
 	f.Add([]byte(`{"format":1,"entries":[{},{"parent":0}]}`))
 	f.Add([]byte("{"))

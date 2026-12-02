@@ -4,6 +4,7 @@ import {
 	UNRECORDED,
 	originKindSlug,
 	originLabel,
+	originEventSource,
 	originLinkPath,
 	originParentTask,
 	originReferenceURL,
@@ -108,4 +109,15 @@ test('the runs list filters by origin kind, and by origin id only within a kind'
 	expect(kind?.values).toEqual(['SUBMIT', 'TRIGGER', 'SCHEDULE', 'PARENT_RUN', 'RUN_AGAIN', 'EVENT_SOURCE']);
 	expect(id?.operators).toEqual([FilterOperator.EQUALS]);
 	expect(id?.requires).toBe('origin.kind');
+});
+
+test('a run an event source started names the source and its message, and its message is never a link', () => {
+	const origin = create(RunOriginSchema, { kind: RunOriginKind.EVENT_SOURCE, id: 'evs-01', description: 'order-created', reference: 'https://example.com/x' });
+	expect(originEventSource(origin)).toEqual({ name: 'order-created', message: 'https://example.com/x' });
+	expect(originReferenceURL(origin)).toBeNull();
+	expect(originLinkPath(origin, 'handle-order')).toBe('/admin/event-sources/order-created?id=evs-01');
+	// A source recorded without its name is still named, by its id, and links nowhere.
+	const nameless = create(RunOriginSchema, { kind: RunOriginKind.EVENT_SOURCE, id: 'evs-01', reference: 'm' });
+	expect([originEventSource(nameless)?.name, originLinkPath(nameless, 'o')]).toEqual(['evs-01', null]);
+	expect(originEventSource(create(RunOriginSchema, { kind: RunOriginKind.TRIGGER, id: 'trg-1' }))).toBeNull();
 });

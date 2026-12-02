@@ -18,6 +18,14 @@ inputs:
     description: Pull the Vault image deploy/vault-image.txt pins (internal/provider/vault's integration tests)
     required: false
     default: "false"
+  kube-apiserver:
+    description: Pull the Kubernetes API server and etcd images deploy/kube-apiserver-image.txt and deploy/etcd-image.txt pin (internal/testsupport/kubeapitest)
+    required: false
+    default: "false"
+  spire:
+    description: Pull the SPIRE server, agent and spiffe-helper images deploy/spire-*-image.txt and deploy/spiffe-helper-image.txt pin (internal/testsupport/spiretest)
+    required: false
+    default: "false"
   temporal-cli:
     description: Install the temporal CLI from the compose service's own image (ui/e2e/admin.spec.ts)
     required: false
@@ -277,6 +285,58 @@ runs:
       uses: ./.github/actions/proof-fetch
       with:
         image: ${{ steps.vault-image.outputs.image }}
+    # The stand-ins of attested Orker credentials' tests, and of Vault's
+    # kubernetes secrets engine's (internal/testsupport/kubeapitest and
+    # spiretest): each pulled here, by its pinned digest, when the daemon
+    # lacks it, as Vault's is. A pin file that names no image stops the job,
+    # naming the file.
+    - name: kubeapitest images
+      id: kubeapitest-images
+      if: inputs.kube-apiserver == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        for f in kube-apiserver etcd; do
+          image="$(grep -v '^#' "deploy/$f-image.txt" | grep -v '^$' | head -1)"
+          [ -n "$image" ] || { echo "deploy/$f-image.txt names no image" >&2; exit 1; }
+          docker image inspect "$image" >/dev/null 2>&1 || echo "${f//-/_}=$image" >>"$GITHUB_OUTPUT"
+        done
+    - name: fetch kube-apiserver image
+      if: inputs.kube-apiserver == 'true' && steps.kubeapitest-images.outputs.kube_apiserver != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.kubeapitest-images.outputs.kube_apiserver }}
+    - name: fetch etcd image
+      if: inputs.kube-apiserver == 'true' && steps.kubeapitest-images.outputs.etcd != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.kubeapitest-images.outputs.etcd }}
+    - name: spiretest images
+      id: spiretest-images
+      if: inputs.spire == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        for f in spire-server spire-agent spiffe-helper; do
+          image="$(grep -v '^#' "deploy/$f-image.txt" | grep -v '^$' | head -1)"
+          [ -n "$image" ] || { echo "deploy/$f-image.txt names no image" >&2; exit 1; }
+          docker image inspect "$image" >/dev/null 2>&1 || echo "${f//-/_}=$image" >>"$GITHUB_OUTPUT"
+        done
+    - name: fetch spire-server image
+      if: inputs.spire == 'true' && steps.spiretest-images.outputs.spire_server != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.spiretest-images.outputs.spire_server }}
+    - name: fetch spire-agent image
+      if: inputs.spire == 'true' && steps.spiretest-images.outputs.spire_agent != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.spiretest-images.outputs.spire_agent }}
+    - name: fetch spiffe-helper image
+      if: inputs.spire == 'true' && steps.spiretest-images.outputs.spiffe_helper != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.spiretest-images.outputs.spiffe_helper }}
 
     - name: temporal CLI
       if: inputs.temporal-cli == 'true'

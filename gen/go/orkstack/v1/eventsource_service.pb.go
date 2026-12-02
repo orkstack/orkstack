@@ -399,7 +399,13 @@ type UpdateEventSourceRequest struct {
 	Consent string `protobuf:"bytes,2,opt,name=consent,proto3" json:"consent,omitempty"`
 	// rebind makes the caller the source's binder without changing what it
 	// submits.
-	Rebind        bool `protobuf:"varint,3,opt,name=rebind,proto3" json:"rebind,omitempty"`
+	Rebind bool `protobuf:"varint,3,opt,name=rebind,proto3" json:"rebind,omitempty"`
+	// in_place applies a change to what the container is on a pool with no
+	// room for one more instance: each instance is stopped before its
+	// replacement starts, and the slot it frees is not reserved. Refused
+	// EVENT_SOURCE_IN_PLACE_REFUSED while another source's instance waits for
+	// a host on that pool.
+	InPlace       bool `protobuf:"varint,4,opt,name=in_place,json=inPlace,proto3" json:"in_place,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -451,6 +457,13 @@ func (x *UpdateEventSourceRequest) GetConsent() string {
 func (x *UpdateEventSourceRequest) GetRebind() bool {
 	if x != nil {
 		return x.Rebind
+	}
+	return false
+}
+
+func (x *UpdateEventSourceRequest) GetInPlace() bool {
+	if x != nil {
+		return x.InPlace
 	}
 	return false
 }
@@ -828,6 +841,573 @@ func (*DeleteEventSourceResponse) Descriptor() ([]byte, []int) {
 	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{13}
 }
 
+type RestartEventSourceRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// in_place is as UpdateEventSourceRequest.in_place.
+	InPlace bool `protobuf:"varint,3,opt,name=in_place,json=inPlace,proto3" json:"in_place,omitempty"`
+	// refresh_image resolves a registry reference in uses to its digest again.
+	RefreshImage  bool `protobuf:"varint,4,opt,name=refresh_image,json=refreshImage,proto3" json:"refresh_image,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartEventSourceRequest) Reset() {
+	*x = RestartEventSourceRequest{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartEventSourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartEventSourceRequest) ProtoMessage() {}
+
+func (x *RestartEventSourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartEventSourceRequest.ProtoReflect.Descriptor instead.
+func (*RestartEventSourceRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RestartEventSourceRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *RestartEventSourceRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RestartEventSourceRequest) GetInPlace() bool {
+	if x != nil {
+		return x.InPlace
+	}
+	return false
+}
+
+func (x *RestartEventSourceRequest) GetRefreshImage() bool {
+	if x != nil {
+		return x.RefreshImage
+	}
+	return false
+}
+
+type RestartEventSourceResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	EventSource *EventSource           `protobuf:"bytes,1,opt,name=event_source,json=eventSource,proto3" json:"event_source,omitempty"`
+	// warnings say what the restart loses, such as the messages an
+	// at-most-once source's broker delivers while an instance is stopped in
+	// place.
+	Warnings      []string `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartEventSourceResponse) Reset() {
+	*x = RestartEventSourceResponse{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartEventSourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartEventSourceResponse) ProtoMessage() {}
+
+func (x *RestartEventSourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartEventSourceResponse.ProtoReflect.Descriptor instead.
+func (*RestartEventSourceResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *RestartEventSourceResponse) GetEventSource() *EventSource {
+	if x != nil {
+		return x.EventSource
+	}
+	return nil
+}
+
+func (x *RestartEventSourceResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+type ListReceiptsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Filters   []*FieldFilter         `protobuf:"bytes,3,rep,name=filters,proto3" json:"filters,omitempty"`
+	// page_size is at most 100; 0 means 50.
+	PageSize      int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReceiptsRequest) Reset() {
+	*x = ListReceiptsRequest{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReceiptsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReceiptsRequest) ProtoMessage() {}
+
+func (x *ListReceiptsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReceiptsRequest.ProtoReflect.Descriptor instead.
+func (*ListReceiptsRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListReceiptsRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ListReceiptsRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ListReceiptsRequest) GetFilters() []*FieldFilter {
+	if x != nil {
+		return x.Filters
+	}
+	return nil
+}
+
+func (x *ListReceiptsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListReceiptsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListReceiptsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// receipts are newest first. A DEAD_LETTERED receipt is marked superseded
+	// when a later ACCEPTED or DUPLICATE of the same message is among them.
+	Receipts      []*Receipt `protobuf:"bytes,1,rep,name=receipts,proto3" json:"receipts,omitempty"`
+	NextPageToken string     `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReceiptsResponse) Reset() {
+	*x = ListReceiptsResponse{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReceiptsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReceiptsResponse) ProtoMessage() {}
+
+func (x *ListReceiptsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReceiptsResponse.ProtoReflect.Descriptor instead.
+func (*ListReceiptsResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ListReceiptsResponse) GetReceipts() []*Receipt {
+	if x != nil {
+		return x.Receipts
+	}
+	return nil
+}
+
+func (x *ListReceiptsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type StreamEventSourceLogsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// instance is the instance's index.
+	Instance int32 `protobuf:"varint,3,opt,name=instance,proto3" json:"instance,omitempty"`
+	// start is which start of that instance, from 1; 0 means the latest.
+	Start int32 `protobuf:"varint,4,opt,name=start,proto3" json:"start,omitempty"`
+	// stderr streams stderr instead of stdout.
+	Stderr bool `protobuf:"varint,5,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	// follow keeps the stream open while the instance runs.
+	Follow bool `protobuf:"varint,6,opt,name=follow,proto3" json:"follow,omitempty"`
+	// from_seq resumes after a chunk already read.
+	FromSeq       int64 `protobuf:"varint,7,opt,name=from_seq,json=fromSeq,proto3" json:"from_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamEventSourceLogsRequest) Reset() {
+	*x = StreamEventSourceLogsRequest{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamEventSourceLogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamEventSourceLogsRequest) ProtoMessage() {}
+
+func (x *StreamEventSourceLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamEventSourceLogsRequest.ProtoReflect.Descriptor instead.
+func (*StreamEventSourceLogsRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *StreamEventSourceLogsRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *StreamEventSourceLogsRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *StreamEventSourceLogsRequest) GetInstance() int32 {
+	if x != nil {
+		return x.Instance
+	}
+	return 0
+}
+
+func (x *StreamEventSourceLogsRequest) GetStart() int32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *StreamEventSourceLogsRequest) GetStderr() bool {
+	if x != nil {
+		return x.Stderr
+	}
+	return false
+}
+
+func (x *StreamEventSourceLogsRequest) GetFollow() bool {
+	if x != nil {
+		return x.Follow
+	}
+	return false
+}
+
+func (x *StreamEventSourceLogsRequest) GetFromSeq() int64 {
+	if x != nil {
+		return x.FromSeq
+	}
+	return 0
+}
+
+type StreamEventSourceLogsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	Seq   int64                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	// dropped_bytes is what the rolling window dropped before this chunk.
+	DroppedBytes int64 `protobuf:"varint,3,opt,name=dropped_bytes,json=droppedBytes,proto3" json:"dropped_bytes,omitempty"`
+	// start is the start this chunk is of.
+	Start         int32 `protobuf:"varint,4,opt,name=start,proto3" json:"start,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamEventSourceLogsResponse) Reset() {
+	*x = StreamEventSourceLogsResponse{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamEventSourceLogsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamEventSourceLogsResponse) ProtoMessage() {}
+
+func (x *StreamEventSourceLogsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamEventSourceLogsResponse.ProtoReflect.Descriptor instead.
+func (*StreamEventSourceLogsResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *StreamEventSourceLogsResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *StreamEventSourceLogsResponse) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *StreamEventSourceLogsResponse) GetDroppedBytes() int64 {
+	if x != nil {
+		return x.DroppedBytes
+	}
+	return 0
+}
+
+func (x *StreamEventSourceLogsResponse) GetStart() int32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+type ListEventSourceHandoversRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace scopes the rows to one namespace; empty with all_namespaces
+	// asks for every namespace, which only a caller who may read every
+	// namespace's sources may, and only where authentication is enforced.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	AllNamespaces bool   `protobuf:"varint,2,opt,name=all_namespaces,json=allNamespaces,proto3" json:"all_namespaces,omitempty"`
+	// release scopes the rows to the sources on one release, by build id.
+	Release string `protobuf:"bytes,3,opt,name=release,proto3" json:"release,omitempty"`
+	// page_size is at most 100; 0 means 100.
+	PageSize      int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEventSourceHandoversRequest) Reset() {
+	*x = ListEventSourceHandoversRequest{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEventSourceHandoversRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEventSourceHandoversRequest) ProtoMessage() {}
+
+func (x *ListEventSourceHandoversRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEventSourceHandoversRequest.ProtoReflect.Descriptor instead.
+func (*ListEventSourceHandoversRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListEventSourceHandoversRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ListEventSourceHandoversRequest) GetAllNamespaces() bool {
+	if x != nil {
+		return x.AllNamespaces
+	}
+	return false
+}
+
+func (x *ListEventSourceHandoversRequest) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
+func (x *ListEventSourceHandoversRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListEventSourceHandoversRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListEventSourceHandoversResponse struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Rows          []*EventSourceHandoverRow `protobuf:"bytes,1,rep,name=rows,proto3" json:"rows,omitempty"`
+	NextPageToken string                    `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// pool_room is on the first page of a request for every namespace and
+	// every release only, counted over every source of each pool, not over
+	// the page's rows.
+	PoolRoom      []*EventSourcePoolRoom `protobuf:"bytes,3,rep,name=pool_room,json=poolRoom,proto3" json:"pool_room,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEventSourceHandoversResponse) Reset() {
+	*x = ListEventSourceHandoversResponse{}
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEventSourceHandoversResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEventSourceHandoversResponse) ProtoMessage() {}
+
+func (x *ListEventSourceHandoversResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEventSourceHandoversResponse.ProtoReflect.Descriptor instead.
+func (*ListEventSourceHandoversResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ListEventSourceHandoversResponse) GetRows() []*EventSourceHandoverRow {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *ListEventSourceHandoversResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListEventSourceHandoversResponse) GetPoolRoom() []*EventSourcePoolRoom {
+	if x != nil {
+		return x.PoolRoom
+	}
+	return nil
+}
+
 type EvaluateEventSourceMessageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// source is the source to evaluate: a stored one by name, or a candidate
@@ -851,7 +1431,7 @@ type EvaluateEventSourceMessageRequest struct {
 
 func (x *EvaluateEventSourceMessageRequest) Reset() {
 	*x = EvaluateEventSourceMessageRequest{}
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[14]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +1443,7 @@ func (x *EvaluateEventSourceMessageRequest) String() string {
 func (*EvaluateEventSourceMessageRequest) ProtoMessage() {}
 
 func (x *EvaluateEventSourceMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[14]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +1456,7 @@ func (x *EvaluateEventSourceMessageRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use EvaluateEventSourceMessageRequest.ProtoReflect.Descriptor instead.
 func (*EvaluateEventSourceMessageRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{14}
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *EvaluateEventSourceMessageRequest) GetSource() isEvaluateEventSourceMessageRequest_Source {
@@ -967,7 +1547,7 @@ type EvaluateEventSourceMessageResponse struct {
 
 func (x *EvaluateEventSourceMessageResponse) Reset() {
 	*x = EvaluateEventSourceMessageResponse{}
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[15]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -979,7 +1559,7 @@ func (x *EvaluateEventSourceMessageResponse) String() string {
 func (*EvaluateEventSourceMessageResponse) ProtoMessage() {}
 
 func (x *EvaluateEventSourceMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[15]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -992,7 +1572,7 @@ func (x *EvaluateEventSourceMessageResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use EvaluateEventSourceMessageResponse.ProtoReflect.Descriptor instead.
 func (*EvaluateEventSourceMessageResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{15}
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *EvaluateEventSourceMessageResponse) GetOutcome() EvaluationOutcome {
@@ -1057,7 +1637,7 @@ type InspectSourceImageRequest struct {
 
 func (x *InspectSourceImageRequest) Reset() {
 	*x = InspectSourceImageRequest{}
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[16]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1069,7 +1649,7 @@ func (x *InspectSourceImageRequest) String() string {
 func (*InspectSourceImageRequest) ProtoMessage() {}
 
 func (x *InspectSourceImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[16]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1082,7 +1662,7 @@ func (x *InspectSourceImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectSourceImageRequest.ProtoReflect.Descriptor instead.
 func (*InspectSourceImageRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{16}
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InspectSourceImageRequest) GetNamespace() string {
@@ -1108,7 +1688,7 @@ type InspectSourceImageResponse struct {
 
 func (x *InspectSourceImageResponse) Reset() {
 	*x = InspectSourceImageResponse{}
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[17]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1700,7 @@ func (x *InspectSourceImageResponse) String() string {
 func (*InspectSourceImageResponse) ProtoMessage() {}
 
 func (x *InspectSourceImageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[17]
+	mi := &file_orkstack_v1_eventsource_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1713,7 @@ func (x *InspectSourceImageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectSourceImageResponse.ProtoReflect.Descriptor instead.
 func (*InspectSourceImageResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{17}
+	return file_orkstack_v1_eventsource_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *InspectSourceImageResponse) GetImages() []*SourceImage {
@@ -1174,11 +1754,12 @@ const file_orkstack_v1_eventsource_service_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x12\aCreated\x1a\x02\x06\a\"Y\n" +
 	"\x18ListEventSourcesResponse\x12=\n" +
-	"\revent_sources\x18\x01 \x03(\v2\x18.orkstack.v1.EventSourceR\feventSources\"\x89\x01\n" +
+	"\revent_sources\x18\x01 \x03(\v2\x18.orkstack.v1.EventSourceR\feventSources\"\xa4\x01\n" +
 	"\x18UpdateEventSourceRequest\x12;\n" +
 	"\fevent_source\x18\x01 \x01(\v2\x18.orkstack.v1.EventSourceR\veventSource\x12\x18\n" +
 	"\aconsent\x18\x02 \x01(\tR\aconsent\x12\x16\n" +
-	"\x06rebind\x18\x03 \x01(\bR\x06rebind\"\x8f\x01\n" +
+	"\x06rebind\x18\x03 \x01(\bR\x06rebind\x12\x19\n" +
+	"\bin_place\x18\x04 \x01(\bR\ainPlace\"\x8f\x01\n" +
 	"\x19UpdateEventSourceResponse\x12;\n" +
 	"\fevent_source\x18\x01 \x01(\v2\x18.orkstack.v1.EventSourceR\veventSource\x12#\n" +
 	"\rsave_warnings\x18\x05 \x03(\tR\fsaveWarningsJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"c\n" +
@@ -1199,7 +1780,54 @@ const file_orkstack_v1_eventsource_service_proto_rawDesc = "" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\"\x1b\n" +
-	"\x19DeleteEventSourceResponse\"\xe9\x01\n" +
+	"\x19DeleteEventSourceResponse\"\x8d\x01\n" +
+	"\x19RestartEventSourceRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
+	"\bin_place\x18\x03 \x01(\bR\ainPlace\x12#\n" +
+	"\rrefresh_image\x18\x04 \x01(\bR\frefreshImage\"u\n" +
+	"\x1aRestartEventSourceResponse\x12;\n" +
+	"\fevent_source\x18\x01 \x01(\v2\x18.orkstack.v1.EventSourceR\veventSource\x12\x1a\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\xa2\x02\n" +
+	"\x13ListReceiptsRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x122\n" +
+	"\afilters\x18\x03 \x03(\v2\x18.orkstack.v1.FieldFilterR\afilters\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken:i\xa2\xbb\x18e\n" +
+	"\x13orkstack.v1.Receipt\x12\x17\n" +
+	"\aoutcome\x12\aOutcome\x1a\x03\x01\x02\x03\x12\x18\n" +
+	"\n" +
+	"message_id\x12\aMessage\x1a\x01\x01\x12\x1b\n" +
+	"\vreceived_at\x12\bReceived\x1a\x02\x06\a\"p\n" +
+	"\x14ListReceiptsResponse\x120\n" +
+	"\breceipts\x18\x01 \x03(\v2\x14.orkstack.v1.ReceiptR\breceipts\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcd\x01\n" +
+	"\x1cStreamEventSourceLogsRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\binstance\x18\x03 \x01(\x05R\binstance\x12\x14\n" +
+	"\x05start\x18\x04 \x01(\x05R\x05start\x12\x16\n" +
+	"\x06stderr\x18\x05 \x01(\bR\x06stderr\x12\x16\n" +
+	"\x06follow\x18\x06 \x01(\bR\x06follow\x12\x19\n" +
+	"\bfrom_seq\x18\a \x01(\x03R\afromSeq\"\x80\x01\n" +
+	"\x1dStreamEventSourceLogsResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x10\n" +
+	"\x03seq\x18\x02 \x01(\x03R\x03seq\x12#\n" +
+	"\rdropped_bytes\x18\x03 \x01(\x03R\fdroppedBytes\x12\x14\n" +
+	"\x05start\x18\x04 \x01(\x05R\x05start\"\xbc\x01\n" +
+	"\x1fListEventSourceHandoversRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12%\n" +
+	"\x0eall_namespaces\x18\x02 \x01(\bR\rallNamespaces\x12\x18\n" +
+	"\arelease\x18\x03 \x01(\tR\arelease\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\"\xc2\x01\n" +
+	" ListEventSourceHandoversResponse\x127\n" +
+	"\x04rows\x18\x01 \x03(\v2#.orkstack.v1.EventSourceHandoverRowR\x04rows\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12=\n" +
+	"\tpool_room\x18\x03 \x03(\v2 .orkstack.v1.EventSourcePoolRoomR\bpoolRoom\"\xe9\x01\n" +
 	"!EvaluateEventSourceMessageRequest\x12\x14\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x128\n" +
 	"\tcandidate\x18\x02 \x01(\v2\x18.orkstack.v1.EventSourceH\x00R\tcandidate\x12\x1c\n" +
@@ -1224,17 +1852,22 @@ const file_orkstack_v1_eventsource_service_proto_rawDesc = "" +
 	"\x1eEVALUATION_OUTCOME_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bEVALUATION_OUTCOME_ACCEPTED\x10\x01\x12\x1f\n" +
 	"\x1bEVALUATION_OUTCOME_FILTERED\x10\x02\x12\x1f\n" +
-	"\x1bEVALUATION_OUTCOME_REJECTED\x10\x032\xa7\a\n" +
+	"\x1bEVALUATION_OUTCOME_REJECTED\x10\x032\xce\n" +
+	"\n" +
 	"\x12EventSourceService\x12b\n" +
 	"\x11CreateEventSource\x12%.orkstack.v1.CreateEventSourceRequest\x1a&.orkstack.v1.CreateEventSourceResponse\x12Y\n" +
 	"\x0eGetEventSource\x12\".orkstack.v1.GetEventSourceRequest\x1a#.orkstack.v1.GetEventSourceResponse\x12_\n" +
 	"\x10ListEventSources\x12$.orkstack.v1.ListEventSourcesRequest\x1a%.orkstack.v1.ListEventSourcesResponse\x12b\n" +
 	"\x11UpdateEventSource\x12%.orkstack.v1.UpdateEventSourceRequest\x1a&.orkstack.v1.UpdateEventSourceResponse\x12_\n" +
 	"\x10PauseEventSource\x12$.orkstack.v1.PauseEventSourceRequest\x1a%.orkstack.v1.PauseEventSourceResponse\x12b\n" +
-	"\x11ResumeEventSource\x12%.orkstack.v1.ResumeEventSourceRequest\x1a&.orkstack.v1.ResumeEventSourceResponse\x12b\n" +
+	"\x11ResumeEventSource\x12%.orkstack.v1.ResumeEventSourceRequest\x1a&.orkstack.v1.ResumeEventSourceResponse\x12e\n" +
+	"\x12RestartEventSource\x12&.orkstack.v1.RestartEventSourceRequest\x1a'.orkstack.v1.RestartEventSourceResponse\x12b\n" +
 	"\x11DeleteEventSource\x12%.orkstack.v1.DeleteEventSourceRequest\x1a&.orkstack.v1.DeleteEventSourceResponse\x12}\n" +
-	"\x1aEvaluateEventSourceMessage\x12..orkstack.v1.EvaluateEventSourceMessageRequest\x1a/.orkstack.v1.EvaluateEventSourceMessageResponse\x12e\n" +
-	"\x12InspectSourceImage\x12&.orkstack.v1.InspectSourceImageRequest\x1a'.orkstack.v1.InspectSourceImageResponseB\xb3\x01\n" +
+	"\x1aEvaluateEventSourceMessage\x12..orkstack.v1.EvaluateEventSourceMessageRequest\x1a/.orkstack.v1.EvaluateEventSourceMessageResponse\x12S\n" +
+	"\fListReceipts\x12 .orkstack.v1.ListReceiptsRequest\x1a!.orkstack.v1.ListReceiptsResponse\x12p\n" +
+	"\x15StreamEventSourceLogs\x12).orkstack.v1.StreamEventSourceLogsRequest\x1a*.orkstack.v1.StreamEventSourceLogsResponse0\x01\x12e\n" +
+	"\x12InspectSourceImage\x12&.orkstack.v1.InspectSourceImageRequest\x1a'.orkstack.v1.InspectSourceImageResponse\x12w\n" +
+	"\x18ListEventSourceHandovers\x12,.orkstack.v1.ListEventSourceHandoversRequest\x1a-.orkstack.v1.ListEventSourceHandoversResponseB\xb3\x01\n" +
 	"\x0fcom.orkstack.v1B\x17EventsourceServiceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -1250,7 +1883,7 @@ func file_orkstack_v1_eventsource_service_proto_rawDescGZIP() []byte {
 }
 
 var file_orkstack_v1_eventsource_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_orkstack_v1_eventsource_service_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_orkstack_v1_eventsource_service_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_orkstack_v1_eventsource_service_proto_goTypes = []any{
 	(EvaluationOutcome)(0),                     // 0: orkstack.v1.EvaluationOutcome
 	(*CreateEventSourceRequest)(nil),           // 1: orkstack.v1.CreateEventSourceRequest
@@ -1267,58 +1900,82 @@ var file_orkstack_v1_eventsource_service_proto_goTypes = []any{
 	(*ResumeEventSourceResponse)(nil),          // 12: orkstack.v1.ResumeEventSourceResponse
 	(*DeleteEventSourceRequest)(nil),           // 13: orkstack.v1.DeleteEventSourceRequest
 	(*DeleteEventSourceResponse)(nil),          // 14: orkstack.v1.DeleteEventSourceResponse
-	(*EvaluateEventSourceMessageRequest)(nil),  // 15: orkstack.v1.EvaluateEventSourceMessageRequest
-	(*EvaluateEventSourceMessageResponse)(nil), // 16: orkstack.v1.EvaluateEventSourceMessageResponse
-	(*InspectSourceImageRequest)(nil),          // 17: orkstack.v1.InspectSourceImageRequest
-	(*InspectSourceImageResponse)(nil),         // 18: orkstack.v1.InspectSourceImageResponse
-	(*EventSource)(nil),                        // 19: orkstack.v1.EventSource
-	(*EventSourceStatus)(nil),                  // 20: orkstack.v1.EventSourceStatus
-	(*FieldFilter)(nil),                        // 21: orkstack.v1.FieldFilter
-	(*MessageMetadata)(nil),                    // 22: orkstack.v1.MessageMetadata
-	(*MatchResult)(nil),                        // 23: orkstack.v1.MatchResult
-	(*Payload)(nil),                            // 24: orkstack.v1.Payload
-	(*SourceImage)(nil),                        // 25: orkstack.v1.SourceImage
+	(*RestartEventSourceRequest)(nil),          // 15: orkstack.v1.RestartEventSourceRequest
+	(*RestartEventSourceResponse)(nil),         // 16: orkstack.v1.RestartEventSourceResponse
+	(*ListReceiptsRequest)(nil),                // 17: orkstack.v1.ListReceiptsRequest
+	(*ListReceiptsResponse)(nil),               // 18: orkstack.v1.ListReceiptsResponse
+	(*StreamEventSourceLogsRequest)(nil),       // 19: orkstack.v1.StreamEventSourceLogsRequest
+	(*StreamEventSourceLogsResponse)(nil),      // 20: orkstack.v1.StreamEventSourceLogsResponse
+	(*ListEventSourceHandoversRequest)(nil),    // 21: orkstack.v1.ListEventSourceHandoversRequest
+	(*ListEventSourceHandoversResponse)(nil),   // 22: orkstack.v1.ListEventSourceHandoversResponse
+	(*EvaluateEventSourceMessageRequest)(nil),  // 23: orkstack.v1.EvaluateEventSourceMessageRequest
+	(*EvaluateEventSourceMessageResponse)(nil), // 24: orkstack.v1.EvaluateEventSourceMessageResponse
+	(*InspectSourceImageRequest)(nil),          // 25: orkstack.v1.InspectSourceImageRequest
+	(*InspectSourceImageResponse)(nil),         // 26: orkstack.v1.InspectSourceImageResponse
+	(*EventSource)(nil),                        // 27: orkstack.v1.EventSource
+	(*EventSourceStatus)(nil),                  // 28: orkstack.v1.EventSourceStatus
+	(*FieldFilter)(nil),                        // 29: orkstack.v1.FieldFilter
+	(*Receipt)(nil),                            // 30: orkstack.v1.Receipt
+	(*EventSourceHandoverRow)(nil),             // 31: orkstack.v1.EventSourceHandoverRow
+	(*EventSourcePoolRoom)(nil),                // 32: orkstack.v1.EventSourcePoolRoom
+	(*MessageMetadata)(nil),                    // 33: orkstack.v1.MessageMetadata
+	(*MatchResult)(nil),                        // 34: orkstack.v1.MatchResult
+	(*Payload)(nil),                            // 35: orkstack.v1.Payload
+	(*SourceImage)(nil),                        // 36: orkstack.v1.SourceImage
 }
 var file_orkstack_v1_eventsource_service_proto_depIdxs = []int32{
-	19, // 0: orkstack.v1.CreateEventSourceRequest.event_source:type_name -> orkstack.v1.EventSource
-	19, // 1: orkstack.v1.CreateEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
-	19, // 2: orkstack.v1.GetEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
-	20, // 3: orkstack.v1.GetEventSourceResponse.status:type_name -> orkstack.v1.EventSourceStatus
-	21, // 4: orkstack.v1.ListEventSourcesRequest.filters:type_name -> orkstack.v1.FieldFilter
-	19, // 5: orkstack.v1.ListEventSourcesResponse.event_sources:type_name -> orkstack.v1.EventSource
-	19, // 6: orkstack.v1.UpdateEventSourceRequest.event_source:type_name -> orkstack.v1.EventSource
-	19, // 7: orkstack.v1.UpdateEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
-	19, // 8: orkstack.v1.PauseEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
-	19, // 9: orkstack.v1.ResumeEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
-	19, // 10: orkstack.v1.EvaluateEventSourceMessageRequest.candidate:type_name -> orkstack.v1.EventSource
-	22, // 11: orkstack.v1.EvaluateEventSourceMessageRequest.metadata:type_name -> orkstack.v1.MessageMetadata
-	0,  // 12: orkstack.v1.EvaluateEventSourceMessageResponse.outcome:type_name -> orkstack.v1.EvaluationOutcome
-	23, // 13: orkstack.v1.EvaluateEventSourceMessageResponse.tests:type_name -> orkstack.v1.MatchResult
-	24, // 14: orkstack.v1.EvaluateEventSourceMessageResponse.input:type_name -> orkstack.v1.Payload
-	25, // 15: orkstack.v1.InspectSourceImageResponse.images:type_name -> orkstack.v1.SourceImage
-	1,  // 16: orkstack.v1.EventSourceService.CreateEventSource:input_type -> orkstack.v1.CreateEventSourceRequest
-	3,  // 17: orkstack.v1.EventSourceService.GetEventSource:input_type -> orkstack.v1.GetEventSourceRequest
-	5,  // 18: orkstack.v1.EventSourceService.ListEventSources:input_type -> orkstack.v1.ListEventSourcesRequest
-	7,  // 19: orkstack.v1.EventSourceService.UpdateEventSource:input_type -> orkstack.v1.UpdateEventSourceRequest
-	9,  // 20: orkstack.v1.EventSourceService.PauseEventSource:input_type -> orkstack.v1.PauseEventSourceRequest
-	11, // 21: orkstack.v1.EventSourceService.ResumeEventSource:input_type -> orkstack.v1.ResumeEventSourceRequest
-	13, // 22: orkstack.v1.EventSourceService.DeleteEventSource:input_type -> orkstack.v1.DeleteEventSourceRequest
-	15, // 23: orkstack.v1.EventSourceService.EvaluateEventSourceMessage:input_type -> orkstack.v1.EvaluateEventSourceMessageRequest
-	17, // 24: orkstack.v1.EventSourceService.InspectSourceImage:input_type -> orkstack.v1.InspectSourceImageRequest
-	2,  // 25: orkstack.v1.EventSourceService.CreateEventSource:output_type -> orkstack.v1.CreateEventSourceResponse
-	4,  // 26: orkstack.v1.EventSourceService.GetEventSource:output_type -> orkstack.v1.GetEventSourceResponse
-	6,  // 27: orkstack.v1.EventSourceService.ListEventSources:output_type -> orkstack.v1.ListEventSourcesResponse
-	8,  // 28: orkstack.v1.EventSourceService.UpdateEventSource:output_type -> orkstack.v1.UpdateEventSourceResponse
-	10, // 29: orkstack.v1.EventSourceService.PauseEventSource:output_type -> orkstack.v1.PauseEventSourceResponse
-	12, // 30: orkstack.v1.EventSourceService.ResumeEventSource:output_type -> orkstack.v1.ResumeEventSourceResponse
-	14, // 31: orkstack.v1.EventSourceService.DeleteEventSource:output_type -> orkstack.v1.DeleteEventSourceResponse
-	16, // 32: orkstack.v1.EventSourceService.EvaluateEventSourceMessage:output_type -> orkstack.v1.EvaluateEventSourceMessageResponse
-	18, // 33: orkstack.v1.EventSourceService.InspectSourceImage:output_type -> orkstack.v1.InspectSourceImageResponse
-	25, // [25:34] is the sub-list for method output_type
-	16, // [16:25] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	27, // 0: orkstack.v1.CreateEventSourceRequest.event_source:type_name -> orkstack.v1.EventSource
+	27, // 1: orkstack.v1.CreateEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	27, // 2: orkstack.v1.GetEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	28, // 3: orkstack.v1.GetEventSourceResponse.status:type_name -> orkstack.v1.EventSourceStatus
+	29, // 4: orkstack.v1.ListEventSourcesRequest.filters:type_name -> orkstack.v1.FieldFilter
+	27, // 5: orkstack.v1.ListEventSourcesResponse.event_sources:type_name -> orkstack.v1.EventSource
+	27, // 6: orkstack.v1.UpdateEventSourceRequest.event_source:type_name -> orkstack.v1.EventSource
+	27, // 7: orkstack.v1.UpdateEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	27, // 8: orkstack.v1.PauseEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	27, // 9: orkstack.v1.ResumeEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	27, // 10: orkstack.v1.RestartEventSourceResponse.event_source:type_name -> orkstack.v1.EventSource
+	29, // 11: orkstack.v1.ListReceiptsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	30, // 12: orkstack.v1.ListReceiptsResponse.receipts:type_name -> orkstack.v1.Receipt
+	31, // 13: orkstack.v1.ListEventSourceHandoversResponse.rows:type_name -> orkstack.v1.EventSourceHandoverRow
+	32, // 14: orkstack.v1.ListEventSourceHandoversResponse.pool_room:type_name -> orkstack.v1.EventSourcePoolRoom
+	27, // 15: orkstack.v1.EvaluateEventSourceMessageRequest.candidate:type_name -> orkstack.v1.EventSource
+	33, // 16: orkstack.v1.EvaluateEventSourceMessageRequest.metadata:type_name -> orkstack.v1.MessageMetadata
+	0,  // 17: orkstack.v1.EvaluateEventSourceMessageResponse.outcome:type_name -> orkstack.v1.EvaluationOutcome
+	34, // 18: orkstack.v1.EvaluateEventSourceMessageResponse.tests:type_name -> orkstack.v1.MatchResult
+	35, // 19: orkstack.v1.EvaluateEventSourceMessageResponse.input:type_name -> orkstack.v1.Payload
+	36, // 20: orkstack.v1.InspectSourceImageResponse.images:type_name -> orkstack.v1.SourceImage
+	1,  // 21: orkstack.v1.EventSourceService.CreateEventSource:input_type -> orkstack.v1.CreateEventSourceRequest
+	3,  // 22: orkstack.v1.EventSourceService.GetEventSource:input_type -> orkstack.v1.GetEventSourceRequest
+	5,  // 23: orkstack.v1.EventSourceService.ListEventSources:input_type -> orkstack.v1.ListEventSourcesRequest
+	7,  // 24: orkstack.v1.EventSourceService.UpdateEventSource:input_type -> orkstack.v1.UpdateEventSourceRequest
+	9,  // 25: orkstack.v1.EventSourceService.PauseEventSource:input_type -> orkstack.v1.PauseEventSourceRequest
+	11, // 26: orkstack.v1.EventSourceService.ResumeEventSource:input_type -> orkstack.v1.ResumeEventSourceRequest
+	15, // 27: orkstack.v1.EventSourceService.RestartEventSource:input_type -> orkstack.v1.RestartEventSourceRequest
+	13, // 28: orkstack.v1.EventSourceService.DeleteEventSource:input_type -> orkstack.v1.DeleteEventSourceRequest
+	23, // 29: orkstack.v1.EventSourceService.EvaluateEventSourceMessage:input_type -> orkstack.v1.EvaluateEventSourceMessageRequest
+	17, // 30: orkstack.v1.EventSourceService.ListReceipts:input_type -> orkstack.v1.ListReceiptsRequest
+	19, // 31: orkstack.v1.EventSourceService.StreamEventSourceLogs:input_type -> orkstack.v1.StreamEventSourceLogsRequest
+	25, // 32: orkstack.v1.EventSourceService.InspectSourceImage:input_type -> orkstack.v1.InspectSourceImageRequest
+	21, // 33: orkstack.v1.EventSourceService.ListEventSourceHandovers:input_type -> orkstack.v1.ListEventSourceHandoversRequest
+	2,  // 34: orkstack.v1.EventSourceService.CreateEventSource:output_type -> orkstack.v1.CreateEventSourceResponse
+	4,  // 35: orkstack.v1.EventSourceService.GetEventSource:output_type -> orkstack.v1.GetEventSourceResponse
+	6,  // 36: orkstack.v1.EventSourceService.ListEventSources:output_type -> orkstack.v1.ListEventSourcesResponse
+	8,  // 37: orkstack.v1.EventSourceService.UpdateEventSource:output_type -> orkstack.v1.UpdateEventSourceResponse
+	10, // 38: orkstack.v1.EventSourceService.PauseEventSource:output_type -> orkstack.v1.PauseEventSourceResponse
+	12, // 39: orkstack.v1.EventSourceService.ResumeEventSource:output_type -> orkstack.v1.ResumeEventSourceResponse
+	16, // 40: orkstack.v1.EventSourceService.RestartEventSource:output_type -> orkstack.v1.RestartEventSourceResponse
+	14, // 41: orkstack.v1.EventSourceService.DeleteEventSource:output_type -> orkstack.v1.DeleteEventSourceResponse
+	24, // 42: orkstack.v1.EventSourceService.EvaluateEventSourceMessage:output_type -> orkstack.v1.EvaluateEventSourceMessageResponse
+	18, // 43: orkstack.v1.EventSourceService.ListReceipts:output_type -> orkstack.v1.ListReceiptsResponse
+	20, // 44: orkstack.v1.EventSourceService.StreamEventSourceLogs:output_type -> orkstack.v1.StreamEventSourceLogsResponse
+	26, // 45: orkstack.v1.EventSourceService.InspectSourceImage:output_type -> orkstack.v1.InspectSourceImageResponse
+	22, // 46: orkstack.v1.EventSourceService.ListEventSourceHandovers:output_type -> orkstack.v1.ListEventSourceHandoversResponse
+	34, // [34:47] is the sub-list for method output_type
+	21, // [21:34] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_eventsource_service_proto_init() }
@@ -1329,7 +1986,7 @@ func file_orkstack_v1_eventsource_service_proto_init() {
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_event_source_proto_init()
 	file_orkstack_v1_filter_proto_init()
-	file_orkstack_v1_eventsource_service_proto_msgTypes[14].OneofWrappers = []any{
+	file_orkstack_v1_eventsource_service_proto_msgTypes[22].OneofWrappers = []any{
 		(*EvaluateEventSourceMessageRequest_Name)(nil),
 		(*EvaluateEventSourceMessageRequest_Candidate)(nil),
 	}
@@ -1339,7 +1996,7 @@ func file_orkstack_v1_eventsource_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_eventsource_service_proto_rawDesc), len(file_orkstack_v1_eventsource_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   18,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

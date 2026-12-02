@@ -227,7 +227,7 @@ func TestIntegration_OneTraceAcrossAFireAndAContinuation(t *testing.T) {
 	)
 	budget := engine.DefaultContinuationBudget(50, 1<<20, 5*time.Minute)
 	const tasks = 12
-	prepare := func(actx context.Context, rec *orkstackv1.ScheduleRecord, at time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	prepare := func(actx context.Context, rec *orkstackv1.ScheduleRecord, at time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		wf, err := dsl.Compile([]byte("apiVersion: orkstack/v1\nkind: Orkflow\nname: nightly\nversion: \"1.0.0\"\ntasks:\n" + guardChain("n", tasks, "")))

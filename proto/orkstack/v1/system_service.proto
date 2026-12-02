@@ -290,11 +290,15 @@ enum ReleaseBlockerKind {
   // limit is open, so sending new runs to it could leave those limits held by
   // no one.
   RELEASE_BLOCKER_KIND_CAPABILITY_MISSING = 6;
+  // SOURCES_NOT_HOSTED: a pool that hosts an event source has no source host
+  // on the target release, so its sources would have nowhere to run.
+  RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED = 7;
 }
 
 message ReleaseBlocker {
   ReleaseBlockerKind kind = 1;
-  // pool is set for POOL_NOT_SERVED and PINS_NOT_HOSTED, and empty otherwise.
+  // pool is set for POOL_NOT_SERVED, PINS_NOT_HOSTED and SOURCES_NOT_HOSTED,
+  // and empty otherwise.
   string pool = 2;
   // message is one complete sentence in OrkStack's words: what is wrong and
   // what to start. It never names the cluster's own objects or mechanisms
@@ -385,10 +389,13 @@ message Release {
   // runs.
   int64 paused_runs = 19;
 
-  // event_source_instances is set from E90; unset until it lands (v0.4.0 proto batch).
+  // event_source_instances is how many event-source instances this
+  // release's Orkers host, as they answered; -1 where an Orker did not
+  // answer, so the figure is not known.
   int64 event_source_instances = 20;
 
-  // event_sources is set from E90; unset until it lands (v0.4.0 proto batch).
+  // event_sources is how many event sources run on this release, counted
+  // as runs_in_flight is; -1 where they could not be counted.
   int32 event_sources = 21;
 
   // unserved_pools are the pools this release has served, sorted, on which no

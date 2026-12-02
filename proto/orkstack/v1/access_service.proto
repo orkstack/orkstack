@@ -57,6 +57,15 @@ service AccessService {
   // LowerAuthMode rewrites the mode record downward, before the engines are
   // restarted in the lower mode. It never raises one.
   rpc LowerAuthMode(LowerAuthModeRequest) returns (LowerAuthModeResponse);
+  // RaiseOrkerAttestation records this replica's Orker attestation in the mode
+  // record, after a check that every engine of the deployment holds the same.
+  // It never lowers. It asks access.write at the deployment. Not served yet:
+  // an engine of this release answers 404, until Orker attestation ships.
+  rpc RaiseOrkerAttestation(RaiseOrkerAttestationRequest) returns (RaiseOrkerAttestationResponse);
+  // LowerOrkerAttestation lowers the mode record's Orker attestation, or drops
+  // pools from it. It asks access.write at the deployment. Not served yet: an
+  // engine of this release answers 404, until Orker attestation ships.
+  rpc LowerOrkerAttestation(LowerOrkerAttestationRequest) returns (LowerOrkerAttestationResponse);
   // ExplainAccess answers, for a principal, a permission and a resource, the
   // decision and the bindings behind it.
   rpc ExplainAccess(ExplainAccessRequest) returns (ExplainAccessResponse);
@@ -281,6 +290,46 @@ message LowerAuthModeRequest {
 message LowerAuthModeResponse {
   string previous_mode = 1;
   string mode = 2;
+}
+
+// RaiseOrkerAttestationRequest raises the record to this replica's Orker
+// attestation.
+message RaiseOrkerAttestationRequest {
+  // record_etag is the AccessStatus.mode_record_etag the caller read.
+  string record_etag = 1;
+  // replace_pools are recorded pools whose subjects this raise changes.
+  repeated string replace_pools = 2;
+}
+
+// RaiseOrkerAttestationResponse is the record's Orker attestation before and
+// after the raise.
+message RaiseOrkerAttestationResponse {
+  // previous_rung and rung are `off`, `observe` or `enforce`.
+  string previous_rung = 1;
+  string rung = 2;
+  // pools are the pools the record now lists.
+  repeated string pools = 3;
+}
+
+// LowerOrkerAttestationRequest lowers the record's Orker attestation one step,
+// or drops pools from it.
+message LowerOrkerAttestationRequest {
+  // rung is `observe` or `off`, below the record's.
+  string rung = 1;
+  // drop_pools are recorded pools the record stops listing.
+  repeated string drop_pools = 2;
+  // record_etag is the AccessStatus.mode_record_etag the caller read.
+  string record_etag = 3;
+}
+
+// LowerOrkerAttestationResponse is the record's Orker attestation before and
+// after the lowering.
+message LowerOrkerAttestationResponse {
+  // previous_rung and rung are `off`, `observe` or `enforce`.
+  string previous_rung = 1;
+  string rung = 2;
+  // pools are the pools the record still lists.
+  repeated string pools = 3;
 }
 
 message ExplainAccessRequest {

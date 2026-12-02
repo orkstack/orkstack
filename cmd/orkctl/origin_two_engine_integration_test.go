@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/testsupport/listenaddr"
@@ -208,18 +209,16 @@ func containsID(ids []string, id string) bool {
 	return false
 }
 
-// originOf decodes `run get --json` down to its origin object.
-func originOf(t *testing.T, stdout string) map[string]string {
+// originOf decodes `run get --json` down to its origin, as the API decodes
+// the message: an origin holds objects (a schedule's fire, a child's
+// lineage), so no flat map of strings reads it.
+func originOf(t *testing.T, stdout string) *orkstackv1.RunOrigin {
 	t.Helper()
-	var response struct {
-		Run struct {
-			Origin map[string]string `json:"origin"`
-		} `json:"run"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &response); err != nil {
+	var response orkstackv1.GetRunResponse
+	if err := api.UnmarshalJSON([]byte(stdout), &response); err != nil {
 		t.Fatalf("decode run get: %v (%s)", err, stdout)
 	}
-	return response.Run.Origin
+	return response.GetRun().GetOrigin()
 }
 
 func (s *originStack) requireBootLine(t *testing.T) string {
@@ -251,7 +250,7 @@ func TestIntegration_OriginSurvivesReplicaAndReplay(t *testing.T) {
 	runID := decodeSubmittedID(t, submitted)
 
 	early := s.cli(t, s.b, exitOK, "--json", "run", "get", runID)
-	if origin := originOf(t, early); origin["kind"] != "SUBMIT" || origin["reference"] != ref {
+	if origin := originOf(t, early); origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT || origin.GetReference() != ref {
 		t.Fatalf("replica B right after the submit reads origin %v, want SUBMIT with the reference", origin)
 	}
 
@@ -268,7 +267,7 @@ func TestIntegration_OriginSurvivesReplicaAndReplay(t *testing.T) {
 	if onA != onB {
 		t.Fatalf("run get --json disagrees between replicas:\nA: %s\nB: %s", onA, onB)
 	}
-	if origin := originOf(t, onB); origin["kind"] != "SUBMIT" || origin["reference"] != ref {
+	if origin := originOf(t, onB); origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT || origin.GetReference() != ref {
 		t.Fatalf("finished run's origin on B = %v", origin)
 	}
 	listA := s.cli(t, s.a, exitOK, "--json", "run", "list", "--filter", "origin.kind=SUBMIT")
@@ -300,7 +299,7 @@ func TestIntegration_RunAgainRecordsRunAgainAndNeverReusesTheKey(t *testing.T) {
 	if rerun == source {
 		t.Fatalf("run again returned the source id %s: the source's key was reused", source)
 	}
-	if origin := originOf(t, again); origin["kind"] != "RUN_AGAIN" || origin["id"] != source || origin["reference"] != "INC-4412" {
+	if origin := originOf(t, again); origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_RUN_AGAIN || origin.GetId() != source || origin.GetReference() != "INC-4412" {
 		t.Fatalf("run again origin = %v, want RUN_AGAIN %s", origin, source)
 	}
 	ids := s.awaitListed(t, s.b, func(ids []string) bool { return len(ids) == 1 && ids[0] == rerun },

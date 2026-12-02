@@ -16,7 +16,7 @@ import (
 )
 
 func testRenderer(inputs map[string]any, values map[string]map[string]any, artifacts map[string][]*orkstackv1.ArtifactRef, paths map[string]string, allowlist map[string]struct{}) *renderer {
-	return newRenderer("task", inputs, values, artifacts, paths, allowlist, nil)
+	return newRenderer("task", inputs, values, artifacts, paths, allowlist, nil, nil)
 }
 
 func TestRenderer_ResolvesRunInputReference(t *testing.T) {
@@ -189,7 +189,7 @@ func TestSafeComponent_SanitizesArtifactNamesIntoOneSafeComponent(t *testing.T) 
 // the platform only moves and quotes data, and anything that computes is a
 // task — so the renderer of with: offers exactly artifact, env and sh.
 func TestRendererFuncs_AreExactlyArtifactEnvSh(t *testing.T) {
-	funcs := newRenderer("t", nil, nil, nil, nil, nil, nil).funcs(context.Background())
+	funcs := newRenderer("t", nil, nil, nil, nil, nil, nil, nil).funcs(context.Background())
 	var names []string
 	for name := range funcs {
 		names = append(names, name)

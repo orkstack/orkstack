@@ -47,6 +47,8 @@ type HandoverSource struct {
 
 // HandoverOrphan is an open workflow that no document accounts for.
 type HandoverOrphan struct {
+	// ID is the workflow's id, the source's own.
+	ID        string
 	Pool      string
 	Instances int
 }

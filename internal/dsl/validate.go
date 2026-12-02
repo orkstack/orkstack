@@ -341,9 +341,11 @@ func validate(wf *orkstackv1.Orkflow, opts Options) error {
 		}
 		// Rule 25: `.each` is legal only in the `with:` of a fan-out, so the
 		// condition is checked with no item name bound.
+		checker.condition = true
 		if err := checker.checkString("condition", task.GetCondition()); err != nil {
 			return err
 		}
+		checker.condition = false
 		checker.each = task.GetEach().GetAs()
 		checker.fanOut = task.GetEach() != nil
 		checker.batched = task.GetEach().GetBatch() >= 2

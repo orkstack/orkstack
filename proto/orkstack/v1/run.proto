@@ -933,7 +933,8 @@ enum RunOriginKind {
 // on the replay-pinned plan exactly as the definition digest and the
 // telemetry selection do (internal/engine/plan.go): recorded in history,
 // identical on every replay, readable by any replica. It records; nothing
-// in OrkStack reads it to decide anything.
+// in OrkStack reads it to decide anything, except an author's condition:
+// over its kind and schedule fire (docs/DSL.md, "The run and the task").
 message RunOrigin {
   RunOriginKind kind = 1;
   // id names the originating object for the kinds that have one — a
@@ -974,7 +975,8 @@ message RunOrigin {
   // Opaque, like id.
   string root_run_id = 6;
 
-  // schedule is set from E86; unset until it lands (v0.4.0 proto batch).
+  // schedule is what the fire told the run, set on a SCHEDULE origin and
+  // unset on every other kind.
   RunScheduleFire schedule = 9;
 
   // parent_task_id is the composed task that started this run, in the parent
@@ -1599,9 +1601,74 @@ message RunResultsKept {
   double read_back_seconds = 3;
 }
 
-// RunScheduleFire is E86's; it is empty until E86 lands (v0.4.0 proto
-// batch).
-message RunScheduleFire {}
+// RunScheduleFire is what a schedule's fire tells the run it started
+// (docs/ORKFLOW_SCHEDULES.md, "What a fire tells its run"). It is decided
+// once, when the fire is prepared, from the cluster's own record of the fire
+// and the schedule's matching times, and pinned with the run's origin: every
+// attempt of every task reads the same values, for the run's whole life. OrkStack computes no
+// fire time itself; it reads them from the cluster.
+message RunScheduleFire {
+  // nominal_time is the time the cluster stamped on the fire: the slot of
+  // the schedule's spec, jitter not included, for a fire the spec explains;
+  // when the cluster handled it for a fire by hand.
+  google.protobuf.Timestamp nominal_time = 1;
+  // nominal_time_local is nominal_time in time_zone, RFC 3339 with the
+  // zone's offset, rendered once when the fire was prepared.
+  string nominal_time_local = 2;
+  // fired_at is when the fire started: nominal_time plus its jitter and any
+  // lateness.
+  google.protobuf.Timestamp fired_at = 3;
+  // kind is SCHEDULED when one of the schedule's matching times explains the
+  // fire, on time, late or by backfill, and BY_HAND otherwise.
+  ScheduleFireKind kind = 4;
+  // time_zone is the IANA zone the schedule's spec is evaluated in; "UTC"
+  // when the spec names none.
+  string time_zone = 5;
+  // data_interval is [previous fire time, this fire time): the interval that
+  // closed when the fire came due. Unset when it is absent.
+  DataInterval data_interval = 6;
+  // data_interval_absent says why data_interval is unset; set exactly when it
+  // is.
+  DataIntervalAbsence data_interval_absent = 7;
+}
+
+// ScheduleFireKind is what explains a schedule's fire.
+enum ScheduleFireKind {
+  SCHEDULE_FIRE_KIND_UNSPECIFIED = 0;
+  // SCHEDULED: one of the schedule's matching times explains the fire: on
+  // time, late (catch-up) or by backfill.
+  SCHEDULE_FIRE_KIND_SCHEDULED = 1;
+  // BY_HAND: no matching time explains it: `orkctl schedule fire` or the UI.
+  SCHEDULE_FIRE_KIND_BY_HAND = 2;
+}
+
+// DataInterval is the interval a fire covers, [start, end): its bounds are two
+// of the schedule's consecutive fire times.
+message DataInterval {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  // start_local and end_local are the bounds in the schedule's time zone,
+  // RFC 3339 with the zone's offset, rendered once.
+  string start_local = 3;
+  string end_local = 4;
+  // start_date and end_date are the bounds' local dates, YYYY-MM-DD.
+  string start_date = 5;
+  string end_date = 6;
+}
+
+// DataIntervalAbsence is why a fire's run has no data interval.
+enum DataIntervalAbsence {
+  DATA_INTERVAL_ABSENCE_UNSPECIFIED = 0;
+  // FIRST_FIRE_TIME: no fire time precedes this one (the spec's start_at).
+  DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME = 1;
+  // SEARCH_EXHAUSTED: no earlier fire time was found within five years, or
+  // within the lookup's budget of calls.
+  DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED = 2;
+  // JITTERED: the schedule's spec has jitter, and the cluster lists only
+  // jittered fire times, so no interval has clean bounds. A data interval
+  // needs `jitter: 0`.
+  DATA_INTERVAL_ABSENCE_JITTERED = 3;
+}
 
 // RunTimeout is the run's own time limit, from the Orkflow's top-level
 // `timeout:` (docs/DSL.md "Run timeout"). It is unset on a run whose Orkflow

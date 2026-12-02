@@ -253,7 +253,9 @@ func Simulate(
 					upstream[need] = values
 				}
 			}
-			ok, err := evaluateCondition(tasks[id].GetCondition(), inputs, upstream)
+			// A plan has no run: .run reads as a run whose origin, schedule
+			// fire and times are all absent.
+			ok, err := evaluateCondition(tasks[id].GetCondition(), inputs, upstream, dsl.ConditionRunView(map[string]any{"origin": map[string]any{}}))
 			if err != nil {
 				failsWith(id, planned, "CONDITION_FAILED", err.Error())
 				continue

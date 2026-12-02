@@ -69,6 +69,8 @@ type eachE2E struct {
 	containers map[string]int
 	// registerRun registers more on the run worker, before it starts.
 	registerRun func(worker.Worker)
+	// runContexts, when set, is where every Orker reads run-context objects.
+	runContexts orker.RunContextReader
 	tracing     eachE2ETracing
 }
 
@@ -206,7 +208,7 @@ func (e *eachE2E) startOrker(id string) (worker.Worker, *orker.Activities) {
 	refs, _ := e.store.(artifacts.RefPredictor)
 	options := orker.Options{
 		Logs: e.logs, Commits: e.commits, Attempts: e.attempts, Refs: refs,
-		Pool: task.DefaultPool, OrkerID: id, WorkRoot: e.workRoot,
+		Pool: task.DefaultPool, OrkerID: id, WorkRoot: e.workRoot, RunContexts: e.runContexts,
 	}
 	temporalClient := e.temporal
 	if o := e.tracing.orker; o != nil {

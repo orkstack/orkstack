@@ -191,6 +191,7 @@ func errNotPolling(id string) error {
 
 func newOrkerCordonCommand(g *globalFlags) *cobra.Command {
 	var reason string
+	var force bool
 	cmd := &cobra.Command{
 		Use:   "cordon <orker-id> --reason TEXT",
 		Short: "Stop one Orker taking new tasks and opening new pins",
@@ -203,6 +204,9 @@ func newOrkerCordonCommand(g *globalFlags) *cobra.Command {
 			// Refused before any request leaves the process.
 			if strings.TrimSpace(reason) == "" {
 				return fmt.Errorf("--reason must not be blank: it is what every reader of the fleet sees beside the state")
+			}
+			if err := checkEviction(cmd, g, args[0], force, nil); err != nil {
+				return err
 			}
 			ctx, cancel := g.unaryContext(cmd)
 			defer cancel()
@@ -224,6 +228,7 @@ func newOrkerCordonCommand(g *globalFlags) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why this Orker is cordoned (required)")
 	_ = cmd.MarkFlagRequired("reason")
+	cmd.Flags().BoolVar(&force, "force", false, forceHelp)
 	return cmd
 }
 
@@ -277,12 +282,15 @@ func newOrkerDrainCommand(g *globalFlags) *cobra.Command {
 		reason  string
 		timeout time.Duration
 		watch   bool
+		force   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "drain <orker-id> [--reason TEXT] [--timeout 30m] [--watch]",
-		Short: "Cordon one Orker and wait until it runs no task and hosts no pin",
+		Short: "Cordon one Orker and wait until it runs no task and hosts no pin or event-source instance",
 		Long: "Cordon one Orker, then ask it every few seconds how much work it still holds,\n" +
-			"until it reports no running task and no open pin.\n\n" +
+			"until it reports no running task, no open pin and no event-source instance.\n" +
+			"The cordon moves each instance to another source host of its pool, where one\n" +
+			"has room; an instance never ends by itself.\n\n" +
 			"Exit 0 means the Orker measured zero: it is safe to stop the process.\n" +
 			"Exit 4 means --timeout passed first; what is still running is printed, and\n" +
 			"stopping the process then fails any open pin's run with PIN_HOST_LOST.\n" +
@@ -296,7 +304,7 @@ func newOrkerDrainCommand(g *globalFlags) *cobra.Command {
 			d := &drainer{
 				g: g, cmd: cmd, id: args[0], reason: reason,
 				reasonGiven: cmd.Flags().Changed("reason"), timeout: timeout, watch: watch,
-				out: cmd.OutOrStdout(),
+				out: cmd.OutOrStdout(), force: force,
 			}
 			return d.run()
 		},
@@ -307,6 +315,7 @@ func newOrkerDrainCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute,
 		"how long to wait for the Orker to finish its tasks and pins (on this command, not the per-request timeout)")
 	cmd.Flags().BoolVarP(&watch, "watch", "w", false, "print a line each time the running tasks or open pins change")
+	cmd.Flags().BoolVar(&force, "force", false, forceHelp)
 	return cmd
 }
 
@@ -321,7 +330,8 @@ type drainer struct {
 	watch       bool
 	out         io.Writer
 
-	last *orkstackv1.ListOrkersResponse
+	last  *orkstackv1.ListOrkersResponse
+	force bool
 }
 
 // poll asks the one Orker, bounded by the constant poll timeout.
@@ -372,6 +382,9 @@ func (d *drainer) run() error {
 		return d.finish(exitError, errNotPolling(d.id))
 	}
 	row := safeOrker(first.GetOrkers()[0])
+	if err := checkEviction(d.cmd, d.g, d.id, d.force, row); err != nil {
+		return d.finish(exitError, err)
+	}
 	if operatorCordoned(row) && !d.reasonGiven {
 		d.say("cordoned %s: %s\n", d.id, strconv.Quote(row.GetCordonReason()))
 	} else {
@@ -393,9 +406,12 @@ func (d *drainer) run() error {
 	if row.GetUnavailableReason() == "" && (row.GetRunningTasks() > 0 || row.GetOpenPins() > 0) {
 		d.say("waiting for %s to finish…\n", loadPhraseAnd(row.GetRunningTasks(), row.GetOpenPins()))
 	}
+	if row.GetUnavailableReason() == "" && instancesOf(row) > 0 {
+		d.say("waiting for %s to move to another source host…\n", instancesPhrase(instancesOf(row)))
+	}
 
 	printed := false
-	var lastTasks, lastPins int32
+	var lastTasks, lastPins, lastInstances int32
 	var unreachableSince time.Time
 	reportedUnreachable := false
 	for {
@@ -447,12 +463,12 @@ func (d *drainer) run() error {
 				"and is accepting work again", d.id))
 		default:
 			unreachableSince, reportedUnreachable = time.Time{}, false
-			tasks, pins := cur.GetRunningTasks(), cur.GetOpenPins()
-			if d.watch && (!printed || tasks != lastTasks || pins != lastPins) {
+			tasks, pins, instances := cur.GetRunningTasks(), cur.GetOpenPins(), instancesOf(cur)
+			if d.watch && (!printed || tasks != lastTasks || pins != lastPins || instances != lastInstances) {
 				d.progress(now, cur)
-				printed, lastTasks, lastPins = true, tasks, pins
+				printed, lastTasks, lastPins, lastInstances = true, tasks, pins, instances
 			}
-			if tasks == 0 && pins == 0 {
+			if tasks == 0 && pins == 0 && instances == 0 {
 				d.say("%s is drained; it is safe to stop this process.\n", d.id)
 				return d.finish(exitOK, nil)
 			}
@@ -465,7 +481,7 @@ func (d *drainer) run() error {
 
 // progress prints one watch line: the counts, then one line per open pin.
 func (d *drainer) progress(now time.Time, row *orkstackv1.Orker) {
-	head := fmt.Sprintf("  %s  %s", now.UTC().Format("15:04:05"), countsPhrase(row.GetRunningTasks(), row.GetOpenPins()))
+	head := fmt.Sprintf("  %s  %s", now.UTC().Format("15:04:05"), rowCounts(row))
 	pins := row.GetPins()
 	if len(pins) == 0 {
 		d.say("%s\n", head)
@@ -482,7 +498,7 @@ func (d *drainer) timedOut(now time.Time) error {
 	if d.last != nil && len(d.last.GetOrkers()) > 0 {
 		row = d.last.GetOrkers()[0]
 	}
-	d.say("%s is NOT drained after %s: %s still running\n", d.id, d.timeout, countsPhrase(row.GetRunningTasks(), row.GetOpenPins()))
+	d.say("%s is NOT drained after %s: %s still running\n", d.id, d.timeout, rowCounts(row))
 	for _, pin := range row.GetPins() {
 		d.say("  %s\n", pinLine(pin, now))
 	}
@@ -494,6 +510,9 @@ func (d *drainer) timedOut(now time.Time) error {
 	case row.GetRunningTasks() > 0:
 		d.say("stopping the process now interrupts %s; each is retried elsewhere by its own retry policy.\n",
 			orkerPlural(int(row.GetRunningTasks()), "task", "tasks"))
+	}
+	if n := instancesOf(row); n > 0 {
+		d.say("stopping the process now moves %s to another source host of its pool, where one has room.\n", instancesPhrase(n))
 	}
 	return d.finish(exitDrainTimedOut, fmt.Errorf("%s did not drain within %s", d.id, d.timeout))
 }
@@ -530,6 +549,24 @@ func orkerPlural(n int, one, many string) string {
 // countsPhrase is "2 tasks, 1 pin".
 func countsPhrase(tasks, pins int32) string {
 	return orkerPlural(int(tasks), "task", "tasks") + ", " + orkerPlural(int(pins), "pin", "pins")
+}
+
+// instancesOf is how many event-source instances the Orker hosts.
+func instancesOf(row *orkstackv1.Orker) int32 { return row.GetServiceHost().GetInstances() }
+
+// instancesPhrase is "1 event-source instance".
+func instancesPhrase(n int32) string {
+	return orkerPlural(int(n), "event-source instance", "event-source instances")
+}
+
+// rowCounts is "2 tasks, 1 pin", with ", 3 event-source instances" where it
+// hosts any.
+func rowCounts(row *orkstackv1.Orker) string {
+	out := countsPhrase(row.GetRunningTasks(), row.GetOpenPins())
+	if n := instancesOf(row); n > 0 {
+		out += ", " + instancesPhrase(n)
+	}
+	return out
 }
 
 // loadPhraseAnd is "2 tasks and 1 pin".
@@ -893,3 +930,6 @@ func metadataConcerns(row *orkstackv1.Orker) []string {
 	}
 	return concerns
 }
+
+// forceHelp is cordon's and drain's --force.
+const forceHelp = "go on even where this source host's event-source instances would have no room on its pool's other source hosts"

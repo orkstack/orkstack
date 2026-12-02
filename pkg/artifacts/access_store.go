@@ -292,6 +292,12 @@ type AccessWrite struct {
 	Change     string
 }
 
+// AccessAbsentETag is the etag an API answers for an access document that is
+// not stored yet. A write that carries it is a create: it is refused if a
+// document exists by then, so two first writers that both read nothing are
+// never merged. No store etag equals it: an object store's etags are quoted.
+const AccessAbsentETag = "absent"
+
 // Write stores doc as the revision after prev (nil for the first): the
 // revision create-only, then the head under prev's etag. A revision that
 // cannot be written aborts the change. A head whose etag moved is

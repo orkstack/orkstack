@@ -41,6 +41,11 @@ const BreakGlassAccount = "break-glass"
 // ErrInvalidDocument wraps every refusal of an access document.
 var ErrInvalidDocument = errors.New("invalid access document")
 
+// ErrFactUnreadable is a fact Validate needs (whether a namespace exists)
+// that could not be read now: the document is not judged, and the caller
+// answers unavailable, never invalid.
+var ErrFactUnreadable = errors.New("a fact the access document is validated against could not be read")
+
 // Subject is the verified caller a decision is about, as authentication
 // found it.
 type Subject struct {
@@ -749,8 +754,10 @@ type IssuerFacts struct {
 type ValidateOptions struct {
 	// Issuer looks a trusted issuer up by name.
 	Issuer func(name string) (IssuerFacts, bool)
-	// NamespaceExists reports whether a namespace exists.
-	NamespaceExists func(name string) bool
+	// NamespaceExists reports whether a namespace exists, or an error when
+	// that cannot be read now: Validate then answers ErrFactUnreadable, never
+	// that the namespace does not exist.
+	NamespaceExists func(name string) (bool, error)
 	// AdminsConfigured is true when auth.admins names at least one subject.
 	AdminsConfigured bool
 }
@@ -767,14 +774,32 @@ func Validate(doc *orkstackv1.AccessDocument, opts ValidateOptions) (warnings []
 		return nil, err
 	}
 	writers := false
+	exists := func(b Binding) (bool, error) {
+		if opts.NamespaceExists == nil {
+			return true, nil
+		}
+		ok, err := opts.NamespaceExists(b.Scope.Namespace)
+		if err != nil {
+			return false, fmt.Errorf("%w: binding %q: whether namespace %q exists could not be read: %w", ErrFactUnreadable, b.Name, b.Scope.Namespace, err)
+		}
+		return ok, nil
+	}
 	for _, b := range p.bindings {
 		switch b.Scope.Kind {
 		case ScopeNamespace:
-			if opts.NamespaceExists != nil && !opts.NamespaceExists(b.Scope.Namespace) {
+			ok, err := exists(b)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
 				return nil, fmt.Errorf("%w: binding %q names namespace %q, which does not exist", ErrInvalidDocument, b.Name, b.Scope.Namespace)
 			}
 		case ScopeOrkflow:
-			if opts.NamespaceExists != nil && !opts.NamespaceExists(b.Scope.Namespace) {
+			ok, err := exists(b)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
 				warnings = append(warnings, fmt.Sprintf("binding %q names namespace %q, which does not exist yet", b.Name, b.Scope.Namespace))
 			}
 		}

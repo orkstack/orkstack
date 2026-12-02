@@ -2819,6 +2819,7 @@ namespace and the cluster address from the engine it talks to, so there is
 nothing to pass by hand. It refuses, with nothing changed, while the release
 could not carry what it would take: no engine of it running, a pool in use
 with no uncordoned Orker of it, a pool that hosts pins with no pin host of it,
+a pool whose Orkers host event-source instances with no fit source host of it,
 or **runs started before versioning still executing** (§3.5) — the refusal
 names each and what to start or wait for. The raw cluster
 command it makes underneath is listed in §4, "Underneath: the cluster commands".
@@ -3100,7 +3101,9 @@ release runs nothing at all (§1).
    listed with what to start, in OrkStack's words: no engine of v2 running; a
    pool **anybody is serving now** with no uncordoned Orker of v2 (from the
    Orker inventory, so a pool that is quiet today is still judged); a pool
-   that hosts pins with no pin host of v2; an engine of v2 that cannot hold
+   that hosts pins with no pin host of v2; a pool whose Orkers host
+   event-source instances with no fit, uncordoned source host of v2
+   (`SOURCES_NOT_HOSTED`); an engine of v2 that cannot hold
    concurrency limits while a limit has runs holding or waiting
    (`CAPABILITY_MISSING`); or an Orker that did not answer (`UNVERIFIED` — a
    read that could not be made is never a pass). A count
@@ -4796,9 +4799,17 @@ waiting for 2 tasks and 1 pin to finish…
 orker-7f3a is drained; it is safe to stop this process.
 ```
 
-Stop the process when `drain` exits `0`. Exit `4` means `--timeout` passed
-with work still on the host, printed; stopping the process then fails the open
-pins' runs with `PIN_HOST_LOST`, as the output says. Exit `1` means the Orker
+Stop the process when `drain` exits `0`: the Orker runs no task, holds no open
+pin and hosts no event-source instance, since the cordon moves each instance to
+another source host of its pool where one has room. Exit `4` means `--timeout`
+passed with work still on the host, printed; stopping the process then fails the
+open pins' runs with `PIN_HOST_LOST`, and moves the instances still on it, as the
+output says. A cordon or drain of a source host whose instances would have no
+room on its pool's other fit source hosts, less the instances already waiting
+for a host there, is refused unless `--force`, naming the sources that would
+wait and each one's delivery class: an at-most-once source loses what is
+published meanwhile. The check reads slots, not the hosts' cpu and memory, so
+a refusal is certain and an acceptance is not a promise. Exit `1` means the Orker
 stopped answering, or was uncordoned or restarted — a cordon is a flag in the
 Orker **process** and nowhere else, so a restarted Orker comes back ready.
 
@@ -6514,7 +6525,11 @@ processes could decide it, and refuses while any of them is too old.
   polling `ork-engine-events`, and never refuses — a tree it cannot be sure of
   writes full snapshots (§5, "Snapshot overlays"). `run-timeout`: a run tree
   in which some run's Orkflow declares a run timeout (`timeout:`,
-  `docs/DSL.md` "Run timeout"). Only such a submit — a
+  `docs/DSL.md` "Run timeout"). `run-template-roots`: a run tree in which
+  some run's Orkflow reads `.run` in a template the engine renders — a
+  `condition:`, a composed task's `with:` or its `outputs:` (`docs/DSL.md`,
+  "The run and the task"); a `.run` or `.task` read in a `with:` an Orker
+  renders asks nothing. Only such a submit — a
   direct submit, a trigger or a schedule fire — reads the poller list, once,
   never cached. `webhook-by-id`: an engine that reads a webhook delivery's URL
   from the registry; it checks the same pollers as `snapshot-overlay` and

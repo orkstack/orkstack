@@ -2260,7 +2260,14 @@ func (s *runState) classify(ctx workflow.Context, id string) (bool, error) {
 	if readyLoopProbeForTest != nil {
 		readyLoopProbeForTest.conditions.Add(1)
 	}
-	shouldRun, err := evaluateCondition(s.tasks[id].GetCondition(), s.inputs, s.upstreamOutputs(id))
+	var run map[string]any
+	if condition := s.tasks[id].GetCondition(); dsl.ReadsRunRoot(condition) {
+		var err error
+		if run, err = s.conditionRunData(); err != nil {
+			return false, s.failCondition(ctx, id, err)
+		}
+	}
+	shouldRun, err := evaluateCondition(s.tasks[id].GetCondition(), s.inputs, s.upstreamOutputs(id), run)
 	if err != nil {
 		return false, s.failCondition(ctx, id, err)
 	}

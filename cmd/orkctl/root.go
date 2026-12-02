@@ -227,6 +227,7 @@ func newRootCommand() (*cobra.Command, *globalFlags) {
 		newAdminCommand(g),
 		newAuthCommand(g),
 		newAutomationCommand(g),
+		newAccessCommand(g),
 		newCacheCommand(g),
 		newConcurrencyCommand(g),
 		newNamespaceCommand(g),

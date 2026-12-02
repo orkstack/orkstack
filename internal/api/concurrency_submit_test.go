@@ -938,7 +938,7 @@ func TestPrepareScheduledRun_AConcurrencyRefusalStartsNoRun(t *testing.T) {
 				Capabilities: &fakeCapabilities{}, ConcurrencyReader: tc.reader})
 			must.OK(t, applyDoc(t, svc, limitedYAML(tc.block)))
 			rec := &orkstackv1.ScheduleRecord{ScheduleId: "sch-1", Name: "nightly", OrkflowName: "migrate"}
-			_, err := api.NewScheduleActivities(svc, nil).PrepareScheduledRun(context.Background(), rec, time.Now())
+			_, err := api.NewScheduleActivities(svc, nil, hourlyMatcher{}).PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 			var app *temporal.ApplicationError
 			if !errors.As(err, &app) || !app.NonRetryable() {
 				t.Fatalf("prepare = %v; want a non-retryable application error", err)

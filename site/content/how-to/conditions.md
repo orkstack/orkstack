@@ -31,7 +31,7 @@ orkctl run plan decide-and-route -o decide='{"result":{"route":"canary","notify"
 
 ## Write the template
 
-- The engine evaluates a condition once, before the task starts. It can read `.inputs` and `.tasks.<id>.output`.
+- The engine evaluates a condition once, before the task starts. It can read `.inputs`, `.tasks.<id>.output`, and of the run only `.run.origin.kind`, `.run.origin.schedule`, `.run.createdAt` and `.run.startedAt`.
 - A condition can use Go template functions such as `eq`, `ne`, `and`, `or`, `not` and `index`. It cannot use the `artifact`, `env` or `sh` helpers.
 - Compute a value in a task. A condition only reads and compares.
 
@@ -68,7 +68,7 @@ A skipped task is absent from `.tasks`. Reading its output fails the task. The `
 
 ## Limits
 
-- A condition reads only `.inputs` and upstream outputs. It cannot read a file.
+- A condition reads only `.inputs`, upstream outputs and those four parts of `.run`. It cannot read a file, nor a run's reference or principal, which whoever started the run chose.
 - A value that a condition needs must be an output of an earlier task. Plan with `--output TASK=JSON` to supply it. `orkctl run plan` names every condition that read an output you did not supply.
 
 ## See also

@@ -44,6 +44,7 @@ func TestIntegration_ForceCancelPausedRun(t *testing.T) {
 	held.waitEntered(t, "a", 2*time.Minute)
 	f.sendPause(runID, true, "pause-1", 3600)
 	f.awaitPublished(runID, "RUN_PAUSED", time.Minute, ofType(orkstackv1.EventType_EVENT_TYPE_RUN_PAUSED))
+	f.quiet(runID)
 	healthy.stop()
 	f.startPoisoned("engine-2")
 	f.poke(runID)
@@ -127,6 +128,7 @@ tasks:
 	f.start(runID, wf, nil, plan)
 	stream := f.openStream(f.reader, runID, 0)
 	awaitRunningContainersForCommitE2E(t, ctx, orkerID, 1, 2*time.Minute)
+	f.quiet(runID)
 	healthy.stop()
 	f.startPoisoned("engine-2")
 	f.poke(runID)
@@ -198,6 +200,8 @@ tasks:
 		time.Sleep(200 * time.Millisecond)
 	}
 	held.waitEntered(t, "hold", 2*time.Minute)
+	f.quiet(runID)
+	f.quiet(childID)
 	healthy.stop()
 	f.startPoisoned("engine-2")
 	deadline = time.Now().Add(3 * time.Minute)
@@ -336,6 +340,7 @@ func forceCancelResumed(t *testing.T, began bool) {
 	resumed := f.resumeDeploy(runID, base, terminal, records)
 	if began {
 		held.waitEntered(t, "deploy", 2*time.Minute)
+		f.quiet(runID)
 		healthy.stop()
 		f.startPoisoned("engine-2")
 		f.poke(runID)

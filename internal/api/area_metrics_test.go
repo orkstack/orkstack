@@ -128,12 +128,12 @@ func TestSchedule_RequestsAndFiresAreCountedUnderTheirNamespace(t *testing.T) {
 		t.Fatal("firing a missing schedule succeeded")
 	}
 
-	acts := api.NewScheduleActivities(h.svc, fixedIndexes{})
-	_, err = acts.PrepareScheduledRun(ctx, scheduleRec(""), h.now.Add(-time.Minute))
+	acts := api.NewScheduleActivities(h.svc, fixedIndexes{}, hourlyMatcher{})
+	_, err = acts.PrepareScheduledRun(ctx, scheduleRec(""), h.now.Add(-time.Minute), h.now.Add(-time.Minute))
 	must.OK(t, err)
 	missing := scheduleRec("")
 	missing.OrkflowName = "no-such-orkflow"
-	if _, err := acts.PrepareScheduledRun(ctx, missing, h.now); err == nil {
+	if _, err := acts.PrepareScheduledRun(ctx, missing, h.now, h.now); err == nil {
 		t.Fatal("a fire of a missing orkflow was prepared")
 	}
 
@@ -161,13 +161,13 @@ func TestSchedule_AFireALimitKeepsFromStartingIsCountedWithItsOutcome(t *testing
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(),
 		Starter: &concStarter{fakeStarter: &fakeStarter{}, indexed: true}, Capabilities: &fakeCapabilities{}, ConcurrencyReader: concReader,
 		ScheduleMetrics: telemetry.NewScheduleMetrics(p, nil, false, slog.New(slog.NewTextHandler(io.Discard, nil)))})
-	acts := api.NewScheduleActivities(svc, nil)
+	acts := api.NewScheduleActivities(svc, nil, hourlyMatcher{})
 	for _, doc := range []string{limitedYAML(templatedLimit + "\n  on_limit: skip"), strings.Replace(limitedYAML(templatedLimit+"\n  max_queued: 1"), "name: migrate", "name: queued", 1)} {
 		must.OK(t, applyDoc(t, svc, doc))
 	}
 	for _, name := range []string{"migrate", "queued"} {
 		rec := &orkstackv1.ScheduleRecord{ScheduleId: "sch-1", Name: "nightly", OrkflowName: name}
-		if _, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now()); err == nil {
+		if _, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now()); err == nil {
 			t.Fatalf("a fire of %s started", name)
 		}
 	}

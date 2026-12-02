@@ -2,6 +2,7 @@ package orker
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -281,7 +284,7 @@ func contextOrkflow(o artifacts.RunContextOrkflow) taskJSONOrkflow {
 
 func contextOrigin(o artifacts.RunContextOrigin) taskJSONRunOrigin {
 	return taskJSONRunOrigin{Kind: originKind(o.Kind), ID: o.ID, Reference: o.Reference, Description: o.Description,
-		Principal: o.Principal, PrincipalVerified: o.PrincipalVerified}
+		Principal: o.Principal, PrincipalVerified: o.PrincipalVerified, Schedule: o.Schedule}
 }
 
 // originKind is an origin kind as task.json writes it: the enum value's
@@ -302,4 +305,63 @@ func attemptStart(ctx context.Context, startedAt *timestamppb.Timestamp) time.Ti
 		return time.Time{}
 	}
 	return startedAt.AsTime()
+}
+
+// templateViews is .run and .task for a with: that reads them (docs/DSL.md,
+// "The run and the task"): what task.json's run and task hold for an
+// uncached task, projected onto the closed key set, whatever this task's own
+// marker is. A cached task's with: reads them before its memo key, so a value
+// it templates is in that key and a hit never hands it another run's data.
+type templateViews struct {
+	run, task map[string]any
+}
+
+// templateViewsOf builds the views from the run's context. runContext is the
+// object read for this attempt (nil for a local run, whose lineage is fixed).
+// A context it cannot account for fails closed, as task.json's does.
+func (d *OCIDispatcher) templateViewsOf(ctx context.Context, in *orkstackv1.ExecuteTaskInput,
+	runContext *artifacts.RunContextObject, attempt int32, startedAt *timestamppb.Timestamp) (*templateViews, *Failure) {
+	lineage := objectLineage(in, runContext)
+	if d.LocalRunContext != nil {
+		lineage = fixedLineage(d.LocalRunContext.Lineage)
+	}
+	contextRun, contextTask, failure := runContextTaskJSON(in, lineage, false, attempt, attemptStart(ctx, startedAt))
+	if failure != nil {
+		return nil, failure
+	}
+	if contextRun.Context != RunContextAvailable {
+		// Rendering the keys as absent would hand the task, and a cached
+		// task's key, empty values it never asked for.
+		return nil, Fail(ReasonRenderFailed, "task %q: its with: reads .run or .task, and this attempt carries no "+
+			"run context (a local run from files, or an activity test); give a local run one with --context", in.GetTaskId())
+	}
+	run := taskJSONRun{
+		ID:        in.GetRunId(),
+		Namespace: artifacts.ResolveNamespace(in.GetNamespace()),
+		Orkflow: taskJSONOrkflow{Name: in.GetOrkflowName(), Version: in.GetOrkflowVersion(),
+			DefinitionDigest: in.GetOrkflowDefinitionDigest()},
+		CreatedAt: contextRun.CreatedAt, StartedAt: contextRun.StartedAt, Deadline: contextRun.Deadline,
+		Origin: contextRun.Origin, Parent: contextRun.Parent, Root: contextRun.Root,
+	}
+	raw, err := stablejson.Marshal(run)
+	if err != nil {
+		return nil, FailCause(ReasonRenderFailed, err, "task %q: encode .run: %v", in.GetTaskId(), err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return nil, FailCause(ReasonRenderFailed, err, "task %q: decode .run: %v", in.GetTaskId(), err)
+	}
+	// Numbers are ints, so {{ eq .task.ownAttempt .task.maxAttempts }} and
+	// {{ eq .task.attempt 1 }} both compare.
+	task := map[string]any{"id": in.GetTaskId(), "pool": resolvedPool(in.GetPool()), "attempt": int(attempt)}
+	if contextTask.OwnAttempt > 0 {
+		task["ownAttempt"], task["maxAttempts"] = int(contextTask.OwnAttempt), int(contextTask.MaxAttempts)
+	}
+	if contextTask.ScheduledAt != "" {
+		task["scheduledAt"] = contextTask.ScheduledAt
+	}
+	if contextTask.AttemptStartedAt != "" {
+		task["attemptStartedAt"] = contextTask.AttemptStartedAt
+	}
+	return &templateViews{run: dsl.RunTemplateView(decoded), task: dsl.TaskTemplateView(task)}, nil
 }

@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -474,6 +476,299 @@ func TestKeyCache_JWKSFile(t *testing.T) {
 	}
 }
 
+// TestKeyCache_JWKSFileReread: a jwks_file is looked at again at most once per
+// UnknownKidInterval, and re-read when its bytes changed, whatever its size and
+// modification time say; a file that cannot be read or parsed keeps the last
+// good set for the issuer's max_stale, then the issuer is unavailable until the
+// file is good again.
+func TestKeyCache_JWKSFileReread(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jwks.json")
+	write := func(kid string) {
+		t.Helper()
+		raw, err := newSigner(t).Public().MarshalJWK(kid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A copy that keeps the old file's time, as rsync -t and cp -p do.
+		old, statErr := os.Stat(path)
+		if err := os.WriteFile(path, []byte(`{"keys":[`+string(raw)+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if statErr == nil {
+			if err := os.Chtimes(path, old.ModTime(), old.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write("k1")
+	first, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClock()
+	k, err := NewKeyCache(&Issuer{Name: "cluster", Issuer: "https://k8s.acme.dev", JWKSFile: path, MaxStale: 5 * time.Minute}, nil, c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	lookup := func(kid string) (bool, error) {
+		t.Helper()
+		_, ok, err := k.Key(ctx, kid)
+		return ok, err
+	}
+	if ok, err := lookup("k1"); !ok || err != nil {
+		t.Fatalf("the set read at boot: %v %v", ok, err)
+	}
+
+	// A rotated set of the same size, its modification time kept.
+	write("k2")
+	if now, _ := os.Stat(path); now.Size() != first.Size() || !now.ModTime().Equal(first.ModTime()) {
+		t.Fatalf("the rotated file is not a same-size copy with its old time: %d %v", now.Size(), now.ModTime())
+	}
+	c.advance(UnknownKidInterval - time.Second)
+	if ok, err := lookup("k2"); ok || err != nil {
+		t.Fatalf("read again within the interval: %v %v", ok, err)
+	}
+	c.advance(time.Second)
+	if ok, err := lookup("k2"); !ok || err != nil {
+		t.Fatalf("not read again once the interval passed: %v %v", ok, err)
+	}
+	if ok, _ := lookup("k1"); ok {
+		t.Fatal("the rotated-out key still verifies")
+	}
+
+	// Unchanged: served as it is.
+	c.advance(UnknownKidInterval)
+	if ok, err := lookup("k2"); !ok || err != nil {
+		t.Fatalf("an unchanged file: %v %v", ok, err)
+	}
+	good, current := c.now(), "k2"
+
+	// A file that does not parse, then one that cannot be read: the last good
+	// set until max_stale has passed since it was last confirmed, then
+	// unavailable.
+	for i, spoil := range []func(){
+		func() { must(t, os.WriteFile(path, []byte("{not json"), 0o600)) },
+		func() { must(t, os.Remove(path)) },
+	} {
+		name := []string{"unparseable", "missing"}[i]
+		spoil()
+		c.advance(UnknownKidInterval)
+		if ok, err := lookup(current); !ok || err != nil {
+			t.Fatalf("%s: the last good set is not served within max_stale: %v %v", name, ok, err)
+		}
+		c.t.Store(good.Add(5 * time.Minute).UnixNano())
+		if ok, err := lookup(current); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+			t.Fatalf("%s: past max_stale the issuer must be unavailable: %v %v", name, ok, err)
+		}
+		// Good again: served at the next look, with no restart.
+		current = fmt.Sprintf("k%d", i+3)
+		write(current)
+		c.advance(UnknownKidInterval)
+		if ok, err := lookup(current); !ok || err != nil {
+			t.Fatalf("%s: a good file again is not read: %v %v", name, ok, err)
+		}
+		good = c.now()
+	}
+}
+
+// jwksFile is a jwks_file and a cache over it on an injected clock, its log
+// captured.
+type jwksFile struct {
+	t    *testing.T
+	path string
+	c    *clock
+	k    *KeyCache
+	logs *bytes.Buffer
+}
+
+func newJWKSFile(t *testing.T, kid string) *jwksFile {
+	t.Helper()
+	f := &jwksFile{t: t, path: filepath.Join(t.TempDir(), "jwks.json"), c: newClock(), logs: &bytes.Buffer{}}
+	f.write(kid)
+	k, err := NewKeyCache(&Issuer{Name: "cluster", Issuer: "https://k8s.acme.dev", JWKSFile: f.path, MaxStale: 5 * time.Minute}, nil, f.c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.Logger = slog.New(slog.NewTextHandler(f.logs, nil))
+	f.k = k
+	return f
+}
+
+func (f *jwksFile) write(kid string) {
+	f.t.Helper()
+	raw, err := newSigner(f.t).Public().MarshalJWK(kid)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.bytes([]byte(`{"keys":[` + string(raw) + `]}`))
+}
+
+func (f *jwksFile) bytes(b []byte) {
+	f.t.Helper()
+	tmp := f.path + ".new"
+	must(f.t, os.WriteFile(tmp, b, 0o600))
+	must(f.t, os.Rename(tmp, f.path))
+}
+
+func (f *jwksFile) lookup(kid string) (bool, error) {
+	f.t.Helper()
+	_, ok, err := f.k.Key(context.Background(), kid)
+	return ok, err
+}
+
+// TestKeyCache_JWKSFileFailing: while a jwks_file is failing, a failed look is
+// not repeated within the interval, an unknown kid is unavailable rather than
+// unknown, a set with no key is a failure, bytes back to the last good set are
+// good again, and each step is logged: the failure with when the set stops
+// being served, the stale bound once, the recovery.
+func TestKeyCache_JWKSFileFailing(t *testing.T) {
+	f := newJWKSFile(t, "k1")
+	last, err := os.ReadFile(f.path)
+	must(t, err)
+
+	f.bytes([]byte(`{"keys":[]}`))
+	f.c.advance(UnknownKidInterval)
+	if ok, err := f.lookup("k1"); !ok || err != nil {
+		t.Fatalf("a set with no key replaced the last good one: %v %v", ok, err)
+	}
+	if ok, err := f.lookup("k9"); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+		t.Fatalf("an unknown kid while the file fails: %v %v, want unavailable", ok, err)
+	}
+	if !strings.Contains(f.logs.String(), "level=WARN") || !strings.Contains(f.logs.String(), f.path) {
+		t.Fatalf("the failure is not logged, naming the file:\n%s", f.logs)
+	}
+
+	// A good file within the interval is not looked at: a failed look is not
+	// repeated on every request.
+	f.write("k2")
+	f.c.advance(UnknownKidInterval - time.Second)
+	if ok, _ := f.lookup("k2"); ok {
+		t.Fatal("the file was looked at again within the interval after a failure")
+	}
+	// Past the stale bound: unavailable, and said once.
+	f.bytes([]byte("{not json"))
+	f.c.advance(time.Second)
+	_, _ = f.lookup("k1")
+	f.c.t.Store(now0.Add(UnknownKidInterval + 5*time.Minute).UnixNano())
+	for range 3 {
+		if ok, err := f.lookup("k1"); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+			t.Fatalf("past max_stale: %v %v", ok, err)
+		}
+	}
+	if n := strings.Count(f.logs.String(), "level=ERROR"); n != 1 {
+		t.Fatalf("the stale bound is said %d times, want once:\n%s", n, f.logs)
+	}
+
+	// Back to the last good bytes: good again, and said.
+	f.bytes(last)
+	f.c.advance(UnknownKidInterval)
+	if ok, err := f.lookup("k1"); !ok || err != nil {
+		t.Fatalf("the last good bytes again: %v %v", ok, err)
+	}
+	if !strings.Contains(f.logs.String(), "level=INFO") {
+		t.Fatalf("the recovery is not logged:\n%s", f.logs)
+	}
+}
+
+// TestKeyCache_JWKSFileNotRegular: a jwks_file that is not a regular file (a
+// FIFO, which would block an open) is refused at boot and failing when it
+// becomes one.
+func TestKeyCache_JWKSFileNotRegular(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "fifo")
+	if err := mkfifo(fifo); err != nil {
+		t.Skipf("no FIFO on this platform: %v", err)
+	}
+	if _, err := NewKeyCache(&Issuer{Name: "x", JWKSFile: fifo}, nil, nil); err == nil {
+		t.Fatal("a FIFO was accepted at boot")
+	}
+	f := newJWKSFile(t, "k1")
+	must(t, os.Remove(f.path))
+	must(t, mkfifo(f.path))
+	f.c.advance(UnknownKidInterval)
+	if ok, err := f.lookup("k1"); !ok || err != nil {
+		t.Fatalf("within max_stale: %v %v", ok, err)
+	}
+	if ok, err := f.lookup("k9"); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+		t.Fatalf("a FIFO is not a failing file: %v %v", ok, err)
+	}
+}
+
+// TestKeyCache_JWKSFileHung: a read that never returns is a failure once it has
+// taken the read's bound, and is never started twice. The stalled read is a
+// fault a real filesystem cannot produce on demand (a hung network mount), so
+// the reader is replaced here, and only here.
+func TestKeyCache_JWKSFileHung(t *testing.T) {
+	f := newJWKSFile(t, "k1")
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var reads atomic.Int32
+	f.k.read = func(string) ([]byte, error) {
+		reads.Add(1)
+		<-release
+		return nil, errors.New("released")
+	}
+	f.k.readTimeout = 20 * time.Millisecond
+	f.c.advance(UnknownKidInterval)
+	if ok, err := f.lookup("k1"); !ok || err != nil {
+		t.Fatalf("a hung read within max_stale: %v %v", ok, err)
+	}
+	f.c.advance(UnknownKidInterval)
+	_, _ = f.lookup("k1")
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("%d reads started while one hangs, want 1", n)
+	}
+	f.c.advance(5 * time.Minute)
+	if ok, err := f.lookup("k1"); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+		t.Fatalf("a read hung past max_stale fails open: %v %v", ok, err)
+	}
+
+	// A starter that leaves before the read's bound: the next caller past the
+	// bound records the hang.
+	g := newJWKSFile(t, "k1")
+	g.k.read = f.k.read
+	g.k.readTimeout = 20 * time.Millisecond
+	g.c.advance(UnknownKidInterval)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, _ = g.k.Key(gone, "k1")
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(g.logs.String(), "did not read within") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no caller recorded the hang:\n%s", g.logs)
+		}
+		_, _ = g.lookup("k1")
+		time.Sleep(5 * time.Millisecond)
+	}
+	g.c.advance(5 * time.Minute)
+	if ok, err := g.lookup("k1"); ok || jwt.ReasonOf(err) != jwt.ReasonUnavailable {
+		t.Fatalf("a hung read whose starter left fails open: %v %v", ok, err)
+	}
+}
+
+// TestKeyCache_JWKSFileConcurrent: callers that look at once while the file
+// rotates race on nothing (run with -race) and each gets a set that was good:
+// every rotation keeps kid k1, under a new key.
+func TestKeyCache_JWKSFileConcurrent(t *testing.T) {
+	f := newJWKSFile(t, "k1")
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for j := range 50 {
+				if i == 0 && j%10 == 0 {
+					f.write("k1")
+					f.c.advance(UnknownKidInterval)
+				}
+				if _, err := f.lookup("k1"); err != nil {
+					t.Errorf("lookup: %v", err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
 func TestKeyCache_ConcurrentLookupsFetchOnce(t *testing.T) {
 	a := newSigner(t).Public()
 	f := newFakeIssuer(t, a)
@@ -517,5 +812,12 @@ func TestKeyCache_ALeaderThatLeavesDoesNotPoisonTheRefresh(t *testing.T) {
 	}
 	if n := f.fetches.Load(); n != 1 {
 		t.Fatalf("fetches = %d; want the leader's one, completed", n)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

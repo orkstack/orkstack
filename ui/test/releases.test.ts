@@ -21,7 +21,10 @@ import {
 	percentText,
 	promoteResult,
 	rampResult,
+	refusedForIdentityRuns,
 	releaseCommand,
+	identityRunsNote,
+	unversionedIdentityLine,
 	releaseRowCommands,
 	roleLabel,
 	runsLabel,
@@ -199,4 +202,36 @@ test("a release row's one icon lists every action it offers, and each pin host's
 		'orkctl release wait v1',
 		'orkctl orker drain orker-a'
 	]);
+});
+
+// orkctl release status's words for the runs that use task identity (cmd/orkctl/release.go).
+test('a release says its runs that use task identity, and a count it could not take as its reason', () => {
+	const release = (fields: Parameters<typeof create<typeof ReleaseSchema>>[1]) => identityRunsNote(create(ReleaseSchema, fields));
+	expect(release({ openIdentityRuns: 2n })).toBe('2 runs use task identity: no release whose engines lack task identity may be promoted while they are open');
+	expect(release({ openIdentityRuns: 1n })).toBe('1 run uses task identity: no release whose engines lack task identity may be promoted while it is open');
+	expect(release({ openIdentityRuns: 0n })).toBe('');
+	// Not counted: its reason, never 0.
+	expect(release({ identityRunsUnavailableReason: 'the cluster does not index them' })).toBe(
+		'Runs that use task identity could not be counted: the cluster does not index them'
+	);
+	// While the runs in flight could not be counted, that line says so and this one is silent.
+	expect(release({ runsUnavailableReason: 'the run index could not be asked', identityRunsUnavailableReason: 'x' })).toBe('');
+});
+
+test('runs that use task identity on no release are said, or why they could not be counted', () => {
+	const line = (fields: Parameters<typeof create<typeof ListReleasesResponseSchema>>[1]) => unversionedIdentityLine(create(ListReleasesResponseSchema, fields));
+	expect(line({ unversionedOpenIdentityRuns: 3n })).toBe(
+		"3 runs use task identity on no release: an engine that lacks task identity must not replace this deployment's engines while they are open (docs/UPGRADING.md)"
+	);
+	expect(line({ unversionedIdentityRunsUnavailableReason: 'the index could not be asked' })).toBe(
+		'Runs that use task identity could not be counted: the index could not be asked'
+	);
+	expect(line({})).toBe('');
+});
+
+test('a promotion refused for runs that use task identity is told by the flag its refusal names', () => {
+	expect(refusedForIdentityRuns('release v2 may not carry runs that use task identity …, or pass --abandon-identity-runs to promote it anyway')).toBe(true);
+	expect(refusedForIdentityRuns('the routing changed since it was read')).toBe(false);
+	expect(releaseCommand('promote', 'v2', undefined, true)).toBe('orkctl release promote v2 --abandon-identity-runs');
+	expect(releaseCommand('rollback', 'v1', undefined, true)).toBe('orkctl release rollback v1 --abandon-identity-runs');
 });

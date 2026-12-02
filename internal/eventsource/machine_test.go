@@ -280,6 +280,10 @@ func TestMachine_AFailedRollIsPutBackAndNotTriedAgain(t *testing.T) {
 			if c.m.Failed == nil || c.m.Failed.Digest != "d2" || c.m.Failed.Reason != "CONFIG_INVALID" || len(c.pauses) != 0 {
 				t.Fatalf("%+v %v", c.m.Failed, c.pauses)
 			}
+			// It says when, which a person reads beside its reason.
+			if !c.m.Failed.At.Equal(c.now) {
+				t.Fatalf("failed at %v; want %v", c.m.Failed.At, c.now)
+			}
 			// Index 0 goes back beside itself; index 1 never left.
 			back := c.of(0)
 			if back.Spec.Digest != "d1" || back.OnTrial {

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/runspan"
@@ -344,6 +346,11 @@ type RunPlan struct {
 	// the root, then a pre-order walk of the composed children, task ids in
 	// order. Set at submit on each nested child plan.
 	RunContextIndex int32 `json:"run_context_index,omitzero"`
+	// RunContextShared says this run is inside an Orkflow another namespace
+	// shared, at any depth: the run-context object's entry for it is shared,
+	// and the engine's .run reads the root's origin without its principal and
+	// reference, as the Orker's does. Set at submit on each nested child plan.
+	RunContextShared bool `json:"run_context_shared,omitzero"`
 	// RunContextMaxBytes bounds a task's run context, the one part of its
 	// input that may take it past the 256 KiB payload bound (AGENTS.md §2.2):
 	// DefaultRunContextMaxBytes, pinned per run.
@@ -737,6 +744,82 @@ type RunOrigin struct {
 	ParentOrkflow *OrkflowRefPlan `json:"parent_orkflow,omitzero"`
 	RootOrkflow   *OrkflowRefPlan `json:"root_orkflow,omitzero"`
 	RootOrigin    *RunOrigin      `json:"root_origin,omitzero"`
+	// Schedule is what a schedule's fire told the run: set only on a
+	// SCHEDULE origin, decided when the fire was prepared.
+	Schedule *RunScheduleFirePlan `json:"schedule,omitzero"`
+}
+
+// Why a fire's run has no data interval, as task.json and a client spell it
+// (DataIntervalAbsence without its prefix; docs/REASONS.md).
+const (
+	ReasonDataIntervalFirstFireTime   = "FIRST_FIRE_TIME"
+	ReasonDataIntervalSearchExhausted = "SEARCH_EXHAUSTED"
+	ReasonDataIntervalJittered        = "JITTERED"
+)
+
+// RunScheduleFirePlan is orkstackv1.RunScheduleFire on the plan. Kind and
+// DataIntervalAbsent are the enums' proto names, as RunOrigin.Kind is.
+type RunScheduleFirePlan struct {
+	NominalTime        time.Time         `json:"nominal_time"`
+	NominalTimeLocal   string            `json:"nominal_time_local"`
+	FiredAt            time.Time         `json:"fired_at"`
+	Kind               string            `json:"kind"`
+	TimeZone           string            `json:"time_zone"`
+	DataInterval       *DataIntervalPlan `json:"data_interval,omitzero"`
+	DataIntervalAbsent string            `json:"data_interval_absent,omitempty"`
+}
+
+// DataIntervalPlan is orkstackv1.DataInterval on the plan.
+type DataIntervalPlan struct {
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end"`
+	StartLocal string    `json:"start_local"`
+	EndLocal   string    `json:"end_local"`
+	StartDate  string    `json:"start_date"`
+	EndDate    string    `json:"end_date"`
+}
+
+// Proto is the RunScheduleFire the plan holds. Nil-safe; an unknown enum
+// name reads UNSPECIFIED.
+func (f *RunScheduleFirePlan) Proto() *orkstackv1.RunScheduleFire {
+	if f == nil {
+		return nil
+	}
+	out := &orkstackv1.RunScheduleFire{
+		NominalTime:        timestamppb.New(f.NominalTime),
+		NominalTimeLocal:   f.NominalTimeLocal,
+		FiredAt:            timestamppb.New(f.FiredAt),
+		Kind:               orkstackv1.ScheduleFireKind(orkstackv1.ScheduleFireKind_value[f.Kind]),
+		TimeZone:           f.TimeZone,
+		DataIntervalAbsent: orkstackv1.DataIntervalAbsence(orkstackv1.DataIntervalAbsence_value[f.DataIntervalAbsent]),
+	}
+	if iv := f.DataInterval; iv != nil {
+		out.DataInterval = &orkstackv1.DataInterval{Start: timestamppb.New(iv.Start), End: timestamppb.New(iv.End),
+			StartLocal: iv.StartLocal, EndLocal: iv.EndLocal, StartDate: iv.StartDate, EndDate: iv.EndDate}
+	}
+	return out
+}
+
+// scheduleFirePlanOf is Proto's inverse, nil for nil.
+func scheduleFirePlanOf(f *orkstackv1.RunScheduleFire) *RunScheduleFirePlan {
+	if f == nil {
+		return nil
+	}
+	out := &RunScheduleFirePlan{
+		NominalTime:      f.GetNominalTime().AsTime(),
+		NominalTimeLocal: f.GetNominalTimeLocal(),
+		FiredAt:          f.GetFiredAt().AsTime(),
+		Kind:             f.GetKind().String(),
+		TimeZone:         f.GetTimeZone(),
+	}
+	if f.GetDataIntervalAbsent() != orkstackv1.DataIntervalAbsence_DATA_INTERVAL_ABSENCE_UNSPECIFIED {
+		out.DataIntervalAbsent = f.GetDataIntervalAbsent().String()
+	}
+	if iv := f.GetDataInterval(); iv != nil {
+		out.DataInterval = &DataIntervalPlan{Start: iv.GetStart().AsTime(), End: iv.GetEnd().AsTime(),
+			StartLocal: iv.GetStartLocal(), EndLocal: iv.GetEndLocal(), StartDate: iv.GetStartDate(), EndDate: iv.GetEndDate()}
+	}
+	return out
 }
 
 // OrkflowRefPlan is orkstackv1.OrkflowRef on the plan; Namespace is set only
@@ -791,6 +874,7 @@ func (o *RunOrigin) Proto() *orkstackv1.RunOrigin {
 		ParentOrkflow: o.ParentOrkflow.Proto(),
 		RootOrkflow:   o.RootOrkflow.Proto(),
 		RootOrigin:    o.RootOrigin.withoutLineage().Proto(),
+		Schedule:      o.Schedule.Proto(),
 	}
 }
 
@@ -826,6 +910,7 @@ func OriginFromProto(o *orkstackv1.RunOrigin) *RunOrigin {
 		ParentOrkflow: orkflowRefPlanOf(o.GetParentOrkflow()),
 		RootOrkflow:   orkflowRefPlanOf(o.GetRootOrkflow()),
 		RootOrigin:    OriginFromProto(o.GetRootOrigin()).withoutLineage(),
+		Schedule:      scheduleFirePlanOf(o.GetSchedule()),
 	}
 }
 

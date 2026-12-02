@@ -416,9 +416,11 @@ func (s *Service) deliveryVisible(ctx context.Context) (visible func(webhookID s
 		ok := err == nil
 		if ok {
 			ok, err = s.mayWithIDs(ctx, authz.Request{Action: authz.Action(authz.PermWebhookRead), Subject: subject, Resource: res, Policy: policy})
-			if err != nil && firstErr == nil {
-				firstErr = err
-			}
+		}
+		// A webhook that cannot be read, like an id, leaves the row
+		// undecided: the listing fails, never answers without it.
+		if err != nil && firstErr == nil {
+			firstErr = err
 		}
 		seen[id] = ok
 		return ok

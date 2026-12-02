@@ -538,6 +538,8 @@ jobs:
           dex: "true"
           moto: "true"
           vault: "true"
+          kube-apiserver: "true"
+          spire: "true"
           cleanup-disk: "true"
           usb-serial: "true"
       - name: fetch plan

@@ -59,6 +59,9 @@ type RecordOutputsRequest struct {
 	MaxBytes int64             `json:"max_bytes"`
 	// Spacings are the waits of one read, the run's own; nil is the reader's.
 	Spacings *artifacts.RecordSpacings `json:"spacings,omitempty"`
+	// Run is .run as the outputs read it (runTemplateJSON), set only when
+	// they do: what the run decided from its plan, as Input is its input.
+	Run stablejson.RawJSON `json:"run,omitzero"`
 }
 
 // RecordComposedRequest is a composed task whose child run succeeded.
@@ -95,7 +98,7 @@ func (a *ValueRecordActivities) RecordOutputs(ctx context.Context, req RecordOut
 		offered[up.TaskID] = &orkstackv1.ArtifactRef{Uri: up.URI, Sha256: up.SHA256}
 	}
 	got, err := a.rec.RecordOutputs(ctx, identity.OutputsAsk{Namespace: req.Namespace, RunID: req.RunID, AdmissionSHA256: req.AdmissionSHA256,
-		Scopes: identity.Scopes{Root: req.RootScope}, Input: req.Input, Offered: offered, MaxBytes: req.MaxBytes, Spacing: req.Spacings})
+		Scopes: identity.Scopes{Root: req.RootScope}, Input: req.Input, Offered: offered, MaxBytes: req.MaxBytes, Spacing: req.Spacings, Run: req.Run})
 	return recordedResult(ctx, got, err)
 }
 
@@ -166,7 +169,8 @@ func (a *ComposeActivities) RenderOutputs(ctx context.Context, r identity.Output
 	if err != nil {
 		return nil, failed(err)
 	}
-	req := ComposeRenderRequest{Label: "outputs", CodePrefix: renderPrefixOutputs, Templates: templates, Inputs: inputs, MaxBytes: r.MaxBytes}
+	req := ComposeRenderRequest{Label: "outputs", CodePrefix: renderPrefixOutputs, Templates: templates, Inputs: inputs,
+		MaxBytes: r.MaxBytes, Run: r.Run}
 	for _, id := range slices.Sorted(maps.Keys(r.Upstream)) {
 		ref := r.Upstream[id]
 		req.Upstream = append(req.Upstream, ComposeUpstream{TaskID: id, URI: ref.GetUri(), SHA256: ref.GetSha256()})

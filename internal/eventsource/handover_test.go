@@ -76,11 +76,19 @@ func TestPlanHandover(t *testing.T) {
 			v.Hosts[1].Free = 1
 			return v
 		}(), tell: []string{"a"}, spoken: 1},
-		"one on a host that is gone":          {view: view(1, edit(on("a", older, 1), ran("gone", true)), on("b", older, 1)), tell: []string{"a"}, spoken: 1},
-		"one on a host nobody knows":          {view: view(1, edit(on("a", older, 1), ran("?", true)), on("b", older, 1)), tell: []string{"a"}, spoken: 1},
-		"one on a host of its own":            {view: view(1, on("a", older, 1)), tell: []string{"a"}},
-		"a workflow no document accounts for": {view: func() HandoverView { v := view(1, on("a", older, 1)); v.Orphans = []HandoverOrphan{{"p", 1}}; return v }(), spoken: 1},
-		"of another pool":                     {view: func() HandoverView { v := view(1, on("a", older, 1)); v.Orphans = []HandoverOrphan{{"q", 9}}; return v }(), tell: []string{"a"}},
+		"one on a host that is gone": {view: view(1, edit(on("a", older, 1), ran("gone", true)), on("b", older, 1)), tell: []string{"a"}, spoken: 1},
+		"one on a host nobody knows": {view: view(1, edit(on("a", older, 1), ran("?", true)), on("b", older, 1)), tell: []string{"a"}, spoken: 1},
+		"one on a host of its own":   {view: view(1, on("a", older, 1)), tell: []string{"a"}},
+		"a workflow no document accounts for": {view: func() HandoverView {
+			v := view(1, on("a", older, 1))
+			v.Orphans = []HandoverOrphan{{Pool: "p", Instances: 1}}
+			return v
+		}(), spoken: 1},
+		"of another pool": {view: func() HandoverView {
+			v := view(1, on("a", older, 1))
+			v.Orphans = []HandoverOrphan{{Pool: "q", Instances: 9}}
+			return v
+		}(), tell: []string{"a"}},
 
 		// Whose turn it is not.
 		"one not seen":                          {view: view(9, on("a", older, 1), HandoverSource{ID: "b", Pool: "p", Unseen: true})},

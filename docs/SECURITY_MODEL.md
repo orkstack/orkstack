@@ -826,8 +826,9 @@ answers only where callers are authenticated, or where the operator set
 request is decided in the namespace the source names, at the Orkflow it
 binds; creating, updating or resuming one also needs `run.submit` on that
 Orkflow, because a source submits it on its binder's behalf
-([ACCESS.md](ACCESS.md)). In this release no source runs: no container
-starts and no broker is read. A source's own identities, credentials and
+([ACCESS.md](ACCESS.md)). Its instances run on source hosts under the
+Orker Service Contract ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)).
+A source's own identities, credentials and
 grant-backed secrets are refused (a task holds them, a source does not yet), and
 `env:` holds configuration, never a secret ([EVENT_SOURCES.md](EVENT_SOURCES.md)).
 

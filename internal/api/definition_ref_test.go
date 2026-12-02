@@ -402,10 +402,10 @@ func TestPrepareScheduledRun_WritesTheDefinitionLast(t *testing.T) {
 	svc := api.NewService(cfg)
 	doc := strings.Replace(largeDoc("large", 400, 1000), "tasks:\n", "inputs:\n  blob: {type: string, default: \"\"}\ntasks:\n", 1)
 	must.OK(t, applyDoc(t, svc, doc))
-	acts := api.NewScheduleActivities(svc, fixedIndexes{})
+	acts := api.NewScheduleActivities(svc, fixedIndexes{}, hourlyMatcher{})
 	rec := &orkstackv1.ScheduleRecord{ScheduleId: "sch-4a1c0e2b7d3f8156", Name: "nightly", Namespace: "default",
 		OrkflowName: "large", Spec: dailySpec()}
-	prep, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now())
+	prep, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 	must.OKf(t, err, "PrepareScheduledRun")
 	var plan engine.RunPlan
 	if err := json.Unmarshal(prep.GetPlan(), &plan); err != nil || plan.Definition == nil {
@@ -426,7 +426,7 @@ func TestPrepareScheduledRun_WritesTheDefinitionLast(t *testing.T) {
 	// minted: nothing written.
 	before := len(objects.written())
 	rec.Input = &orkstackv1.Payload{Data: mustStruct(t, map[string]any{"blob": strings.Repeat("x", task.MaxActivityInputBytes-8<<10)})}
-	if _, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now()); err == nil ||
+	if _, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now()); err == nil ||
 		!strings.Contains(err.Error(), "prepared run exceeds 256 KiB") {
 		t.Fatalf("an oversized preparation = %v, want its refusal", err)
 	}

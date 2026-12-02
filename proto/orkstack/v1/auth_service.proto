@@ -96,6 +96,21 @@ message GetSigninResponse {
   // whatever the scope. Unset says that the policy was not read, and set and
   // empty that the deployment has none.
   ImagePolicySelection image_policy = 13;
+  // attestor is `kubernetes` or `spiffe` when the caller's credential is an
+  // attestor's own token, from a trusted issuer marked `attests:`; empty
+  // otherwise. Not set by this release; set once Orker attestation ships.
+  string attestor = 14;
+  // orker_refusals are the engine's refusals of this caller as an Orker: a
+  // pool at which a binding grants it an Orker's permission that the pool's
+  // attestation rule refuses, or one row with no pool when the caller is
+  // disabled. The engine's decision, never the Orker's. Not set by this
+  // release; set once Orker attestation ships.
+  repeated OrkerRefusal orker_refusals = 15;
+  // policy_unavailable is true when this answer was built from configuration
+  // and the last set of disabled principals, because the access document
+  // could not be read within its stale limit: it may miss a binding or a
+  // disable written meanwhile. Not set by this release; set once Orker attestation ships.
+  bool policy_unavailable = 16;
 }
 
 message RefreshSigninRequest {}
@@ -112,4 +127,12 @@ message SignOutResponse {
   // end_session_url is the issuer's end_session_endpoint, when it has one,
   // for the page to visit after the sign-in has ended here.
   string end_session_url = 1;
+}
+
+// OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
+message OrkerRefusal {
+  // pool is the pool refused; empty means every pool.
+  string pool = 1;
+  // reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`.
+  string reason = 2;
 }

@@ -284,6 +284,11 @@ func (w *passWalk) orphans(ctx context.Context) (*[]eventsource.HandoverOrphan, 
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if w.reporting {
+			// A read for a person: it says the room is not known, and tells
+			// nobody.
+			return nil, nil
+		}
 		w.did(PassHandoverWithheld)
 		w.Logger.ErrorContext(ctx, "no event source is handed over: what the pools' slots are spoken for cannot be told", "cause", cause, "event_source_ids", ids, "error", err)
 		if h.Withheld != nil {
@@ -297,6 +302,9 @@ func (w *passWalk) orphans(ctx context.Context) (*[]eventsource.HandoverOrphan, 
 	known := map[string]bool{}
 	for _, s := range w.seen {
 		known[s.ID] = true
+	}
+	for id := range w.knownIDs {
+		known[id] = true
 	}
 	indexed, err := h.Index(ctx, time.Now().Add(-handoverClosed))
 	if err != nil {
@@ -336,9 +344,15 @@ func (w *passWalk) orphans(ctx context.Context) (*[]eventsource.HandoverOrphan, 
 			return withhold(WithheldDescribe, []string{id}, err)
 		}
 		if e.open() {
-			out = append(out, eventsource.HandoverOrphan{Pool: e.now.Source.Pool, Instances: max(int(e.now.Source.Instances), 0)})
+			out = append(out, eventsource.HandoverOrphan{ID: id, Pool: e.now.Source.Pool, Instances: max(int(e.now.Source.Instances), 0)})
+			if w.reporting {
+				w.orphanSeen = append(w.orphanSeen, orphanSeen{id: id, e: e})
+			}
 		}
-		if sleep(ctx, time.Until(began.Add(passSpacing))); ctx.Err() != nil {
+		if !w.reporting {
+			sleep(ctx, time.Until(began.Add(passSpacing)))
+		}
+		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 	}

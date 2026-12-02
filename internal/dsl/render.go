@@ -20,6 +20,14 @@ import (
 // ("task \"release\": with" gives "task \"release\": with.image: …";
 // "outputs" gives "outputs.digest: …"). Pure.
 func RenderValues(label string, value any, inputs map[string]any, outputs map[string]map[string]any) (any, error) {
+	return RenderValuesWithRun(label, value, inputs, outputs, nil)
+}
+
+// RenderValuesWithRun is RenderValues with .run as well: run is the run's
+// template view (RunTemplateView), or nil for none, when .run is a missing
+// key. The engine renders a composed task's with: and outputs: with it. Pure.
+func RenderValuesWithRun(label string, value any, inputs map[string]any, outputs map[string]map[string]any,
+	run map[string]any) (any, error) {
 	tasks := make(map[string]any, len(outputs))
 	for id, values := range outputs {
 		output := make(map[string]any, len(values))
@@ -33,6 +41,9 @@ func RenderValues(label string, value any, inputs map[string]any, outputs map[st
 		in[k] = v
 	}
 	data := map[string]any{"inputs": in, "tasks": tasks}
+	if run != nil {
+		data["run"] = run
+	}
 	return renderValue(label, "", value, data)
 }
 

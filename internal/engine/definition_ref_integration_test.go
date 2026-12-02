@@ -405,8 +405,8 @@ func TestIntegration_ScheduledFireOfALargeDefinitionRuns(t *testing.T) {
 	var acts *api.ScheduleActivities
 	prepared := make(chan *orkstackv1.ScheduledRunPreparation, 4)
 	register := func(w worker.Worker) {
-		w.RegisterActivityWithOptions(func(ctx context.Context, rec *orkstackv1.ScheduleRecord, at time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
-			prep, err := acts.PrepareScheduledRun(ctx, rec, at)
+		w.RegisterActivityWithOptions(func(ctx context.Context, rec *orkstackv1.ScheduleRecord, at, firedAt time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+			prep, err := acts.PrepareScheduledRun(ctx, rec, at, firedAt)
 			if err == nil {
 				prepared <- prep
 			}
@@ -418,7 +418,7 @@ func TestIntegration_ScheduledFireOfALargeDefinitionRuns(t *testing.T) {
 	s.startOrker("orker-1", instant)
 	scheduler := engine.NewTemporalScheduler(s.control, s.runQueue)
 	a := s.definitionAPI(t, api.Config{OrkflowMaxTasks: 1000, Schedules: scheduler})
-	acts = api.NewScheduleActivities(a.svc, nil)
+	acts = api.NewScheduleActivities(a.svc, nil, hourlyMatcher{})
 	a.apply(t, ctx, wideDefinitionDoc("scheduled", 20, 25, 600))
 	name := fmt.Sprintf("large-%d", time.Now().UnixNano())
 	rec := &orkstackv1.ScheduleRecord{

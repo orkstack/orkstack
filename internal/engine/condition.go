@@ -23,15 +23,16 @@ var falsyValues = map[string]struct{}{
 }
 
 // evaluateCondition renders a task `condition` against the deterministic part
-// of the template context (run inputs plus already-completed upstream results)
-// and reports whether the task should run.
+// of the template context (run inputs, already-completed upstream results and,
+// for a condition that reads it, run — dsl.ConditionRunView, which holds only
+// what a condition may read of .run) and reports whether the task should run.
 //
 // The engine deliberately renders nothing else: task `with` values and the
 // `artifact`/`env` helpers are the Orker's job (see internal/task package doc),
 // and resolving them here would require filesystem/network access inside
 // deterministic workflow code. A condition that uses those helpers is
 // therefore rejected rather than silently treated as empty.
-func evaluateCondition(expression string, inputs map[string]any, upstream map[string]map[string]any) (bool, error) {
+func evaluateCondition(expression string, inputs map[string]any, upstream map[string]map[string]any, run map[string]any) (bool, error) {
 	if strings.TrimSpace(expression) == "" {
 		return true, nil
 	}
@@ -60,10 +61,14 @@ func evaluateCondition(expression string, inputs map[string]any, upstream map[st
 	}
 
 	var rendered bytes.Buffer
-	if err := tmpl.Execute(&rendered, map[string]any{
+	data := map[string]any{
 		"inputs": inputs,
 		"tasks":  tasks,
-	}); err != nil {
+	}
+	if run != nil {
+		data["run"] = run
+	}
+	if err := tmpl.Execute(&rendered, data); err != nil {
 		return false, fmt.Errorf("evaluate condition %q: %w", expression, err)
 	}
 

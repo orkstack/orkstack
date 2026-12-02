@@ -132,6 +132,19 @@ type passWalk struct {
 	seen     []seenSource
 	blind    []string
 	blindErr error
+	// reporting: the walk is a read for a person (Report), which tells
+	// nothing; orphanSeen are the workflows it found that no document names.
+	reporting  bool
+	orphanSeen []orphanSeen
+	// knownIDs are the ids of every document a report read, which a
+	// workflow no document names is told from beside those it described.
+	knownIDs map[string]bool
+}
+
+// orphanSeen is a workflow no document names, as its describe showed it.
+type orphanSeen struct {
+	id string
+	e  *sourceExecution
 }
 
 // namespace is the document the walk judges a namespace's sources by.
