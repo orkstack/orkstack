@@ -8,12 +8,12 @@ import (
 )
 
 // authzOrkflow drives the Orker paths below in one run: a plain task, a task
-// that fails once and is retried, a pin of two tasks, a fan-out over an
-// artifact's lines (its line index is built by the Orker), and a fan-out
-// over an array.
+// that fails once and is retried and a fan-out over an artifact's lines (its
+// line index is built by the Orker) on the default pool, and a pin of two
+// tasks on the pin hosts' pool (%[2]s).
 const authzOrkflow = `apiVersion: orkstack/v1
 kind: Orkflow
-name: %s
+name: %[1]s
 version: "0.1.0"
 pins:
   workspace:
@@ -52,6 +52,7 @@ tasks:
         if grep -q '"attempt": *1[,}]' /orkstack/input/task.json; then exit 1; fi
   - id: warm
     uses: shell
+    pool: %[2]s
     pin: workspace
     network: none
     with:
@@ -60,6 +61,7 @@ tasks:
       script: echo warm > /orkstack/shared/warm.txt
   - id: use
     uses: shell
+    pool: %[2]s
     pin: workspace
     network: none
     needs: [warm]
@@ -72,7 +74,7 @@ tasks:
 // sleeperOrkflow is a task that runs until it is cancelled.
 const sleeperOrkflow = `apiVersion: orkstack/v1
 kind: Orkflow
-name: %s
+name: %[1]s
 version: "0.1.0"
 tasks:
   - id: sleep
@@ -88,7 +90,7 @@ tasks:
 // host lock.
 func TestAuthzOrkflows_Compile(t *testing.T) {
 	for name, doc := range map[string]string{"authz-paths": authzOrkflow, "authz-sleeper": sleeperOrkflow} {
-		if _, err := dsl.Compile([]byte(fmt.Sprintf(doc, name))); err != nil {
+		if _, err := dsl.Compile([]byte(fmt.Sprintf(doc, name, "pins"))); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

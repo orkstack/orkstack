@@ -17,7 +17,10 @@
 //	temporal-authz -keys keys.json -allow allow.json -calls calls.jsonl
 //
 // keys.json maps an API key to its subject; allow.json maps a subject to the
-// API names it may call (a subject with none may call anything). It prints
+// API names it may call (a subject with none may call anything). An entry
+// that ends in "?signal=session" allows that call only as the Temporal SDK's
+// session creation makes it: a Signal whose name is a session id (a UUID),
+// never one of OrkStack's own signals, which are named in words. It prints
 // "frontend <host:port>" once the server answers, and stops on SIGTERM or
 // SIGINT. A caller that presents no key is the server's own and is allowed.
 package main
@@ -33,6 +36,8 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/google/uuid"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/server/common/authorization"
 	"go.temporal.io/server/common/config"
 	"go.temporal.io/server/temporal"
@@ -66,16 +71,17 @@ func run() error {
 	if err := readJSON(*keysPath, &keys); err != nil {
 		return err
 	}
-	allowed := map[string]map[string]bool{}
+	allowed := map[string]map[string]rule{}
 	if *allowPath != "" {
 		lists := map[string][]string{}
 		if err := readJSON(*allowPath, &lists); err != nil {
 			return err
 		}
 		for subject, names := range lists {
-			allowed[subject] = map[string]bool{}
+			allowed[subject] = map[string]rule{}
 			for _, name := range names {
-				allowed[subject][name] = true
+				api, onlySession := strings.CutSuffix(name, sessionSignalOnly)
+				allowed[subject][api] = rule{sessionSignalOnly: onlySession}
 			}
 		}
 	}
@@ -119,8 +125,29 @@ func (m claimMapper) GetClaims(info *authorization.AuthInfo) (*authorization.Cla
 	return &authorization.Claims{Subject: m[key]}, nil
 }
 
+// sessionSignalOnly ends an allow-list entry that admits a call only as the
+// SDK's session creation makes it.
+const sessionSignalOnly = "?signal=session"
+
+// rule is one allowed API name, and whether it is admitted only as a
+// session's creation signal.
+type rule struct{ sessionSignalOnly bool }
+
+// admits reports whether r lets request through.
+func (r rule) admits(request any) bool {
+	if !r.sessionSignalOnly {
+		return true
+	}
+	signal, ok := request.(*workflowservice.SignalWorkflowExecutionRequest)
+	if !ok {
+		return false
+	}
+	_, err := uuid.Parse(signal.GetSignalName())
+	return err == nil
+}
+
 type authorizer struct {
-	allowed map[string]map[string]bool
+	allowed map[string]map[string]rule
 	mu      sync.Mutex
 	out     *json.Encoder
 }
@@ -135,7 +162,8 @@ func (a *authorizer) Authorize(_ context.Context, caller *authorization.Claims, 
 	}
 	allow := caller.Subject != ""
 	if list, listed := a.allowed[caller.Subject]; allow && listed {
-		allow = list[target.APIName]
+		r, ok := list[target.APIName]
+		allow = ok && r.admits(target.Request)
 	}
 	a.mu.Lock()
 	err := a.out.Encode(Call{Subject: caller.Subject, APIName: target.APIName, Namespace: target.Namespace, Allowed: allow})

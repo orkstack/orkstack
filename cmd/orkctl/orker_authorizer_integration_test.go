@@ -25,37 +25,39 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/tlsfront"
 )
 
-// TestIntegration_AnOrkerCallsOnlyItsList runs an engine and an Orker against
-// a Temporal server whose authorizer holds the Orker's credential to
-// orker.TemporalCalls and allows the engine everything, each known by its own
-// API key over TLS, the Orker with temporal.manage_namespace false. It drives
-// every Orker path and fails on any Orker call the list does not name:
+// TestIntegration_AnOrkerCallsOnlyItsList runs an engine and two Orkers
+// against a Temporal server whose authorizer allows the engine everything and
+// holds each Orker's credential to its list, each known by its own API key
+// over TLS, both Orkers with temporal.manage_namespace false: a plain Orker
+// (no pins) on the default pool, held to orker.TemporalCalls, and a pin host
+// on a pool of its own, held to orker.PinHostTemporalCalls, whose one extra
+// call is the SDK's session creation Signal, admitted only when it is named
+// by a session id. It drives every Orker path and fails on any call an
+// Orker's list does not name:
 //
-//   - the Orker's boot: connecting, describing the namespace, polling its
+//   - each Orker's boot: connecting, describing the namespace, polling its
 //     pool's channel, its control channel and the presence channel;
 //   - a plain task, its heartbeats and its completion with artifacts;
 //   - a task that fails, and its retry;
 //   - a fan-out over an artifact's lines, whose line index the Orker builds,
 //     and its items;
-//   - a pin of two tasks: its creation, its members on the pin's own
-//     channel, and its close;
+//   - a pin of two tasks on the pin host: its creation and the Signal that
+//     answers it, its members on the pin's own channel, and its close;
 //   - a running task cancelled: the cancellation reaching it through its
 //     heartbeat, and the cancelled answer;
 //   - orkctl orker get, cordon and uncordon, over its control channel;
 //   - pool list, from the presence channel.
 //
-// A refused call fails the test by name. So does a call the list names that
-// no path made, so the list stays the Orker's and nothing more.
+// A refused call fails the test by name. So does a call a list names that
+// its Orker's paths never made, so each list stays what the Orker needs.
 func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
 	dir := t.TempDir()
-	const engineKey, orkerKey = "engine-key-for-the-test", "orker-key-for-the-test"
-	allowed := map[string][]string{}
-	if len(orker.TemporalCalls) > 0 {
-		allowed["orker"] = orker.TemporalCalls
-	}
-	server := startAuthz(ctx, t, dir, map[string]string{engineKey: "engine", orkerKey: "orker"}, allowed)
+	const engineKey, plainKey, pinKey = "engine-key-for-the-test", "orker-key-for-the-test", "pinhost-key-for-the-test"
+	server := startAuthz(ctx, t, dir,
+		map[string]string{engineKey: "engine", plainKey: "orker", pinKey: "pinhost"},
+		map[string][]string{"orker": orker.TemporalCalls, "pinhost": orker.PinHostTemporalCalls})
 	ca := testpki.NewCA(t, "temporal")
 	front := tlsfront.Start(t, tlsfront.Options{
 		Upstream:    server.addr,
@@ -63,9 +65,11 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	})
 	caFile := testpki.Write(t, dir, "ca.pem", ca.PEM)
 	t.Cleanup(func() {
-		// Every run says what the Orker called, so a failure part way still
+		// Every run says what each Orker called, so a failure part way still
 		// shows it.
-		t.Logf("the Orker called:\n%s", strings.Join(apiNames(server.calls(t), "orker"), "\n"))
+		calls := server.calls(t)
+		t.Logf("the plain Orker called:\n%s\nthe pin host called:\n%s",
+			strings.Join(apiNames(calls, "orker"), "\n"), strings.Join(apiNames(calls, "pinhost"), "\n"))
 	})
 	tlsEnv := func(key string) []string {
 		return []string{
@@ -77,6 +81,9 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	pool := privateTaskPool()
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map test pool")
+	pinPool := fmt.Sprintf("authz-pins-%d", os.Getpid())
+	pinQueue, err := task.QueueForPool(pinPool, "")
+	must.OKf(t, err, "map the pin hosts' pool")
 	temporalNamespace := privateTemporalNamespace()
 	orkctl := testbin.Path(t, "./cmd/orkctl")
 	root := repoRoot(t)
@@ -89,19 +96,24 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	}
 	waitForEngine(t, engine.exited, cli)
 
-	orkerID := fmt.Sprintf("orker-authz-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
-	orkerDone := startProcess(ctx, t, "orker", testbin.Path(t, "./cmd/orker"),
-		append([]string{
-			"ORK_TEMPORAL_ADDRESS=" + front.Addr,
-			"ORK_TEMPORAL_NAMESPACE=" + temporalNamespace,
-			"ORK_TEMPORAL_MANAGE_NAMESPACE=false",
-			"ORK_ORKER_QUEUE=" + queue,
-			"ORK_ORKER_ID=" + orkerID,
-			"ORK_ORKER_MAX_PINS=1",
-			"ORK_ORKER_WORKDIR=" + bindableOrkerWorkRoot(t),
-			"ORK_ARTIFACT_BACKEND=local",
-			"ORK_ARTIFACT_DIR=" + sharedLocalArtifactDir(t),
-		}, tlsEnv(orkerKey)...)...)
+	startOrker := func(name, q, key, maxPins string) (string, <-chan struct{}) {
+		id := fmt.Sprintf("%s-%d-%d", name, os.Getpid(), time.Now().UnixNano()%1_000_000)
+		done := startProcess(ctx, t, name, testbin.Path(t, "./cmd/orker"),
+			append([]string{
+				"ORK_TEMPORAL_ADDRESS=" + front.Addr,
+				"ORK_TEMPORAL_NAMESPACE=" + temporalNamespace,
+				"ORK_TEMPORAL_MANAGE_NAMESPACE=false",
+				"ORK_ORKER_QUEUE=" + q,
+				"ORK_ORKER_ID=" + id,
+				"ORK_ORKER_MAX_PINS=" + maxPins,
+				"ORK_ORKER_WORKDIR=" + bindableOrkerWorkRoot(t),
+				"ORK_ARTIFACT_BACKEND=local",
+				"ORK_ARTIFACT_DIR=" + sharedLocalArtifactDir(t),
+			}, tlsEnv(key)...)...)
+		return id, done
+	}
+	plainID, plainDone := startOrker("orker-authz", queue, plainKey, "0")
+	_, pinDone := startOrker("pinhost-authz", pinQueue, pinKey, "1")
 
 	namespace := fmt.Sprintf("authz-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	mustCLI := func(args ...string) string {
@@ -115,14 +127,15 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	if _, stderr, code := cli("namespace", "create", namespace); code != 0 {
 		t.Fatalf("namespace create: %d %s", code, stderr)
 	}
-	waitForPoolLive(t, func(args ...string) (string, string, int) { return cli(args...) }, namespace, pool)
+	waitForPoolLive(t, cli, namespace, pool)
+	waitForPoolLive(t, cli, namespace, pinPool)
 
 	create := func(name, doc string) {
 		path := filepath.Join(dir, name+".ork.yaml")
-		must.OK(t, os.WriteFile(path, []byte(fmt.Sprintf(doc, name)), 0o600))
+		must.OK(t, os.WriteFile(path, []byte(fmt.Sprintf(doc, name, pinPool)), 0o600))
 		mustCLI("orkflow", "create", path)
 	}
-	stack := &tlsStack{t: t, ctx: ctx, namespace: namespace, engine: engine.exited, orker: orkerDone,
+	stack := &tlsStack{t: t, ctx: ctx, namespace: namespace, engine: engine.exited, orker: plainDone,
 		cli: func(args ...string) (string, string, int) {
 			if !containsArg(args, "-n") {
 				args = append(args, "-n", namespace)
@@ -142,11 +155,16 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	mustCLI("run", "cancel", sleeper)
 	stack.until(sleeper, "CANCELED")
 
-	mustCLI("orker", "get", orkerID)
-	mustCLI("orker", "cordon", orkerID, "--reason", "authz test")
-	mustCLI("orker", "uncordon", orkerID)
+	mustCLI("orker", "get", plainID)
+	mustCLI("orker", "cordon", plainID, "--reason", "authz test")
+	mustCLI("orker", "uncordon", plainID)
 	mustCLI("pool", "list")
 	stack.alive()
+	select {
+	case <-pinDone:
+		t.Fatal("the pin host exited")
+	default:
+	}
 
 	calls := server.calls(t)
 	for _, c := range calls {
@@ -154,17 +172,21 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 			t.Errorf("refused %s's call %s (namespace %q)", c.Subject, c.APIName, c.Namespace)
 		}
 	}
-	called := apiNames(calls, "orker")
-	if len(orker.TemporalCalls) == 0 {
-		t.Fatalf("orker.TemporalCalls is empty; the Orker called:\n%s", strings.Join(called, "\n"))
-	}
-	made := map[string]bool{}
-	for _, name := range called {
-		made[name] = true
-	}
-	for _, name := range orker.TemporalCalls {
-		if !made[name] {
-			t.Errorf("orker.TemporalCalls names %s, which no Orker path called", name)
+	for subject, list := range map[string][]string{"orker": orker.TemporalCalls, "pinhost": orker.PinHostTemporalCalls} {
+		made := map[string]bool{}
+		for _, name := range apiNames(calls, subject) {
+			made[name] = true
+		}
+		for _, entry := range list {
+			name, _ := strings.CutSuffix(entry, orker.SessionSignalOnly)
+			if subject == "pinhost" && !strings.HasSuffix(entry, orker.SessionSignalOnly) {
+				// The pin host's own calls beside the Signal are the plain
+				// Orker's, made on its pool too; only the Signal is its to prove.
+				continue
+			}
+			if !made[name] {
+				t.Errorf("%s's list names %s, which none of its paths called", subject, entry)
+			}
 		}
 	}
 }
