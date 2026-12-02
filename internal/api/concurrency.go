@@ -699,9 +699,13 @@ func (s *Service) lineChecks(ctx context.Context, namespace, gateID, key, strate
 	if err != nil {
 		return unavailable("key", "the line for key "+key, err)
 	}
+	// refuses is a strategy decided at submit: refuse and skip (§7.1 step
+	// 6). The others wait in the line, and cancel_oldest and replace
+	// supersede in the run, never here (§6).
+	refuses := strategy == engine.ConcurrencyStrategyRefuse || strategy == engine.ConcurrencyStrategySkip
 	// A rebuilding gate does not yet know its holders, so it cannot say a
-	// refuse or skip limit's key is full (a queue run waits in its line).
-	if strategy != engine.ConcurrencyStrategyQueue && line.Rebuilding {
+	// refuse or skip limit's key is full (a run that waits waits in its line).
+	if refuses && line.Rebuilding {
 		return unavailableCheck(connect.CodeUnavailable, fmt.Errorf(
 			"%s (scope=key): the limit on key %s is rebuilding its record of running runs, so it cannot say whether the key is full; try again",
 			engine.ConcurrencyCheckUnavailableCode, key))
@@ -721,13 +725,16 @@ func (s *Service) lineChecks(ctx context.Context, namespace, gateID, key, strate
 		}
 		return nil
 	}
-	if strategy != engine.ConcurrencyStrategyQueue {
+	if refuses {
 		return s.fullKeyCheck(ctx, gateID, key, strategy, spec, line)
 	}
 	if line.Holders < int(spec.GetLimit()) {
 		return nil // it would hold a slot at once
 	}
-	if bound := int(spec.GetMaxQueued()); bound > 0 && line.Queued >= bound {
+	// A replace arrival removes the queued replace entries before it joins
+	// the line, so the line it would wait in is not the one counted here:
+	// the gate holds it to max_entries itself.
+	if bound := int(spec.GetMaxQueued()); bound > 0 && line.Queued >= bound && strategy != engine.ConcurrencyStrategyReplace {
 		return full("max_queued", "the line for key %s already has %d runs waiting, its max_queued; submit again later",
 			key, line.Queued)
 	}
