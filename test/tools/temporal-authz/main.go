@@ -28,9 +28,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -85,7 +86,7 @@ func run() error {
 		return err
 	}
 	defer calls.Close()
-	a := &authorizer{allowed: allowed, out: json.NewEncoder(calls)}
+	a := &authorizer{allowed: allowed, out: calls}
 
 	ts := temporaltest.NewServer(temporaltest.WithBaseServerOptions(
 		temporal.WithClaimMapper(func(*config.Config) authorization.ClaimMapper { return claimMapper(keys) }),
@@ -180,7 +181,7 @@ func (r rule) admits(request any) bool {
 type authorizer struct {
 	allowed map[string]map[string]rule
 	mu      sync.Mutex
-	out     *json.Encoder
+	out     io.Writer
 }
 
 // Authorize allows the server's own calls (no claims: it presents no key),
@@ -197,7 +198,10 @@ func (a *authorizer) Authorize(_ context.Context, caller *authorization.Claims, 
 		allow = ok && r.admits(target.Request)
 	}
 	a.mu.Lock()
-	err := a.out.Encode(Call{Subject: caller.Subject, APIName: target.APIName, Namespace: target.Namespace, Allowed: allow})
+	line, err := json.Marshal(Call{Subject: caller.Subject, APIName: target.APIName, Namespace: target.Namespace, Allowed: allow})
+	if err == nil {
+		_, err = a.out.Write(append(line, '\n'))
+	}
 	a.mu.Unlock()
 	if err != nil {
 		// A decision that cannot be recorded is refused: the test reads the
