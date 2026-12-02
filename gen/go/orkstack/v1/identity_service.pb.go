@@ -1074,11 +1074,305 @@ func (x *RetireSigningKeyResponse) GetKey() *SigningKey {
 	return nil
 }
 
+type ListProvidersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// pool narrows the answer to one pool; empty answers every pool a live
+	// Orker serves.
+	Pool          string `protobuf:"bytes,1,opt,name=pool,proto3" json:"pool,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersRequest) Reset() {
+	*x = ListProvidersRequest{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersRequest) ProtoMessage() {}
+
+func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersRequest.ProtoReflect.Descriptor instead.
+func (*ListProvidersRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListProvidersRequest) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
+}
+
+type ListProvidersResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// pools are the pools live Orkers serve, by name.
+	Pools []*PoolProviders `protobuf:"bytes,1,rep,name=pools,proto3" json:"pools,omitempty"`
+	// read_at is when this engine finished reading the fleet, on its own clock.
+	ReadAt        *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=read_at,json=readAt,proto3" json:"read_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersResponse) Reset() {
+	*x = ListProvidersResponse{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersResponse) ProtoMessage() {}
+
+func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
+func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListProvidersResponse) GetPools() []*PoolProviders {
+	if x != nil {
+		return x.Pools
+	}
+	return nil
+}
+
+func (x *ListProvidersResponse) GetReadAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReadAt
+	}
+	return nil
+}
+
+// PoolProviders is one pool's providers.
+type PoolProviders struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Pool  string                 `protobuf:"bytes,1,opt,name=pool,proto3" json:"pool,omitempty"`
+	// providers are the providers any Orker of the pool declares, by name.
+	Providers []*DeclaredProvider `protobuf:"bytes,2,rep,name=providers,proto3" json:"providers,omitempty"`
+	// unanswered_orkers are the live Orkers that did not answer, by id. Which
+	// pool such an Orker serves cannot be told, so they are listed with every
+	// pool the answer holds, and they count for no provider's differs.
+	UnansweredOrkers []string `protobuf:"bytes,3,rep,name=unanswered_orkers,json=unansweredOrkers,proto3" json:"unanswered_orkers,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PoolProviders) Reset() {
+	*x = PoolProviders{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PoolProviders) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PoolProviders) ProtoMessage() {}
+
+func (x *PoolProviders) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PoolProviders.ProtoReflect.Descriptor instead.
+func (*PoolProviders) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PoolProviders) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
+}
+
+func (x *PoolProviders) GetProviders() []*DeclaredProvider {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+func (x *PoolProviders) GetUnansweredOrkers() []string {
+	if x != nil {
+		return x.UnansweredOrkers
+	}
+	return nil
+}
+
+// DeclaredProvider is one provider name as a pool's Orkers declare it.
+type DeclaredProvider struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// type is the type the most Orkers of the pool declare it with; the first
+	// by name on a tie.
+	Type string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	// orkers are the Orkers of the pool that declare it, by id, each as it
+	// declares it.
+	Orkers []*OrkerProvider `protobuf:"bytes,3,rep,name=orkers,proto3" json:"orkers,omitempty"`
+	// differs is set when an Orker of the pool that answered lacks it, or
+	// declares it otherwise than another: any field of ProviderInfo but what
+	// the provider did last, which never makes it differ.
+	Differs       bool `protobuf:"varint,4,opt,name=differs,proto3" json:"differs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeclaredProvider) Reset() {
+	*x = DeclaredProvider{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeclaredProvider) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeclaredProvider) ProtoMessage() {}
+
+func (x *DeclaredProvider) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeclaredProvider.ProtoReflect.Descriptor instead.
+func (*DeclaredProvider) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *DeclaredProvider) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DeclaredProvider) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *DeclaredProvider) GetOrkers() []*OrkerProvider {
+	if x != nil {
+		return x.Orkers
+	}
+	return nil
+}
+
+func (x *DeclaredProvider) GetDiffers() bool {
+	if x != nil {
+		return x.Differs
+	}
+	return false
+}
+
+// OrkerProvider is one Orker's declaration of a provider.
+type OrkerProvider struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrkerId       string                 `protobuf:"bytes,1,opt,name=orker_id,json=orkerId,proto3" json:"orker_id,omitempty"`
+	Info          *ProviderInfo          `protobuf:"bytes,2,opt,name=info,proto3" json:"info,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrkerProvider) Reset() {
+	*x = OrkerProvider{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrkerProvider) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrkerProvider) ProtoMessage() {}
+
+func (x *OrkerProvider) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrkerProvider.ProtoReflect.Descriptor instead.
+func (*OrkerProvider) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *OrkerProvider) GetOrkerId() string {
+	if x != nil {
+		return x.OrkerId
+	}
+	return ""
+}
+
+func (x *OrkerProvider) GetInfo() *ProviderInfo {
+	if x != nil {
+		return x.Info
+	}
+	return nil
+}
+
 var File_orkstack_v1_identity_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\n" +
-	"\"orkstack/v1/identity_service.proto\x12\vorkstack.v1\x1a\x18orkstack/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/identity.proto\"\x95\x04\n" +
+	"\"orkstack/v1/identity_service.proto\x12\vorkstack.v1\x1a\x18orkstack/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/identity.proto\x1a\x1aorkstack/v1/activity.proto\"\x95\x04\n" +
 	"\x18MintAttemptTokensRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1168,13 +1462,31 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12E\n" +
 	"\x10compromised_from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fcompromisedFrom\"E\n" +
 	"\x18RetireSigningKeyResponse\x12)\n" +
-	"\x03key\x18\x01 \x01(\v2\x17.orkstack.v1.SigningKeyR\x03key2\xe1\x03\n" +
+	"\x03key\x18\x01 \x01(\v2\x17.orkstack.v1.SigningKeyR\x03key\"*\n" +
+	"\x14ListProvidersRequest\x12\x12\n" +
+	"\x04pool\x18\x01 \x01(\tR\x04pool\"~\n" +
+	"\x15ListProvidersResponse\x120\n" +
+	"\x05pools\x18\x01 \x03(\v2\x1a.orkstack.v1.PoolProvidersR\x05pools\x123\n" +
+	"\aread_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\"\x8d\x01\n" +
+	"\rPoolProviders\x12\x12\n" +
+	"\x04pool\x18\x01 \x01(\tR\x04pool\x12;\n" +
+	"\tproviders\x18\x02 \x03(\v2\x1d.orkstack.v1.DeclaredProviderR\tproviders\x12+\n" +
+	"\x11unanswered_orkers\x18\x03 \x03(\tR\x10unansweredOrkers\"\x88\x01\n" +
+	"\x10DeclaredProvider\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x122\n" +
+	"\x06orkers\x18\x03 \x03(\v2\x1a.orkstack.v1.OrkerProviderR\x06orkers\x12\x18\n" +
+	"\adiffers\x18\x04 \x01(\bR\adiffers\"Y\n" +
+	"\rOrkerProvider\x12\x19\n" +
+	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12-\n" +
+	"\x04info\x18\x02 \x01(\v2\x19.orkstack.v1.ProviderInfoR\x04info2\xb9\x04\n" +
 	"\x0fIdentityService\x12J\n" +
 	"\tGetIssuer\x12\x1d.orkstack.v1.GetIssuerRequest\x1a\x1e.orkstack.v1.GetIssuerResponse\x12\\\n" +
 	"\x0fListSigningKeys\x12#.orkstack.v1.ListSigningKeysRequest\x1a$.orkstack.v1.ListSigningKeysResponse\x12_\n" +
 	"\x10RetireSigningKey\x12$.orkstack.v1.RetireSigningKeyRequest\x1a%.orkstack.v1.RetireSigningKeyResponse\x12b\n" +
 	"\x11MintAttemptTokens\x12%.orkstack.v1.MintAttemptTokensRequest\x1a&.orkstack.v1.MintAttemptTokensResponse\x12_\n" +
-	"\x10ListIssuedTokens\x12$.orkstack.v1.ListIssuedTokensRequest\x1a%.orkstack.v1.ListIssuedTokensResponseB\xb0\x01\n" +
+	"\x10ListIssuedTokens\x12$.orkstack.v1.ListIssuedTokensRequest\x1a%.orkstack.v1.ListIssuedTokensResponse\x12V\n" +
+	"\rListProviders\x12!.orkstack.v1.ListProvidersRequest\x1a\".orkstack.v1.ListProvidersResponseB\xb0\x01\n" +
 	"\x0fcom.orkstack.v1B\x14IdentityServiceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -1189,7 +1501,7 @@ func file_orkstack_v1_identity_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_identity_service_proto_rawDescData
 }
 
-var file_orkstack_v1_identity_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_orkstack_v1_identity_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_orkstack_v1_identity_service_proto_goTypes = []any{
 	(*MintAttemptTokensRequest)(nil),  // 0: orkstack.v1.MintAttemptTokensRequest
 	(*TokenRequest)(nil),              // 1: orkstack.v1.TokenRequest
@@ -1205,42 +1517,55 @@ var file_orkstack_v1_identity_service_proto_goTypes = []any{
 	(*ListSigningKeysResponse)(nil),   // 11: orkstack.v1.ListSigningKeysResponse
 	(*RetireSigningKeyRequest)(nil),   // 12: orkstack.v1.RetireSigningKeyRequest
 	(*RetireSigningKeyResponse)(nil),  // 13: orkstack.v1.RetireSigningKeyResponse
-	nil,                               // 14: orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
-	(*ArtifactRef)(nil),               // 15: orkstack.v1.ArtifactRef
-	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
-	(*SigningKey)(nil),                // 17: orkstack.v1.SigningKey
+	(*ListProvidersRequest)(nil),      // 14: orkstack.v1.ListProvidersRequest
+	(*ListProvidersResponse)(nil),     // 15: orkstack.v1.ListProvidersResponse
+	(*PoolProviders)(nil),             // 16: orkstack.v1.PoolProviders
+	(*DeclaredProvider)(nil),          // 17: orkstack.v1.DeclaredProvider
+	(*OrkerProvider)(nil),             // 18: orkstack.v1.OrkerProvider
+	nil,                               // 19: orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
+	(*ArtifactRef)(nil),               // 20: orkstack.v1.ArtifactRef
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(*SigningKey)(nil),                // 22: orkstack.v1.SigningKey
+	(*ProviderInfo)(nil),              // 23: orkstack.v1.ProviderInfo
 }
 var file_orkstack_v1_identity_service_proto_depIdxs = []int32{
 	1,  // 0: orkstack.v1.MintAttemptTokensRequest.tokens:type_name -> orkstack.v1.TokenRequest
-	14, // 1: orkstack.v1.MintAttemptTokensRequest.spec_members:type_name -> orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
+	19, // 1: orkstack.v1.MintAttemptTokensRequest.spec_members:type_name -> orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
 	3,  // 2: orkstack.v1.MintAttemptTokensResponse.tokens:type_name -> orkstack.v1.IssuedToken
-	15, // 3: orkstack.v1.MintAttemptTokensResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
-	16, // 4: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
+	20, // 3: orkstack.v1.MintAttemptTokensResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
+	21, // 4: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
 	6,  // 5: orkstack.v1.ListIssuedTokensResponse.records:type_name -> orkstack.v1.IssuedTokenRecord
-	16, // 6: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
+	21, // 6: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
 	7,  // 7: orkstack.v1.IssuedTokenRecord.tokens:type_name -> orkstack.v1.IssuedTokenEntry
-	16, // 8: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
-	16, // 9: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
-	16, // 10: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
-	16, // 11: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
-	17, // 12: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
-	16, // 13: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
-	17, // 14: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
-	8,  // 15: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
-	10, // 16: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
-	12, // 17: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
-	0,  // 18: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
-	4,  // 19: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
-	9,  // 20: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
-	11, // 21: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
-	13, // 22: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
-	2,  // 23: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
-	5,  // 24: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	21, // 8: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
+	21, // 9: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 10: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
+	21, // 11: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
+	22, // 12: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
+	21, // 13: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
+	22, // 14: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
+	16, // 15: orkstack.v1.ListProvidersResponse.pools:type_name -> orkstack.v1.PoolProviders
+	21, // 16: orkstack.v1.ListProvidersResponse.read_at:type_name -> google.protobuf.Timestamp
+	17, // 17: orkstack.v1.PoolProviders.providers:type_name -> orkstack.v1.DeclaredProvider
+	18, // 18: orkstack.v1.DeclaredProvider.orkers:type_name -> orkstack.v1.OrkerProvider
+	23, // 19: orkstack.v1.OrkerProvider.info:type_name -> orkstack.v1.ProviderInfo
+	8,  // 20: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
+	10, // 21: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
+	12, // 22: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
+	0,  // 23: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
+	4,  // 24: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
+	14, // 25: orkstack.v1.IdentityService.ListProviders:input_type -> orkstack.v1.ListProvidersRequest
+	9,  // 26: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
+	11, // 27: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
+	13, // 28: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
+	2,  // 29: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
+	5,  // 30: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
+	15, // 31: orkstack.v1.IdentityService.ListProviders:output_type -> orkstack.v1.ListProvidersResponse
+	26, // [26:32] is the sub-list for method output_type
+	20, // [20:26] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_identity_service_proto_init() }
@@ -1250,6 +1575,7 @@ func file_orkstack_v1_identity_service_proto_init() {
 	}
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_identity_proto_init()
+	file_orkstack_v1_activity_proto_init()
 	file_orkstack_v1_identity_service_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orkstack_v1_identity_service_proto_msgTypes[4].OneofWrappers = []any{}
 	file_orkstack_v1_identity_service_proto_msgTypes[6].OneofWrappers = []any{}
@@ -1259,7 +1585,7 @@ func file_orkstack_v1_identity_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_identity_service_proto_rawDesc), len(file_orkstack_v1_identity_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

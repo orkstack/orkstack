@@ -260,6 +260,7 @@ Defined in `proto/orkstack/v1/identity_service.proto`.
 | `RetireSigningKey` | [`RetireSigningKeyRequest`](#retiresigningkeyrequest) | [`RetireSigningKeyResponse`](#retiresigningkeyresponse) | RetireSigningKey retires a key: no engine signs with it again, and it is no longer served. The key stays in the published keys. Retiring a retired key answers it as it is; marking it compromised from another instant than it was is FAILED_PRECONDITION. Needs identity.keys.retire at the deployment. |
 | `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. |
 | `ListIssuedTokens` | [`ListIssuedTokensRequest`](#listissuedtokensrequest) | [`ListIssuedTokensResponse`](#listissuedtokensresponse) | ListIssuedTokens lists what was issued for a run's attempts, in key order: who asked, and each token's claims, never a token. Needs run.read on the run's Orkflow. |
+| `ListProviders` | [`ListProvidersRequest`](#listprovidersrequest) | [`ListProvidersResponse`](#listprovidersresponse) | ListProviders answers the providers each pool's Orkers declare, read from each live Orker's own answer as ListOrkers reads them: per pool, each declared provider with every Orker that declares it, and the Orkers that did not answer. Needs identity.read at the deployment. |
 
 ### NamespaceService
 
@@ -1389,6 +1390,7 @@ value.
 | `refresh` | [`RefreshPolicy`](#refreshpolicy) | refresh says what a refresh that keeps failing does to the attempt. |
 | `params` | map&lt;`string`, `string`&gt; | params are the literal parameters of a path the provider writes rather than reads: never templated, at most 16 keys and 4 KiB. |
 
+<<<<<<< HEAD
 ### CredentialRefused
 
 CredentialRefused is the cordon cause "credential refused": the engine
@@ -1413,6 +1415,18 @@ of the schedule's consecutive fire times.
 | `end_local` | `string` |  |
 | `start_date` | `string` | start_date and end_date are the bounds' local dates, YYYY-MM-DD. |
 | `end_date` | `string` |  |
+=======
+### DeclaredProvider
+
+DeclaredProvider is one provider name as a pool's Orkers declare it.
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` |  |
+| `type` | `string` | type is the type the most Orkers of the pool declare it with; the first by name on a tie. |
+| `orkers` | repeated [`OrkerProvider`](#orkerprovider) | orkers are the Orkers of the pool that declare it, by id, each as it declares it. |
+| `differs` | `bool` | differs is set when an Orker of the pool that answered lacks it, or declares it otherwise than another: any field of ProviderInfo but what the provider did last, which never makes it differ. |
+>>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
 
 ### DeleteBindingRequest
 
@@ -3247,6 +3261,7 @@ No fields.
 | `next_page_token` | `string` |  |
 | `window_start` | `google.protobuf.Timestamp` | window_start is the earliest instant the answer read. |
 
+<<<<<<< HEAD
 ### ListReceiptsRequest
 
 | Field | Type | Description |
@@ -3263,6 +3278,20 @@ No fields.
 |---|---|---|
 | `receipts` | repeated [`Receipt`](#receipt) | receipts are newest first. A DEAD_LETTERED receipt is marked superseded when a later ACCEPTED or DUPLICATE of the same message is among them. |
 | `next_page_token` | `string` |  |
+=======
+### ListProvidersRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` | pool narrows the answer to one pool; empty answers every pool a live Orker serves. |
+
+### ListProvidersResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `pools` | repeated [`PoolProviders`](#poolproviders) | pools are the pools live Orkers serve, by name. |
+| `read_at` | `google.protobuf.Timestamp` | read_at is when this engine finished reading the fleet, on its own clock. |
+>>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
 
 ### ListRecordedResultsRequest
 
@@ -3862,6 +3891,7 @@ identity_digest travels only on the Orker's own answer to the engine.
 | `identity_digest` | `string` | identity_digest is the SHA-256 (hex) of this contract's structural identity. |
 | `accepts` | repeated `string` | accepts are the other labels this contract also serves: the operator's assertion that a run pinned to one of them may run under this one. |
 
+<<<<<<< HEAD
 ### OrkerRefusal
 
 OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
@@ -3870,6 +3900,16 @@ OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
 |---|---|---|
 | `pool` | `string` | pool is the pool refused; empty means every pool. |
 | `reason` | `string` | reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`. |
+=======
+### OrkerProvider
+
+OrkerProvider is one Orker's declaration of a provider.
+
+| Field | Type | Description |
+|---|---|---|
+| `orker_id` | `string` |  |
+| `info` | [`ProviderInfo`](#providerinfo) |  |
+>>>>>>> a72dde693 (feat(api): IdentityService.ListProviders shows what each pool's Orkers declare (M1))
 
 ### OrkerStopping
 
@@ -4263,6 +4303,16 @@ one that started nothing and holds no state of its own.
 | `is_default` | `bool` | is_default marks the pool a task of this namespace runs on when it names none. |
 | `last_seen` | `google.protobuf.Timestamp` | last_seen is the most recent moment an Orker of this pool was observed STILL POLLING.<br><br>Temporal remembers a poller for minutes after its worker died, so the probe drops a record older than the freshness window before counting or timestamping anything (internal/engine/pool_probe.go). One consequence is load-bearing and stated here rather than discovered: a pool whose Orkers have all gone quiet reports NO last_seen at all, not the moment the last of them was heard. This field answers "how fresh is the number beside it", never "when did this pool die". |
 | `unavailable_reason` | `string` | unavailable_reason says that this pool COULD NOT BE ASKED, and why.<br><br>Empty is the normal case: live_orker_count is a measurement. Non-empty means nothing was measured — the cluster did not answer for this pool — and live_orker_count is 0 because there is no number to report, NOT because nobody is serving it. The two need opposite reactions: an empty pool is fixed by starting an Orker, an unreachable one by asking again, and a renderer that showed them alike would tell an operator to scale a pool that may be perfectly healthy.<br><br>It exists so that ListPools can NARROW instead of refusing. One pool the cluster could not answer for used to fail the whole call, hiding every healthy pool beside it — and an admin read is opened precisely when something is already wrong. Each pool carries its own verdict now. |
+
+### PoolProviders
+
+PoolProviders is one pool's providers.
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` |  |
+| `providers` | repeated [`DeclaredProvider`](#declaredprovider) | providers are the providers any Orker of the pool declares, by name. |
+| `unanswered_orkers` | repeated `string` | unanswered_orkers are the live Orkers that did not answer, by id. Which pool such an Orker serves cannot be told, so they are listed with every pool the answer holds, and they count for no provider's differs. |
 
 ### PreviewArtifactReclaimRequest
 

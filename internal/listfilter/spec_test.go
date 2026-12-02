@@ -69,6 +69,7 @@ var exempt = map[string]string{
 	"ListIssuedTokens":         "a child listing of one run",
 	"ListRecordedResults":      "a child listing of one run",
 	"ListEventSourceHandovers": "a computed report over the deployment's sources",
+	"ListProviders":            "a computed report of the fleet, which one pool narrows",
 }
 
 func TestSpec_EveryListRequestDeclaresItsFilters(t *testing.T) {

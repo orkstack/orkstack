@@ -904,6 +904,7 @@ var accessRows = map[string]accessRow{
 	// (docs/TASK_IDENTITY.md, "Administering the issuer").
 	orkstackv1connect.IdentityServiceGetIssuerProcedure:        {res: deployment, checks: perms(authz.PermIdentityRead)},
 	orkstackv1connect.IdentityServiceListSigningKeysProcedure:  {res: deployment, checks: perms(authz.PermIdentityRead)},
+	orkstackv1connect.IdentityServiceListProvidersProcedure:    {res: deployment, checks: perms(authz.PermIdentityRead)},
 	orkstackv1connect.IdentityServiceRetireSigningKeyProcedure: {res: deployment, checks: perms(authz.PermIdentityKeysRetire)},
 	// The mint asks its two permissions at the pool the run's admission
 	// names, which only its handler reads (docs/TASK_IDENTITY.md). Until the

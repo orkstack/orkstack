@@ -5,6 +5,7 @@ package orkstack.v1;
 import "orkstack/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/identity.proto";
+import "orkstack/v1/activity.proto";
 
 option go_package = "github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1";
 
@@ -36,6 +37,11 @@ service IdentityService {
   // order: who asked, and each token's claims, never a token. Needs
   // run.read on the run's Orkflow.
   rpc ListIssuedTokens(ListIssuedTokensRequest) returns (ListIssuedTokensResponse);
+  // ListProviders answers the providers each pool's Orkers declare, read
+  // from each live Orker's own answer as ListOrkers reads them: per pool,
+  // each declared provider with every Orker that declares it, and the Orkers
+  // that did not answer. Needs identity.read at the deployment.
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
 }
 
 message MintAttemptTokensRequest {
@@ -192,4 +198,49 @@ message RetireSigningKeyRequest {
 message RetireSigningKeyResponse {
   // key is the key as retired.
   SigningKey key = 1;
+}
+
+message ListProvidersRequest {
+  // pool narrows the answer to one pool; empty answers every pool a live
+  // Orker serves.
+  string pool = 1;
+}
+
+message ListProvidersResponse {
+  // pools are the pools live Orkers serve, by name.
+  repeated PoolProviders pools = 1;
+  // read_at is when this engine finished reading the fleet, on its own clock.
+  google.protobuf.Timestamp read_at = 2;
+}
+
+// PoolProviders is one pool's providers.
+message PoolProviders {
+  string pool = 1;
+  // providers are the providers any Orker of the pool declares, by name.
+  repeated DeclaredProvider providers = 2;
+  // unanswered_orkers are the live Orkers that did not answer, by id. Which
+  // pool such an Orker serves cannot be told, so they are listed with every
+  // pool the answer holds, and they count for no provider's differs.
+  repeated string unanswered_orkers = 3;
+}
+
+// DeclaredProvider is one provider name as a pool's Orkers declare it.
+message DeclaredProvider {
+  string name = 1;
+  // type is the type the most Orkers of the pool declare it with; the first
+  // by name on a tie.
+  string type = 2;
+  // orkers are the Orkers of the pool that declare it, by id, each as it
+  // declares it.
+  repeated OrkerProvider orkers = 3;
+  // differs is set when an Orker of the pool that answered lacks it, or
+  // declares it otherwise than another: any field of ProviderInfo but what
+  // the provider did last, which never makes it differ.
+  bool differs = 4;
+}
+
+// OrkerProvider is one Orker's declaration of a provider.
+message OrkerProvider {
+  string orker_id = 1;
+  ProviderInfo info = 2;
 }

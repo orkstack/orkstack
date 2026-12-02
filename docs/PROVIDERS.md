@@ -40,6 +40,12 @@ providers:
     audience: vault.internal
 ```
 
+`IdentityService.ListProviders` (`identity.read` at the deployment) shows
+what each pool's Orkers declare, read from each live Orker's own answer:
+every provider any Orker of the pool declares, each Orker's declaration, and
+`differs` when an Orker that answered lacks it or declares it otherwise.
+Orkers that did not answer are listed apart and count for nothing.
+
 Each type's own keys are in its section below. Rules every
 declaration follows, checked at boot on both binaries:
 

@@ -10,13 +10,15 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { SigningKey } from "./identity_pb";
 import { file_orkstack_v1_identity } from "./identity_pb";
+import type { ProviderInfo } from "./activity_pb";
+import { file_orkstack_v1_activity } from "./activity_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file orkstack/v1/identity_service.proto.
  */
 export const file_orkstack_v1_identity_service: GenFile = /*@__PURE__*/
-  fileDesc("CiJvcmtzdGFjay92MS9pZGVudGl0eV9zZXJ2aWNlLnByb3RvEgtvcmtzdGFjay52MSKSAwoYTWludEF0dGVtcHRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIYChB0YXNrX3NwZWNfc2hhMjU2GAYgASgJEikKBnRva2VucxgHIAMoCzIZLm9ya3N0YWNrLnYxLlRva2VuUmVxdWVzdBIYChBhZG1pc3Npb25fc2hhMjU2GAggASgJEkwKDHNwZWNfbWVtYmVycxgJIAMoCzI2Lm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhQKDHJlc3VtZV9zY29wZRgKIAEoBBISCgpyb290X3Njb3BlGAsgASgEGjIKEFNwZWNNZW1iZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfaXRlbUoECAwQDUoECA0QDiIuCgxUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCRIQCghhdWRpZW5jZRgCIAEoCSJ4ChlNaW50QXR0ZW1wdFRva2Vuc1Jlc3BvbnNlEigKBnRva2VucxgBIAMoCzIYLm9ya3N0YWNrLnYxLklzc3VlZFRva2VuEjEKD2lucHV0X2FydGlmYWN0cxgCIAMoCzIYLm9ya3N0YWNrLnYxLkFydGlmYWN0UmVmIqEBCgtJc3N1ZWRUb2tlbhIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg0KBXRva2VuGAMgASgJEhoKEmV4cGlyZXNfaW5fc2Vjb25kcxgEIAEoBRItCglpc3N1ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgsKA2p0aRgGIAEoCRILCgNraWQYByABKAkinAEKF0xpc3RJc3N1ZWRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESEQoJcGFnZV9zaXplGAUgASgFEhIKCnBhZ2VfdG9rZW4YBiABKAlCBwoFX2l0ZW1KBAgHEAhKBAgIEAkiZAoYTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlEi8KB3JlY29yZHMYASADKAsyHi5vcmtzdGFjay52MS5Jc3N1ZWRUb2tlblJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki1AEKEUlzc3VlZFRva2VuUmVjb3JkEg8KB3Rhc2tfaWQYASABKAkSEQoEaXRlbRgCIAEoBUgAiAEBEg8KB2F0dGVtcHQYAyABKAUSEQoJcHJpbmNpcGFsGAQgASgJEhAKCG9ya2VyX2lkGAUgASgJEi0KCWlzc3VlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoGdG9rZW5zGAcgAygLMh0ub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW5FbnRyeUIHCgVfaXRlbSK8AQoQSXNzdWVkVG9rZW5FbnRyeRIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg8KB3N1YmplY3QYAyABKAkSCwoDanRpGAQgASgJEgsKA2tpZBgFIAEoCRItCglpc3N1ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhIKEEdldElzc3VlclJlcXVlc3Qi9AIKEUdldElzc3VlclJlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSDgoGaXNzdWVyGAIgASgJEhYKDnN1YmplY3RfZm9ybWF0GAMgASgJEhQKDHRydXN0X2RvbWFpbhgEIAEoCRIXCg9zZXJ2ZV9kaXNjb3ZlcnkYBSABKAgSEQoJZGlzY292ZXJ5GAYgASgJEgwKBGp3a3MYByABKAkSFQoNc3BpZmZlX2J1bmRsZRgIIAEoCRIVCg1rZXlzX3NlcXVlbmNlGAkgASgDEjAKDGtleXNfcmVhZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPa2V5c19yZWFkX2Vycm9yGAsgASgJEjMKD2xpdmVfY2hlY2tlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMbGl2ZV9rZXlfaWRzGA0gAygJEhIKCmxpdmVfZXJyb3IYDiABKAkiGAoWTGlzdFNpZ25pbmdLZXlzUmVxdWVzdCJAChdMaXN0U2lnbmluZ0tleXNSZXNwb25zZRIlCgRrZXlzGAEgAygLMhcub3Jrc3RhY2sudjEuU2lnbmluZ0tleSJfChdSZXRpcmVTaWduaW5nS2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSNAoQY29tcHJvbWlzZWRfZnJvbRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoYUmV0aXJlU2lnbmluZ0tleVJlc3BvbnNlEiQKA2tleRgBIAEoCzIXLm9ya3N0YWNrLnYxLlNpZ25pbmdLZXky4QMKD0lkZW50aXR5U2VydmljZRJKCglHZXRJc3N1ZXISHS5vcmtzdGFjay52MS5HZXRJc3N1ZXJSZXF1ZXN0Gh4ub3Jrc3RhY2sudjEuR2V0SXNzdWVyUmVzcG9uc2USXAoPTGlzdFNpZ25pbmdLZXlzEiMub3Jrc3RhY2sudjEuTGlzdFNpZ25pbmdLZXlzUmVxdWVzdBokLm9ya3N0YWNrLnYxLkxpc3RTaWduaW5nS2V5c1Jlc3BvbnNlEl8KEFJldGlyZVNpZ25pbmdLZXkSJC5vcmtzdGFjay52MS5SZXRpcmVTaWduaW5nS2V5UmVxdWVzdBolLm9ya3N0YWNrLnYxLlJldGlyZVNpZ25pbmdLZXlSZXNwb25zZRJiChFNaW50QXR0ZW1wdFRva2VucxIlLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdBomLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVzcG9uc2USXwoQTGlzdElzc3VlZFRva2VucxIkLm9ya3N0YWNrLnYxLkxpc3RJc3N1ZWRUb2tlbnNSZXF1ZXN0GiUub3Jrc3RhY2sudjEuTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlQrABCg9jb20ub3Jrc3RhY2sudjFCFElkZW50aXR5U2VydmljZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_orkstack_v1_common, file_google_protobuf_timestamp, file_orkstack_v1_identity]);
+  fileDesc("CiJvcmtzdGFjay92MS9pZGVudGl0eV9zZXJ2aWNlLnByb3RvEgtvcmtzdGFjay52MSKSAwoYTWludEF0dGVtcHRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIYChB0YXNrX3NwZWNfc2hhMjU2GAYgASgJEikKBnRva2VucxgHIAMoCzIZLm9ya3N0YWNrLnYxLlRva2VuUmVxdWVzdBIYChBhZG1pc3Npb25fc2hhMjU2GAggASgJEkwKDHNwZWNfbWVtYmVycxgJIAMoCzI2Lm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhQKDHJlc3VtZV9zY29wZRgKIAEoBBISCgpyb290X3Njb3BlGAsgASgEGjIKEFNwZWNNZW1iZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfaXRlbUoECAwQDUoECA0QDiIuCgxUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCRIQCghhdWRpZW5jZRgCIAEoCSJ4ChlNaW50QXR0ZW1wdFRva2Vuc1Jlc3BvbnNlEigKBnRva2VucxgBIAMoCzIYLm9ya3N0YWNrLnYxLklzc3VlZFRva2VuEjEKD2lucHV0X2FydGlmYWN0cxgCIAMoCzIYLm9ya3N0YWNrLnYxLkFydGlmYWN0UmVmIqEBCgtJc3N1ZWRUb2tlbhIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg0KBXRva2VuGAMgASgJEhoKEmV4cGlyZXNfaW5fc2Vjb25kcxgEIAEoBRItCglpc3N1ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgsKA2p0aRgGIAEoCRILCgNraWQYByABKAkinAEKF0xpc3RJc3N1ZWRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESEQoJcGFnZV9zaXplGAUgASgFEhIKCnBhZ2VfdG9rZW4YBiABKAlCBwoFX2l0ZW1KBAgHEAhKBAgIEAkiZAoYTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlEi8KB3JlY29yZHMYASADKAsyHi5vcmtzdGFjay52MS5Jc3N1ZWRUb2tlblJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki1AEKEUlzc3VlZFRva2VuUmVjb3JkEg8KB3Rhc2tfaWQYASABKAkSEQoEaXRlbRgCIAEoBUgAiAEBEg8KB2F0dGVtcHQYAyABKAUSEQoJcHJpbmNpcGFsGAQgASgJEhAKCG9ya2VyX2lkGAUgASgJEi0KCWlzc3VlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoGdG9rZW5zGAcgAygLMh0ub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW5FbnRyeUIHCgVfaXRlbSK8AQoQSXNzdWVkVG9rZW5FbnRyeRIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg8KB3N1YmplY3QYAyABKAkSCwoDanRpGAQgASgJEgsKA2tpZBgFIAEoCRItCglpc3N1ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhIKEEdldElzc3VlclJlcXVlc3Qi9AIKEUdldElzc3VlclJlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSDgoGaXNzdWVyGAIgASgJEhYKDnN1YmplY3RfZm9ybWF0GAMgASgJEhQKDHRydXN0X2RvbWFpbhgEIAEoCRIXCg9zZXJ2ZV9kaXNjb3ZlcnkYBSABKAgSEQoJZGlzY292ZXJ5GAYgASgJEgwKBGp3a3MYByABKAkSFQoNc3BpZmZlX2J1bmRsZRgIIAEoCRIVCg1rZXlzX3NlcXVlbmNlGAkgASgDEjAKDGtleXNfcmVhZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPa2V5c19yZWFkX2Vycm9yGAsgASgJEjMKD2xpdmVfY2hlY2tlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMbGl2ZV9rZXlfaWRzGA0gAygJEhIKCmxpdmVfZXJyb3IYDiABKAkiGAoWTGlzdFNpZ25pbmdLZXlzUmVxdWVzdCJAChdMaXN0U2lnbmluZ0tleXNSZXNwb25zZRIlCgRrZXlzGAEgAygLMhcub3Jrc3RhY2sudjEuU2lnbmluZ0tleSJfChdSZXRpcmVTaWduaW5nS2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSNAoQY29tcHJvbWlzZWRfZnJvbRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoYUmV0aXJlU2lnbmluZ0tleVJlc3BvbnNlEiQKA2tleRgBIAEoCzIXLm9ya3N0YWNrLnYxLlNpZ25pbmdLZXkiJAoUTGlzdFByb3ZpZGVyc1JlcXVlc3QSDAoEcG9vbBgBIAEoCSJvChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USKQoFcG9vbHMYASADKAsyGi5vcmtzdGFjay52MS5Qb29sUHJvdmlkZXJzEisKB3JlYWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImoKDVBvb2xQcm92aWRlcnMSDAoEcG9vbBgBIAEoCRIwCglwcm92aWRlcnMYAiADKAsyHS5vcmtzdGFjay52MS5EZWNsYXJlZFByb3ZpZGVyEhkKEXVuYW5zd2VyZWRfb3JrZXJzGAMgAygJImsKEERlY2xhcmVkUHJvdmlkZXISDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEioKBm9ya2VycxgDIAMoCzIaLm9ya3N0YWNrLnYxLk9ya2VyUHJvdmlkZXISDwoHZGlmZmVycxgEIAEoCCJKCg1PcmtlclByb3ZpZGVyEhAKCG9ya2VyX2lkGAEgASgJEicKBGluZm8YAiABKAsyGS5vcmtzdGFjay52MS5Qcm92aWRlckluZm8yuQQKD0lkZW50aXR5U2VydmljZRJKCglHZXRJc3N1ZXISHS5vcmtzdGFjay52MS5HZXRJc3N1ZXJSZXF1ZXN0Gh4ub3Jrc3RhY2sudjEuR2V0SXNzdWVyUmVzcG9uc2USXAoPTGlzdFNpZ25pbmdLZXlzEiMub3Jrc3RhY2sudjEuTGlzdFNpZ25pbmdLZXlzUmVxdWVzdBokLm9ya3N0YWNrLnYxLkxpc3RTaWduaW5nS2V5c1Jlc3BvbnNlEl8KEFJldGlyZVNpZ25pbmdLZXkSJC5vcmtzdGFjay52MS5SZXRpcmVTaWduaW5nS2V5UmVxdWVzdBolLm9ya3N0YWNrLnYxLlJldGlyZVNpZ25pbmdLZXlSZXNwb25zZRJiChFNaW50QXR0ZW1wdFRva2VucxIlLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdBomLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVzcG9uc2USXwoQTGlzdElzc3VlZFRva2VucxIkLm9ya3N0YWNrLnYxLkxpc3RJc3N1ZWRUb2tlbnNSZXF1ZXN0GiUub3Jrc3RhY2sudjEuTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlElYKDUxpc3RQcm92aWRlcnMSIS5vcmtzdGFjay52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBoiLm9ya3N0YWNrLnYxLkxpc3RQcm92aWRlcnNSZXNwb25zZUKwAQoPY29tLm9ya3N0YWNrLnYxQhRJZGVudGl0eVNlcnZpY2VQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_orkstack_v1_common, file_google_protobuf_timestamp, file_orkstack_v1_identity, file_orkstack_v1_activity]);
 
 /**
  * @generated from message orkstack.v1.MintAttemptTokensRequest
@@ -584,6 +586,155 @@ export const RetireSigningKeyResponseSchema: GenMessage<RetireSigningKeyResponse
   messageDesc(file_orkstack_v1_identity_service, 13);
 
 /**
+ * @generated from message orkstack.v1.ListProvidersRequest
+ */
+export type ListProvidersRequest = Message<"orkstack.v1.ListProvidersRequest"> & {
+  /**
+   * pool narrows the answer to one pool; empty answers every pool a live
+   * Orker serves.
+   *
+   * @generated from field: string pool = 1;
+   */
+  pool: string;
+};
+
+/**
+ * Describes the message orkstack.v1.ListProvidersRequest.
+ * Use `create(ListProvidersRequestSchema)` to create a new message.
+ */
+export const ListProvidersRequestSchema: GenMessage<ListProvidersRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 14);
+
+/**
+ * @generated from message orkstack.v1.ListProvidersResponse
+ */
+export type ListProvidersResponse = Message<"orkstack.v1.ListProvidersResponse"> & {
+  /**
+   * pools are the pools live Orkers serve, by name.
+   *
+   * @generated from field: repeated orkstack.v1.PoolProviders pools = 1;
+   */
+  pools: PoolProviders[];
+
+  /**
+   * read_at is when this engine finished reading the fleet, on its own clock.
+   *
+   * @generated from field: google.protobuf.Timestamp read_at = 2;
+   */
+  readAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.ListProvidersResponse.
+ * Use `create(ListProvidersResponseSchema)` to create a new message.
+ */
+export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 15);
+
+/**
+ * PoolProviders is one pool's providers.
+ *
+ * @generated from message orkstack.v1.PoolProviders
+ */
+export type PoolProviders = Message<"orkstack.v1.PoolProviders"> & {
+  /**
+   * @generated from field: string pool = 1;
+   */
+  pool: string;
+
+  /**
+   * providers are the providers any Orker of the pool declares, by name.
+   *
+   * @generated from field: repeated orkstack.v1.DeclaredProvider providers = 2;
+   */
+  providers: DeclaredProvider[];
+
+  /**
+   * unanswered_orkers are the live Orkers that did not answer, by id. Which
+   * pool such an Orker serves cannot be told, so they are listed with every
+   * pool the answer holds, and they count for no provider's differs.
+   *
+   * @generated from field: repeated string unanswered_orkers = 3;
+   */
+  unansweredOrkers: string[];
+};
+
+/**
+ * Describes the message orkstack.v1.PoolProviders.
+ * Use `create(PoolProvidersSchema)` to create a new message.
+ */
+export const PoolProvidersSchema: GenMessage<PoolProviders> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 16);
+
+/**
+ * DeclaredProvider is one provider name as a pool's Orkers declare it.
+ *
+ * @generated from message orkstack.v1.DeclaredProvider
+ */
+export type DeclaredProvider = Message<"orkstack.v1.DeclaredProvider"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * type is the type the most Orkers of the pool declare it with; the first
+   * by name on a tie.
+   *
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * orkers are the Orkers of the pool that declare it, by id, each as it
+   * declares it.
+   *
+   * @generated from field: repeated orkstack.v1.OrkerProvider orkers = 3;
+   */
+  orkers: OrkerProvider[];
+
+  /**
+   * differs is set when an Orker of the pool that answered lacks it, or
+   * declares it otherwise than another: any field of ProviderInfo but what
+   * the provider did last, which never makes it differ.
+   *
+   * @generated from field: bool differs = 4;
+   */
+  differs: boolean;
+};
+
+/**
+ * Describes the message orkstack.v1.DeclaredProvider.
+ * Use `create(DeclaredProviderSchema)` to create a new message.
+ */
+export const DeclaredProviderSchema: GenMessage<DeclaredProvider> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 17);
+
+/**
+ * OrkerProvider is one Orker's declaration of a provider.
+ *
+ * @generated from message orkstack.v1.OrkerProvider
+ */
+export type OrkerProvider = Message<"orkstack.v1.OrkerProvider"> & {
+  /**
+   * @generated from field: string orker_id = 1;
+   */
+  orkerId: string;
+
+  /**
+   * @generated from field: orkstack.v1.ProviderInfo info = 2;
+   */
+  info?: ProviderInfo | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.OrkerProvider.
+ * Use `create(OrkerProviderSchema)` to create a new message.
+ */
+export const OrkerProviderSchema: GenMessage<OrkerProvider> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 18);
+
+/**
  * IdentityService is the task identity issuer (docs/TASK_IDENTITY.md): the
  * documents it publishes and the keys it signs with. Every call answers for
  * the engine that receives it. With identity.issuer unset, GetIssuer
@@ -654,6 +805,19 @@ export const IdentityService: GenService<{
     methodKind: "unary";
     input: typeof ListIssuedTokensRequestSchema;
     output: typeof ListIssuedTokensResponseSchema;
+  },
+  /**
+   * ListProviders answers the providers each pool's Orkers declare, read
+   * from each live Orker's own answer as ListOrkers reads them: per pool,
+   * each declared provider with every Orker that declares it, and the Orkers
+   * that did not answer. Needs identity.read at the deployment.
+   *
+   * @generated from rpc orkstack.v1.IdentityService.ListProviders
+   */
+  listProviders: {
+    methodKind: "unary";
+    input: typeof ListProvidersRequestSchema;
+    output: typeof ListProvidersResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_orkstack_v1_identity_service, 0);

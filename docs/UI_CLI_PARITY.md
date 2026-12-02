@@ -176,7 +176,8 @@ Lists that take filters: `ListNamespaces`, `ListOrkflows`, `ListWebhooks`,
 `ListRuns`. Child listings of one parent
 (`ListOrkflowVersions`, `ListRunArtifacts`, `ListTaskAttempts`, `ListIssuedTokens`,
 `ListRecordedResults`, whose `task_id` names one task of its run and whose
-`unapplied_only` asks what the run did with a record), the `ListOrkflowCallers` report and `ListTelemetrySinks` take no filters.
+`unapplied_only` asks what the run did with a record), the `ListOrkflowCallers` and `ListProviders` reports (one `pool` narrows the
+latter) and `ListTelemetrySinks` take no filters.
 
 ### Scoping versus filtering
 
