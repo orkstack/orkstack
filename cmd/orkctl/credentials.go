@@ -60,7 +60,7 @@ func (g *globalFlags) resolveCredentials() error {
 			"%s would carry the token in the clear", g.server)
 	}
 	if c.caFile == "" && strings.HasPrefix(g.server, "https://") {
-		c.caFile = os.Getenv(caFileEnvVar)
+		c.caFile = strings.TrimSpace(os.Getenv(caFileEnvVar))
 	}
 	if (c.clientCert == "") != (c.clientKey == "") {
 		return errors.New("--client-cert and --client-key are given together")

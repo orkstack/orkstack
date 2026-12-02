@@ -47,7 +47,7 @@ func TestRetentionController_UnmanagedReconcileShortNamesBothNumbers(t *testing.
 	if short.Current != 48*time.Hour || short.Want != 96*time.Hour {
 		t.Fatalf("error carries %s and %s, want 48h and 96h", short.Current, short.Want)
 	}
-	for _, part := range []string{"48h", "96h", "ork-main", "temporal.manage_namespace"} {
+	for _, part := range []string{"48h", "96h", "temporal.manage_namespace"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("error %q does not name %q", err, part)
 		}
@@ -158,5 +158,28 @@ func TestCheckUnmanagedInterval(t *testing.T) {
 		if err != nil && (!strings.Contains(err.Error(), "engine.cleanup.interval") || !strings.Contains(err.Error(), "temporal.manage_namespace")) {
 			t.Errorf("error %q does not name both settings", err)
 		}
+	}
+}
+
+// What a client reads names the two numbers and the setting, and no Temporal
+// object (AGENTS.md §7): the cluster command is the boot log's, through Hint.
+func TestRetentionShortError_ClientWordsNameNoTemporalObject(t *testing.T) {
+	err := &RetentionShortError{Namespace: "ork-main", Current: 48 * time.Hour, Want: 96 * time.Hour}
+	for _, banned := range []string{"temporal namespace", "temporal operator", "ork-main"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("Error() %q names %q", err.Error(), banned)
+		}
+	}
+	for _, part := range []string{"48h", "96h", "temporal.manage_namespace"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("Error() %q does not name %q", err.Error(), part)
+		}
+	}
+	if !strings.Contains(err.Hint(), "temporal operator namespace update --namespace ork-main --retention 96h") {
+		t.Errorf("Hint() %q does not give the command", err.Hint())
+	}
+	zero := &RetentionShortError{Namespace: "ork-main", Want: 96 * time.Hour}
+	if !strings.Contains(zero.Error(), "reported no retention") {
+		t.Errorf("a cluster reporting none: %q", zero.Error())
 	}
 }

@@ -129,11 +129,22 @@ type RetentionShortError struct {
 }
 
 func (e *RetentionShortError) Error() string {
-	return fmt.Sprintf("the cluster keeps closed runs of temporal namespace %q for %s, and OrkStack needs at least %s "+
+	kept := "keeps finished runs for " + retentionFlag(e.Current)
+	if e.Current <= 0 {
+		kept = "reported no retention"
+	}
+	return fmt.Sprintf("the cluster %s, and OrkStack needs at least %s "+
 		"(the maximum run retention, or an idempotency key's life when longer, plus the cleanup's retention buffer); "+
-		"temporal.manage_namespace is false, so OrkStack does not change it: have the cluster's admin set it to %s "+
-		"(on a self-hosted cluster: temporal operator namespace update --namespace %s --retention %s)",
-		e.Namespace, retentionFlag(e.Current), retentionFlag(e.Want), retentionFlag(e.Want), e.Namespace, retentionFlag(e.Want))
+		"temporal.manage_namespace is false, so OrkStack does not change it: have the cluster's admin raise it to %s, "+
+		"or lower the maximum run retention",
+		kept, retentionFlag(e.Want), retentionFlag(e.Want))
+}
+
+// Hint is the cluster command that sets the retention, for the engine's own
+// log and never a client: it names the Temporal namespace.
+func (e *RetentionShortError) Hint() string {
+	return fmt.Sprintf("on a self-hosted cluster: temporal operator namespace update --namespace %s --retention %s",
+		e.Namespace, retentionFlag(e.Want))
 }
 
 func (c *RetentionController) short(current, want time.Duration) error {
@@ -530,9 +541,9 @@ func (c *RetentionController) SetMax(ctx context.Context, max time.Duration) (*o
 	policy := &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(max)}
 	if c.unmanaged {
 		// The cluster's retention is not this engine's to raise: a maximum it
-		// could not hold is refused before anything is stored. Lowering needs
-		// no check, but the read is cheap and a short cluster is said either
-		// way.
+		// could not hold is refused before anything is stored, raised or
+		// lowered, since a lower maximum the cluster still cannot hold is no
+		// safer to store.
 		cluster, err := c.ClusterRetention(ctx)
 		if err != nil {
 			return nil, err

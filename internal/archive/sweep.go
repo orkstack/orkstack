@@ -309,7 +309,6 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 		}
 	}
 	retention, retentionErr := s.clusterRetention(ctx)
-	var oldest time.Time
 	s.mu.Lock()
 	if retention > 0 {
 		s.retention = retention
@@ -334,9 +333,6 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 				return err
 			}
 			result.Examined++
-			if oldest.IsZero() || closedAt.Before(oldest) {
-				oldest = closedAt
-			}
 			if storeErr != nil {
 				risk(runID, closedAt)
 				return nil
@@ -373,8 +369,16 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 		note(fmt.Errorf("archive sweep: list finished runs: %w", walkErr))
 	}
 	s.reportRisk(&result, atRisk, retention)
-	if s.need != nil {
-		check := s.checkRetention(ctx, retention, retentionErr, result.Examined, oldest)
+	// A stopping engine makes no check: its reads fail for the shutdown, not
+	// for the cluster. Clean below stays what the artifact GC reads (every
+	// run confirmed archived); a retention that is not confirmed is said by
+	// the check itself.
+	if s.need != nil && ctx.Err() == nil {
+		var oldest time.Time
+		if len(atRisk) > 0 {
+			oldest = atRisk[0].closedAt
+		}
+		check := s.checkRetention(ctx, retention, retentionErr, result.Unconfirmed, oldest, result.ListFailed)
 		result.RetentionCheck = &check
 	}
 	if ctx.Err() == nil {

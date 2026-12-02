@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orkstack/orkstack/internal/tlsfiles"
@@ -112,14 +114,27 @@ func NewListenerTLS(s ListenerTLSSettings, o tlsfiles.Options) (*ListenerTLS, er
 	if err != nil {
 		return nil, err
 	}
-	// The standard library reads ClientCAs once per configuration, so each
-	// handshake gets one built from the file's current roots.
+	// The standard library reads ClientCAs once per configuration, so a
+	// handshake gets the configuration built for the file's current roots:
+	// one per adopted pool, kept until the roots change, so session
+	// resumption works across handshakes that share it.
+	var (
+		mu      sync.Mutex
+		forPool *x509.CertPool
+		cached  *tls.Config
+	)
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
-		cfg := base.Clone()
-		cfg.GetConfigForClient = nil
-		cfg.ClientAuth = tls.VerifyClientCertIfGiven
-		cfg.ClientCAs = roots.Current().Pool
-		return cfg, nil
+		pool := roots.Current().Pool
+		mu.Lock()
+		defer mu.Unlock()
+		if cached == nil || pool != forPool {
+			cfg := base.Clone()
+			cfg.GetConfigForClient = nil
+			cfg.ClientAuth = tls.VerifyClientCertIfGiven
+			cfg.ClientCAs = pool
+			cached, forPool = cfg, pool
+		}
+		return cached, nil
 	}
 	l.looks = append(l.looks, func() { roots.Current() })
 	return l, nil

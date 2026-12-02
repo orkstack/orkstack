@@ -235,7 +235,13 @@ type retentionPolicyMessage interface {
 
 // renderRetentionPolicy prints the deployment's maximum run retention read or
 // the value a write just confirmed, in the same table style as `admin info`.
+//
+// A read carries the engine's warning about the cluster's retention, when
+// there is one; it leads, because an operator must act on it.
 func renderRetentionPolicy(out io.Writer, resp retentionPolicyMessage) error {
+	if w, ok := resp.(interface{ GetClusterRetentionWarning() string }); ok && w.GetClusterRetentionWarning() != "" {
+		fmt.Fprintf(out, "WARNING: %s\n\n", w.GetClusterRetentionWarning())
+	}
 	table := newTable(out)
 	fmt.Fprintf(table, "maximum run retention:\t%s\n", resp.GetPolicy().GetMaxRunRetention().AsDuration())
 	if resp.GetNamespaceRetentionEnforced() {

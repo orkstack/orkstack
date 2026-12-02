@@ -29,7 +29,9 @@ func (s sweepObserver) ObserveSweep(ctx context.Context, r archivecleanup.SweepR
 	var short float64
 	if c := r.RetentionCheck; c != nil {
 		outcome = c.Outcome
-		if c.Outcome == archivecleanup.RetentionShort {
+		if c.Outcome == archivecleanup.RetentionShort || c.ShortBefore {
+			// A failed check after a short one keeps the shortfall: an
+			// unreadable cluster never reads as a healthy one.
 			short = (c.Needed - c.Found).Seconds()
 		}
 	}

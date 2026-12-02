@@ -4239,12 +4239,18 @@ compares the cluster's retention with what the maximum run retention needs.
 |---|---|
 | `confirmed` | nothing more |
 | `short` | logged at error with both numbers, the finished runs at risk and when the first of them is deleted; `orkctl admin retention get` and the Admin page's Maximum run retention say so until it clears |
-| `failed` | the retention or the stored maximum could not be read: counted, never read as a pass. After three in a row it is logged at error, and the Admin page says since when the cluster's retention has not been confirmed |
+| `failed` | the retention or the stored maximum could not be read, or the cluster reported none: counted, never read as a pass. After a `short` check it keeps that warning, and adds that it could not be checked again; otherwise, after three in a row it is logged at error, and the Admin page says since when the cluster's retention has not been confirmed and why |
+
+A check older than three cleanup intervals is not read as current: the
+Admin page then says since when the retention has not been checked, as a
+stalled sweep checks nothing. A pass the engine's shutdown interrupts makes
+no check. The finished runs at risk are those a pass could not confirm have
+an archive; a run with one is kept by the archive.
 
 | Metric | Labels | What it counts |
 |---|---|---|
 | `ork.temporal.retention_check` | `outcome` | each pass's check: `confirmed`, `short` or `failed` |
-| `ork.temporal.retention_short` | | seconds the cluster's retention is short of what is needed at the last check; 0 when it is not |
+| `ork.temporal.retention_short` | | seconds the cluster's retention is short of what is needed at the last check; 0 when it is not. A failed check after a short one keeps the shortfall |
 
 ### The API listener's TLS
 
@@ -4263,8 +4269,12 @@ certificate, a client CA needs a certificate, a refusal names the setting
 and never a file's content, and the minimum is TLS 1.2. Files are re-read
 on change and once a minute, as there, and counted on the same metrics,
 `ork.file` being `engine.tls.cert_file` or `engine.tls.client_ca_file`. A
-changed client CA takes effect at the next handshake. Health checks stay on
-the admin listener, which does not serve TLS.
+changed client CA takes effect at the next handshake: a connection already
+open keeps the certificate it was opened with until it closes, so a
+revocation by replacing the CA file takes effect as clients reconnect. A
+client CA only decides which client certificates may be presented: a
+verified certificate does not yet authenticate a caller (AUTHENTICATION.md).
+Health checks stay on the admin listener, which does not serve TLS.
 
 `orkctl` reaches an engine serving TLS with an `https://` server, verified
 against the system's roots or `--ca-file` (`ORK_CA_FILE`), and presents a

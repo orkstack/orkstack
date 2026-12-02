@@ -523,7 +523,7 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 		return nil, err
 	}
 	retentionShort, err := meter.Float64Gauge(RetentionShortMetric,
-		metric.WithDescription("Seconds the cluster's retention is short of what OrkStack needs, at the last check; 0 when it is not."),
+		metric.WithDescription("Seconds the cluster's retention is short of what OrkStack needs, at the last check; 0 when it is not. A failed check after a short one keeps the shortfall."),
 		metric.WithUnit("s"))
 	if err != nil {
 		return nil, err

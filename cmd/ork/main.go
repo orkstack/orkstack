@@ -1660,6 +1660,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err != nil {
 		// Fail closed: an engine that cannot establish the ceiling must not
 		// start deleting run history under one it never confirmed.
+		var short *archivecleanup.RetentionShortError
+		if errors.As(err, &short) {
+			return fmt.Errorf("establish retention policy: %w (%s)", err, short.Hint())
+		}
 		return fmt.Errorf("establish retention policy: %w", err)
 	}
 	// The image supply-chain floor (docs/DEPLOY.md "Image supply-chain policy"): one settings
@@ -2261,7 +2265,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			if !ok {
 				return ""
 			}
-			return check.Warning()
+			interval := cfg.cleanup.Interval
+			if interval <= 0 {
+				interval = archivecleanup.DefaultCleanupInterval
+			}
+			return check.WarningAt(time.Now(), interval)
 		},
 		ArtifactReclaim:               artifactReclaim,
 		RestoreReconciler:             restoreReconciler,
