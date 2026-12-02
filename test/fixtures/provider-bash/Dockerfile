@@ -9,4 +9,4 @@ USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/entry.sh"]
 LABEL org.orkstack.service.contract='1'
 LABEL org.orkstack.service.profile='provider/1'
-LABEL org.orkstack.service.interface='{"schemaVersion":1,"profile":"provider","with":{"lifetimeSeconds":{"type":"number","default":3600},"mode":{"type":"string"},"secrets":{"type":"object"}},"provider":{"secrets":true,"credentials":true,"renew":true,"close":true}}'
+LABEL org.orkstack.service.interface='{"schemaVersion":1,"profile":"provider","with":{"lifetimeSeconds":{"type":"number","default":3600},"mode":{"type":"string"},"reach":{"type":"array"},"secrets":{"type":"object"}},"provider":{"secrets":true,"credentials":true,"renew":true,"close":true}}'

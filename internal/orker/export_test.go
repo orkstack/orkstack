@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/orkstack/orkstack/internal/orker/servicehost"
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"math"
 	"os"
 	"strconv"
@@ -319,4 +321,29 @@ func OpenStateMount(ctx context.Context, rt *DockerRuntime, orkerID string, byte
 		return nil, err
 	}
 	return m, nil
+}
+
+// ImageProviderHost is an Orker that runs provider images, for the
+// runtime's integration tests: its runner, bound to rt, keeping its files
+// in storage, fit to host as a clean reach probe would leave it.
+type ImageProviderHost struct{ a *Activities }
+
+// NewImageProviderHost is an Orker named orkerID on rt.
+func NewImageProviderHost(t *testing.T, rt *DockerRuntime, orkerID, storage string) *ImageProviderHost {
+	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: t.TempDir(), OrkerID: orkerID})
+	a.services.setStorage(storage)
+	a.services.setAnswerFS(true)
+	a.services.setProbe(servicehost.ProbeResult{Ran: true, Fitness: servicehost.Fitness{Fit: true}}, time.Now())
+	return &ImageProviderHost{a: a}
+}
+
+// BindProviders binds each provider image to this host's runner.
+func (h *ImageProviderHost) BindProviders(ps ...*image.Provider) error {
+	r := newImageRunner(h.a, "proof")
+	for _, p := range ps {
+		if err := p.Bind(r, 30*time.Second); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -1,0 +1,322 @@
+//go:build integration
+
+package orker_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/orkstack/orkstack/internal/orker"
+	"github.com/orkstack/orkstack/internal/orker/servicehost"
+	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/internal/provider/image"
+	"github.com/orkstack/orkstack/internal/testsupport/localcatalog"
+	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/internal/testsupport/proof"
+)
+
+// providerFixture builds test/fixtures/provider-bash, pushes it under a tag
+// of this process's own and returns it by digest, as a declaration names it.
+func providerFixture(ctx context.Context, t *testing.T, owner string) string {
+	t.Helper()
+	registry := localcatalog.Registry()
+	cli := containerCLI(t)
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	must.OK(t, err)
+	dir := filepath.Join(root, "test", "fixtures", "provider-bash")
+	tag := fmt.Sprintf("%s/orkstack-test/provider-bash:%s", registry, owner)
+	for _, args := range [][]string{{"build", "-q", "-t", tag, dir}, {"push", "-q", tag}} {
+		if out, err := exec.CommandContext(ctx, cli, args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %s: %v\n%s", cli, strings.Join(args, " "), err, out)
+		}
+	}
+	t.Cleanup(func() { _ = exec.Command(cli, "rmi", "-f", tag).Run() })
+	out, err := exec.CommandContext(ctx, cli, "inspect", "--format", "{{index .RepoDigests 0}}", tag).CombinedOutput()
+	must.OKf(t, err, "the fixture's digest: %s", out)
+	return strings.TrimSpace(string(out))
+}
+
+// declareFixture declares the fixture as provider "fixture", with with: as
+// given, in YAML block style.
+func declareFixture(t *testing.T, uses, network, with string) *image.Provider {
+	t.Helper()
+	doc := "providers:\n  fixture:\n    type: image\n    uses: " + uses + "\n    audience: fixture\n    network: " + network + "\n    timeout: 20s\n"
+	if with != "" {
+		doc += "    with:\n"
+		for _, line := range strings.Split(strings.TrimRight(with, "\n"), "\n") {
+			doc += "      " + line + "\n"
+		}
+	}
+	set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
+	must.OKf(t, err, "declare the fixture")
+	p, _ := set.ByName("fixture")
+	return p.(*image.Provider)
+}
+
+// fixtureToken is a token for the fixture: it reads only the subject from
+// the payload, as the Bash fixture of the contract does.
+func fixtureToken(subject string) provider.TokenSource {
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"` + subject + `"}`))
+	return func(context.Context) (string, time.Duration, error) { return "e30." + payload + ".sig", time.Hour, nil }
+}
+
+// traceLog is an attempt's log for the fixture's sessions.
+type traceLog struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *traceLog) attempt() image.AttemptLog {
+	return image.AttemptLog{
+		Trace: func(_ context.Context, line string) error {
+			l.mu.Lock()
+			l.lines = append(l.lines, line)
+			l.mu.Unlock()
+			return nil
+		},
+		Mask:     func(s string) string { return s },
+		IsSecret: func(string) bool { return false },
+	}
+}
+
+// leftBehind lists what carries the Orker's label: containers, volumes and
+// networks.
+func leftBehind(ctx context.Context, t *testing.T, owner string) []string {
+	t.Helper()
+	cli := containerCLI(t)
+	var out []string
+	for _, args := range [][]string{
+		{"ps", "-a", "-q", "--filter", "label=ork.orker=" + owner},
+		{"volume", "ls", "-q", "--filter", "label=ork.orker=" + owner},
+		{"network", "ls", "-q", "--filter", "label=ork.orker=" + owner},
+	} {
+		b, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
+		must.OKf(t, err, "%s %s: %s", cli, strings.Join(args, " "), b)
+		for _, f := range strings.Fields(string(b)) {
+			out = append(out, args[0]+" "+f)
+		}
+	}
+	return out
+}
+
+// fixtureHost binds providers to an Orker named owner, and checks, when the
+// test ends, that nothing of that Orker's is left.
+func fixtureHost(ctx context.Context, t *testing.T, owner string, providers ...*image.Provider) {
+	t.Helper()
+	rt := orker.NewDockerRuntime()
+	_, err := rt.Pull(ctx, orker.BindProbeImage)
+	must.OKf(t, err, "pull %s", orker.BindProbeImage)
+	host := orker.NewImageProviderHost(t, rt, owner, t.TempDir())
+	must.OKf(t, host.BindProviders(providers...), "bind the fixture")
+	t.Cleanup(func() {
+		if left := leftBehind(context.WithoutCancel(ctx), t, owner); len(left) != 0 {
+			t.Errorf("left behind: %v", left)
+		}
+	})
+}
+
+// TestIntegration_ProviderImage_AnswerThroughHolder: the Bash fixture answers
+// and exits within milliseconds, and its answer is read all the same, through
+// the answer volume's holder (D1a): a secret, a credential, its renew with
+// the session's state, and a close, after which nothing of the Orker's is
+// left. The old path is what fails: the same fixture's answer, written to a
+// tmpfs of its own container, cannot be opened through that container's root
+// once it has exited.
+func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
+	requireDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	owner := proof.OrkerID("pvdanswer")
+	uses := providerFixture(ctx, t, owner)
+	p := declareFixture(t, uses, image.NetworkNone, "secrets:\n  payments-app:\n    db: the-db-password\nlifetimeSeconds: 600\n")
+	fixtureHost(ctx, t, owner, p)
+
+	log := &traceLog{}
+	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcprovider", TaskID: "migrate", Attempt: 1}
+	s, err := p.Login(image.WithAttempt(ctx, log.attempt()), "payments-app", who, fixtureToken("payments-app"))
+	must.OKf(t, err, "log in to the fixture")
+	secret, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "db"})
+	must.OK(t, err)
+	v, err := s.Secret(ctx, secret)
+	must.OKf(t, err, "read a secret")
+	if string(v.Bytes) != "the-db-password" {
+		t.Fatalf("the secret read %q", v.Bytes)
+	}
+	cred, err := p.Parse(provider.Ref{Kind: provider.KindCredential, Locator: "db/rw", Name: "db"})
+	must.OK(t, err)
+	b, err := s.Credential(ctx, cred)
+	must.OKf(t, err, "issue a credential")
+	if len(b.Files["password"]) == 0 || string(b.Files["namespace"]) != "payments" || b.Lifetime != 10*time.Minute || !b.Plain["namespace"] {
+		t.Fatalf("bundle %+v", b)
+	}
+	renewed, err := s.Renew(ctx, b)
+	must.OKf(t, err, "renew it")
+	if string(renewed.Files["namespace"]) != "payments" || string(renewed.Files["password"]) == string(b.Files["password"]) {
+		t.Fatalf("the renew read the session's state as %q", renewed.Files["namespace"])
+	}
+	must.OKf(t, s.Close(ctx), "close the session")
+	joined := strings.Join(log.lines, "\n")
+	for _, want := range []string{`asking provider "fixture" for credential "db" (operation 2)`,
+		`credential "db" issued by provider "fixture", handle "fixture/1"`, `provider "fixture" closed`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the attempt's log lacks %q:\n%s", want, joined)
+		}
+	}
+
+	// The old path: the fixture's own container, with the answer on a tmpfs
+	// of its own, read through its own root after it has exited.
+	rt := orker.NewDockerRuntime()
+	dir := t.TempDir()
+	input, ask := filepath.Join(dir, "input"), filepath.Join(dir, "ask")
+	for _, d := range []string{input, filepath.Join(ask, "lanes", "0")} {
+		must.OK(t, os.MkdirAll(d, 0o755))
+	}
+	must.OK(t, os.WriteFile(filepath.Join(input, "config.json"), []byte(`{"secrets":{"payments-app":{"db":"x"}}}`), 0o644))
+	must.OK(t, os.WriteFile(filepath.Join(input, "service.json"), []byte(`{}`), 0o644))
+	token, _, _ := fixtureToken("payments-app")(ctx)
+	must.OK(t, os.WriteFile(filepath.Join(ask, "lanes", "0", "token"), []byte(token), 0o644))
+	must.OK(t, os.WriteFile(filepath.Join(ask, "lanes", "0", "request.json"), []byte(`{"schemaVersion":1,"seq":1,"op":"secret","locator":"db"}`), 0o644))
+	spec := orker.ContainerSpec{
+		Image: uses, WorkDir: "/", Network: orker.NetworkNone, CPUs: "0.5", Memory: "128Mi", PidsLimit: 64, RunAsOrker: true,
+		Mounts: []orker.Mount{{Source: input, Destination: "/orkstack/input", ReadOnly: true},
+			{Source: ask, Destination: servicehost.PathAsk, ReadOnly: true}},
+		ServiceTmpfs:   &orker.ServiceTmpfs{Path: servicehost.PathAnswer, Bytes: 1 << 20, Inodes: 64, UID: os.Getuid(), GID: os.Getgid()},
+		Labels:         map[string]string{"ork.orker": owner, "ork.task": "old-path"},
+		ReadOnlyRootfs: true, DropAllCapabilities: true, NoNewPrivileges: true, SeccompProfile: orker.SeccompBuiltin, Init: true,
+	}
+	id, err := rt.Create(ctx, spec)
+	if id != "" {
+		defer func() { _ = rt.Remove(context.WithoutCancel(ctx), id) }()
+	}
+	must.OKf(t, err, "create the fixture's own container")
+	var out bytes.Buffer
+	must.OKf(t, rt.Start(ctx, id, &out, &out), "start it")
+	status, err := rt.Wait(ctx, id)
+	must.OKf(t, err, "wait for it")
+	if status.Code != 0 {
+		t.Fatalf("the fixture exited %d (the control: it answered and ended): %s", status.Code, out.String())
+	}
+	if pid, err := rt.ContainerPid(ctx, id); err == nil && pid > 0 {
+		if dir, err := servicehost.OpenContainerAnswer(pid, servicehost.PathAnswer); err == nil {
+			_ = dir.Close()
+			t.Fatal("an exited container's answer opened through its own root; the holder would not be needed")
+		}
+	}
+	must.OKf(t, rt.Remove(ctx, id), "remove the fixture's own container")
+}
+
+// TestIntegration_ProviderImage_StatePerAttempt: two attempts of two
+// namespaces, one provider image, at once: each session's operations run in
+// containers of their own with a state mount of their own; each writes its
+// namespace there at credential and reads back only its own at renew; both
+// mounts are gone after close. (control: both renews answer.)
+func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
+	requireDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	owner := proof.OrkerID("pvdstate")
+	uses := providerFixture(ctx, t, owner)
+	p := declareFixture(t, uses, image.NetworkNone, "lifetimeSeconds: 600\n")
+	fixtureHost(ctx, t, owner, p)
+
+	cred, err := p.Parse(provider.Ref{Kind: provider.KindCredential, Name: "db"})
+	must.OK(t, err)
+	namespaces := []string{"namespace-a", "namespace-b"}
+	results := make([]string, len(namespaces))
+	errs := make([]error, len(namespaces))
+	var wg sync.WaitGroup
+	for i, ns := range namespaces {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			who := provider.Attempt{Namespace: ns, RunID: "ork-01jcstate-" + ns, TaskID: "migrate", Attempt: 1}
+			s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			defer func() {
+				if cerr := s.Close(ctx); errs[i] == nil {
+					errs[i] = cerr
+				}
+			}()
+			b, err := s.Credential(ctx, cred)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			renewed, err := s.Renew(ctx, b)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			results[i] = string(renewed.Files["namespace"])
+		}()
+	}
+	wg.Wait()
+	for i, ns := range namespaces {
+		must.OKf(t, errs[i], "the session of %s", ns)
+		if results[i] != ns {
+			t.Errorf("the session of %s read back %q", ns, results[i])
+		}
+	}
+}
+
+// TestIntegration_ProviderImage_OwnNetwork: the fixture on a network of its
+// own reaches the host's routed address, where a stand-in listens, and not a
+// container on the runtime's default network, which stands for the task's
+// own. (control: the stand-in answers in the same operation.)
+func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
+	requireDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	owner := proof.OrkerID("pvdnet")
+	cli := containerCLI(t)
+	run := func(args ...string) string {
+		out, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
+		must.OKf(t, err, "%s %s: %s", cli, strings.Join(args, " "), out)
+		return strings.TrimSpace(string(out))
+	}
+	rt := orker.NewDockerRuntime()
+	_, err := rt.Pull(ctx, orker.BindProbeImage)
+	must.OKf(t, err, "pull %s", orker.BindProbeImage)
+	// The stand-in publishes on the host's address; the canary is on the
+	// default network. Neither carries the Orker's label: they are the test's.
+	standIn := run("run", "-d", "--label", "ork.test="+owner, "-p", "0.0.0.0::8080", orker.BindProbeImage, "nc", "-lk", "-p", "8080", "-e", "true")
+	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", standIn).Run() })
+	canary := run("run", "-d", "--label", "ork.test="+owner, orker.BindProbeImage, "nc", "-lk", "-p", "8081", "-e", "true")
+	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", canary).Run() })
+	_, port, err := net.SplitHostPort(strings.Fields(run("port", standIn, "8080/tcp"))[0])
+	must.OK(t, err)
+	canaryIP := run("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", canary)
+	hostIP := hostAddress(t)
+
+	uses := providerFixture(ctx, t, owner)
+	p := declareFixture(t, uses, image.NetworkDefault, "secrets: {}\nmode: reach\nreach:\n  - "+hostIP+":"+port+"\n  - "+canaryIP+":8081\n")
+	fixtureHost(ctx, t, owner, p)
+	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcnet", TaskID: "t", Attempt: 1}
+	s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
+	must.OKf(t, err, "log in")
+	ref, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "reach"})
+	must.OK(t, err)
+	v, err := s.Secret(ctx, ref)
+	must.OKf(t, err, "ask what it reaches")
+	must.OK(t, s.Close(ctx))
+	got := string(v.Bytes)
+	if !strings.Contains(got, hostIP+":"+port+" open") {
+		t.Fatalf("the stand-in on the host's address was not reached (the control):\n%s", got)
+	}
+	if !strings.Contains(got, canaryIP+":8081 closed") {
+		t.Fatalf("a container on the default network was reached from the provider's own network:\n%s", got)
+	}
+}

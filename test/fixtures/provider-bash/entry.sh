@@ -19,6 +19,16 @@ case "$mode" in
   no-answer) exit 0 ;;
   fail) echo "the fixture fails as asked" >&2; exit 3 ;;
   bad-seq) answer '{"schemaVersion":1,"seq":2,"ok":true}'; exit 0 ;;
+  reach)
+    # What it can open from where it runs: one line a target, "open" or
+    # "closed", answered as a secret's value.
+    out=""
+    for target in $(jq -r '.reach[]' "$config"); do
+      if nc -z -w 3 "${target%:*}" "${target##*:}" 2>/dev/null; then out+="$target open"$'\n'; else out+="$target closed"$'\n'; fi
+    done
+    file file-01 "$out"
+    answer '{"schemaVersion":1,"seq":1,"ok":true,"files":[{"name":"value"}]}'
+    exit 0 ;;
 esac
 payload=$(cut -d. -f2 "$ask/token" | tr '_-' '/+')
 case $(( ${#payload} % 4 )) in 2) payload="$payload==" ;; 3) payload="$payload=" ;; esac

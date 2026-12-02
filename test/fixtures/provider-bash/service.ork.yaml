@@ -9,6 +9,8 @@ with:
     default: 3600
   mode:
     type: string
+  reach:
+    type: array
 provider:
   secrets: true
   credentials: true
