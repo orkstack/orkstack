@@ -18,6 +18,14 @@ type IndexAnswers struct {
 	Namespace, Origin, Root, Paused, Concurrency, ResultsRecorded bool
 }
 
+// IndexOptions say which features that need an index are on: the index
+// such a feature needs is required, not warned about.
+type IndexOptions struct {
+	// PayloadEncryption is payload_encryption.enabled: the engine refuses to
+	// start without SearchAttrOrkflowPayloadEngineKey.
+	PayloadEncryption bool
+}
+
 // Limits reports that a concurrency limit can be held: it is kept by its own
 // attributes and its namespace's.
 func (a IndexAnswers) Limits() bool { return a.Namespace && a.Concurrency }
@@ -25,7 +33,7 @@ func (a IndexAnswers) Limits() bool { return a.Namespace && a.Concurrency }
 // EnsureSearchAttributes registers every index a deployment uses, as each
 // engine's boot does, and warns of each the cluster refuses. Its error is
 // ErrNamespaceNotVisible alone.
-func EnsureSearchAttributes(ctx context.Context, temporalClient client.Client, namespace string, logger *slog.Logger) (IndexAnswers, error) {
+func EnsureSearchAttributes(ctx context.Context, temporalClient client.Client, namespace string, logger *slog.Logger, opts IndexOptions) (IndexAnswers, error) {
 	var (
 		answers IndexAnswers
 		err     error
@@ -114,6 +122,11 @@ func EnsureSearchAttributes(ctx context.Context, temporalClient client.Client, n
 		logger.Warn("visibility does not index concurrency limits",
 			"consequence", "concurrency limits cannot be held on this cluster",
 			"error", err)
+	}
+	if opts.PayloadEncryption {
+		if err := ensurePayloadEngineKeySearchAttribute(ctx, temporalClient.OperatorService(), namespace); err != nil {
+			return answers, err
+		}
 	}
 	return answers, nil
 }

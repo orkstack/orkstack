@@ -1329,7 +1329,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if !cfg.manageNamespace {
 		ensureIndex = task.CheckSearchAttributes
 	}
-	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger)
+	// Payload encryption's required attribute is asked for once its setting
+	// is wired (E105); until then no engine needs it.
+	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{})
 	if err != nil {
 		return err
 	}

@@ -99,22 +99,41 @@ var runIndexGroups = []runIndexGroup{
 // serves is unusable, as a refused registration leaves it today. A list the
 // cluster does not answer leaves every index unusable, warned about, and is
 // not a reason to refuse the boot.
-func CheckSearchAttributes(ctx context.Context, temporalClient client.Client, namespace string, logger *slog.Logger) (IndexAnswers, error) {
+//
+// A required attribute (IndexOptions) is the one exception: missing, of
+// another type, or not readable, it refuses the boot.
+func CheckSearchAttributes(ctx context.Context, temporalClient client.Client, namespace string, logger *slog.Logger, opts IndexOptions) (IndexAnswers, error) {
 	if namespace == "" {
 		namespace = DefaultNamespace
 	}
-	return checkSearchAttributes(ctx, temporalClient.OperatorService(), namespace, logger)
+	return checkSearchAttributesWith(ctx, temporalClient.OperatorService(), namespace, logger, opts)
 }
 
 func checkSearchAttributes(ctx context.Context, svc searchAttributeRegistrar, namespace string, logger *slog.Logger) (IndexAnswers, error) {
+	return checkSearchAttributesWith(ctx, svc, namespace, logger, IndexOptions{})
+}
+
+func checkSearchAttributesWith(ctx context.Context, svc searchAttributeRegistrar, namespace string, logger *slog.Logger, opts IndexOptions) (IndexAnswers, error) {
 	var answers IndexAnswers
 	response, err := svc.ListSearchAttributes(ctx, &operatorservice.ListSearchAttributesRequest{Namespace: namespace})
 	if err != nil {
+		if opts.PayloadEncryption {
+			return answers, requiredAttributeError(namespace, SearchAttrOrkflowPayloadEngineKey, enumspb.INDEXED_VALUE_TYPE_KEYWORD,
+				"the cluster's search attributes could not be read to confirm it: "+err.Error())
+		}
 		logger.Warn("the cluster's search attributes could not be read; every run index is treated as missing",
 			"temporal_namespace", namespace, "error", err)
 		return answers, nil
 	}
 	have := response.GetCustomAttributes()
+	if opts.PayloadEncryption {
+		want := enumspb.INDEXED_VALUE_TYPE_KEYWORD
+		if got, ok := have[SearchAttrOrkflowPayloadEngineKey]; !ok {
+			return answers, requiredAttributeError(namespace, SearchAttrOrkflowPayloadEngineKey, want, "the cluster does not have it")
+		} else if got != want {
+			return answers, requiredAttributeError(namespace, SearchAttrOrkflowPayloadEngineKey, want, "the cluster has it as "+got.String())
+		}
+	}
 	for _, group := range runIndexGroups {
 		usable := true
 		for _, name := range sortedAttributeNames(group.attrs) {

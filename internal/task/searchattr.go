@@ -325,6 +325,54 @@ func ensureRunResultsRecordedSearchAttribute(
 	})
 }
 
+// SearchAttrOrkflowPayloadEngineKey is the id of the engines' payload key a
+// sealed run's or schedule's own key is wrapped under, stamped at its start,
+// so the open runs under one key file can be counted before the file is
+// retired (E105). It is required, not warned about, where payload encryption
+// is on (IndexOptions.PayloadEncryption).
+const SearchAttrOrkflowPayloadEngineKey = "OrkflowPayloadEngineKey"
+
+// SearchKeyOrkflowPayloadEngineKey is the typed key of
+// SearchAttrOrkflowPayloadEngineKey.
+var SearchKeyOrkflowPayloadEngineKey = temporal.NewSearchAttributeKeyKeyword(SearchAttrOrkflowPayloadEngineKey)
+
+// ErrRequiredSearchAttribute is an attribute a feature that is on cannot do
+// without, which the cluster does not have and would not take: the engine
+// refuses to start.
+var ErrRequiredSearchAttribute = errors.New("a required search attribute is not usable")
+
+// payloadEngineKeyAttributes is what payload encryption needs indexed.
+var payloadEngineKeyAttributes = map[string]enumspb.IndexedValueType{
+	SearchAttrOrkflowPayloadEngineKey: enumspb.INDEXED_VALUE_TYPE_KEYWORD,
+}
+
+// requiredAttributeError names a required attribute, its type and the
+// command that creates it.
+func requiredAttributeError(namespace, name string, kind enumspb.IndexedValueType, cause string) error {
+	return fmt.Errorf("%w: %s (%s) in temporal namespace %q is required while payload encryption is on, and %s; "+
+		"create it in the cluster's own control plane (on a self-hosted cluster: "+
+		"temporal operator search-attribute create --namespace %s --name %s --type %s)",
+		ErrRequiredSearchAttribute, name, kind.String(), namespace, cause, namespace, name, kind.String())
+}
+
+// ensurePayloadEngineKeySearchAttribute registers the payload key attribute,
+// as the others are registered, and refuses when the cluster will not have
+// it: unlike them, nothing works without it.
+func ensurePayloadEngineKeySearchAttribute(ctx context.Context, svc searchAttributeRegistrar, namespace string) error {
+	usable, err := ensureSearchAttributes(ctx, svc, namespace, payloadEngineKeyAttributes)
+	if errors.Is(err, ErrNamespaceNotVisible) {
+		return err
+	}
+	if !usable {
+		cause := "the cluster would not register it"
+		if err != nil {
+			cause += ": " + err.Error()
+		}
+		return requiredAttributeError(namespace, SearchAttrOrkflowPayloadEngineKey, enumspb.INDEXED_VALUE_TYPE_KEYWORD, cause)
+	}
+	return nil
+}
+
 // The concurrency limit's attributes (E88 §9.7). OrkflowGatePhase is a
 // concurrency gate's own ("active" while it holds or queues anything,
 // "lingering" while it waits to close), so the cluster counts a namespace's
