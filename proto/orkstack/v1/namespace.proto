@@ -328,6 +328,10 @@ message NamespaceIdentity {
   // first need, never by a read. Opaque: nothing parses it, and no request
   // takes it where it takes a name. Output only.
   string namespace_id = 6;
+  // attempts_extra_max is the deployment's bound on attempts_extra (its
+  // identity.attempts.max_extra setting), answered with the namespace's own
+  // allowance. Output only.
+  int32 attempts_extra_max = 8;
 }
 
 // Grant is a principal a namespace's tasks may act as, through a provider,

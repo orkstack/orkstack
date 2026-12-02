@@ -251,3 +251,47 @@ func TestDeleteNamespace_ARefusedDeleteKeepsThePolicy(t *testing.T) {
 		t.Fatalf("the policy after a refused delete = %+v, %v, %v", p, ok, err)
 	}
 }
+
+// TestNamespaceIdentity_AnswersTheDeploymentsBound: every answer that
+// carries a namespace's identity says the deployment's bound on
+// attempts_extra beside the namespace's own allowance, one that sets none
+// included.
+func TestNamespaceIdentity_AnswersTheDeploymentsBound(t *testing.T) {
+	ctx := context.Background()
+	two := int32(2)
+	for _, tc := range []struct {
+		name      string
+		own       *int32
+		wantOwn   *int32
+		wantBound int32
+	}{
+		{"a namespace with no allowance of its own", nil, nil, 4},
+		{"a namespace with an allowance of its own", &two, &two, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := policyService(t)
+			check := func(where string, id *orkstackv1.NamespaceIdentity, wantOwn *int32) {
+				t.Helper()
+				if id == nil {
+					t.Fatalf("%s: the answer carries no identity", where)
+				}
+				if id.GetAttemptsExtraMax() != tc.wantBound {
+					t.Errorf("%s: attempts_extra_max = %d, want %d", where, id.GetAttemptsExtraMax(), tc.wantBound)
+				}
+				if (id.AttemptsExtra == nil) != (wantOwn == nil) || (wantOwn != nil && *id.AttemptsExtra != *wantOwn) {
+					t.Errorf("%s: attempts_extra = %v, want %v", where, id.AttemptsExtra, wantOwn)
+				}
+			}
+			check("GetNamespace before any write", getNS(t, s, "payments").GetIdentity(), nil)
+			if tc.own != nil {
+				next := withPolicy(getNS(t, s, "payments"), func(id *orkstackv1.NamespaceIdentity) { id.AttemptsExtra = tc.own })
+				got, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				check("UpdateNamespace", got.Msg.GetNamespace().GetIdentity(), tc.wantOwn)
+				check("GetNamespace", getNS(t, s, "payments").GetIdentity(), tc.wantOwn)
+			}
+		})
+	}
+}

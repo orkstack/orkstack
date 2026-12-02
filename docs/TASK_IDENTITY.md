@@ -327,7 +327,9 @@ principal there, the Orkflows that may use it, whether only a current
 version may, and the kinds of start it serves), `identities_current_only`,
 and `attempts_extra`, how many attempts past a task's own retries may hold
 its identity, at most the deployment's `identity.attempts.max_extra`. The
-API shows it as `Namespace.identity`, beside the namespace's id. It is kept
+API shows it as `Namespace.identity`, beside the namespace's id and, as
+`attempts_extra_max`, the deployment's bound on `attempts_extra`, whether or not
+the namespace sets one. It is kept
 beside the id, never in the namespace document, and belongs to that
 incarnation of the namespace: deleting the namespace removes it first, and
 a namespace made again under the name starts with none.

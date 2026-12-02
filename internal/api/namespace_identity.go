@@ -76,8 +76,10 @@ func samePolicy(a, b artifacts.NamespacePolicy) bool {
 }
 
 // fillPolicy sets the policy into ns's identity field; the store's
-// generation is its revision and its etag.
-func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy) {
+// generation is its revision and its etag. attemptsExtraMax is the
+// deployment's bound on attempts_extra, answered beside the namespace's own
+// allowance.
+func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy, attemptsExtraMax int) {
 	if ns.Identity == nil {
 		ns.Identity = &orkstackv1.NamespaceIdentity{}
 	}
@@ -93,6 +95,7 @@ func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy) {
 	}
 	id.IdentitiesCurrentOnly = p.IdentitiesCurrentOnly
 	id.AttemptsExtra = p.AttemptsExtra
+	id.AttemptsExtraMax = int32(attemptsExtraMax)
 	id.Revision = p.Generation
 	id.Etag = ""
 	if p.Generation > 0 {
@@ -182,7 +185,7 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 		return nil, false, connect.NewError(connect.CodeUnavailable, fmt.Errorf("write namespace %q's identity policy: %w", stored.GetName(), err))
 	}
 	out := proto.Clone(stored).(*orkstackv1.Namespace)
-	fillPolicy(out, written)
+	fillPolicy(out, written, s.identityAttemptsMaxExtra)
 	return out, true, nil
 }
 

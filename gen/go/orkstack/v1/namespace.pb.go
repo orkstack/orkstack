@@ -657,9 +657,13 @@ type NamespaceIdentity struct {
 	// is always `ns_default`. Empty when none was made yet: one is made on
 	// first need, never by a read. Opaque: nothing parses it, and no request
 	// takes it where it takes a name. Output only.
-	NamespaceId   string `protobuf:"bytes,6,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NamespaceId string `protobuf:"bytes,6,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	// attempts_extra_max is the deployment's bound on attempts_extra (its
+	// identity.attempts.max_extra setting), answered with the namespace's own
+	// allowance. Output only.
+	AttemptsExtraMax int32 `protobuf:"varint,8,opt,name=attempts_extra_max,json=attemptsExtraMax,proto3" json:"attempts_extra_max,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NamespaceIdentity) Reset() {
@@ -739,6 +743,13 @@ func (x *NamespaceIdentity) GetNamespaceId() string {
 		return x.NamespaceId
 	}
 	return ""
+}
+
+func (x *NamespaceIdentity) GetAttemptsExtraMax() int32 {
+	if x != nil {
+		return x.AttemptsExtraMax
+	}
+	return 0
 }
 
 // Grant is a principal a namespace's tasks may act as, through a provider,
@@ -874,7 +885,7 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\n" +
 	"is_default\x18\x04 \x01(\bR\tisDefault\x127\n" +
 	"\tlast_seen\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12-\n" +
-	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\x8e\x03\n" +
+	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\xbc\x03\n" +
 	"\x11NamespaceIdentity\x12\x1c\n" +
 	"\taudiences\x18\x01 \x03(\tR\taudiences\x12B\n" +
 	"\x06grants\x18\x02 \x03(\v2*.orkstack.v1.NamespaceIdentity.GrantsEntryR\x06grants\x126\n" +
@@ -882,7 +893,8 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\x04etag\x18\x04 \x01(\tR\x04etag\x12\x1a\n" +
 	"\brevision\x18\x05 \x01(\x03R\brevision\x12*\n" +
 	"\x0eattempts_extra\x18\a \x01(\x05H\x00R\rattemptsExtra\x88\x01\x01\x12!\n" +
-	"\fnamespace_id\x18\x06 \x01(\tR\vnamespaceId\x1aM\n" +
+	"\fnamespace_id\x18\x06 \x01(\tR\vnamespaceId\x12,\n" +
+	"\x12attempts_extra_max\x18\b \x01(\x05R\x10attemptsExtraMax\x1aM\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.orkstack.v1.GrantR\x05value:\x028\x01B\x11\n" +

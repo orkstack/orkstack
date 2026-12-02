@@ -3739,6 +3739,7 @@ nothing else (docs/TASK_IDENTITY.md).
 | `revision` | `int64` | revision counts the policy's changes: each change writes an immutable revision. Output only. |
 | `attempts_extra` | optional `int32` | attempts_extra is how many attempts past a task's own retries may hold its identity, inside the deployment's identity.attempts.max_extra. Unset takes the deployment's identity.attempts.extra. |
 | `namespace_id` | `string` | namespace_id is the namespace's immutable id: a namespace deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). `default` is always `ns_default`. Empty when none was made yet: one is made on first need, never by a read. Opaque: nothing parses it, and no request takes it where it takes a name. Output only. |
+| `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only. |
 
 ### OfferMessageRequest
 
