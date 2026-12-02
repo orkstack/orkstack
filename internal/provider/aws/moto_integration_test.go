@@ -431,3 +431,17 @@ func iam(t *testing.T, m *mototest.Moto, action string, params ...string) {
 		t.Fatalf("iam %s: %s: %s", action, resp.Status, body)
 	}
 }
+
+// TestIntegration_AWSCredentialIsReported: a role's session AWS issued through
+// the engine is what the attempt's record names: its provider, type and
+// grant, issued once, and nothing of the keys.
+func TestIntegration_AWSCredentialIsReported(t *testing.T) {
+	moto := startMoto(t)
+	seed(t, moto)
+	f := newFront(t, moto)
+	r := providertest.IssuedReport(t, declare(t, f.url), attempt, role, tokens(),
+		provider.Ref{Kind: provider.KindCredential, Name: "deploy"})
+	if r.Type != "aws" {
+		t.Errorf("type = %q, want aws", r.Type)
+	}
+}

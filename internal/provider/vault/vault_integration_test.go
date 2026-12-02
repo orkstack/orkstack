@@ -500,3 +500,16 @@ path "capped/*" { capabilities = ["read"] }`})
 		t.Errorf("a lease outlived the login that made it by more than %s", revokeWait)
 	}
 }
+
+// TestIntegration_VaultCredentialIsReported: a login Vault issued through the
+// engine is what the attempt's record names: its provider, type and grant,
+// issued once, and nothing of the token.
+func TestIntegration_VaultCredentialIsReported(t *testing.T) {
+	s := newStand(t)
+	p := s.provider()
+	r := providertest.IssuedReport(t, p, provider.Attempt{Namespace: "payments", RunID: "ork-x", TaskID: "t", Attempt: 1},
+		"app", s.token, provider.Ref{Kind: provider.KindCredential})
+	if r.Type != "vault" {
+		t.Errorf("type = %q, want vault", r.Type)
+	}
+}

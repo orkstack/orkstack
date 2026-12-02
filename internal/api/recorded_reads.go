@@ -17,10 +17,11 @@ const (
 	// recordedPerCaller is how many calls one caller has at once; the bucket
 	// beside it gives one a second.
 	recordedPerCaller = 4
-	// recordedRunReads is how many reads a minute one run's rows cost over
+	// RecordedRunReads is how many reads a minute one run's rows cost over
 	// every caller, and recordedReplicaReads how many a second this replica
 	// makes for these calls; what its cache answers costs neither.
-	recordedRunReads     = 400
+	// RecordedRunReads is exported for the tests that must exceed it.
+	RecordedRunReads     = 400
 	recordedReplicaReads = 50
 	maxRecordedRows      = 4096
 )
@@ -79,12 +80,12 @@ func (l *recordedReads) spend(run string, n int) bool {
 	lim, ok := l.runs[run]
 	if !ok {
 		if len(l.runs) >= maxRecordedRuns {
-			maps.DeleteFunc(l.runs, func(_ string, r *rate.Limiter) bool { return r.TokensAt(l.now()) >= recordedRunReads })
+			maps.DeleteFunc(l.runs, func(_ string, r *rate.Limiter) bool { return r.TokensAt(l.now()) >= RecordedRunReads })
 		}
 		if len(l.runs) >= maxRecordedRuns {
 			return false
 		}
-		lim = rate.NewLimiter(rate.Every(time.Minute/recordedRunReads), recordedRunReads)
+		lim = rate.NewLimiter(rate.Every(time.Minute/RecordedRunReads), RecordedRunReads)
 		l.runs[run] = lim
 	}
 	return lim.AllowN(l.now(), n)

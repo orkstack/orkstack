@@ -11,9 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	// The zone database is linked in, as it is into every release binary, so
-	// the labels below do not depend on what the host has installed.
-	_ "time/tzdata"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"

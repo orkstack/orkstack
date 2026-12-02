@@ -3480,6 +3480,36 @@ R3, that none is still running. A finished run's archive
 body is always full — its last snapshot is never an overlay — so it stays
 readable on any release.
 
+### Rolling back past task identity
+
+A run that uses task identity (docs/TASK_IDENTITY.md) needs an engine that
+can continue it: an engine of a release before task identity, asked to,
+fails its workflow tasks and tries again for as long as it is the only
+engine there. So `orkctl release status` counts, beside each release's runs,
+how many use task identity (`14 (2 use task identity)`), and, on a
+deployment with no release current, those that run on no release. The count
+comes from the cluster's run index, which trails the truth by seconds; where
+the cluster does not index the runs that use task identity, the status says
+they could not be counted, never 0.
+
+`orkctl release promote` and `rollback` are refused while any such run is
+open, or while how many are open cannot be counted, and an engine of the
+target release does not advertise task identity. The refusal names the
+count. Let those runs finish, or pass `--abandon-identity-runs` to go ahead:
+those runs then fail their workflow tasks until an engine that has task
+identity returns, and with none coming back, end each from the cluster:
+
+```bash
+temporal workflow terminate --workflow-id "$RUN_ID" --reason "rolled back past task identity" \
+  --namespace "$ORK_TEMPORAL_NAMESPACE" --address "$ORK_TEMPORAL_ADDRESS"
+```
+
+It is then a run terminated from outside, which OrkStack reports with its
+own reason. A ramp is never refused for this: it sends new runs only. A
+deployment that is not versioned has no `rollback`; replacing its engines by
+hand with a build before task identity strands the runs `orkctl release
+status` counts there in the same way.
+
 ### Back to unversioned workers
 
 To take a deployment out of versioned routing altogether — an escape hatch,

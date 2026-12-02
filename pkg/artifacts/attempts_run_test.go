@@ -3,6 +3,7 @@ package artifacts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestReadRunAttempts_OneListingAnswersEveryScopeLikeListAttempts(t *testing.
 				}
 			}
 			counting := &countingRunReader{RunAttemptReader: store}
-			grouped, err := ReadRunAttempts(ctx, counting, run, 8)
+			grouped, err := ReadRunAttempts(ctx, counting, run, nil, 8)
 			if err != nil {
 				t.Fatalf("ReadRunAttempts: %v", err)
 			}
@@ -125,7 +126,7 @@ func TestReadRunAttempts_AGoneRecordIsMissingAndAnErrorFailsTheRun(t *testing.T)
 		}
 	}
 	gone := AttemptRef{RunID: run, TaskID: "a", Attempt: 2}
-	grouped, err := ReadRunAttempts(ctx, &countingRunReader{RunAttemptReader: store, gone: &gone}, run, 2)
+	grouped, err := ReadRunAttempts(ctx, &countingRunReader{RunAttemptReader: store, gone: &gone}, run, nil, 2)
 	if err != nil {
 		t.Fatalf("ReadRunAttempts: %v", err)
 	}
@@ -134,12 +135,42 @@ func TestReadRunAttempts_AGoneRecordIsMissingAndAnErrorFailsTheRun(t *testing.T)
 	}
 
 	failing := AttemptRef{RunID: run, TaskID: "b", Attempt: 1}
-	if _, err := ReadRunAttempts(ctx, &countingRunReader{RunAttemptReader: store, failRef: &failing}, run, 2); err == nil {
+	if _, err := ReadRunAttempts(ctx, &countingRunReader{RunAttemptReader: store, failRef: &failing}, run, nil, 2); err == nil {
 		t.Fatal("a failed record read answered; want the error")
 	}
 
-	empty, err := ReadRunAttempts(ctx, store, "ork-6-9", 0)
+	empty, err := ReadRunAttempts(ctx, store, "ork-6-9", nil, 0)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("a run with no records = %v, %v; want empty and no error", empty, err)
+	}
+}
+
+// TestReadRunAttempts_ReadsOnlyTheRunsScopes: records under task ids or items
+// the run does not have are a store writer's, and none of them is read, nor
+// more than AttemptRecordsPerScopeMax of a scope the run has.
+func TestReadRunAttempts_ReadsOnlyTheRunsScopes(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryAttemptStore()
+	for n := int32(1); n <= AttemptRecordsPerScopeMax+4; n++ {
+		if err := store.PutAttempt(ctx, sampleAttempt("ork-7", "real", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 50 {
+		if err := store.PutAttempt(ctx, sampleAttempt("ork-7", fmt.Sprintf("invented-%d", i), 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counting := &countingRunReader{RunAttemptReader: store}
+	grouped, err := ReadRunAttempts(ctx, counting, "ork-7", map[AttemptScope]bool{{TaskID: "real", Item: NoItem}: true}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := counting.reads.Load(); n != AttemptRecordsPerScopeMax {
+		t.Fatalf("%d reads, want %d", n, AttemptRecordsPerScopeMax)
+	}
+	real := grouped[AttemptScope{TaskID: "real", Item: NoItem}]
+	if len(grouped) != 1 || len(real) != AttemptRecordsPerScopeMax+1 || AttemptRecordProblem(real[len(real)-1]) != ReasonAttemptRecordsOverLimit {
+		t.Fatalf("%d scopes, %d records of the real one", len(grouped), len(real))
 	}
 }

@@ -211,6 +211,10 @@ func sortedNames(files map[string][]byte) []string {
 	return names
 }
 
+// RemoveTree removes path, a credentials root or anything under one,
+// whatever modes its version directories were left with.
+func RemoveTree(path string) error { return removeTree(path) }
+
 // removeTree removes path whatever its modes: each directory is made
 // writable before its entries are removed. Symlinks are removed, never
 // followed.

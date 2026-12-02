@@ -453,6 +453,14 @@ func (m *UsageMeter) measureRun(ctx context.Context, entry artifacts.RunIndexEnt
 	if err != nil {
 		return engine.UsageRun{}, false, fmt.Errorf("list the attempt records of run %q: %w", entry.RunID, err)
 	}
+	// Only the tasks and items the run dispatched are read, and at most
+	// AttemptRecordsPerScopeMax of each; a key under the run that names
+	// another scope, or one past the cap, is a store writer's.
+	scopes := make(map[artifacts.AttemptScope]bool, len(facts.tasks))
+	for _, task := range facts.tasks {
+		scopes[artifacts.AttemptScope{TaskID: task.GetTaskId(), Item: artifacts.ItemOf(task.Item)}] = true
+	}
+	refs, _ = artifacts.LimitAttemptRefs(artifacts.OfScopes(refs, scopes))
 	usage := engine.UsageRun{RunID: entry.RunID, CreatedAt: entry.Time, Orkflow: facts.orkflow}
 	if facts.hasUsage && facts.keys == digestRefs(refs) {
 		usage.Tasks = append([]engine.UsageTask(nil), facts.usage...)

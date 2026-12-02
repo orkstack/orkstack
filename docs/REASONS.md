@@ -487,9 +487,19 @@ These are refusals of an Orkflow document. They come from validate and create, w
 |---|---|---|---|
 | `ARTIFACT_RECLAIMED` | — | An artifact download, a provenance read or `orkctl task run --from-run` asked for an object that the artifact GC deleted after the run that produced it was retired, so only its recorded digest remains. It answers `FailedPrecondition`. An object missing for any other reason still answers `NotFound` ([STORAGE.md](./STORAGE.md#the-artifact-gc), "The artifact GC"). | Nothing can bring the bytes back. Run the producing task again, or supply the bytes yourself (`orkctl task run --artifact`). To keep runs' bytes longer, raise the namespace's run retention. |
 
+## Reads of attempt records
+
+A task's attempt records are read within bounds, and a record a read does not serve stands in its place as a placeholder whose error carries one of these reasons. The placeholder names its attempt and says nothing of how the attempt ended; the task's other records are read as usual ([STORAGE.md](./STORAGE.md#invariants-the-layout-carries), "A record is read within bounds").
+
+| Reason | Category | Meaning | What to do |
+|---|---|---|---|
+| `ATTEMPT_RECORD_OVER_BOUND` | — | The stored record is more than 64 KiB, or holds more credentials, identities, profiles, pinned contracts or units than create accepts, or a string longer than create accepts for its field (1 KiB where create sets no bound). The message names the bound and quotes nothing of the record. | An honest Orker never writes such a record: find what holds an Orker's storage credential and wrote it. The attempt's logs are unaffected. |
+| `ATTEMPT_RECORD_UNREADABLE` | — | The stored record does not decode as an attempt record, names another run, task, item or attempt than the one it is stored as, or carries one of these two reasons itself, which only a read gives. The message quotes nothing of it; the engine logs the record's key. | Find what wrote the record. The attempt's logs are unaffected. |
+| `ATTEMPT_RECORDS_OVER_LIMIT` | — | More than 256 records are stored for one task or item. The first past that stands for the rest, which are not read; attempts with no record are laid out only up to the run's own attempt count plus 16. | No task has that many attempts: find what holds an Orker's storage credential and wrote them. |
+
 ## Evidence bundles
 
-A member of an evidence bundle that is reclaimed, unrecorded, rejected or withheld carries one of seven lowercase tokens as its `reason`. `orkctl run evidence verify` reports each one as a finding, not a failure, and exits 0 for it ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#verify), "verify").
+A member of an evidence bundle that is reclaimed, unrecorded, rejected or withheld carries one of ten lowercase tokens as its `reason`. `orkctl run evidence verify` reports each one as a finding, not a failure, and exits 0 for it ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#verify), "verify").
 
 | Reason | Category | Meaning | What to do |
 |---|---|---|---|
@@ -500,6 +510,9 @@ A member of an evidence bundle that is reclaimed, unrecorded, rejected or withhe
 | `object_missing` | — | The object was removed from the store by a lifecycle rule or by cleanup. Its recorded digest is preserved ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the object as reclaimed. If the object should have been kept, check the bucket's lifecycle rules. |
 | `artifact_reclaimed` | — | The artifact GC deleted the object after its run was retired. Its recorded digest is preserved ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the object as reclaimed. Nothing to repair in the bundle. |
 | `attempt_record_missing` | — | No attempt record exists, because the Orker died before filing one or cleanup reclaimed it ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the attempt as unrecorded. The other attempts' records and logs are unaffected. |
+| `attempt_record_over_bound` | — | The store holds a record for the attempt that is over the bounds a read holds it to (`ATTEMPT_RECORD_OVER_BOUND`). The bundle carries no bytes for it ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the attempt as rejected. Find what wrote the record: an honest Orker never writes one over its bounds. |
+| `attempt_record_unreadable` | — | The store holds a record for the attempt that does not decode (`ATTEMPT_RECORD_UNREADABLE`). The bundle carries no bytes for it ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the attempt as rejected. Find what wrote the record. |
+| `attempt_records_over_limit` | — | The store holds more records for the task than a read takes (`ATTEMPT_RECORDS_OVER_LIMIT`). This member stands for the first not read; no later one is read or copied ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md#reason-tokens), "Reason tokens"). | `verify` lists the attempt as rejected. Find what wrote the records: no task has that many attempts. |
 
 ## Webhooks
 

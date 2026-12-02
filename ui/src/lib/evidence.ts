@@ -110,7 +110,12 @@ const REASONS: Record<string, string> = {
 	ending_missing: 'the archive body of this earlier ending was removed from the store',
 	ending_damaged:
 		'an object is stored for this earlier ending, but it does not decode as an archive body of this run',
-	attempt_record_missing: 'no record: the orker died before filing one, or it was reclaimed'
+	attempt_record_missing: 'no record: the orker died before filing one, or it was reclaimed',
+	attempt_record_over_bound:
+		'the store holds a record for this attempt that is over the bounds a read holds it to; its bytes are not copied',
+	attempt_record_unreadable: 'the store holds a record for this attempt that does not decode; its bytes are not copied',
+	attempt_records_over_limit:
+		'the store holds more records for this task than a read takes; from this attempt on none is read or copied'
 };
 
 /** The documented sentence for a reason token; an unknown token is itself. */

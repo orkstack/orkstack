@@ -1269,3 +1269,123 @@ func TestEngine_AProviderThatPanicsInCloseDoesNotTakeTheOrkerDown(t *testing.T) 
 		t.Errorf("%d closes counted; the panicking close is a failed close", r.closes)
 	}
 }
+
+// TestEngine_ReportsWhatEachCredentialWasIssued: at the attempt's end the
+// engine says of each credential what it was issued, never a value: how many
+// times, when the last expires, its policy, and how its last refresh ended.
+func TestEngine_ReportsWhatEachCredentialWasIssued(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.setup()
+	got := r.engine.Report()
+	if len(got) != 1 || got[0].Name != "db" || got[0].Grant != "vault-app" || got[0].Provider != "kv" || got[0].Type != "scripted" ||
+		got[0].Issued != 1 || got[0].LastExpires.IsZero() || got[0].Refresh != "required" || got[0].LastRefresh != "" {
+		t.Fatalf("after setup: %+v", got)
+	}
+	r.tickFor(13 * time.Minute)
+	if got := r.engine.Report()[0]; got.Issued != 2 || got.LastRefresh != provider.RefreshRefreshed {
+		t.Fatalf("after a refresh: %+v", got)
+	}
+	r.p.Down()
+	r.tickFor(13 * time.Minute)
+	if got := r.engine.Report()[0]; got.Issued != 2 || got.LastRefresh != provider.RefreshRetried {
+		t.Fatalf("while the provider does not answer: %+v", got)
+	}
+	r.p.Up()
+	r.tickFor(5 * time.Minute)
+	if got := r.engine.Report()[0]; got.Issued != 3 || got.LastRefresh != provider.RefreshRefreshed {
+		t.Fatalf("once it answers again: %+v", got)
+	}
+}
+
+// TestEngine_ReportsARefreshThatFailed: a refresh the provider refuses for good
+// is reported failed, and the credential is not counted issued again.
+func TestEngine_ReportsARefreshThatFailed(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0, withPolicy(provider.RefreshBestEffort))
+	r.setup()
+	r.p.Script("credential", &provider.TokenRefused{Reason: "IDENTITY_REVOKED"})
+	r.tickFor(13 * time.Minute)
+	if got := r.engine.Report()[0]; got.Issued != 1 || got.LastRefresh != provider.RefreshFailed || got.Refresh != "best_effort" {
+		t.Fatalf("after a refusal: %+v", got)
+	}
+}
+
+// TestEngine_ReportsTheEndsOfARefresh: a refresh in flight when the attempt
+// ends is stopped, a refusal of a required credential failed, and a write the
+// Orker could not make retried, none of them counted issued.
+func TestEngine_ReportsTheEndsOfARefresh(t *testing.T) {
+	t.Run("stopped", func(t *testing.T) {
+		r := newRig(t, 30*time.Minute, 0)
+		r.setup()
+		r.clock.Advance(13 * time.Minute)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		r.engine.Tick(ctx)
+		if got := r.engine.Report()[0]; got.Issued != 1 || got.LastRefresh != provider.RefreshStopped {
+			t.Fatalf("%+v", got)
+		}
+	})
+	t.Run("failed, required", func(t *testing.T) {
+		r := newRig(t, 30*time.Minute, 0)
+		r.setup()
+		r.p.Script("credential", &provider.TokenRefused{Reason: "IDENTITY_REVOKED"})
+		r.tickFor(13 * time.Minute)
+		if got := r.engine.Report()[0]; got.Issued != 1 || got.LastRefresh != provider.RefreshFailed || got.Refresh != "required" {
+			t.Fatalf("%+v", got)
+		}
+	})
+	t.Run("retried, a write that failed", func(t *testing.T) {
+		r := newRig(t, 30*time.Minute, 0)
+		r.setup()
+		provider.SetAfterWrite(r.engine, "db", func() error { return errors.New("no space left on device") })
+		r.tickFor(13 * time.Minute)
+		if got := r.engine.Report()[0]; got.Issued != 1 || got.LastRefresh != provider.RefreshRetried {
+			t.Fatalf("%+v", got)
+		}
+	})
+}
+
+// TestEngine_ReportsALoginRetriedAsRetried: while the grant's login is asked
+// again and the provider does not answer, each credential it issues reads
+// retried, though its own bundle is still good.
+func TestEngine_ReportsALoginRetriedAsRetried(t *testing.T) {
+	r := newRig(t, 3*time.Hour, 0)
+	r.p.SetSessionLifetime(15 * time.Minute)
+	r.setup()
+	r.p.Down()
+	r.tickFor(20 * time.Minute)
+	if got := r.engine.Report()[0]; got.Issued != 1 || got.LastRefresh != provider.RefreshRetried {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestEngine_ADroppedBundleEndsWithItsLogin pins what a dropped bundle is
+// (providers.md, Refresh): never put in place and never revoked on its own,
+// it lives as long as the login that issued it and is revoked with it when
+// the attempt ends. Each way a refresh's answer is dropped is a case.
+func TestEngine_ADroppedBundleEndsWithItsLogin(t *testing.T) {
+	for name, drop := range map[string]func(r *rig){
+		"an answer that cannot be put in place": func(r *rig) { r.p.SetFiles(".hidden") },
+		"an answer the masker cannot take": func(r *rig) {
+			r.masker.mu.Lock()
+			r.masker.refuse = true
+			r.masker.mu.Unlock()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, 30*time.Minute, 0, withPolicy(provider.RefreshBestEffort))
+			r.setup()
+			drop(r)
+			r.tickFor(13 * time.Minute)
+			if r.p.Issued() != 2 || r.file("password") != "password-serial-0001-secret-0" {
+				t.Fatalf("issued %d, placed %q: the refresh's answer was not the one dropped", r.p.Issued(), r.file("password"))
+			}
+			if r.p.RevokedSerial("serial-0002") {
+				t.Fatal("the dropped bundle was revoked on its own, while its login stays open")
+			}
+			r.engine.Close()
+			if !r.p.RevokedSerial("serial-0002") {
+				t.Error("the dropped bundle outlived the login that issued it")
+			}
+		})
+	}
+}

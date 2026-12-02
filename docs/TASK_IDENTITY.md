@@ -790,7 +790,16 @@ digest it admitted.
   identity, its audience, how many tokens the attempt was given, the first
   and last `jti`, the last `kid` and when the last expires; never a token.
   It is best-effort, as the record is: an Orker that is killed writes none,
-  and [What was issued](#what-was-issued) is the engine's own trail.
+  and [What was issued](#what-was-issued) is the engine's own trail. It
+  says the same of each credential (`TaskAttempt.credentials`): its grant,
+  provider and type, how many times the attempt was given it (the first and
+  each refresh that landed), when the last expires, its refresh policy and how
+  its last refresh ended (`refreshed`, `retried`, `failed`, `stopped`); never
+  a value, a lease id, a login or a path. `orkctl run attempts` and the run
+  page's attempt row name them. Whoever may read the run reads them, the grant's
+  and the provider's names included. Like the identities, they are what the
+  Orker reported, not what the engine attests: the trail of what was issued is
+  the provider's own.
 - **Where the files live** is chosen at boot (`orker.identity.dir`): under
   `auto`, the first of `$XDG_RUNTIME_DIR/orkstack` and
   `/dev/shm/orkstack-<uid>` that is memory-backed, the Orker's own at

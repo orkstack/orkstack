@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/identity"
@@ -156,7 +158,11 @@ func (d *OCIDispatcher) admitReference(use *providerUse, what, grant, source str
 // that only reads secrets.
 type providerAttempt struct {
 	engine *provider.Engine
-	dir    string
+	// declared are the task's credentials and the grants they are issued
+	// under, which the record names when no engine was made.
+	declared []provider.CredentialSpec
+	grants   map[string]provider.Grant
+	dir      string
 	// remove gives back the attempt's own directory in the identity storage,
 	// when it is this attempt's to give back.
 	base    string
@@ -177,11 +183,14 @@ type providerAttempt struct {
 // same setup budget, which ends at deadline. A failure leaves no login and
 // no file.
 func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, in *orkstackv1.ExecuteTaskInput, attempt int32, use *providerUse,
-	ids *identityAttempt, ws *Workspace, staged *stagedInputs) (*providerAttempt, *Failure) {
+	ids *identityAttempt, ws *Workspace, staged *stagedInputs, beat *Heartbeater) (*providerAttempt, *Failure) {
 	if d.identityMint == nil || d.identityConfig == nil {
 		return nil, Fail(ReasonIdentityNotConfigured, "task %q logs in to a provider and this Orker reaches no engine (orker.engine.url)", in.GetTaskId())
 	}
-	pa := &providerAttempt{}
+	pa := &providerAttempt{declared: use.creds, grants: use.grants}
+	// From now the attempt's record says what its credentials were issued,
+	// a setup that fails included.
+	beat.setCredentials(pa.report)
 	fail := func(f *Failure) (*providerAttempt, *Failure) {
 		if err := pa.close(); err != nil {
 			d.logger().Warn("an attempt's credentials directory could not be removed after its setup failed",
@@ -595,3 +604,37 @@ var (
 	_ provider.ResultGuard = (*providerMasker)(nil)
 	_ provider.Clock       = providerClock{}
 )
+
+// report is what the attempt's record says of its credentials: what each was
+// issued, as the provider engine kept it; nil for an attempt with none.
+func (pa *providerAttempt) report() []*orkstackv1.AttemptCredential {
+	if pa == nil {
+		return nil
+	}
+	var report []provider.CredentialReport
+	if pa.engine != nil {
+		report = pa.engine.Report()
+	} else {
+		// No engine was made: each credential the task declared, issued none.
+		for _, c := range pa.declared {
+			r := provider.CredentialReport{Name: c.Name, Grant: c.Grant, Refresh: c.Policy.String()}
+			if p := pa.grants[c.Grant].Provider; p != nil {
+				r.Provider, r.Type = p.Name(), p.Type()
+			}
+			report = append(report, r)
+		}
+	}
+	if len(report) == 0 {
+		return nil
+	}
+	out := make([]*orkstackv1.AttemptCredential, 0, len(report))
+	for _, r := range report {
+		c := &orkstackv1.AttemptCredential{Name: r.Name, Grant: r.Grant, Provider: r.Provider, Type: r.Type, Issued: int32(r.Issued),
+			Refresh: r.Refresh, LastRefresh: r.LastRefresh}
+		if !r.LastExpires.IsZero() {
+			c.LastExpiresAt = timestamppb.New(r.LastExpires)
+		}
+		out = append(out, c)
+	}
+	return out
+}

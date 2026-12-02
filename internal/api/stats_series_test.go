@@ -8,10 +8,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	// The zone database is linked into this test binary, as it is into every
-	// release binary (internal/dist.BuildTags), so the boundaries below do not
-	// depend on what the host happens to have installed.
-	_ "time/tzdata"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"

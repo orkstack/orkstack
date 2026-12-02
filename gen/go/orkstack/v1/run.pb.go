@@ -4259,10 +4259,33 @@ func (x *ConcurrencyWaitEnd) GetTaskLevel() bool {
 	return false
 }
 
-// AttemptCredential is identity (E81)'s; it is empty until identity (E81) lands (v0.4.0 proto
-// batch).
+// AttemptCredential is what one credential of an attempt was issued, as its
+// Orker reported at the attempt's end: never a value, a lease id, a login or a
+// secret's path beyond its grant's. It is best-effort, as the record is: an
+// Orker that is killed writes none.
 type AttemptCredential struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is the credential's name in its task.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// grant is the grant it was issued under.
+	Grant string `protobuf:"bytes,2,opt,name=grant,proto3" json:"grant,omitempty"`
+	// provider is the provider's declared name.
+	Provider string `protobuf:"bytes,3,opt,name=provider,proto3" json:"provider,omitempty"`
+	// type is the provider's type: "aws" or "vault".
+	Type string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	// issued is how many times it was put in place for the task: the first and
+	// each refresh that landed. One the provider returned that was never put in
+	// place, and one a setup that failed never reached, are not counted.
+	Issued int32 `protobuf:"varint,5,opt,name=issued,proto3" json:"issued,omitempty"`
+	// last_expires_at is when the last one expires.
+	LastExpiresAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_expires_at,json=lastExpiresAt,proto3" json:"last_expires_at,omitempty"`
+	// refresh is its refresh policy as the task spells it: "required" or
+	// "best_effort".
+	Refresh string `protobuf:"bytes,7,opt,name=refresh,proto3" json:"refresh,omitempty"`
+	// last_refresh is how its last refresh ended: "refreshed", "retried" (an
+	// error the loop tries again), "failed" or "stopped" (the attempt ended
+	// it); empty when it was never refreshed.
+	LastRefresh   string `protobuf:"bytes,8,opt,name=last_refresh,json=lastRefresh,proto3" json:"last_refresh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4295,6 +4318,62 @@ func (x *AttemptCredential) ProtoReflect() protoreflect.Message {
 // Deprecated: Use AttemptCredential.ProtoReflect.Descriptor instead.
 func (*AttemptCredential) Descriptor() ([]byte, []int) {
 	return file_orkstack_v1_run_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *AttemptCredential) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AttemptCredential) GetGrant() string {
+	if x != nil {
+		return x.Grant
+	}
+	return ""
+}
+
+func (x *AttemptCredential) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *AttemptCredential) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *AttemptCredential) GetIssued() int32 {
+	if x != nil {
+		return x.Issued
+	}
+	return 0
+}
+
+func (x *AttemptCredential) GetLastExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastExpiresAt
+	}
+	return nil
+}
+
+func (x *AttemptCredential) GetRefresh() string {
+	if x != nil {
+		return x.Refresh
+	}
+	return ""
+}
+
+func (x *AttemptCredential) GetLastRefresh() string {
+	if x != nil {
+		return x.LastRefresh
+	}
+	return ""
 }
 
 // AttemptIdentity is what one identity of an attempt was issued, as its
@@ -6502,8 +6581,16 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\vlimit_label\x18\x04 \x01(\tR\n" +
 	"limitLabel\x12\x1d\n" +
 	"\n" +
-	"task_level\x18\x05 \x01(\bR\ttaskLevel\"\x13\n" +
-	"\x11AttemptCredential\"\xfd\x01\n" +
+	"task_level\x18\x05 \x01(\bR\ttaskLevel\"\x86\x02\n" +
+	"\x11AttemptCredential\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05grant\x18\x02 \x01(\tR\x05grant\x12\x1a\n" +
+	"\bprovider\x18\x03 \x01(\tR\bprovider\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x16\n" +
+	"\x06issued\x18\x05 \x01(\x05R\x06issued\x12B\n" +
+	"\x0flast_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rlastExpiresAt\x12\x18\n" +
+	"\arefresh\x18\a \x01(\tR\arefresh\x12!\n" +
+	"\flast_refresh\x18\b \x01(\tR\vlastRefresh\"\xfd\x01\n" +
 	"\x0fAttemptIdentity\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\baudience\x18\x02 \x01(\tR\baudience\x12#\n" +
@@ -7013,48 +7100,49 @@ var file_orkstack_v1_run_proto_depIdxs = []int32{
 	6,   // 97: orkstack.v1.ConcurrencyWaitEnd.outcome:type_name -> orkstack.v1.ConcurrencyWaitOutcome
 	70,  // 98: orkstack.v1.ConcurrencyWaitEnd.waited:type_name -> google.protobuf.Duration
 	74,  // 99: orkstack.v1.ConcurrencyWaitEnd.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
-	66,  // 100: orkstack.v1.AttemptIdentity.last_expires_at:type_name -> google.protobuf.Timestamp
-	74,  // 101: orkstack.v1.ConcurrencyQueued.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
-	66,  // 102: orkstack.v1.ConcurrencyQueued.queued_since:type_name -> google.protobuf.Timestamp
-	66,  // 103: orkstack.v1.ConcurrencyQueued.times_out_at:type_name -> google.protobuf.Timestamp
-	7,   // 104: orkstack.v1.ConcurrencyQueued.cause:type_name -> orkstack.v1.ConcurrencyQueueCause
-	75,  // 105: orkstack.v1.EffectiveProfile.kind:type_name -> orkstack.v1.ProfileKind
-	66,  // 106: orkstack.v1.InheritedPause.since:type_name -> google.protobuf.Timestamp
-	66,  // 107: orkstack.v1.InheritedPause.backstop_at:type_name -> google.protobuf.Timestamp
-	8,   // 108: orkstack.v1.MeasuredUsage.method:type_name -> orkstack.v1.MeasurementMethod
-	66,  // 109: orkstack.v1.MeasuredUsage.first_sampled_at:type_name -> google.protobuf.Timestamp
-	66,  // 110: orkstack.v1.MeasuredUsage.last_sampled_at:type_name -> google.protobuf.Timestamp
-	66,  // 111: orkstack.v1.MeasuredUsage.container_started_at:type_name -> google.protobuf.Timestamp
-	66,  // 112: orkstack.v1.MeasuredUsage.container_exited_at:type_name -> google.protobuf.Timestamp
-	9,   // 113: orkstack.v1.MeasuredUsage.unmeasured_reason:type_name -> orkstack.v1.UnmeasuredReason
-	64,  // 114: orkstack.v1.NamedArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
-	76,  // 115: orkstack.v1.RecordRef.kind:type_name -> orkstack.v1.RecordedValuesKind
-	14,  // 116: orkstack.v1.ResumeHint.state:type_name -> orkstack.v1.ResumeHintState
-	49,  // 117: orkstack.v1.ResumeHint.task_actions:type_name -> orkstack.v1.ResumeTaskAction
-	16,  // 118: orkstack.v1.RunContextState.status:type_name -> orkstack.v1.RunContextStatus
-	66,  // 119: orkstack.v1.RunPause.paused_at:type_name -> google.protobuf.Timestamp
-	66,  // 120: orkstack.v1.RunPause.expires_at:type_name -> google.protobuf.Timestamp
-	11,  // 121: orkstack.v1.RunPause.end:type_name -> orkstack.v1.PauseEnd
-	66,  // 122: orkstack.v1.RunPause.ended_at:type_name -> google.protobuf.Timestamp
-	66,  // 123: orkstack.v1.RunResume.at:type_name -> google.protobuf.Timestamp
-	12,  // 124: orkstack.v1.RunResume.action:type_name -> orkstack.v1.ResumeAction
-	53,  // 125: orkstack.v1.RunResume.ended:type_name -> orkstack.v1.RunResumeEnded
-	15,  // 126: orkstack.v1.RunResume.from_state:type_name -> orkstack.v1.ResumeFromState
-	54,  // 127: orkstack.v1.RunResume.force_canceled_by:type_name -> orkstack.v1.ResumeForceCanceledBy
-	62,  // 128: orkstack.v1.RunResumeEnded.status:type_name -> orkstack.v1.Status
-	12,  // 129: orkstack.v1.RunResumed.action:type_name -> orkstack.v1.ResumeAction
-	66,  // 130: orkstack.v1.RunTimeout.deadline:type_name -> google.protobuf.Timestamp
-	66,  // 131: orkstack.v1.RunTimeout.hard_end:type_name -> google.protobuf.Timestamp
-	18,  // 132: orkstack.v1.TaskInterruption.phase:type_name -> orkstack.v1.InterruptionPhase
-	66,  // 133: orkstack.v1.TaskInterruption.at:type_name -> google.protobuf.Timestamp
-	66,  // 134: orkstack.v1.TaskInterruption.orker_stopping_since:type_name -> google.protobuf.Timestamp
-	59,  // 135: orkstack.v1.TaskInterruptions.last:type_name -> orkstack.v1.TaskInterruption
-	66,  // 136: orkstack.v1.TaskInterruptions.not_before:type_name -> google.protobuf.Timestamp
-	137, // [137:137] is the sub-list for method output_type
-	137, // [137:137] is the sub-list for method input_type
-	137, // [137:137] is the sub-list for extension type_name
-	137, // [137:137] is the sub-list for extension extendee
-	0,   // [0:137] is the sub-list for field type_name
+	66,  // 100: orkstack.v1.AttemptCredential.last_expires_at:type_name -> google.protobuf.Timestamp
+	66,  // 101: orkstack.v1.AttemptIdentity.last_expires_at:type_name -> google.protobuf.Timestamp
+	74,  // 102: orkstack.v1.ConcurrencyQueued.strategy:type_name -> orkstack.v1.ConcurrencyStrategy
+	66,  // 103: orkstack.v1.ConcurrencyQueued.queued_since:type_name -> google.protobuf.Timestamp
+	66,  // 104: orkstack.v1.ConcurrencyQueued.times_out_at:type_name -> google.protobuf.Timestamp
+	7,   // 105: orkstack.v1.ConcurrencyQueued.cause:type_name -> orkstack.v1.ConcurrencyQueueCause
+	75,  // 106: orkstack.v1.EffectiveProfile.kind:type_name -> orkstack.v1.ProfileKind
+	66,  // 107: orkstack.v1.InheritedPause.since:type_name -> google.protobuf.Timestamp
+	66,  // 108: orkstack.v1.InheritedPause.backstop_at:type_name -> google.protobuf.Timestamp
+	8,   // 109: orkstack.v1.MeasuredUsage.method:type_name -> orkstack.v1.MeasurementMethod
+	66,  // 110: orkstack.v1.MeasuredUsage.first_sampled_at:type_name -> google.protobuf.Timestamp
+	66,  // 111: orkstack.v1.MeasuredUsage.last_sampled_at:type_name -> google.protobuf.Timestamp
+	66,  // 112: orkstack.v1.MeasuredUsage.container_started_at:type_name -> google.protobuf.Timestamp
+	66,  // 113: orkstack.v1.MeasuredUsage.container_exited_at:type_name -> google.protobuf.Timestamp
+	9,   // 114: orkstack.v1.MeasuredUsage.unmeasured_reason:type_name -> orkstack.v1.UnmeasuredReason
+	64,  // 115: orkstack.v1.NamedArtifact.artifact:type_name -> orkstack.v1.ArtifactRef
+	76,  // 116: orkstack.v1.RecordRef.kind:type_name -> orkstack.v1.RecordedValuesKind
+	14,  // 117: orkstack.v1.ResumeHint.state:type_name -> orkstack.v1.ResumeHintState
+	49,  // 118: orkstack.v1.ResumeHint.task_actions:type_name -> orkstack.v1.ResumeTaskAction
+	16,  // 119: orkstack.v1.RunContextState.status:type_name -> orkstack.v1.RunContextStatus
+	66,  // 120: orkstack.v1.RunPause.paused_at:type_name -> google.protobuf.Timestamp
+	66,  // 121: orkstack.v1.RunPause.expires_at:type_name -> google.protobuf.Timestamp
+	11,  // 122: orkstack.v1.RunPause.end:type_name -> orkstack.v1.PauseEnd
+	66,  // 123: orkstack.v1.RunPause.ended_at:type_name -> google.protobuf.Timestamp
+	66,  // 124: orkstack.v1.RunResume.at:type_name -> google.protobuf.Timestamp
+	12,  // 125: orkstack.v1.RunResume.action:type_name -> orkstack.v1.ResumeAction
+	53,  // 126: orkstack.v1.RunResume.ended:type_name -> orkstack.v1.RunResumeEnded
+	15,  // 127: orkstack.v1.RunResume.from_state:type_name -> orkstack.v1.ResumeFromState
+	54,  // 128: orkstack.v1.RunResume.force_canceled_by:type_name -> orkstack.v1.ResumeForceCanceledBy
+	62,  // 129: orkstack.v1.RunResumeEnded.status:type_name -> orkstack.v1.Status
+	12,  // 130: orkstack.v1.RunResumed.action:type_name -> orkstack.v1.ResumeAction
+	66,  // 131: orkstack.v1.RunTimeout.deadline:type_name -> google.protobuf.Timestamp
+	66,  // 132: orkstack.v1.RunTimeout.hard_end:type_name -> google.protobuf.Timestamp
+	18,  // 133: orkstack.v1.TaskInterruption.phase:type_name -> orkstack.v1.InterruptionPhase
+	66,  // 134: orkstack.v1.TaskInterruption.at:type_name -> google.protobuf.Timestamp
+	66,  // 135: orkstack.v1.TaskInterruption.orker_stopping_since:type_name -> google.protobuf.Timestamp
+	59,  // 136: orkstack.v1.TaskInterruptions.last:type_name -> orkstack.v1.TaskInterruption
+	66,  // 137: orkstack.v1.TaskInterruptions.not_before:type_name -> google.protobuf.Timestamp
+	138, // [138:138] is the sub-list for method output_type
+	138, // [138:138] is the sub-list for method input_type
+	138, // [138:138] is the sub-list for extension type_name
+	138, // [138:138] is the sub-list for extension extendee
+	0,   // [0:138] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_run_proto_init() }

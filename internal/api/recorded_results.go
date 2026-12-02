@@ -26,7 +26,9 @@ import (
 
 const (
 	recordedPageDefault = 25
-	recordedPageMax     = 50
+	// RecordedPageMax is the most rows one page holds. Exported for the tests
+	// that must exceed it.
+	RecordedPageMax = 50
 	// recordedParallel is how many rows one call reads at a time. A group of
 	// them that all go unanswered ends a page's reads: the store is away.
 	recordedParallel = 16
@@ -79,8 +81,8 @@ func (s *Service) ListRecordedResults(
 	switch {
 	case msg.GetRunId() == "":
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("run_id is required"))
-	case size < 0 || size > recordedPageMax:
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("page_size is at most %d", recordedPageMax))
+	case size < 0 || size > RecordedPageMax:
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("page_size is at most %d", RecordedPageMax))
 	case size == 0:
 		size = recordedPageDefault
 	}
@@ -380,14 +382,27 @@ func (r *recordedRun) read(ctx context.Context, rows []recordedCandidate, away, 
 }
 
 // readsOf is how many objects a record's read takes at most.
+// What reading one row costs, in reads of the store. Exported for the tests
+// that must exceed RecordedRunReads.
+const (
+	// RecordedCommitReads is a commit's: the record.
+	RecordedCommitReads = 1
+	// RecordedResolutionReads is an await's resolution: the record, its
+	// detail and its small values.
+	RecordedResolutionReads = 3
+	// RecordedComposedReads is a composed task's values, or a child's
+	// outputs: the record and its values.
+	RecordedComposedReads = 2
+)
+
 func readsOf(n artifacts.RecordName) int {
 	switch n.Kind {
 	case artifacts.RecordResolution:
-		return 3 // the record, its detail and small values
+		return RecordedResolutionReads
 	case artifacts.RecordComposed, artifacts.RecordOutputsName:
-		return 2
+		return RecordedComposedReads
 	}
-	return 1
+	return RecordedCommitReads
 }
 
 func (r *recordedRun) cacheKey(c recordedCandidate) string {

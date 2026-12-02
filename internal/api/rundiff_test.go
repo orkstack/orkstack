@@ -729,6 +729,27 @@ func TestDiffRuns_PlatformDigestFromTheOutcomeAttemptRecord(t *testing.T) {
 		t.Logf("D8(g) rows with record 1 absent and from definition deleted: %v", rowsOf(res))
 	})
 
+	t.Run("i: a placeholder for a record a read does not serve", func(t *testing.T) {
+		for code, token := range map[string]string{
+			artifacts.ReasonAttemptRecordOverBound:  "attempt_record_over_bound",
+			artifacts.ReasonAttemptRecordUnreadable: "attempt_record_unreadable",
+			artifacts.ReasonAttemptRecordsOverLimit: "attempt_records_over_limit",
+		} {
+			from, to := pair(1)
+			f := newDiffFixture(t, []*orkstackv1.Run{from, to})
+			f.record(t, to.GetId(), "work", 1, withDigest(diffPlatE))
+			f.record(t, from.GetId(), "work", 1, func(r *orkstackv1.TaskAttempt) {
+				*r = orkstackv1.TaskAttempt{RunId: r.GetRunId(), TaskId: r.GetTaskId(), Attempt: 1, Error: &orkstackv1.Error{Code: code}}
+			})
+			requireRows(t, f.mustDiff(t, from.GetId(), to.GetId(), "platform_digest"),
+				"work platform_digest !"+token+" | "+diffPlatE)
+			// A retry that adopted the outcome attempt's commit still answers.
+			f.record(t, from.GetId(), "work", 2, adopted, withDigest(diffPlatD))
+			requireRows(t, f.mustDiff(t, from.GetId(), to.GetId(), "platform_digest"),
+				"work platform_digest "+diffPlatD+" | "+diffPlatE)
+		}
+	})
+
 	t.Run("h: only a successful adopter qualifies", func(t *testing.T) {
 		from, to := pair(1)
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})

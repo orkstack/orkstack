@@ -240,3 +240,36 @@ test('attemptProfileLabels names the contract each profile ran under, in the CLI
 	]);
 	expect(attemptProfileLabels(create(TaskAttemptSchema, {}))).toEqual([]);
 });
+
+test('attemptCredentialLabels names what each credential was issued, in the CLI words, and never a value', async () => {
+	const { attemptCredentialLabels } = await import('../src/lib/attempts');
+	const { AttemptCredentialSchema } = await import('../src/lib/gen/orkstack/v1/run_pb');
+	const attempt = create(TaskAttemptSchema, {
+		credentials: [
+			create(AttemptCredentialSchema, { name: 'lease', issued: 1 }),
+			create(AttemptCredentialSchema, { name: 'aws', issued: 3, lastRefresh: 'refreshed' }),
+			create(AttemptCredentialSchema, { name: 'db', issued: 2, lastRefresh: 'retried' }),
+			create(AttemptCredentialSchema, { name: 'kv', issued: 1, lastRefresh: 'failed' }),
+			create(AttemptCredentialSchema, { name: 'od\u202Ed', issued: 1, lastRefresh: 'whatever' }),
+			create(AttemptCredentialSchema, { name: 'z\u0000e\u200Bro', issued: 0, lastRefresh: 'stopped' }),
+			create(AttemptCredentialSchema, { name: '\u200B\u202E', issued: 1 })
+		]
+	});
+	expect(attemptCredentialLabels(attempt)).toEqual([
+		{ label: 'lease (issued 1)' },
+		{ label: 'aws (issued 3, refreshed)' },
+		{ label: 'db (issued 2, refresh retried)', trouble: 'retried' },
+		{ label: 'kv (issued 1, refresh failed)', trouble: 'failed' },
+		{ label: 'odd (issued 1, refresh unknown)' },
+		{ label: 'zero (issued 0, refresh stopped)', trouble: 'failed' },
+		{ label: '(unnamed) (issued 1)' }
+	]);
+	const { attemptCredentialClasses } = await import('../src/lib/attempts');
+	const labels = attemptCredentialLabels(attempt);
+	expect([labels[0], labels[2], labels[3]].map(attemptCredentialClasses)).toEqual([
+		'',
+		'bg-wait-tint text-wait',
+		'bg-failed-bg text-failed-fg'
+	]);
+	expect(attemptCredentialLabels(create(TaskAttemptSchema, {}))).toEqual([]);
+});

@@ -1589,6 +1589,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		WithRootIndex(index.Root).
 		WithPausedIndex(index.Paused).
 		WithQueuedIndex(index.Limits()).
+		WithResultsRecordedIndex(index.ResultsRecorded).
 		WithForceCancelVerifier(forceCancels, deployed.Mode)
 
 	// The retention policy store and controller: the deployment's maximum run

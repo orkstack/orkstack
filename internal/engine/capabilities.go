@@ -84,11 +84,18 @@ const CapabilityRunPause = "run-pause"
 // (cause=fleet) while one polls without it.
 const CapabilityConcurrency = "concurrency-1"
 
+// CapabilityWorkloadIdentity is what a run that uses task identity needs of
+// the engine that continues it: an older build would issue the SDK's own
+// activity ids and fail the run's workflow tasks. "orkctl release promote"
+// and "rollback" refuse a release whose engines lack it while such runs are
+// open (docs/DEPLOY.md §4).
+const CapabilityWorkloadIdentity = "workload-identity"
+
 // EngineCapabilities is what this build can run, in the order it advertises
 // them. A later stage appends its own token; a token is never removed while a
 // release that relies on it may still poll.
 var EngineCapabilities = []string{CapabilityEachItems10k, CapabilityDefinitionRef, CapabilitySnapshotOverlay,
-	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency}
+	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency, CapabilityWorkloadIdentity}
 
 // capabilitySuffix separates a process's SDK identity from what it advertises.
 const capabilitySuffix = " ork-caps="

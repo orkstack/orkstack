@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"math"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -362,5 +364,71 @@ func TestListTaskAttempts_PassesPhasesThroughAndSynthesizedRowsHaveNone(t *testi
 	}
 	if len(attempts[1].GetPhases()) != 0 {
 		t.Errorf("the synthesized UNREPORTED row carries phases: %v", attempts[1].GetPhases())
+	}
+}
+
+// A record or a log key at the highest attempt a key can name is one row,
+// never two billion: what fills a timeline is the run's own attempt count
+// plus a margin, never a stored key. The cost is held by what is allocated,
+// which the old fill would have run to gigabytes.
+func TestListTaskAttempts_APlantedHighAttemptIsOneRow(t *testing.T) {
+	run := retriedRun("ork-attempts-planted", "flaky", 2)
+	run.GetTaskRuns()[0].Status = orkstackv1.Status_STATUS_FAILED
+	fixture := newAttemptFixture(t, run)
+	fixture.write(t, attemptRecord(run.GetId(), "flaky", 1, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED))
+	fixture.write(t, attemptRecord(run.GetId(), "flaky", 2, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED))
+	fixture.write(t, attemptRecord(run.GetId(), "flaky", math.MaxInt32, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_SUCCEEDED))
+	fixture.logs.write(artifacts.LogRef{RunID: run.GetId(), TaskID: "flaky", Attempt: math.MaxInt32 - 1}, 1, "planted\n")
+
+	for name, req := range map[string]*orkstackv1.ListTaskAttemptsRequest{
+		"the run":  {RunId: run.GetId()},
+		"the task": {RunId: run.GetId(), TaskId: "flaky"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			attempts, err := fixture.list(t, req)
+			runtime.ReadMemStats(&after)
+			must.OKf(t, err, "ListTaskAttempts")
+			fill := artifacts.AttemptFillMax(2)
+			if len(attempts) != int(fill)+1 {
+				t.Fatalf("%d rows, want %d filled and the planted one", len(attempts), fill)
+			}
+			if last := attempts[len(attempts)-1]; last.GetAttempt() != math.MaxInt32 || last.GetOutcome() != orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_SUCCEEDED {
+				t.Fatalf("the last row is %v, want the planted record as its one row", last)
+			}
+			if grew := after.TotalAlloc - before.TotalAlloc; grew > 64<<20 {
+				t.Fatalf("the listing allocated %d bytes", grew)
+			}
+		})
+	}
+}
+
+// More records than a read takes: the first AttemptRecordsPerScopeMax are
+// read, and one placeholder stands for the rest.
+func TestListTaskAttempts_MoreRecordsThanAReadTakes(t *testing.T) {
+	run := retriedRun("ork-attempts-many", "flaky", artifacts.AttemptRecordsPerScopeMax+3)
+	run.GetTaskRuns()[0].Status = orkstackv1.Status_STATUS_FAILED
+	fixture := newAttemptFixture(t, run)
+	for n := int32(1); n <= artifacts.AttemptRecordsPerScopeMax+3; n++ {
+		fixture.write(t, attemptRecord(run.GetId(), "flaky", n, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED))
+	}
+	for name, req := range map[string]*orkstackv1.ListTaskAttemptsRequest{
+		"the run":  {RunId: run.GetId()},
+		"the task": {RunId: run.GetId(), TaskId: "flaky"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			attempts, err := fixture.list(t, req)
+			must.OKf(t, err, "ListTaskAttempts")
+			over := attempts[artifacts.AttemptRecordsPerScopeMax]
+			if over.GetError().GetCode() != artifacts.ReasonAttemptRecordsOverLimit || over.GetAttempt() != artifacts.AttemptRecordsPerScopeMax+1 {
+				t.Fatalf("row %d is %v, want the over-limit placeholder", artifacts.AttemptRecordsPerScopeMax, over)
+			}
+			for _, a := range attempts[artifacts.AttemptRecordsPerScopeMax+1:] {
+				if a.GetOutcome() != orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_UNREPORTED {
+					t.Fatalf("a record past the limit was read: %v", a)
+				}
+			}
+		})
 	}
 }

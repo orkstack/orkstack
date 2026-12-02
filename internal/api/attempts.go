@@ -125,11 +125,22 @@ func (s *Service) runAttemptTimelines(
 	run *orkstackv1.Run,
 	reader artifacts.RunAttemptReader,
 ) ([]*orkstackv1.TaskAttempt, error) {
-	refs, err := reader.ListRunAttemptRefs(ctx, run.GetId())
+	listed, err := reader.ListRunAttemptRefs(ctx, run.GetId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable,
 			fmt.Errorf("list the attempt records of run %q: %w", run.GetId(), err))
 	}
+	// Only the run's own tasks and items are read, and at most
+	// AttemptRecordsPerScopeMax of each: what a key names is a store
+	// writer's, and decides nothing about how much is read.
+	scopes := runAttemptScopes(run)
+	ours := listed[:0:0]
+	for _, ref := range listed {
+		if scopes[artifacts.LogScope{TaskID: ref.TaskID, Item: ref.Item}] {
+			ours = append(ours, ref)
+		}
+	}
+	refs, cut := artifacts.LimitAttemptRefs(ours)
 	records := make([]*orkstackv1.TaskAttempt, len(refs))
 	errs := make([]error, len(refs))
 	inParallel(len(refs), func(i int) {
@@ -156,6 +167,14 @@ func (s *Service) runAttemptTimelines(
 		}
 		scope := artifacts.LogScope{TaskID: ref.TaskID, Item: ref.Item}
 		byScope[scope] = append(byScope[scope], records[i])
+	}
+	for _, ref := range cut {
+		key, err := artifacts.AttemptKey(ref)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		scope := artifacts.LogScope{TaskID: ref.TaskID, Item: ref.Item}
+		byScope[scope] = append(byScope[scope], artifacts.AttemptsOverLimit(ref, key).Record)
 	}
 	logged := s.latestLoggedAttempts(ctx, run.GetId())
 
@@ -184,6 +203,19 @@ func (s *Service) runAttemptTimelines(
 		attempts = append(attempts, timeline(task)...)
 	}
 	return attempts, nil
+}
+
+// runAttemptScopes is every scope the run's state names: each task, and
+// each item of a fan-out.
+func runAttemptScopes(run *orkstackv1.Run) map[artifacts.LogScope]bool {
+	scopes := map[artifacts.LogScope]bool{}
+	for _, task := range run.GetTaskRuns() {
+		scopes[artifacts.LogScope{TaskID: task.GetTaskId(), Item: artifacts.ItemOf(task.Item)}] = true
+		for _, item := range task.GetItems() {
+			scopes[artifacts.LogScope{TaskID: item.GetTaskId(), Item: artifacts.ItemOf(item.Item)}] = true
+		}
+	}
+	return scopes
 }
 
 // latestLoggedAttempts is latestLoggedAttempt for a whole run, in one call,
@@ -258,8 +290,13 @@ func taskAttemptTimeline(
 	if highest < 1 {
 		return nil
 	}
-	timeline := make([]*orkstackv1.TaskAttempt, 0, highest)
-	for attempt := int32(1); attempt <= highest; attempt++ {
+	// An attempt that left no record is laid out only up to the run's own
+	// attempt count plus a margin (artifacts.AttemptFillMax), taken from the
+	// run's state and never from a key or a log: a record or a log key above
+	// it is a store writer's, and is shown as its own row, never as a range.
+	fill := min(highest, artifacts.AttemptFillMax(task.GetAttempt()))
+	timeline := make([]*orkstackv1.TaskAttempt, 0, int(fill)+len(byAttempt))
+	for attempt := int32(1); attempt <= fill; attempt++ {
 		if record, ok := byAttempt[attempt]; ok {
 			timeline = append(timeline, record)
 			continue
@@ -272,7 +309,14 @@ func taskAttemptTimeline(
 			Item:    artifacts.ItemOf(task.Item).Proto(),
 		})
 	}
-	return timeline
+	above := make([]*orkstackv1.TaskAttempt, 0)
+	for attempt, record := range byAttempt {
+		if attempt > fill {
+			above = append(above, record)
+		}
+	}
+	sort.Slice(above, func(i, j int) bool { return above[i].GetAttempt() < above[j].GetAttempt() })
+	return append(timeline, above...)
 }
 
 // latestLoggedAttempt asks the log store how far a task's attempts got, which

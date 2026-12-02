@@ -10,6 +10,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/pkg/logstream"
 )
 
 // Harness is one provider under test and the levers of its stand-in. A lever
@@ -372,4 +375,59 @@ func checkError(t *testing.T, err error, values [][]byte) {
 			t.Errorf("an error's text holds a value: %q", strings.ReplaceAll(text, string(value), "<value>"))
 		}
 	}
+}
+
+// wallClock is the engine's clock in a test against a real provider.
+type wallClock struct{ start time.Time }
+
+func (c wallClock) Boot() time.Duration { return time.Since(c.start) }
+func (wallClock) Wall() time.Time       { return time.Now() }
+
+// IssuedReport issues credential ref of p, logged in as principal with token,
+// through the provider engine an Orker runs, checks what the attempt's record
+// says of it (Engine.Report: one entry, issued once) and answers that entry.
+// The entry's type has no field a value could be in.
+func IssuedReport(t *testing.T, p provider.Provider, attempt provider.Attempt, principal string, token provider.TokenSource, ref provider.Ref) provider.CredentialReport {
+	t.Helper()
+	ctx := context.Background()
+	parsed, err := p.Parse(ref)
+	if err != nil {
+		t.Fatalf("parse %+v: %v", ref, err)
+	}
+	root, err := os.MkdirTemp("", "credentials-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// t.TempDir's own removal cannot remove what the engine seals.
+	t.Cleanup(func() {
+		if err := provider.RemoveTree(root); err != nil {
+			t.Errorf("remove %s: %v", root, err)
+		}
+	})
+	engine, err := provider.NewEngine(provider.EngineConfig{
+		Attempt:     provider.Attempt{Namespace: "default", RunID: "ork-report", TaskID: "deploy", Attempt: 1},
+		Grants:      map[string]provider.Grant{"app": {Provider: p, Principal: principal, Token: token}},
+		Credentials: []provider.CredentialSpec{{Name: "lease", Grant: "app", Ref: parsed}},
+		Root:        filepath.Join(root, "credentials"), Masker: logstream.NewMasker(), Clock: wallClock{start: time.Now()},
+		RetryMin: 10 * time.Millisecond, CallTimeout: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("engine: %v", err)
+	}
+	t.Cleanup(engine.Close)
+	if err := engine.Open(ctx); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if err := engine.Issue(ctx); err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	got := engine.Report()
+	if len(got) != 1 {
+		t.Fatalf("report: %+v", got)
+	}
+	r := got[0]
+	if r.Name != "lease" || r.Grant != "app" || r.Provider != p.Name() || r.Issued != 1 || r.LastRefresh != "" {
+		t.Errorf("report = %+v, want lease of grant app, by %s, issued once, never refreshed", r, p.Name())
+	}
+	return r
 }

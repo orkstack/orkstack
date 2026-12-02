@@ -210,7 +210,7 @@ func FingerprintOf(
 		return record
 	}
 	record.AttemptRead = true
-	if attempt == nil {
+	if attempt == nil || artifacts.AttemptRecordProblem(attempt) != "" {
 		record.AttemptMissing = true
 		return record
 	}

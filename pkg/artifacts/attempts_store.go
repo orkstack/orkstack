@@ -112,7 +112,9 @@ func (s *BlobAttemptStore) ReadAttemptDocuments(
 			keys = append(keys, object.Key)
 			refs = append(refs, ref)
 		}
-		return false, nil
+		// One past the most a read takes says there are more; the rest
+		// are neither listed nor read.
+		return len(keys) > AttemptRecordsPerScopeMax, nil
 	})
 	if err != nil {
 		// A task with no records reads empty, which a listing already
@@ -120,9 +122,14 @@ func (s *BlobAttemptStore) ReadAttemptDocuments(
 		// and of every run finished before this key family existed.
 		return nil, fmt.Errorf("artifacts: list task attempts %q: %w", s.b.uri(prefix), err)
 	}
-	found := make([]AttemptDocument, 0, len(keys))
+	var over *AttemptDocument
+	if len(keys) > AttemptRecordsPerScopeMax {
+		cut := AttemptsOverLimit(refs[AttemptRecordsPerScopeMax], keys[AttemptRecordsPerScopeMax])
+		over, keys = &cut, keys[:AttemptRecordsPerScopeMax]
+	}
+	found := make([]AttemptDocument, 0, len(keys)+1)
 	for i, key := range keys {
-		document, _, err := s.b.get(ctx, key, 0)
+		document, err := s.readBounded(ctx, key)
 		if err != nil {
 			if errors.Is(err, errBlobNotFound) {
 				// Expired under a lifecycle rule between the listing and the
@@ -131,11 +138,10 @@ func (s *BlobAttemptStore) ReadAttemptDocuments(
 			}
 			return nil, fmt.Errorf("artifacts: get task attempt %q: %w", s.b.uri(key), err)
 		}
-		record, err := UnmarshalAttempt(document)
-		if err != nil {
-			return nil, fmt.Errorf("artifacts: get task attempt %q: %w", s.b.uri(key), err)
-		}
-		found = append(found, AttemptDocument{Ref: refs[i], Key: key, Raw: document, Record: record})
+		found = append(found, readAttemptDocument(refs[i], key, document, len(document) > AttemptMaxBytes))
+	}
+	if over != nil {
+		found = append(found, *over)
 	}
 	sortAttemptDocuments(found)
 	return found, nil
@@ -161,16 +167,20 @@ func (s *BlobAttemptStore) GetAttempt(ctx context.Context, ref AttemptRef) (*ork
 	if err != nil {
 		return nil, err
 	}
-	document, _, err := s.b.get(ctx, key, 0)
+	document, err := s.readBounded(ctx, key)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			return nil, fmt.Errorf("artifacts: get task attempt %q: %w", s.b.uri(key), ErrNotFound)
 		}
 		return nil, fmt.Errorf("artifacts: get task attempt %q: %w", s.b.uri(key), err)
 	}
-	record, err := UnmarshalAttempt(document)
-	if err != nil {
-		return nil, fmt.Errorf("artifacts: get task attempt %q: %w", s.b.uri(key), err)
-	}
-	return record, nil
+	return readAttemptDocument(ref, key, document, len(document) > AttemptMaxBytes).Record, nil
+}
+
+// readBounded reads at most one byte more than AttemptMaxBytes of a record:
+// enough to tell that a record is over, never the whole of one that is. A
+// positive max is a read limit on every blob backend (s3Blobs, localBlobs).
+func (s *BlobAttemptStore) readBounded(ctx context.Context, key string) ([]byte, error) {
+	document, _, err := s.b.get(ctx, key, AttemptMaxBytes+1)
+	return document, err
 }

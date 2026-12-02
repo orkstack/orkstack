@@ -368,7 +368,13 @@ func (h *StatsHandler) sampleRun(
 	run := &orkstackv1.Run{Id: entry.RunID, OrkflowName: body.orkflow}
 	samples := make([]engine.TaskSample, 0, len(body.rows))
 	if reader, ok := h.svc.attempts.(artifacts.RunAttemptReader); ok && len(body.rows) > 0 {
-		grouped, err := artifacts.ReadRunAttempts(ctx, reader, entry.RunID, artifacts.RunAttemptReadConcurrency)
+		// Only the rows the run dispatched are read: a key under the run
+		// that names another task or item is a store writer's.
+		scopes := make(map[artifacts.AttemptScope]bool, len(body.rows))
+		for _, row := range body.rows {
+			scopes[artifacts.AttemptScope{TaskID: row.GetTaskId(), Item: artifacts.ItemOf(row.Item)}] = true
+		}
+		grouped, err := artifacts.ReadRunAttempts(ctx, reader, entry.RunID, scopes, artifacts.RunAttemptReadConcurrency)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable,
 				fmt.Errorf("read attempt records of run %q: %w", entry.RunID, err))

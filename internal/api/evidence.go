@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -409,10 +410,35 @@ func (e *evidenceExport) row(
 		byAttempt[doc.Ref.Attempt] = doc
 		highest = max(highest, doc.Ref.Attempt)
 	}
-	for n := int32(1); n <= highest; n++ {
+	// Attempts that left no record are listed only up to the run's own
+	// attempt count plus a margin, from the run's state and never from a
+	// key (artifacts.AttemptFillMax); a record above it is listed as itself.
+	fill := min(highest, artifacts.AttemptFillMax(task.GetAttempt()))
+	numbers := make([]int32, 0, int(fill)+len(byAttempt))
+	for n := int32(1); n <= fill; n++ {
+		numbers = append(numbers, n)
+	}
+	for n := range byAttempt {
+		if n > fill {
+			numbers = append(numbers, n)
+		}
+	}
+	slices.Sort(numbers[fill:])
+	for _, n := range numbers {
 		recordPath := fmt.Sprintf("%sattempts/%d.json", prefix, n)
 		doc, recorded := byAttempt[n]
-		if recorded {
+		if recorded && doc.Problem != "" {
+			reason := evidence.ReasonAttemptRecordUnreadable
+			switch doc.Problem {
+			case artifacts.ReasonAttemptRecordOverBound:
+				reason = evidence.ReasonAttemptRecordOverBound
+			case artifacts.ReasonAttemptRecordsOverLimit:
+				reason = evidence.ReasonAttemptRecordsOverLimit
+			}
+			m.Members = append(m.Members, evidence.Member{Path: recordPath, Kind: evidence.KindAttempt, TaskID: id,
+				Attempt: n, Origin: doc.Key, State: evidence.StateRejected, Reason: reason})
+			entry.Attempts = append(entry.Attempts, evidence.AttemptEntry{Attempt: n, State: evidence.StateRejected})
+		} else if recorded {
 			m.Members = append(m.Members, e.smallMember(recordPath, evidence.KindAttempt, id, n, doc.Key, doc.Raw))
 			entry.Attempts = append(entry.Attempts, evidence.AttemptEntry{
 				Attempt:       n,
@@ -439,7 +465,7 @@ func (e *evidenceExport) row(
 		switch {
 		case n == task.GetAttempt():
 			refs = task.GetSystemArtifacts()
-		case recorded:
+		case recorded && doc.Problem == "":
 			refs = doc.Record.GetSystemArtifacts()
 		}
 		for _, stream := range []struct {

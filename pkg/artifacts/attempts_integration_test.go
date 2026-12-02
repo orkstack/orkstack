@@ -253,7 +253,9 @@ func cleanupRunAttempts(t *testing.T, cfg artifacts.Config, runIDs ...string) {
 // TestS3AttemptStore_RunAttemptReaderAgreesWithListAttempts: the run-wide
 // listing names exactly the union of the per-task listings, in key order,
 // across S3's 1,000-key page, and never a record of a run whose id merely
-// extends this one's.
+// extends this one's. Of a scope past AttemptRecordsPerScopeMax both name the
+// first ones and the one past them, which a per-task listing answers as a
+// placeholder.
 func TestS3AttemptStore_RunAttemptReaderAgreesWithListAttempts(t *testing.T) {
 	store, cfg := newS3AttemptStore(t)
 	ctx := context.Background()
@@ -294,15 +296,21 @@ func TestS3AttemptStore_RunAttemptReaderAgreesWithListAttempts(t *testing.T) {
 			want = append(want, artifacts.AttemptRef{RunID: runID, TaskID: task, Attempt: record.GetAttempt()})
 		}
 	}
-	if len(refs) != 1001 || len(want) != 1001 {
-		t.Fatalf("run-wide listing has %d refs, per-task listings %d; want 1001 each", len(refs), len(want))
+	// What a reader names of each scope: its records, up to the limit and the
+	// one past it.
+	named := 0
+	for _, n := range counts {
+		named += int(min(n, artifacts.AttemptRecordsPerScopeMax+1))
+	}
+	if len(refs) != named || len(want) != named {
+		t.Fatalf("run-wide listing has %d refs, per-task listings %d; want %d each", len(refs), len(want), named)
 	}
 	for i := range want {
 		if refs[i] != want[i] {
 			t.Fatalf("ref %d = %v, want %v (key order: task, then attempt)", i, refs[i], want[i])
 		}
 	}
-	for _, ref := range []artifacts.AttemptRef{refs[0], refs[500], refs[1000]} {
+	for _, ref := range []artifacts.AttemptRef{refs[0], refs[len(refs)/2], refs[len(refs)-1]} {
 		record, err := store.GetAttempt(ctx, ref)
 		if err != nil {
 			t.Fatalf("GetAttempt(%v): %v", ref, err)

@@ -91,7 +91,8 @@ const (
 	// record.
 	StateUnrecorded State = "unrecorded"
 	// StateRejected: an object exists at the coordinates but is not what the
-	// run pinned (today only the definition).
+	// run pinned (the definition), or not a record a read serves (an
+	// attempt record over its bounds, or that does not decode).
 	StateRejected State = "rejected"
 	// StateWithheld: the caller who exported the bundle may not read the
 	// object: another namespace's shared definition, or a record the engine
@@ -112,12 +113,19 @@ const (
 	ReasonObjectMissing            = "object_missing"
 	ReasonCommitMissing            = "commit_missing"
 	ReasonAttemptRecordMissing     = "attempt_record_missing"
-	ReasonArtifactReclaimed        = "artifact_reclaimed"
-	ReasonEndingMissing            = "ending_missing"
-	ReasonEndingDamaged            = "ending_damaged"
-	ReasonRecordMissing            = "record_missing"
-	ReasonRecordReclaimed          = "record_reclaimed"
-	ReasonRecordWithheld           = "record_withheld"
+	// An attempt record the store holds that a read does not serve: over the
+	// bounds a read holds it to, or not decodable. Its bytes are not copied.
+	ReasonAttemptRecordOverBound  = "attempt_record_over_bound"
+	ReasonAttemptRecordUnreadable = "attempt_record_unreadable"
+	// More attempt records are stored for the task than a read takes: this
+	// member stands for the first not read, and the rest are not listed.
+	ReasonAttemptRecordsOverLimit = "attempt_records_over_limit"
+	ReasonArtifactReclaimed       = "artifact_reclaimed"
+	ReasonEndingMissing           = "ending_missing"
+	ReasonEndingDamaged           = "ending_damaged"
+	ReasonRecordMissing           = "record_missing"
+	ReasonRecordReclaimed         = "record_reclaimed"
+	ReasonRecordWithheld          = "record_withheld"
 )
 
 var reasonSentences = map[string]string{
@@ -127,6 +135,9 @@ var reasonSentences = map[string]string{
 	ReasonCommitMissing:            "the commit record was reclaimed by cleanup; its recorded digest is preserved",
 	ReasonObjectMissing:            "the object was removed from the store by a lifecycle rule or cleanup; its recorded digest is preserved",
 	ReasonAttemptRecordMissing:     "no record: the orker died before filing one, or it was reclaimed",
+	ReasonAttemptRecordOverBound:   "the store holds a record for this attempt that is over the bounds a read holds it to; its bytes are not copied",
+	ReasonAttemptRecordUnreadable:  "the store holds a record for this attempt that does not decode; its bytes are not copied",
+	ReasonAttemptRecordsOverLimit:  "the store holds more records for this task than a read takes; from this attempt on none is read or copied",
 	ReasonEndingMissing:            "the archive body of this earlier ending was removed from the store",
 	ReasonEndingDamaged:            "an object is stored for this earlier ending, but it does not decode as an archive body of this run",
 	ReasonArtifactReclaimed:        "the artifact GC deleted the object after its run was retired; its recorded digest is preserved",

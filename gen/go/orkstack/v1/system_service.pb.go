@@ -992,7 +992,12 @@ type Release struct {
 	// RampRelease and PromoteRelease would pass their check at the moment of
 	// this read.
 	Blockers []*ReleaseBlocker `protobuf:"bytes,15,rep,name=blockers,proto3" json:"blockers,omitempty"`
-	// open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch).
+	// open_identity_runs is how many runs executing on this release use task
+	// identity, counted by the cluster's run index. Meaningful only when
+	// identity_runs_unavailable_reason and runs_unavailable_reason are empty;
+	// otherwise it is 0 and MUST be rendered as unknown, never as zero.
+	// PromoteRelease refuses a release whose engines cannot carry such runs
+	// while any is open (docs/DEPLOY.md §4, "Rolling back past task identity").
 	OpenIdentityRuns int64 `protobuf:"varint,16,opt,name=open_identity_runs,json=openIdentityRuns,proto3" json:"open_identity_runs,omitempty"`
 	// queued_runs is set from E88; unset until it lands (v0.4.0 proto batch).
 	QueuedRuns int64 `protobuf:"varint,17,opt,name=queued_runs,json=queuedRuns,proto3" json:"queued_runs,omitempty"`
@@ -1016,8 +1021,12 @@ type Release struct {
 	// Orker of this release and never move to another (docs/DEPLOY.md §3,
 	// "Rolling a release forward"). Empty when runs_unavailable_reason is set.
 	UnservedPools []string `protobuf:"bytes,22,rep,name=unserved_pools,json=unservedPools,proto3" json:"unserved_pools,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// identity_runs_unavailable_reason says open_identity_runs was not counted,
+	// in OrkStack's words: the cluster does not index the runs that use task
+	// identity, or the index could not be asked.
+	IdentityRunsUnavailableReason string `protobuf:"bytes,23,opt,name=identity_runs_unavailable_reason,json=identityRunsUnavailableReason,proto3" json:"identity_runs_unavailable_reason,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *Release) Reset() {
@@ -1204,6 +1213,13 @@ func (x *Release) GetUnservedPools() []string {
 	return nil
 }
 
+func (x *Release) GetIdentityRunsUnavailableReason() string {
+	if x != nil {
+		return x.IdentityRunsUnavailableReason
+	}
+	return ""
+}
+
 type ListReleasesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Filters       []*FieldFilter         `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
@@ -1278,10 +1294,18 @@ type ListReleasesResponse struct {
 	Revision string `protobuf:"bytes,7,opt,name=revision,proto3" json:"revision,omitempty"`
 	// observed_at is the answering replica's clock at the read.
 	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	// unversioned_open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch).
+	// unversioned_open_identity_runs is how many runs that use task identity
+	// are executing on no release: on a deployment that is not versioned, every
+	// such run; on a versioned one while no release is current, those started
+	// before versioning. Meaningful only when
+	// unversioned_identity_runs_unavailable_reason is empty; otherwise 0 and
+	// MUST be rendered as unknown.
 	UnversionedOpenIdentityRuns int64 `protobuf:"varint,9,opt,name=unversioned_open_identity_runs,json=unversionedOpenIdentityRuns,proto3" json:"unversioned_open_identity_runs,omitempty"`
-	unknownFields               protoimpl.UnknownFields
-	sizeCache                   protoimpl.SizeCache
+	// unversioned_identity_runs_unavailable_reason says
+	// unversioned_open_identity_runs was not counted, in OrkStack's words.
+	UnversionedIdentityRunsUnavailableReason string `protobuf:"bytes,10,opt,name=unversioned_identity_runs_unavailable_reason,json=unversionedIdentityRunsUnavailableReason,proto3" json:"unversioned_identity_runs_unavailable_reason,omitempty"`
+	unknownFields                            protoimpl.UnknownFields
+	sizeCache                                protoimpl.SizeCache
 }
 
 func (x *ListReleasesResponse) Reset() {
@@ -1375,6 +1399,13 @@ func (x *ListReleasesResponse) GetUnversionedOpenIdentityRuns() int64 {
 		return x.UnversionedOpenIdentityRuns
 	}
 	return 0
+}
+
+func (x *ListReleasesResponse) GetUnversionedIdentityRunsUnavailableReason() string {
+	if x != nil {
+		return x.UnversionedIdentityRunsUnavailableReason
+	}
+	return ""
 }
 
 type RampReleaseRequest struct {
@@ -1532,8 +1563,14 @@ type PromoteReleaseRequest struct {
 	BuildId string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
 	// expected_revision: as on RampReleaseRequest.
 	ExpectedRevision string `protobuf:"bytes,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// abandon_identity_runs lets the promotion through while runs that use
+	// task identity are open, or could not be counted, and an engine of
+	// build_id cannot carry them. Those runs then stop until an engine that
+	// can carry them returns, or are ended from the cluster
+	// (docs/UPGRADING.md).
+	AbandonIdentityRuns bool `protobuf:"varint,3,opt,name=abandon_identity_runs,json=abandonIdentityRuns,proto3" json:"abandon_identity_runs,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *PromoteReleaseRequest) Reset() {
@@ -1578,6 +1615,13 @@ func (x *PromoteReleaseRequest) GetExpectedRevision() string {
 		return x.ExpectedRevision
 	}
 	return ""
+}
+
+func (x *PromoteReleaseRequest) GetAbandonIdentityRuns() bool {
+	if x != nil {
+		return x.AbandonIdentityRuns
+	}
+	return false
 }
 
 type PromoteReleaseResponse struct {
@@ -2437,7 +2481,7 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\x0eReleaseBlocker\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.orkstack.v1.ReleaseBlockerKindR\x04kind\x12\x12\n" +
 	"\x04pool\x18\x02 \x01(\tR\x04pool\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\xdf\a\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\xa8\b\n" +
 	"\aRelease\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12,\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x18.orkstack.v1.ReleaseRoleR\x04role\x12!\n" +
@@ -2465,13 +2509,14 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"pausedRuns\x124\n" +
 	"\x16event_source_instances\x18\x14 \x01(\x03R\x14eventSourceInstances\x12#\n" +
 	"\revent_sources\x18\x15 \x01(\x05R\feventSources\x12%\n" +
-	"\x0eunserved_pools\x18\x16 \x03(\tR\runservedPools\"\xba\x01\n" +
+	"\x0eunserved_pools\x18\x16 \x03(\tR\runservedPools\x12G\n" +
+	" identity_runs_unavailable_reason\x18\x17 \x01(\tR\x1didentityRunsUnavailableReason\"\xba\x01\n" +
 	"\x13ListReleasesRequest\x122\n" +
 	"\afilters\x18\x02 \x03(\v2\x18.orkstack.v1.FieldFilterR\afilters:_\xa2\xbb\x18[\n" +
 	"\x13orkstack.v1.Release\x12\x1a\n" +
 	"\bbuild_id\x12\aRelease\x1a\x05\x01\x02\x03\x04\x05\x12\x11\n" +
 	"\x04role\x12\x04Role\x1a\x03\x01\x02\x03\x12\x15\n" +
-	"\adrained\x12\aDrained\x1a\x01\x01J\x04\b\x01\x10\x02R\bbuild_id\"\xee\x03\n" +
+	"\adrained\x12\aDrained\x1a\x01\x01J\x04\b\x01\x10\x02R\bbuild_id\"\xce\x04\n" +
 	"\x14ListReleasesResponse\x12'\n" +
 	"\x0fdeployment_name\x18\x01 \x01(\tR\x0edeploymentName\x12\x1c\n" +
 	"\tversioned\x18\x02 \x01(\bR\tversioned\x120\n" +
@@ -2482,7 +2527,9 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\brevision\x18\a \x01(\tR\brevision\x12;\n" +
 	"\vobserved_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"observedAt\x12C\n" +
-	"\x1eunversioned_open_identity_runs\x18\t \x01(\x03R\x1bunversionedOpenIdentityRuns\"v\n" +
+	"\x1eunversioned_open_identity_runs\x18\t \x01(\x03R\x1bunversionedOpenIdentityRuns\x12^\n" +
+	",unversioned_identity_runs_unavailable_reason\x18\n" +
+	" \x01(\tR(unversionedIdentityRunsUnavailableReason\"v\n" +
 	"\x12RampReleaseRequest\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12\x18\n" +
 	"\apercent\x18\x02 \x01(\x05R\apercent\x12+\n" +
@@ -2492,10 +2539,11 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\x11previous_build_id\x18\x02 \x01(\tR\x0fpreviousBuildId\x12)\n" +
 	"\x10previous_percent\x18\x03 \x01(\x02R\x0fpreviousPercent\x12+\n" +
 	"\x11routing_confirmed\x18\x04 \x01(\bR\x10routingConfirmed\x12\x1a\n" +
-	"\brevision\x18\x05 \x01(\tR\brevision\"_\n" +
+	"\brevision\x18\x05 \x01(\tR\brevision\"\x93\x01\n" +
 	"\x15PromoteReleaseRequest\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12+\n" +
-	"\x11expected_revision\x18\x02 \x01(\tR\x10expectedRevision\"\xa7\x01\n" +
+	"\x11expected_revision\x18\x02 \x01(\tR\x10expectedRevision\x122\n" +
+	"\x15abandon_identity_runs\x18\x03 \x01(\bR\x13abandonIdentityRuns\"\xa7\x01\n" +
 	"\x16PromoteReleaseResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12*\n" +
 	"\x11previous_build_id\x18\x02 \x01(\tR\x0fpreviousBuildId\x12+\n" +

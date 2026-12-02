@@ -41,9 +41,12 @@ func ValidName(name string) error {
 	return nil
 }
 
+// MaxCredentialNameBytes bounds a credential's name, and a grant's.
+const MaxCredentialNameBytes = 63
+
 // credentialNameShape is a credential's name, which is a directory name
 // under /orkstack/credentials/.
-var credentialNameShape = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+var credentialNameShape = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]{0,%d}$`, MaxCredentialNameBytes-1))
 
 // MaxCredentials bounds a task's credentials: list.
 const MaxCredentials = 8

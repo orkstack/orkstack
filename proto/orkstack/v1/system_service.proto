@@ -362,7 +362,12 @@ message Release {
   // this read.
   repeated ReleaseBlocker blockers = 15;
 
-  // open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch).
+  // open_identity_runs is how many runs executing on this release use task
+  // identity, counted by the cluster's run index. Meaningful only when
+  // identity_runs_unavailable_reason and runs_unavailable_reason are empty;
+  // otherwise it is 0 and MUST be rendered as unknown, never as zero.
+  // PromoteRelease refuses a release whose engines cannot carry such runs
+  // while any is open (docs/DEPLOY.md §4, "Rolling back past task identity").
   int64 open_identity_runs = 16;
 
   // queued_runs is set from E88; unset until it lands (v0.4.0 proto batch).
@@ -392,6 +397,11 @@ message Release {
   // Orker of this release and never move to another (docs/DEPLOY.md §3,
   // "Rolling a release forward"). Empty when runs_unavailable_reason is set.
   repeated string unserved_pools = 22;
+
+  // identity_runs_unavailable_reason says open_identity_runs was not counted,
+  // in OrkStack's words: the cluster does not index the runs that use task
+  // identity, or the index could not be asked.
+  string identity_runs_unavailable_reason = 23;
 }
 
 message ListReleasesRequest {
@@ -450,8 +460,16 @@ message ListReleasesResponse {
   // observed_at is the answering replica's clock at the read.
   google.protobuf.Timestamp observed_at = 8;
 
-  // unversioned_open_identity_runs is set from identity (E62); unset until it lands (v0.4.0 proto batch).
+  // unversioned_open_identity_runs is how many runs that use task identity
+  // are executing on no release: on a deployment that is not versioned, every
+  // such run; on a versioned one while no release is current, those started
+  // before versioning. Meaningful only when
+  // unversioned_identity_runs_unavailable_reason is empty; otherwise 0 and
+  // MUST be rendered as unknown.
   int64 unversioned_open_identity_runs = 9;
+  // unversioned_identity_runs_unavailable_reason says
+  // unversioned_open_identity_runs was not counted, in OrkStack's words.
+  string unversioned_identity_runs_unavailable_reason = 10;
 }
 
 message RampReleaseRequest {
@@ -486,6 +504,12 @@ message PromoteReleaseRequest {
   string build_id = 1;
   // expected_revision: as on RampReleaseRequest.
   string expected_revision = 2;
+  // abandon_identity_runs lets the promotion through while runs that use
+  // task identity are open, or could not be counted, and an engine of
+  // build_id cannot carry them. Those runs then stop until an engine that
+  // can carry them returns, or are ended from the cluster
+  // (docs/UPGRADING.md).
+  bool abandon_identity_runs = 3;
 }
 
 message PromoteReleaseResponse {

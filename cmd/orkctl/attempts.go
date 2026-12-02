@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/enumname"
@@ -40,6 +41,9 @@ func newRunAttemptsCommand(g *globalFlags) *cobra.Command {
 			"attempt ran with and the contract it ran under: sensor (contract 2,\n" +
 			"accepting 1), or sensor (contract 2, needed by the image) when the task's image\n" +
 			"chose it.\n\n" +
+			"CREDENTIALS, for a run whose tasks hold credentials, is each credential an\n" +
+			"attempt held, how many times it was issued and how its last refresh ended:\n" +
+			"lease (issued 2, refreshed), or lease (issued 1, refresh retried). Never a value.\n\n" +
 			"With --task the full error of every failed attempt is printed under the\n" +
 			"table, each with the command that prints that attempt's output.\n\n" +
 			"Records are read from the artifact store, never from the engine's memory,\n" +
@@ -82,6 +86,33 @@ func newRunAttemptsCommand(g *globalFlags) *cobra.Command {
 	return cmd
 }
 
+// terminalSafeAttempts is attempts with every string a terminal could act on
+// escaped (terminalSafe): a record is what anything holding an Orker's
+// storage credential wrote. An error's message and details keep their lines,
+// each line escaped, so a multi-line message still reads as one.
+func terminalSafeAttempts(attempts []*orkstackv1.TaskAttempt) []*orkstackv1.TaskAttempt {
+	out := make([]*orkstackv1.TaskAttempt, len(attempts))
+	for i, a := range attempts {
+		safe := proto.CloneOf(a)
+		message, details := a.GetError().GetMessage(), a.GetError().GetDetails()
+		terminalSafeStrings(safe.ProtoReflect())
+		if safe.Error != nil {
+			safe.Error.Message, safe.Error.Details = terminalSafeLines(message), terminalSafeLines(details)
+		}
+		out[i] = safe
+	}
+	return out
+}
+
+// terminalSafeLines is terminalSafe line by line, keeping the line breaks.
+func terminalSafeLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = terminalSafe(line)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // attemptsError renders a failed ListTaskAttempts as a CLI error.
 //
 // FailedPrecondition is the one code that is not about this request: it says
@@ -108,6 +139,8 @@ func attemptsError(err error) error {
 // ascending, gapless from 1) and is rendered as given: re-sorting here would
 // break the one property that makes the table readable as a history.
 func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error {
+	// Every caller (run attempts, run get --attempts) prints escaped records.
+	attempts = terminalSafeAttempts(attempts)
 	if len(attempts) == 0 {
 		// Not an error: a task that was never dispatched has no attempts, and
 		// so does a run whose records the cleanup worker has reclaimed.
@@ -124,10 +157,14 @@ func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error 
 	// The PROFILES column appears whenever any record ran with a device
 	// profile; with none the table is unchanged.
 	withProfiles := false
+	// The CREDENTIALS column appears whenever any record held a credential;
+	// with none the table is unchanged.
+	withCredentials := false
 	for _, attempt := range attempts {
 		withItems = withItems || attempt.Item != nil
 		withCache = withCache || attempt.GetCache() != nil
 		withProfiles = withProfiles || len(attempt.GetProfiles()) > 0
+		withCredentials = withCredentials || len(attempt.GetCredentials()) > 0
 	}
 	extraHeader := ""
 	if withCache {
@@ -135,6 +172,9 @@ func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error 
 	}
 	if withProfiles {
 		extraHeader += "\tPROFILES"
+	}
+	if withCredentials {
+		extraHeader += "\tCREDENTIALS"
 	}
 	if withItems {
 		fmt.Fprintln(table, "TASK\tITEM\tATTEMPT\tOUTCOME\tPHASE\tEXIT\tSTARTED\tDURATION\tORKER"+extraHeader+"\tERROR")
@@ -157,6 +197,9 @@ func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error 
 		}
 		if withProfiles {
 			orker += "\t" + attemptProfilesCell(attempt.GetProfiles())
+		}
+		if withCredentials {
+			orker += "\t" + attemptCredentialsCell(attempt.GetCredentials())
 		}
 		fmt.Fprintf(table, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			task,
@@ -197,6 +240,7 @@ func renderAttemptFailures(
 	namespace, runID string,
 	attempts []*orkstackv1.TaskAttempt,
 ) error {
+	attempts = terminalSafeAttempts(attempts)
 	for _, attempt := range attempts {
 		if attempt.GetOutcome() != orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED {
 			continue
@@ -312,4 +356,30 @@ func attemptExitCell(attempt *orkstackv1.TaskAttempt) string {
 		return "0"
 	}
 	return dash
+}
+
+// attemptCredentialsCell names each credential an attempt held, how many
+// times it was issued and how its last refresh ended, as the run page's
+// attempt row says it: "lease (issued 2, refreshed)". Never a value.
+func attemptCredentialsCell(creds []*orkstackv1.AttemptCredential) string {
+	if len(creds) == 0 {
+		return dash
+	}
+	parts := make([]string, 0, len(creds))
+	for _, c := range creds {
+		notes := []string{fmt.Sprintf("issued %d", c.GetIssued())}
+		// The Orker's word, never printed as it came: only the four the
+		// record holds.
+		switch last := c.GetLastRefresh(); last {
+		case "":
+		case "refreshed":
+			notes = append(notes, "refreshed")
+		case "retried", "failed", "stopped":
+			notes = append(notes, "refresh "+last)
+		default:
+			notes = append(notes, "refresh unknown")
+		}
+		parts = append(parts, terminalSafe(c.GetName())+" ("+strings.Join(notes, ", ")+")")
+	}
+	return strings.Join(parts, "; ")
 }

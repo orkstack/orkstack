@@ -115,6 +115,11 @@ func SampleTask(
 			// first one wins.
 			continue
 		}
+		if artifacts.AttemptRecordProblem(record) != "" {
+			// A stored record the read does not serve says nothing of how
+			// the attempt ended: it is not observed.
+			continue
+		}
 		seen[record.GetAttempt()] = true
 		sample.Records = append(sample.Records, record)
 	}

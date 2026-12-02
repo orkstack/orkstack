@@ -20,9 +20,13 @@ const MaxIdentitiesPerTask = 8
 // the deployment's identity.token.min_ttl may hold it higher.
 const MinIdentityTTLSeconds = 600
 
-const maxAudienceBytes = 255
+// MaxAudienceBytes bounds an identity's audience.
+const MaxAudienceBytes = 255
 
-var identityNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+// MaxIdentityNameBytes bounds an identity's name.
+const MaxIdentityNameBytes = 63
+
+var identityNamePattern = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]{0,%d}$`, MaxIdentityNameBytes-1))
 
 // identityDocument is one entry of a task's identities.
 type identityDocument struct {
@@ -107,8 +111,8 @@ func audienceRefusal(audience string) string {
 	switch {
 	case audience == "":
 		return "is required"
-	case len(audience) > maxAudienceBytes:
-		return fmt.Sprintf("is %d bytes; at most %d", len(audience), maxAudienceBytes)
+	case len(audience) > MaxAudienceBytes:
+		return fmt.Sprintf("is %d bytes; at most %d", len(audience), MaxAudienceBytes)
 	case strings.IndexFunc(audience, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0:
 		return "holds whitespace or a control character"
 	}

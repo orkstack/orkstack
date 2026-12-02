@@ -43,8 +43,12 @@ const (
 	reasonNoAttemptStore        = "no_attempt_store"
 	reasonNoOutcomeAttempt      = "no_outcome_attempt"
 	reasonAttemptRecordMissing  = "attempt_record_missing"
-	reasonTimestampsMissing     = "timestamps_missing"
-	reasonTimestampsInverted    = "timestamps_inverted"
+	// The outcome attempt's stored record is one a read does not serve.
+	reasonAttemptRecordOverBound  = "attempt_record_over_bound"
+	reasonAttemptRecordUnreadable = "attempt_record_unreadable"
+	reasonAttemptRecordsOverLimit = "attempt_records_over_limit"
+	reasonTimestampsMissing       = "timestamps_missing"
+	reasonTimestampsInverted      = "timestamps_inverted"
 )
 
 // diffValue is one side of one field: a rendered value, or the reason the
@@ -620,6 +624,14 @@ func (s *Service) outcomeAttempt(ctx context.Context, side *diffSide, task *orks
 	if !ok {
 		return nil, reasonAttemptRecordMissing, nil
 	}
+	switch artifacts.AttemptRecordProblem(record) {
+	case artifacts.ReasonAttemptRecordOverBound:
+		return nil, reasonAttemptRecordOverBound, nil
+	case artifacts.ReasonAttemptRecordUnreadable:
+		return nil, reasonAttemptRecordUnreadable, nil
+	case artifacts.ReasonAttemptRecordsOverLimit:
+		return nil, reasonAttemptRecordsOverLimit, nil
+	}
 	return record, "", nil
 }
 
@@ -640,16 +652,25 @@ func (s *Service) outcomeAttempt(ctx context.Context, side *diffSide, task *orks
 // Any other record — an earlier failure, a cancellation — resolved its image
 // on its own host and is never used.
 func outcomeRecord(records []*orkstackv1.TaskAttempt, attempt int32) (*orkstackv1.TaskAttempt, bool) {
-	var adopter *orkstackv1.TaskAttempt
+	var adopter, placeholder *orkstackv1.TaskAttempt
 	for _, record := range records {
 		if record.GetAttempt() == attempt {
-			return record, true
+			if artifacts.AttemptRecordProblem(record) == "" {
+				return record, true
+			}
+			// A record the read does not serve: a retry that adopted its
+			// commit still answers, and only failing that, its reason.
+			placeholder = record
+			continue
 		}
 		if record.GetCommitAdopted() &&
 			record.GetOutcome() == orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_SUCCEEDED &&
 			(adopter == nil || record.GetAttempt() > adopter.GetAttempt()) {
 			adopter = record
 		}
+	}
+	if adopter == nil && placeholder != nil {
+		return placeholder, true
 	}
 	return adopter, adopter != nil
 }
