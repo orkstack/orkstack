@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
@@ -111,7 +112,29 @@ var _ image.Runner = (*imageRunner)(nil)
 // stepFailure is a step of the Orker's own that could not be made: an
 // infrastructure failure that names it (D1a), never an image's ending.
 func stepFailure(code string, err error) error {
+	// The Orker's own log is where an operator finds why: the error a run
+	// is told names the step only. A step's error is the runtime's or the
+	// filesystem's, about what the Orker made; no secret is in one, since
+	// the token and every value reach the container only as files. A host
+	// that hosts no provider image says so at every operation, so that is
+	// said at debug.
+	level := slog.LevelWarn
+	if code == "NOT_HOSTED" {
+		level = slog.LevelDebug
+	}
+	slog.Log(context.Background(), level, "a step of a provider image's operation failed", "step", code, "error", boundedText(err.Error(), 1024))
 	return &provider.Error{Class: provider.Unavailable, Op: "operation", Code: code, Err: err}
+}
+
+// boundedText is s cut to at most n bytes, on a rune boundary.
+func boundedText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }
 
 // imageViolation is an image the Orker may not run under the provider
@@ -473,9 +496,14 @@ func openThroughHolder(ctx context.Context, rt stateRuntime, holder ContainerID)
 	if err != nil {
 		return nil, err
 	}
-	if still, err := rt.ContainerPid(ctx, holder); err != nil || still != pid {
+	still, err := rt.ContainerPid(ctx, holder)
+	if err != nil {
 		_ = dir.Close()
-		return nil, fmt.Errorf("the holder's process was %d and is %d (%v)", pid, still, err)
+		return nil, fmt.Errorf("the holder's process was %d and could not be asked again: %w", pid, err)
+	}
+	if still != pid {
+		_ = dir.Close()
+		return nil, fmt.Errorf("the holder's process was %d and is %d", pid, still)
 	}
 	return dir, nil
 }
@@ -575,7 +603,7 @@ func (r *imageRunner) workspace(op image.Operation) (_ providerWorkspace, err er
 		Deployment: r.deployment, Namespace: op.Context.Namespace, Limits: op.Context.Limits, State: true,
 		Provider: &servicehost.ContextProvider{Name: p.Name(), Audience: p.Audience(),
 			Attempt: servicehost.ContextAttempt{RunID: op.Context.RunID, Task: op.Context.Task, Item: op.Context.Item, Attempt: op.Context.Attempt},
-			Session: servicehost.ContextSession{Operation: op.Context.Operation, RetryOf: op.Context.RetryOf}},
+			Login:   servicehost.ContextLogin{Operation: op.Context.Operation, RetryOf: op.Context.RetryOf}},
 	})
 	if err != nil {
 		return providerWorkspace{}, err

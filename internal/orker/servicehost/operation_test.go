@@ -26,7 +26,7 @@ func testOperation() Operation {
 		Limits: providerLimits{StopSeconds: 10, OperationSeconds: 30, MaxFiles: 16, MaxFileBytes: 1 << 20,
 			MaxResultBytes: 16 << 10, MaxStateBytes: 1 << 20, MaxLifetimeSeconds: 3600},
 		Provider: &ContextProvider{Name: "gcp", Audience: "//iam.googleapis.com/x",
-			Attempt: ContextAttempt{RunID: "ork-01jc", Task: "upload", Attempt: 2}, Session: ContextSession{Operation: 3}},
+			Attempt: ContextAttempt{RunID: "ork-01jc", Task: "upload", Attempt: 2}, Login: ContextLogin{Operation: 3}},
 	}
 }
 
@@ -47,20 +47,20 @@ func TestOperationContext_TheProviderProfilesExample(t *testing.T) {
 		`"maxStateBytes":1048576,"maxLifetimeSeconds":3600},` +
 		`"paths":{"config":"/orkstack/input/config.json","ask":"/orkstack/service/ask","answer":"/orkstack/service/answer","state":"/orkstack/service/state"},` +
 		`"provider":{"name":"gcp","audience":"//iam.googleapis.com/x","attempt":{"runId":"ork-01jc","task":"upload","item":null,"attempt":2},` +
-		`"session":{"operation":3}}}`
+		`"login":{"operation":3}}}`
 	if string(got) != want {
 		t.Fatalf("service.json\n%s\nwant\n%s", got, want)
 	}
 
 	op := testOperation()
 	item, retry := 4, 2
-	op.Provider.Attempt.Item, op.Provider.Session.RetryOf = &item, retry
+	op.Provider.Attempt.Item, op.Provider.Login.RetryOf = &item, retry
 	ctx, err = BuildOperationContext(op)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ = stablejson.Marshal(ctx)
-	if !strings.Contains(string(got), `"item":4`) || !strings.Contains(string(got), `"session":{"operation":3,"retryOf":2}`) {
+	if !strings.Contains(string(got), `"item":4`) || !strings.Contains(string(got), `"login":{"operation":3,"retryOf":2}`) {
 		t.Fatalf("a fan-out item and a repeat are named: %s", got)
 	}
 
@@ -96,9 +96,9 @@ func TestOperationContext_Refusals(t *testing.T) {
 		"no run":                 {func(o *Operation) { o.Provider.Attempt.RunID = "" }, "names the attempt's run and task"},
 		"no task":                {func(o *Operation) { o.Provider.Attempt.Task = "" }, "names the attempt's run and task"},
 		"negative item":          {func(o *Operation) { i := -1; o.Provider.Attempt.Item = &i }, "fan-out item -1"},
-		"operation 0":            {func(o *Operation) { o.Provider.Session.Operation = 0 }, "session operation 0"},
-		"repeat of a later op":   {func(o *Operation) { o.Provider.Session.RetryOf = 3 }, "retryOf 3 names no earlier operation"},
-		"repeat of operation -1": {func(o *Operation) { o.Provider.Session.RetryOf = -1 }, "retryOf -1 names no earlier operation"},
+		"operation 0":            {func(o *Operation) { o.Provider.Login.Operation = 0 }, "login operation 0"},
+		"repeat of a later op":   {func(o *Operation) { o.Provider.Login.RetryOf = 3 }, "retryOf 3 names no earlier operation"},
+		"repeat of operation -1": {func(o *Operation) { o.Provider.Login.RetryOf = -1 }, "retryOf -1 names no earlier operation"},
 		"attempt 0":              {func(o *Operation) { o.Provider.Attempt.Attempt = 0 }, "attempt number 0"},
 	}
 	for name, c := range cases {

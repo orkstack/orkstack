@@ -10,6 +10,9 @@ import (
 	"maps"
 	"os"
 	"strconv"
+	"time"
+
+	"github.com/orkstack/orkstack/internal/provider/image"
 )
 
 // holderCommand sleeps for as long as a signal does not end it: busybox's
@@ -99,11 +102,20 @@ type stateMount struct {
 	volume string
 	holder ContainerID
 	closed bool
+	// aliveWait is the pause between Alive's asks (aliveWait; zero in a test).
+	aliveWait time.Duration
 }
 
 // errStateLost is a session whose holder is gone: Docker unmounted its
 // volume with it, so what the session kept is gone too.
-var errStateLost = errors.New("the holder of the session's state volume is gone, and the state with it")
+var errStateLost = image.ErrStateLost
+
+// aliveAsks is how many times Alive asks the runtime whether the holder runs
+// before it gives an unanswered ask up as unconfirmed, aliveWait apart.
+const (
+	aliveAsks = 3
+	aliveWait = time.Second
+)
 
 // openStateMount makes a session's state volume, then its holder. What a
 // failure made is removed, or owed: a session never has a volume nobody
@@ -128,7 +140,7 @@ func openStateMount(ctx context.Context, rt stateRuntime, o stateOpen) (_ *state
 		labels = map[string]string{}
 	}
 	labels["ork.orker"] = o.OrkerID
-	m := &stateMount{rt: rt, owe: o.Owe, volume: "ork-" + kind + "-" + hex.EncodeToString(suffix[:])}
+	m := &stateMount{rt: rt, owe: o.Owe, volume: "ork-" + kind + "-" + hex.EncodeToString(suffix[:]), aliveWait: aliveWait}
 	spec := StateVolumeSpec{Bytes: o.Bytes, Inodes: inodes, UID: os.Getuid(), GID: os.Getgid()}
 	if err := rt.CreateStateVolume(ctx, m.volume, spec, labels); err != nil {
 		// One whose create was not answered may yet be made: it carries the
@@ -170,16 +182,45 @@ func (m *stateMount) Volume() string { return m.volume }
 func (m *stateMount) Holder() ContainerID { return m.holder }
 
 // Alive reports, before an operation binds the volume, that its holder
-// still runs. One that is gone took the state with it (errStateLost): the
-// operation must not be handed an empty mount as if it were the session's.
+// still runs. One the runtime says is gone or stopped took the state with it
+// (errStateLost): the operation must not be handed an empty mount as if it
+// were the session's. A runtime that does not answer says nothing of the
+// state: Alive asks again, aliveAsks times in all, and then reports the
+// state unconfirmed (image.ErrStateUnconfirmed), keeping the mount for the
+// session's next operation.
 func (m *stateMount) Alive(ctx context.Context) error {
 	if m.closed || m.holder == "" {
 		return fmt.Errorf("state volume %s: %w", m.volume, errStateLost)
 	}
-	if pid, err := m.rt.ContainerPid(ctx, m.holder); err != nil || pid <= 0 {
-		return fmt.Errorf("state volume %s: %w (%v)", m.volume, errStateLost, err)
+	var last error
+	for ask := range aliveAsks {
+		if ask > 0 && m.aliveWait > 0 {
+			t := time.NewTimer(m.aliveWait)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+			case <-t.C:
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			// Ended from outside: neither lost nor unconfirmed.
+			return fmt.Errorf("state volume %s: %w", m.volume, errors.Join(err, last))
+		}
+		pid, err := m.rt.ContainerPid(ctx, m.holder)
+		switch {
+		case err == nil && pid > 0:
+			return nil
+		case err == nil:
+			return fmt.Errorf("state volume %s: %w (its holder has no process)", m.volume, errStateLost)
+		case errors.Is(err, errNoRunningProcess):
+			return fmt.Errorf("state volume %s: %w: %w", m.volume, errStateLost, err)
+		}
+		last = err
 	}
-	return nil
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("state volume %s: %w", m.volume, errors.Join(err, last))
+	}
+	return fmt.Errorf("state volume %s: %w: %w", m.volume, image.ErrStateUnconfirmed, last)
 }
 
 // Close removes the holder and then the volume, and with it everything

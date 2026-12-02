@@ -4486,7 +4486,7 @@ operation it does not declare is never asked of it.
 | `ciphertext` | `bool` | ciphertext: a secret may carry a ciphertext for it to decrypt. |
 | `renew` | `bool` | renew: it answers `renew`; otherwise a new credential is asked for at each refresh. |
 | `close` | `bool` | close: it wants `close` at the end of the attempt, to revoke what it issued. |
-| `idempotent` | `bool` | idempotent: a `credential` operation repeated in the same session issues nothing new, so one that ended with no answer may be tried again. |
+| `idempotent` | `bool` | idempotent: a `credential` operation repeated for the same attempt issues nothing new, so one that ended with no answer may be tried again. |
 | `params` | repeated `string` | params are the parameter names a credential may send; any other is refused when the Orkflow is created. |
 
 ### ProviderInfo
@@ -4500,7 +4500,7 @@ providers document holds none.
 | `name` | `string` | name is the declared name: the scheme of the provider's sources. |
 | `type` | `string` | type is the provider's compiled-in type ("aws", "vault", "image"). |
 | `image_digest` | `string` | image_digest is a provider image's digest; empty for any other type. |
-| `contracts` | repeated `int32` | contracts are the provider profile versions this Orker runs a provider image under; empty for any other type. |
+| `contracts` | repeated `int32` | contracts are the provider profile versions this Orker runs a provider image under: its build's compiled-in set, the same for every image it declares and fixed for the process's life, so it changes only with a release. Empty for any other type. |
 | `last_result` | [`ProviderResult`](#providerresult) | last_result is this Orker's last call to the provider, kept in its memory only and gone with its process; unset before any call. It is what the provider did, never how it is declared. |
 | `aws_session_tags` | [`AwsSessionTags`](#awssessiontags) | aws_session_tags is what an aws provider's tag settings say; unset for any other type. |
 | `vault_write_mounts` | repeated [`VaultWriteMount`](#vaultwritemount) | vault_write_mounts are a vault provider's mounts whose credentials are issued by a write, by mount; empty for any other type. |

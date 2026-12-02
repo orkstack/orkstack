@@ -234,7 +234,10 @@ type Activities struct {
 	metadataProbe MetadataProbeMode
 	// identityConfig is Options.Identity.
 	identityConfig *IdentityConfig
-	metadata       atomic.Pointer[[]MetadataFinding]
+	// storageProbe is where the boot looks for memory-backed storage
+	// (hostIdentityStorage; a test's directories).
+	storageProbe func(readable func(ctx context.Context, dir string) error) identityStorageProbe
+	metadata     atomic.Pointer[[]MetadataFinding]
 	// identityLock is held for the process's lifetime once Boot claims this
 	// Orker's identity, so no second live Orker can reap by the same label.
 	identityLock *os.File

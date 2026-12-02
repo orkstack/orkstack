@@ -3945,7 +3945,9 @@ export type ProviderInfo = Message<"orkstack.v1.ProviderInfo"> & {
 
   /**
    * contracts are the provider profile versions this Orker runs a provider
-   * image under; empty for any other type.
+   * image under: its build's compiled-in set, the same for every image it
+   * declares and fixed for the process's life, so it changes only with a
+   * release. Empty for any other type.
    *
    * @generated from field: repeated int32 contracts = 4;
    */

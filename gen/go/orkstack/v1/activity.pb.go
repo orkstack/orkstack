@@ -7103,7 +7103,9 @@ type ProviderInfo struct {
 	// image_digest is a provider image's digest; empty for any other type.
 	ImageDigest string `protobuf:"bytes,3,opt,name=image_digest,json=imageDigest,proto3" json:"image_digest,omitempty"`
 	// contracts are the provider profile versions this Orker runs a provider
-	// image under; empty for any other type.
+	// image under: its build's compiled-in set, the same for every image it
+	// declares and fixed for the process's life, so it changes only with a
+	// release. Empty for any other type.
 	Contracts []int32 `protobuf:"varint,4,rep,packed,name=contracts,proto3" json:"contracts,omitempty"`
 	// last_result is this Orker's last call to the provider, kept in its
 	// memory only and gone with its process; unset before any call. It is

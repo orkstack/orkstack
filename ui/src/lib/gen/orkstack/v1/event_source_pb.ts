@@ -1376,7 +1376,7 @@ export type ProviderDeclaration = Message<"orkstack.v1.ProviderDeclaration"> & {
   close: boolean;
 
   /**
-   * idempotent: a `credential` operation repeated in the same session issues
+   * idempotent: a `credential` operation repeated for the same attempt issues
    * nothing new, so one that ended with no answer may be tried again.
    *
    * @generated from field: bool idempotent = 6;

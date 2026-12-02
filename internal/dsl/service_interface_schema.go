@@ -50,7 +50,7 @@ func serviceInterfaceSchemaKeys() map[string]map[string]any {
 		"providerDeclarationDocument.ciphertext":        flag("A secret may carry a ciphertext for it to decrypt; it needs `secrets`."),
 		"providerDeclarationDocument.renew":             flag("It answers `renew`; otherwise a new credential is asked for at each refresh."),
 		"providerDeclarationDocument.close":             flag("It wants `close` at the end of the attempt, to revoke what it issued."),
-		"providerDeclarationDocument.idempotent":        flag("A `credential` operation repeated in the same session issues nothing new, so one that ended with no answer may be tried again."),
+		"providerDeclarationDocument.idempotent":        flag("A `credential` operation repeated in the same login issues nothing new, so one that ended with no answer may be tried again."),
 		"providerDeclarationDocument.params": {"type": "array", "maxItems": 16, "uniqueItems": true,
 			"items":       map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
 			"description": "The parameter names a credential may send; any other is refused when the Orkflow is created."},

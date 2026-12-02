@@ -2614,7 +2614,7 @@ type ProviderDeclaration struct {
 	// close: it wants `close` at the end of the attempt, to revoke what it
 	// issued.
 	Close bool `protobuf:"varint,5,opt,name=close,proto3" json:"close,omitempty"`
-	// idempotent: a `credential` operation repeated in the same session issues
+	// idempotent: a `credential` operation repeated for the same attempt issues
 	// nothing new, so one that ended with no answer may be tried again.
 	Idempotent bool `protobuf:"varint,6,opt,name=idempotent,proto3" json:"idempotent,omitempty"`
 	// params are the parameter names a credential may send; any other is

@@ -94,6 +94,16 @@ type Answer interface {
 // ErrNoFile is a file the answer directory does not hold.
 var ErrNoFile = errors.New("no such file in the answer")
 
+// ErrStateLost is a session whose state mount is gone, holder or volume, and
+// what the session kept with it: no operation of the session can run, and
+// the operation fails STATE_LOST rather than be handed an empty mount.
+var ErrStateLost = errors.New("the login's state is gone")
+
+// ErrStateUnconfirmed is a state mount the runtime could not be asked about:
+// it says nothing of the state, which the session keeps; the operation fails
+// STATE_UNCONFIRMED, unavailable, and the next one asks again.
+var ErrStateUnconfirmed = errors.New("the runtime could not say whether the login's state is still held")
+
 // Exit is how an operation's container ended: Reason is "" for its normal
 // end, or one of the family's reasons (SERVICE_EXITED, SERVICE_FAILED,
 // SERVICE_UNRESPONSIVE, SERVICE_OOM_KILLED, CONTAINER_STOPPED_BY_RUNTIME,
@@ -327,6 +337,10 @@ func (s *session) Close(ctx context.Context) error {
 		line := fmt.Sprintf("[ork] provider %q closed", s.p.name)
 		if closeErr != nil {
 			line = fmt.Sprintf("[ork] provider %q close failed", s.p.name)
+			// What the session issued was not revoked: it lives at the
+			// provider until its own lifetime ends.
+			slog.Error("a provider image's close failed, so what its login issued was not revoked and lives until it expires",
+				"provider", s.p.name, "error", closeErr)
 		}
 		closeErr = errors.Join(closeErr, s.traceAfter(ctx, line))
 	}
@@ -383,6 +397,29 @@ func (s *session) operateLocked(ctx context.Context, op string, ref provider.Ref
 	}
 }
 
+// alive asks whether the session's state is still held. A close has no
+// next operation to wait for: it asks again, aliveRetryWait apart, for as
+// long as its own bound lets it, since a close that is never asked leaves
+// what the session issued live at the provider until it expires.
+func (s *session) alive(ctx context.Context, op string) error {
+	for {
+		err := s.state.Alive(ctx)
+		if err == nil || op != OpClose || !errors.Is(err, ErrStateUnconfirmed) {
+			return err
+		}
+		t := time.NewTimer(aliveRetryWait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return err
+		case <-t.C:
+		}
+	}
+}
+
+// aliveRetryWait is the pause between a close's asks of an unconfirmed state.
+var aliveRetryWait = 2 * time.Second
+
 // once runs one operation's container. repeat is an operation that ended
 // with no answer in a way a second container might not.
 func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retryOf int) (Result, map[string][]byte, bool, error) {
@@ -397,8 +434,15 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 				Err: fmt.Errorf("%w: %v", provider.ErrContractViolation, err)}
 		}
 	}
-	if err := s.state.Alive(ctx); err != nil {
-		return Result{}, nil, false, fail(provider.Unavailable, "STATE_LOST", err)
+	if err := s.alive(ctx, op); err != nil {
+		switch {
+		case errors.Is(err, ErrStateLost):
+			return Result{}, nil, false, fail(provider.Unavailable, "STATE_LOST", err)
+		case errors.Is(err, ErrStateUnconfirmed):
+			// Not known to be lost: the state is kept for the next operation.
+			return Result{}, nil, false, fail(provider.Unavailable, "STATE_UNCONFIRMED", err)
+		}
+		return Result{}, nil, false, fail(provider.Unavailable, "OPERATION_CANCELED", err)
 	}
 	token, _, err := s.token(ctx)
 	if err != nil {
@@ -532,7 +576,9 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 // masker does not know yet when the line naming the handle is stored.
 func (s *session) handleViolation(op string, res Result, files map[string][]byte) error {
 	if s.log.IsSecret(res.Handle) {
-		return violationError(op, "the handle is one of the attempt's own secret values")
+		// A value too short to mask is matched too, so a handle may break
+		// this by holding a few common letters a secret happens to be.
+		return violationError(op, "the handle is, or holds, one of the attempt's secret values (one too short to mask in logs is held to it too)")
 	}
 	for _, f := range res.Files {
 		body := bytes.TrimSpace(files[f.Name])

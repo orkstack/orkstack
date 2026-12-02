@@ -5332,6 +5332,22 @@ next boot sets it again if its reap cannot remove one. A stuck service keeps
 its pool live for no submission: like an operator's cordon, it is a host to
 look at.
 
+**A provider image's volumes and holders.** An Orker that runs provider
+images (`docs/PROVIDER_CONTRACT.md`) makes, for each login, a state volume
+and the small holder container that keeps it mounted, and, for each
+operation, an answer volume and its holder, all labelled with the Orker's
+id. Each is removed by whatever made it, on every path its attempt ends by:
+an operation's answer volume and holder when the operation ends, answered or
+not, and a login's state volume and holder when the login closes, which
+the attempt's end does whether the task succeeded, failed or was cancelled. A
+holder the runtime would not remove is retried as any container removal is,
+and keeps its volume until it goes. What a crash or a `SIGKILL` of the Orker
+leaves is removed at its next boot, before it takes work, as a pin's
+directory is (`AGENTS.md` §5); nothing reaps them while the Orker runs. The
+same boot removes the operations' working directories (each holding its
+attempt's token) that an earlier process under the Orker's id left in its
+memory-backed storage, whether or not this boot hosts services.
+
 ### Event sources across releases
 
 What keeps a source's instances runs, and replays, only on the release that

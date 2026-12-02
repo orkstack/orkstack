@@ -96,7 +96,7 @@ type ContextProvider struct {
 	Name     string         `json:"name"`
 	Audience string         `json:"audience"`
 	Attempt  ContextAttempt `json:"attempt"`
-	Session  ContextSession `json:"session"`
+	Login    ContextLogin   `json:"login"`
 }
 
 // ContextAttempt names the one attempt an operation serves. Item is a
@@ -108,9 +108,9 @@ type ContextAttempt struct {
 	Attempt int    `json:"attempt"`
 }
 
-// ContextSession counts a session's operations from 1; RetryOf names an
+// ContextLogin counts a login's operations from 1; RetryOf names an
 // earlier operation that ended with no answer and that this one repeats.
-type ContextSession struct {
+type ContextLogin struct {
 	Operation int `json:"operation"`
 	RetryOf   int `json:"retryOf,omitzero"`
 }
@@ -210,10 +210,10 @@ func BuildOperationContext(op Operation) (Context, error) {
 		return Context{}, errors.New("servicehost: the provider block names the attempt's run and task")
 	case op.Provider.Attempt.Item != nil && *op.Provider.Attempt.Item < 0:
 		return Context{}, fmt.Errorf("servicehost: fan-out item %d", *op.Provider.Attempt.Item)
-	case op.Provider.Session.Operation < 1:
-		return Context{}, fmt.Errorf("servicehost: session operation %d; a session counts from 1", op.Provider.Session.Operation)
-	case op.Provider.Session.RetryOf < 0 || op.Provider.Session.RetryOf >= op.Provider.Session.Operation:
-		return Context{}, fmt.Errorf("servicehost: retryOf %d names no earlier operation of %d", op.Provider.Session.RetryOf, op.Provider.Session.Operation)
+	case op.Provider.Login.Operation < 1:
+		return Context{}, fmt.Errorf("servicehost: login operation %d; a login counts from 1", op.Provider.Login.Operation)
+	case op.Provider.Login.RetryOf < 0 || op.Provider.Login.RetryOf >= op.Provider.Login.Operation:
+		return Context{}, fmt.Errorf("servicehost: retryOf %d names no earlier operation of %d", op.Provider.Login.RetryOf, op.Provider.Login.Operation)
 	case op.Provider.Attempt.Attempt < 1:
 		return Context{}, fmt.Errorf("servicehost: attempt number %d; attempts count from 1", op.Provider.Attempt.Attempt)
 	}

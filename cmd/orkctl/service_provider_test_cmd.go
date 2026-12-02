@@ -33,6 +33,10 @@ import (
 // nowhere, so a token the test makes is accepted by no real provider.
 const providerTestIssuer = "https://orkstack.invalid"
 
+// providerTestName is the image's provider name in the test's declaration:
+// a provider name is a secret-source scheme, so it is letters and digits.
+const providerTestName = "servicetest"
+
 // providerTestCallTimeout bounds one operation when the image's declaration
 // sets none.
 const providerTestCallTimeout = 30 * time.Second
@@ -130,14 +134,14 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 	}
 	who := provider.Attempt{Namespace: "default", RunID: "ork-service-test", TaskID: "service-test", Attempt: 1}
 	session, err := p.Login(image.WithAttempt(ctx, attempt), s.principal, who, token)
-	if !s.add("session opens", err) {
+	if !s.add("login opens", err) {
 		return s.report(), nil
 	}
 	state, err := stateVolumes(ctx, host.OrkerID())
 	if err == nil {
 		err = expect(len(state) == 1, "%d state volumes carry ork.orker=%s; want 1", len(state), host.OrkerID())
 	}
-	s.add("state mount made for the session", err)
+	s.add("state mount made for the login", err)
 
 	var issued [][]byte
 	keep := func(b provider.Bundle) {
@@ -253,7 +257,7 @@ func (s *providerSuite) declare() (*image.Provider, error) {
 	if s.allowNetwork {
 		network = image.NetworkDefault
 	}
-	doc := "providers:\n  service-test:\n    type: image\n    uses: " + s.pinned + "\n    audience: orkstack.invalid\n    network: " + network + "\n"
+	doc := "providers:\n  " + providerTestName + ":\n    type: image\n    uses: " + s.pinned + "\n    audience: orkstack.invalid\n    network: " + network + "\n"
 	if s.withFile != "" {
 		raw, err := os.ReadFile(s.withFile)
 		if err != nil {
@@ -268,7 +272,7 @@ func (s *providerSuite) declare() (*image.Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the image as a deployment would declare it: %w", err)
 	}
-	p, _ := set.ByName("service-test")
+	p, _ := set.ByName(providerTestName)
 	return p.(*image.Provider), nil
 }
 

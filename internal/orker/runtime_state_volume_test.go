@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/orkstack/orkstack/internal/provider/image"
 )
 
 // TestStateVolumeArgs: a provider session's state mount is a tmpfs volume
@@ -168,11 +171,23 @@ type stateRecorder struct {
 	failStart  bool
 	failRemove bool
 	dead       bool
+	// pidErrs are ContainerPid's next answers, in order, before it answers
+	// as dead says.
+	pidErrs  []error
+	pidCalls int
 }
 
 func (r *stateRecorder) ContainerPid(_ context.Context, id ContainerID) (int, error) {
+	r.pidCalls++
+	if len(r.pidErrs) > 0 {
+		err := r.pidErrs[0]
+		r.pidErrs = r.pidErrs[1:]
+		if err != nil {
+			return 0, err
+		}
+	}
 	if r.dead {
-		return 0, errors.New("no such container")
+		return 0, fmt.Errorf("inspect container %s: %w", id, errNoRunningProcess)
 	}
 	return 42, nil
 }
@@ -274,6 +289,68 @@ func TestStateMount_DeadHolderLosesState(t *testing.T) {
 	}
 }
 
+// TestStateMount_AnUnansweredAskIsNotALoss: a runtime that could not be
+// asked whether the holder runs says nothing of the state. Alive asks again
+// and, answered, goes on; never answered, it fails without reading the
+// state as lost, and the mount stays open for the session's next operation.
+func TestStateMount_AnUnansweredAskIsNotALoss(t *testing.T) {
+	unreachable := errors.New("inspect container c-1: Cannot connect to the Docker daemon")
+	for name, c := range map[string]struct {
+		errs  []error
+		calls int
+		ok    bool
+	}{
+		"answered on the second ask": {errs: []error{unreachable}, calls: 2, ok: true},
+		"never answered":             {errs: []error{unreachable, unreachable, unreachable, unreachable}, calls: aliveAsks},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &stateRecorder{}
+			var owed []ContainerID
+			m, err := openStateMount(context.Background(), rt, testOpen(&owed))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.aliveWait = 0
+			rt.pidErrs = c.errs
+			err = m.Alive(context.Background())
+			switch {
+			case c.ok && err != nil:
+				t.Fatalf("Alive = %v", err)
+			case !c.ok && err == nil:
+				t.Fatal("Alive answered with no answer from the runtime")
+			case errors.Is(err, errStateLost):
+				t.Fatalf("Alive = %v; an unanswered ask read as the state lost", err)
+			case rt.pidCalls != c.calls:
+				t.Fatalf("asked %d times; want %d", rt.pidCalls, c.calls)
+			case m.closed || m.holder == "":
+				t.Fatal("the mount was given up")
+			}
+			if !c.ok && !errors.Is(err, image.ErrStateUnconfirmed) {
+				t.Fatalf("Alive = %v; want the state unconfirmed", err)
+			}
+		})
+	}
+}
+
+// TestStateMount_ACanceledAskIsNeitherLostNorUnconfirmed: an ask the
+// attempt's end cut short says only that.
+func TestStateMount_ACanceledAskIsNeitherLostNorUnconfirmed(t *testing.T) {
+	rt := &stateRecorder{}
+	var owed []ContainerID
+	m, err := openStateMount(context.Background(), rt, testOpen(&owed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	rt.pidErrs = []error{errors.New("inspect container c-1: Cannot connect to the Docker daemon")}
+	m.aliveWait = time.Hour
+	go cancel()
+	err = m.Alive(ctx)
+	if !errors.Is(err, context.Canceled) || errors.Is(err, errStateLost) || errors.Is(err, image.ErrStateUnconfirmed) {
+		t.Fatalf("Alive = %v; want the cancel alone", err)
+	}
+}
+
 // TestStateMount_FailuresLeaveNothing: a holder that cannot be made or
 // started takes its volume with it; an unanswered create is owed a removal
 // and leaves its volume to the boot reap; a holder that cannot be removed
@@ -347,5 +424,103 @@ func TestBoot_ReapsItsOwnStateVolumes(t *testing.T) {
 	a.reapStateVolumes(context.Background())
 	if rt.label != "ork.orker=orker-7" || strings.Join(rt.removed, ",") != "ork-state-1,ork-state-3" {
 		t.Fatalf("listed by %q, removed %q", rt.label, rt.removed)
+	}
+}
+
+// TestDockerRuntime_StateVolumeRefusalsAreTheDaemons: a volume create or
+// removal the daemon refuses is a failure that quotes the daemon's words,
+// never a success and never a later step's error in its place; a removal of
+// a volume already gone is done.
+func TestDockerRuntime_StateVolumeRefusalsAreTheDaemons(t *testing.T) {
+	spec := StateVolumeSpec{Bytes: 1 << 20, Inodes: 64, UID: 1000, GID: 1000}
+	fake := newCountingDocker(t)
+	fake.set("volcreaterefused", "")
+	err := (&DockerRuntime{Bin: fake.bin}).CreateStateVolume(context.Background(), "ork-state-0123456789abcdef", spec, map[string]string{"ork.orker": "o-1"})
+	if err == nil || !strings.Contains(err.Error(), "the driver refused") {
+		t.Fatalf("a refused create = %v; want the daemon's refusal", err)
+	}
+	if n := countPrefix(fake.calls(), "volume inspect"); n != 0 {
+		t.Fatalf("a refused create went on to inspect (%d)", n)
+	}
+	// A refusal made nothing: a volume of that name is not this create's.
+	if n := countPrefix(fake.calls(), "volume rm"); n != 0 {
+		t.Fatalf("a refused create removed a volume (%d)", n)
+	}
+
+	fake = newCountingDocker(t)
+	fake.set("vollsrefused", "")
+	if _, err := (&DockerRuntime{Bin: fake.bin}).ListStateVolumes(context.Background(), "ork.orker=o-1"); err == nil || !strings.Contains(err.Error(), "listing volumes is forbidden here") {
+		t.Fatalf("a refused list = %v; want the daemon's refusal", err)
+	}
+
+	for flag, ok := range map[string]bool{"volrmrefused": false, "volrmgone": true, "": true} {
+		fake := newCountingDocker(t)
+		if flag != "" {
+			fake.set(flag, "")
+		}
+		err := (&DockerRuntime{Bin: fake.bin}).RemoveStateVolume(context.Background(), "ork-state-0123456789abcdef")
+		if (err == nil) != ok {
+			t.Errorf("remove with %q = %v; want ok %t", flag, err, ok)
+			continue
+		}
+		if !ok && !strings.Contains(err.Error(), "volume is in use") {
+			t.Errorf("remove with %q = %v; want the daemon's refusal", flag, err)
+		}
+	}
+}
+
+// TestDockerRuntime_ServiceNetworkRefusalsAreTheDaemons: every call of the
+// service network's path that the daemon refuses is a failure quoting the
+// daemon's words, never a success and never a later step's error in its
+// place; a removal of a network already gone is done.
+func TestDockerRuntime_ServiceNetworkRefusalsAreTheDaemons(t *testing.T) {
+	ctx := context.Background()
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	refused := func(t *testing.T, what string, err error, words string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), words) {
+			t.Errorf("%s = %v; want the daemon's refusal %q", what, err, words)
+		}
+	}
+	fake := newCountingDocker(t)
+	fake.set("netcreaterefused", "")
+	_, err := (&DockerRuntime{Bin: fake.bin}).CreateServiceNetwork(ctx, "orksvc-a", map[string]string{"ork.orker": "o-1"})
+	refused(t, "a refused create", err, "the network plugin refused")
+
+	fake = newCountingDocker(t)
+	fake.set("netinspectrefused", "")
+	_, err = (&DockerRuntime{Bin: fake.bin}).CreateServiceNetwork(ctx, "orksvc-a", map[string]string{"ork.orker": "o-1"})
+	refused(t, "a refused read-back", err, "inspect is forbidden here")
+	if n := countPrefix(fake.calls(), "network rm "+id); n != 1 {
+		t.Errorf("a network whose read-back was refused was removed %d times; want 1", n)
+	}
+
+	fake = newCountingDocker(t)
+	fake.set("addrrefused", "")
+	_, err = (&DockerRuntime{Bin: fake.bin}).ContainerAddress(ctx, "c1", "")
+	refused(t, "a refused address", err, "inspect is forbidden here")
+
+	fake = newCountingDocker(t)
+	fake.set("netinspectrefused", "")
+	_, err = (&DockerRuntime{Bin: fake.bin}).NetworkGateway(ctx, "bridge")
+	refused(t, "a refused gateway", err, "inspect is forbidden here")
+
+	fake = newCountingDocker(t)
+	fake.set("netlsrefused", "")
+	_, err = (&DockerRuntime{Bin: fake.bin}).ListServiceNetworks(ctx, "ork.orker=o-1")
+	refused(t, "a refused list", err, "listing is forbidden here")
+
+	for flag, ok := range map[string]bool{"netrmrefused": false, "netrmplugin": false, "netrmgone": true, "netrmgonepodman": true, "": true} {
+		fake := newCountingDocker(t)
+		if flag != "" {
+			fake.set(flag, "")
+		}
+		err := (&DockerRuntime{Bin: fake.bin}).RemoveServiceNetwork(ctx, id)
+		if ok && err != nil {
+			t.Errorf("remove with %q = %v", flag, err)
+		}
+		if !ok {
+			refused(t, "a refused remove", err, map[string]string{"netrmrefused": "network has active endpoints", "netrmplugin": "endpoint sandbox not found"}[flag])
+		}
 	}
 }

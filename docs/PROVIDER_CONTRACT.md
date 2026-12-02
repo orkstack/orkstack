@@ -92,7 +92,7 @@ provider:
 | `ciphertext` | a secret may carry a ciphertext for it to decrypt; needs `secrets` |
 | `renew` | it answers `renew`; otherwise a new credential is asked for at each refresh |
 | `close` | it wants `close` when the attempt ends, to revoke what it issued |
-| `idempotent` | a `credential` repeated in one session issues nothing new, so one that ended with no answer may be tried again |
+| `idempotent` | a `credential` repeated in one login issues nothing new, so one that ended with no answer may be tried again |
 | `params` | the parameter names a credential may send |
 
 An operation the interface does not declare is never asked of the image.
@@ -116,7 +116,7 @@ service sandbox: read-only root, no capabilities, no swap, no core dumps.
     ├── answer/            a bounded memory filesystem of this operation's own
     │   ├── tmp/           the container's staging, for rename
     │   └── lanes/0/       file-01 … file-16, then result.json, renamed into place last
-    └── state/             the session's state, kept between its operations
+    └── state/             the login's state, kept between its operations
 ```
 
 `service.json` names the profile, the deployment, the namespace, the limits
@@ -127,10 +127,10 @@ and the attempt:
  "lanes":1,"limits":{"stopSeconds":10,"operationSeconds":30,"maxFiles":16,"maxFileBytes":1048576,"maxResultBytes":16384,
  "maxStateBytes":1048576,"maxLifetimeSeconds":3600},
  "paths":{"config":"/orkstack/input/config.json","ask":"/orkstack/service/ask","answer":"/orkstack/service/answer","state":"/orkstack/service/state"},
- "provider":{"name":"gcp","audience":"…","attempt":{"runId":"ork-…","task":"upload","item":null,"attempt":2},"session":{"operation":3}}}
+ "provider":{"name":"gcp","audience":"…","attempt":{"runId":"ork-…","task":"upload","item":null,"attempt":2},"login":{"operation":3}}}
 ```
 
-`session.operation` counts a session's operations from 1; `session.retryOf`,
+`login.operation` counts a login's operations from 1; `login.retryOf`,
 when present, is an earlier operation that ended with no answer and that this
 one repeats.
 
@@ -141,7 +141,7 @@ one repeats.
 | `secret` | once an attempt, before the task starts | writes `file-01`, named `value` in `result.json` |
 | `credential` | at setup, and at each refresh unless it renews | writes the bundle's files and says how long they live |
 | `renew` | at a third of a lifetime, only when the interface says `renew` | extends what it issued, or answers `{"ok":true,"reissue":true}` |
-| `close` | once, when the attempt ends, only when the interface says `close` | revokes what this session issued |
+| `close` | once, when the attempt ends, only when the interface says `close` | revokes what this login issued |
 
 `close` is a courtesy, never the control: an Orker can die before it, so
 everything an image issues must end by itself within its stated lifetime.
@@ -164,7 +164,7 @@ everything an image issues must end by itself within its stated lifetime.
 | `files[].plain` | this file holds nothing sensitive. **Every other file is masked** in the task's logs |
 | `files[].secret` | this file is a secret; a task that returns it in `values.json` fails |
 | `lifetimeSeconds` | required for `credential` and `renew`: above zero and at most `max_lifetime` (`0` only under `unbounded`) |
-| `handle` | optional, at most 256 bytes of printable ASCII: what an operator names to the provider to revoke the credential, never a secret nor anything derived from one. A handle that is, or holds, one of the attempt's secret values or a value the same answer issues is a contract violation, and is withheld from the log |
+| `handle` | optional, at most 256 bytes of printable ASCII: what an operator names to the provider to revoke the credential, never a secret nor anything derived from one. A handle that is, or holds, one of the attempt's secret values (however short, whether or not the pool masks its logs, and including one a refresh has since replaced) or a value the same answer issues is a contract violation, and is withheld from the log |
 | `error.class` | `unavailable`, `refused`, `not_found` or `invalid`, mapped to a reason by the providers' one table |
 | `error.code` | the image's own code, `^[A-Za-z0-9_.-]{1,64}$`, masked before it is shown |
 
@@ -174,12 +174,17 @@ not name. Anything else is a contract violation.
 ### The state mount
 
 `state/` is a memory filesystem of 1 MiB and 64 inodes, made empty when a
-**session** opens (one per attempt, provider and grant), bound into each of
+**login** opens (one per attempt, provider and grant), bound into each of
 its operations in turn and never into two at once, never read by the Orker,
-and discarded when the session closes or the attempt ends. An image keeps
+and discarded when the login closes or the attempt ends. An image keeps
 there what it needs to renew or revoke. The Orker keeps it mounted between
 operations with a small holder container, because the runtime would
-otherwise drop a memory volume when its last container stops.
+otherwise drop a memory volume when its last container stops. Before each
+operation the Orker asks the runtime whether that holder still runs: one the
+runtime says is gone or stopped took the state with it, and the operation
+fails `STATE_LOST`; a runtime that does not answer says nothing of the state,
+which is kept, and the operation fails `STATE_UNCONFIRMED`, except a `close`,
+which asks again for as long as its own timeout allows.
 
 ## What the Orker writes to the task's log
 
@@ -230,7 +235,7 @@ runs a provider image only while it hosts the provider profile, which needs
 the reach probe's questions clean or accepted, as a source host does
 ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)). `DescribeOrker`
 names each provider image by digest with the profile versions it runs it
-under. A run whose grant names a provider image is refused `POOL_NO_PROVIDER`
+under, which are its build's own and change only with a release. A run whose grant names a provider image is refused `POOL_NO_PROVIDER`
 at submit when an Orker of the task's pool runs another image, no common
 version, does not host the profile, or is unfit.
 
@@ -250,7 +255,7 @@ orkctl service test ghcr.io/acme/ork-provider-gcp@sha256:9c1e… --profile provi
 It runs the image through the Orker's own runner with a token signed by a
 key made for the test under issuer `https://orkstack.invalid`, network
 `none` unless `--allow-network`. It checks the labels and the interface,
-that each declared operation answers, that the session's state mount is
+that each declared operation answers, that the login's state mount is
 made and gone after close, and that no value it issued appears in what the
 image printed. `--principal` sets the token's subject, `--token-file` gives a
 token of your own, `--locator` the secret or credential to ask for. It cannot

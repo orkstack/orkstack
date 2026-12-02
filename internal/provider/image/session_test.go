@@ -23,10 +23,14 @@ type fakeRunner struct {
 	trace     []string
 	traceFail bool
 	dead      bool
-	closed    bool
-	secrets   []string
-	onRun     func()
-	policy    error
+	unasked   bool
+	// unaskedFor answers that many asks unconfirmed, then as usual.
+	unaskedFor int
+	aliveErr   error
+	closed     bool
+	secrets    []string
+	onRun      func()
+	policy     error
 }
 
 type fakeAnswer struct {
@@ -91,9 +95,16 @@ type fakeState struct{ r *fakeRunner }
 func (s fakeState) Volume() string { return "ork-state-test" }
 func (s fakeState) Alive(context.Context) error {
 	if s.r.dead {
-		return errors.New("holder gone")
+		return fmt.Errorf("holder gone: %w", ErrStateLost)
 	}
-	return nil
+	if s.r.unasked {
+		return fmt.Errorf("the runtime did not answer: %w", ErrStateUnconfirmed)
+	}
+	if s.r.unaskedFor > 0 {
+		s.r.unaskedFor--
+		return fmt.Errorf("the runtime did not answer: %w", ErrStateUnconfirmed)
+	}
+	return s.r.aliveErr
 }
 func (s fakeState) Close(context.Context) error { s.r.closed = true; return nil }
 
@@ -286,6 +297,14 @@ func TestSession_WhatAnAnswerCanMean(t *testing.T) {
 				t.Fatalf("%v; want TRACE_UNSTORED", err)
 			}
 		}},
+		"a holder the runtime could not be asked about": {func(r *fakeRunner) {
+			r.unasked = true
+		}, func(t *testing.T, err error) {
+			var pe *provider.Error
+			if !errors.As(err, &pe) || pe.Code != "STATE_UNCONFIRMED" || pe.Class != provider.Unavailable {
+				t.Fatalf("%v; want STATE_UNCONFIRMED, unavailable", err)
+			}
+		}},
 		"a dead holder": {func(r *fakeRunner) {
 			r.dead = true
 		}, func(t *testing.T, err error) {
@@ -473,5 +492,40 @@ func TestProvider_BindAndLogin(t *testing.T) {
 	}
 	if fmt.Sprint(Operation{Token: Sensitive("tok")}) == "" || strings.Contains(fmt.Sprintf("%v %+v %#v", Sensitive("tok"), Operation{Token: Sensitive("tok")}, Sensitive("tok")), "tok") {
 		t.Fatal("a token prints")
+	}
+}
+
+// TestSession_ACloseWaitsOutAnUnconfirmedState: a close has no next
+// operation, so an unconfirmed state is asked again until the runtime
+// answers, and the close that revokes runs; any other operation fails
+// STATE_UNCONFIRMED at once and keeps the state.
+func TestSession_ACloseWaitsOutAnUnconfirmedState(t *testing.T) {
+	defer func(w time.Duration) { aliveRetryWait = w }(aliveRetryWait)
+	aliveRetryWait = 0
+	r := &fakeRunner{iface: Interface{Credentials: true, Close: true}, answers: []fakeAnswer{{result: `{"schemaVersion":1,"seq":1,"ok":true}`}}}
+	s := newSession(t, r, time.Hour)
+	r.unaskedFor = 3
+	if err := s.Close(context.Background()); err != nil || len(r.ops) != 1 || r.unaskedFor != 0 {
+		t.Fatalf("close: %v, %d runs, %d asks left", err, len(r.ops), r.unaskedFor)
+	}
+
+	r = &fakeRunner{iface: Interface{Credentials: true}}
+	s = newSession(t, r, time.Hour)
+	r.unaskedFor = 1
+	var pe *provider.Error
+	if _, err := s.Credential(context.Background(), dbRef); !errors.As(err, &pe) || pe.Code != "STATE_UNCONFIRMED" || len(r.ops) != 0 || r.closed {
+		t.Fatalf("a credential on an unconfirmed state: %v, %d runs, closed %t", err, len(r.ops), r.closed)
+	}
+}
+
+// TestSession_ACanceledAskIsACancel: an ask that ended because the attempt
+// did is a cancel, never a fault of the runtime's or a lost state.
+func TestSession_ACanceledAskIsACancel(t *testing.T) {
+	r := &fakeRunner{iface: Interface{Credentials: true}}
+	s := newSession(t, r, time.Hour)
+	r.aliveErr = fmt.Errorf("state volume v: %w", context.Canceled)
+	var pe *provider.Error
+	if _, err := s.Credential(context.Background(), dbRef); !errors.As(err, &pe) || pe.Code != "OPERATION_CANCELED" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("%v; want OPERATION_CANCELED", err)
 	}
 }

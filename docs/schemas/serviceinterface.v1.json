@@ -74,7 +74,7 @@
           "type": "boolean"
         },
         "idempotent": {
-          "description": "A `credential` operation repeated in the same session issues nothing new, so one that ended with no answer may be tried again.",
+          "description": "A `credential` operation repeated in the same login issues nothing new, so one that ended with no answer may be tried again.",
           "type": "boolean"
         },
         "params": {

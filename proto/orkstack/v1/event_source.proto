@@ -572,7 +572,7 @@ message ProviderDeclaration {
   // close: it wants `close` at the end of the attempt, to revoke what it
   // issued.
   bool close = 5;
-  // idempotent: a `credential` operation repeated in the same session issues
+  // idempotent: a `credential` operation repeated for the same attempt issues
   // nothing new, so one that ended with no answer may be tried again.
   bool idempotent = 6;
   // params are the parameter names a credential may send; any other is

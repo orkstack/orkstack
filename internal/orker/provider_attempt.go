@@ -64,7 +64,8 @@ func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 		}
 		if ip, ok := p.(*image.Provider); ok {
 			// The image, by digest, and the provider profile's versions this
-			// Orker runs it under (docs/PROVIDER_CONTRACT.md, "Versioning").
+			// build runs it under, compiled in (docs/PROVIDER_CONTRACT.md,
+			// "What it can reach, and where it runs").
 			// The digest alone: a registry's name is the operator's.
 			info.ImageDigest = imageDigest(ip.Image())
 			hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
@@ -605,7 +606,7 @@ func newProviderMasker(mask *attemptMask, secrets []providerSecret) *providerMas
 
 // attemptLog is this attempt's log and masker, for the provider images its
 // engine logs in to (image.WithAttempt). A trace line is stored before it
-// returns; a handle that the masker would change holds a secret.
+// returns; a handle that holds one of the attempt's secret values is one.
 func (m *providerMasker) attemptLog() image.AttemptLog {
 	return image.AttemptLog{
 		Trace: func(_ context.Context, line string) error {
@@ -614,8 +615,11 @@ func (m *providerMasker) attemptLog() image.AttemptLog {
 			}
 			return m.mask.stored(line)
 		},
-		Mask:     m.mask.text,
-		IsSecret: func(text string) bool { return m.mask.text(text) != text },
+		Mask: m.mask.text,
+		// Held to the attempt's values themselves, never to what the
+		// masker changes: a pool that masks nothing still never shows a
+		// secret as a handle.
+		IsSecret: m.mask.holds,
 	}
 }
 

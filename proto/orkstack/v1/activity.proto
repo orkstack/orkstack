@@ -1663,7 +1663,9 @@ message ProviderInfo {
   // image_digest is a provider image's digest; empty for any other type.
   string image_digest = 3;
   // contracts are the provider profile versions this Orker runs a provider
-  // image under; empty for any other type.
+  // image under: its build's compiled-in set, the same for every image it
+  // declares and fixed for the process's life, so it changes only with a
+  // release. Empty for any other type.
   repeated int32 contracts = 4;
   // last_result is this Orker's last call to the provider, kept in its
   // memory only and gone with its process; unset before any call. It is

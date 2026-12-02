@@ -1,9 +1,12 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
@@ -48,5 +51,25 @@ func TestProviderSuite_NothingAskedIsNoPass(t *testing.T) {
 	s.add("credential answers", nil)
 	if r := s.report(); !r.OK {
 		t.Fatalf("report %+v; want OK", r)
+	}
+}
+
+// TestProviderSuite_DeclaresTheImage: the image is declared as a deployment
+// would declare it, under a provider name the configuration accepts, with
+// network none unless asked and the --with-file settings as its with:.
+func TestProviderSuite_DeclaresTheImage(t *testing.T) {
+	with := filepath.Join(t.TempDir(), "with.yaml")
+	if err := os.WriteFile(with, []byte("secrets:\n  service-test:\n    db: pw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, allow := range []bool{false, true} {
+		s := &providerSuite{pinned: "localhost:5001/x/provider@sha256:" + strings.Repeat("a", 64), withFile: with, allowNetwork: allow}
+		p, err := s.declare()
+		if err != nil {
+			t.Fatalf("allow network %t: %v", allow, err)
+		}
+		if want := map[bool]string{false: image.NetworkNone, true: image.NetworkDefault}[allow]; p.Network() != want {
+			t.Errorf("allow network %t: network %q, want %q", allow, p.Network(), want)
+		}
 	}
 }

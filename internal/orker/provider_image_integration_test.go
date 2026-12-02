@@ -3,6 +3,7 @@
 package orker_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -12,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -113,34 +113,106 @@ func leftBehind(ctx context.Context, t *testing.T, owner string) []string {
 	return out
 }
 
-// made counts, from the runtime's own event log since since, the holders
-// created for the Orker owner, by the kind of volume each held (ork-state- or
+// madeWatch counts, from the runtime's live event stream, the holders created
+// for the Orker owner, by the kind of volume each held (ork-state- or
 // ork-answer-), and the provider networks created: the control that what the
-// leftover check finds gone did exist.
-func made(ctx context.Context, t *testing.T, owner string, since time.Time) (state, answer, networks int) {
+// leftover check finds gone did exist. It follows the stream from before the
+// test's first operation to a sentinel created after its last, and never
+// replays the runtime's event log, which keeps only the most recent events: a
+// busy host's other containers push a long test's events out of it.
+type madeWatch struct {
+	t     *testing.T
+	cli   string
+	cmd   *exec.Cmd
+	lines chan string
+	n     int
+}
+
+// madeFormat is one event a line: its type, the name of what it made, that
+// container's Orker label and the volume it holds.
+const madeFormat = `{{.Type}}|{{.Actor.Attributes.name}}|{{index .Actor.Attributes "ork.orker"}}|{{index .Actor.Attributes "` + orker.StateHolderLabel + `"}}`
+
+func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 	t.Helper()
-	cli := containerCLI(t)
-	until := strconv.FormatInt(time.Now().Add(time.Second).Unix(), 10)
-	from := strconv.FormatInt(since.Unix(), 10)
-	out, err := exec.CommandContext(ctx, cli, "events", "--since", from, "--until", until, "--filter", "type=container", "--filter", "event=create",
-		"--filter", "label=ork.orker="+owner, "--format", `{{index .Actor.Attributes "`+orker.StateHolderLabel+`"}}`).CombinedOutput()
-	must.OKf(t, err, "the runtime's container events: %s", out)
-	for _, held := range strings.Fields(string(out)) {
-		switch {
-		case strings.HasPrefix(held, "ork-state-"):
-			state++
-		case strings.HasPrefix(held, "ork-answer-"):
-			answer++
+	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16)}
+	w.cmd = exec.CommandContext(ctx, w.cli, "events", "--filter", "type=container", "--filter", "type=network",
+		"--filter", "event=create", "--format", madeFormat)
+	out, err := w.cmd.StdoutPipe()
+	must.OK(t, err)
+	must.OKf(t, w.cmd.Start(), "follow the runtime's events")
+	go func() {
+		defer close(w.lines)
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			w.lines <- sc.Text()
+		}
+	}()
+	t.Cleanup(func() { _ = w.cmd.Process.Kill(); _ = w.cmd.Wait() })
+	// The stream is followed once it carries a sentinel made after it began.
+	// The CLI subscribes some time after it starts, so a sentinel made too
+	// soon is never seen: one is made every half second until one is.
+	for range 120 {
+		if w.sentinelWithin(ctx, nil, 500*time.Millisecond) {
+			return w
 		}
 	}
-	out, err = exec.CommandContext(ctx, cli, "events", "--since", from, "--until", until, "--filter", "type=network", "--filter", "event=create",
-		"--format", "{{.Actor.Attributes.name}}").CombinedOutput()
-	must.OKf(t, err, "the runtime's network events: %s", out)
-	for _, name := range strings.Fields(string(out)) {
-		if strings.HasPrefix(name, "ork-pvd-") {
+	t.Fatal("the runtime's event stream carried none of its sentinels within a minute")
+	return nil
+}
+
+// sentinel creates a network of its own and reads the stream up to its
+// event, handing each event before it to seen; a sentinel not seen within a
+// minute fails the test.
+func (w *madeWatch) sentinel(ctx context.Context, seen func(fields []string)) {
+	w.t.Helper()
+	if !w.sentinelWithin(ctx, seen, time.Minute) {
+		w.t.Fatal("the runtime's event stream carried no sentinel within a minute")
+	}
+}
+
+// sentinelWithin is sentinel, reporting whether the sentinel was seen
+// within d.
+func (w *madeWatch) sentinelWithin(ctx context.Context, seen func(fields []string), d time.Duration) bool {
+	w.t.Helper()
+	w.n++
+	name := fmt.Sprintf("ork-made-%d-%d", os.Getpid(), w.n)
+	b, err := exec.CommandContext(ctx, w.cli, "network", "create", name).CombinedOutput()
+	must.OKf(w.t, err, "create the sentinel network: %s", b)
+	w.t.Cleanup(func() { _ = exec.Command(w.cli, "network", "rm", name).Run() })
+	deadline := time.NewTimer(d)
+	defer deadline.Stop()
+	for {
+		select {
+		case line, ok := <-w.lines:
+			if !ok {
+				w.t.Fatal("the runtime's event stream ended before the sentinel")
+			}
+			fields := strings.Split(line, "|")
+			if len(fields) >= 2 && fields[0] == "network" && fields[1] == name {
+				return true
+			}
+			if seen != nil {
+				seen(fields)
+			}
+		case <-deadline.C:
+			return false
+		}
+	}
+}
+
+// counts reads the stream to a sentinel made now.
+func (w *madeWatch) counts(ctx context.Context, owner string) (state, answer, networks int) {
+	w.t.Helper()
+	w.sentinel(ctx, func(f []string) {
+		switch {
+		case len(f) == 4 && f[0] == "container" && f[2] == owner && strings.HasPrefix(f[3], "ork-state-"):
+			state++
+		case len(f) == 4 && f[0] == "container" && f[2] == owner && strings.HasPrefix(f[3], "ork-answer-"):
+			answer++
+		case len(f) >= 2 && f[0] == "network" && strings.HasPrefix(f[1], "ork-pvd-"):
 			networks++
 		}
-	}
+	})
 	return state, answer, networks
 }
 
@@ -173,7 +245,7 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 	defer cancel()
 	owner := proof.OrkerID("pvdanswer")
 	uses := providerFixture(ctx, t, owner)
-	since := time.Now()
+	watch := watchMade(ctx, t)
 	p := declareFixture(t, uses, image.NetworkNone, "secrets:\n  payments-app:\n    db: the-db-password\nlifetimeSeconds: 600\n")
 	fixtureHost(ctx, t, owner, p)
 
@@ -181,6 +253,9 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcprovider", TaskID: "migrate", Attempt: 1}
 	s, err := p.Login(image.WithAttempt(ctx, log.attempt()), "payments-app", who, fixtureToken("payments-app"))
 	must.OKf(t, err, "log in to the fixture")
+	// A test that stops early still closes the session, so the leftover
+	// check judges what a close leaves. Close is idempotent.
+	t.Cleanup(func() { _ = s.Close(context.WithoutCancel(ctx)) })
 	secret, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "db"})
 	must.OK(t, err)
 	v, err := s.Secret(ctx, secret)
@@ -203,7 +278,7 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 	must.OKf(t, s.Close(ctx), "close the session")
 	// The control of the leftover check: a holder of the session's state and
 	// one of each of its four operations' answers did exist.
-	if state, answer, _ := made(ctx, t, owner, since); state != 1 || answer != 4 {
+	if state, answer, _ := watch.counts(ctx, owner); state != 1 || answer != 4 {
 		t.Fatalf("holders created: %d of state, %d of answers; want 1 and 4", state, answer)
 	}
 	joined := strings.Join(log.lines, "\n")
@@ -267,7 +342,7 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 	defer cancel()
 	owner := proof.OrkerID("pvdstate")
 	uses := providerFixture(ctx, t, owner)
-	since := time.Now()
+	watch := watchMade(ctx, t)
 	p := declareFixture(t, uses, image.NetworkNone, "lifetimeSeconds: 600\n")
 	fixtureHost(ctx, t, owner, p)
 
@@ -315,7 +390,7 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 	// The control: two state mounts, one a session, and an answer holder for
 	// each of the six operations (a credential, a renew and a close each),
 	// did exist.
-	if state, answer, _ := made(ctx, t, owner, since); state != 2 || answer != 6 {
+	if state, answer, _ := watch.counts(ctx, owner); state != 2 || answer != 6 {
 		t.Fatalf("holders created: %d of state, %d of answers; want 2 and 6", state, answer)
 	}
 }
@@ -350,12 +425,15 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	hostIP := hostAddress(t)
 
 	uses := providerFixture(ctx, t, owner)
-	since := time.Now()
+	watch := watchMade(ctx, t)
 	p := declareFixture(t, uses, image.NetworkDefault, "secrets: {}\nmode: reach\nreach:\n  - "+hostIP+":"+port+"\n  - "+canaryIP+":8081\n")
 	fixtureHost(ctx, t, owner, p)
 	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcnet", TaskID: "t", Attempt: 1}
 	s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
 	must.OKf(t, err, "log in")
+	// A test that stops early still closes the session, so the leftover
+	// check judges what a close leaves. Close is idempotent.
+	t.Cleanup(func() { _ = s.Close(context.WithoutCancel(ctx)) })
 	ref, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "reach"})
 	must.OK(t, err)
 	v, err := s.Secret(ctx, ref)
@@ -370,7 +448,7 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	}
 	// The control: each operation (the secret and the close) ran with a
 	// network of its own.
-	if state, answer, networks := made(ctx, t, owner, since); state != 1 || answer != 2 || networks < 2 {
+	if state, answer, networks := watch.counts(ctx, owner); state != 1 || answer != 2 || networks < 2 {
 		t.Fatalf("created: %d state holders, %d answer holders, %d provider networks; want 1, 2 and at least 2", state, answer, networks)
 	}
 }
@@ -387,7 +465,7 @@ func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	defer cancel()
 	owner := proof.OrkerID("pvdmisbehave")
 	uses := providerFixture(ctx, t, owner)
-	since := time.Now()
+	watch := watchMade(ctx, t)
 	cases := []struct {
 		mode, code string
 		violation  bool
@@ -419,6 +497,9 @@ func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 		who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcmis-" + c.mode, TaskID: "t", Attempt: 1}
 		s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
 		must.OKf(t, err, "log in, mode %q", c.mode)
+		// A test that stops early still closes the session, so the leftover
+		// check judges what a close leaves. Close is idempotent.
+		t.Cleanup(func() { _ = s.Close(context.WithoutCancel(ctx)) })
 		ref, err := p.Parse(provider.Ref{Kind: provider.KindSecret, Locator: "db"})
 		must.OK(t, err)
 		v, err := s.Secret(ctx, ref)
@@ -440,7 +521,7 @@ func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	// The control of the leftover check: a state holder for each session,
 	// and an answer holder for each of its two operations (the secret and
 	// the close), did exist.
-	if state, answer, _ := made(ctx, t, owner, since); state != len(cases) || answer != 2*len(cases) {
+	if state, answer, _ := watch.counts(ctx, owner); state != len(cases) || answer != 2*len(cases) {
 		t.Fatalf("holders created: %d of state, %d of answers; want %d and %d", state, answer, len(cases), 2*len(cases))
 	}
 }

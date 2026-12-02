@@ -42,6 +42,10 @@ var (
 // maxHandleBytes bounds result.json's handle.
 const maxHandleBytes = 256
 
+// MaxHandleBytes is the longest handle an answer may name: a value longer
+// than it cannot be inside one.
+const MaxHandleBytes = maxHandleBytes
+
 // resultDoc is result.json as the image writes it.
 type resultDoc struct {
 	SchemaVersion   int          `json:"schemaVersion"`
