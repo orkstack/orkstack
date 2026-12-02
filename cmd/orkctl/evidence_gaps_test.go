@@ -171,7 +171,7 @@ func TestRunEvidence_AnEngineOfAnotherSchema(t *testing.T) {
 // in text and in --json.
 func TestEvidenceVerifyCommand_StatesARecordLoss(t *testing.T) {
 	lost := "the plan this run started with can no longer be read from its history, so its ending names no task"
-	body := []byte(`{"kind":"run","run":{"id":"ork-lost"}}` + "\n")
+	body := []byte(`{"kind":"run","run":{"id":"ork-lost"}}` + "\n" + `{"kind":"loss","loss":"` + lost + `"}` + "\n")
 	sum := sha256.Sum256(body)
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	manifest := &evidence.Manifest{
@@ -182,7 +182,7 @@ func TestEvidenceVerifyCommand_StatesARecordLoss(t *testing.T) {
 		Tasks:      []evidence.TaskEntry{},
 		Members: []evidence.Member{{Path: "run.jsonl", Kind: evidence.KindRun, Origin: "metadata/runs/ork-lost.jsonl",
 			SizeBytes: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), State: evidence.StatePresent}},
-		RecordLosses: []string{lost},
+		RecordLosses: []evidence.RecordLoss{{Reason: lost}},
 	}
 	manifest.Counts = evidence.CountMembers(manifest.Members)
 	var bundle bytes.Buffer
@@ -196,9 +196,9 @@ func TestEvidenceVerifyCommand_StatesARecordLoss(t *testing.T) {
 	}
 	jsonRes := f.run("run", "evidence", "verify", path, "--json")
 	var report struct {
-		RecordLosses []string `json:"record_losses"`
+		RecordLosses []evidence.RecordLoss `json:"record_losses"`
 	}
 	if err := json.Unmarshal([]byte(jsonRes.stdout), &report); err != nil || len(report.RecordLosses) != 1 {
-		t.Fatalf("--json record_losses = %q, %v\n%s", report.RecordLosses, err, jsonRes.stdout)
+		t.Fatalf("--json record_losses = %+v, %v\n%s", report.RecordLosses, err, jsonRes.stdout)
 	}
 }

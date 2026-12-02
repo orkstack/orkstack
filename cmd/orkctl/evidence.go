@@ -518,7 +518,7 @@ func renderVerifyReport(r *evidence.Report) string {
 		if i == 0 {
 			label = "record losses"
 		}
-		row(label, loss, "")
+		row(label, loss.Sentence(len(r.Manifest.Endings) > 0), "")
 	}
 	tokens := reasonTokens(r)
 	for i, token := range tokens {

@@ -228,18 +228,22 @@ bundle is exactly what the archive holds.
 A run whose record lost part of itself before it was archived (the record of
 its tasks, or the plan it started with, so its ending names no task) says so in
 its error, and states each loss in a `loss` line of `run.jsonl`
-(`docs/STORAGE.md`). The bundle names each such line in one more key, in the
-engine's own sentence, and never anything the run's error says, which a task
-wrote part of:
+(`docs/STORAGE.md`). The bundle names every such line of every ending, the
+first ending's first, each with the `scope` of the ending whose body states it
+(0 for the run's first), in the engine's own sentence, and never anything the
+run's error says, which a task wrote part of:
 
 ```json
   "record_losses": [
-    "the plan this run started with can no longer be read from its history, so its ending names no task"
+    {"scope": 0, "reason": "the plan this run started with can no longer be read from its history, so its ending names no task"}
   ]
 ```
 
-`orkctl run evidence verify` prints each under `record losses`: a notice, like
-a gap, never a failure.
+`orkctl run evidence verify` prints each under `record losses`, naming its
+ending for a run that ended more than once: a notice, like a gap. It also holds
+each ending's body to the manifest: a body whose loss lines are not exactly the
+losses the manifest states of that ending, one left out or one added, fails
+(`losses are not the ones its manifest states`).
 
 ### A resumed run
 

@@ -216,3 +216,37 @@ func TestExportRunEvidence_AnEndingLostBeforeTheNewest(t *testing.T) {
 		t.Fatalf("endings %+v, failures %+v", e, report.Failures)
 	}
 }
+
+// TestExportRunEvidence_StatesEveryEndingsLosses: a run resumed after an
+// ending whose record lost part of itself states that loss in its bundle,
+// naming the ending it came from, beside the newest ending's own: a
+// manifest naming only the newest ending's losses would under-report.
+func TestExportRunEvidence_StatesEveryEndingsLosses(t *testing.T) {
+	f, store := newEndingsFixture(t, newestEndings{has: true}, nil, nil)
+	ctx := context.Background()
+	event := func(seq int64, typ orkstackv1.EventType) *orkstackv1.Event {
+		return &orkstackv1.Event{RunId: evidenceResumed, Sequence: seq, Type: typ, Timestamp: timestamppb.New(evidenceNow)}
+	}
+	first := []*orkstackv1.Event{event(1, orkstackv1.EventType_EVENT_TYPE_RUN_CREATED), event(2, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED)}
+	second := append(first[:2:2], event(3, orkstackv1.EventType_EVENT_TYPE_RUN_RESUMED), event(4, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED))
+	run := &orkstackv1.Run{Id: evidenceResumed, OrkflowName: "evidence", OrkflowVersion: "0.1.0", OrkflowDefinitionDigest: f.digest,
+		Status: orkstackv1.Status_STATUS_FAILED, Error: &orkstackv1.Error{Code: "RUN_FAILED"},
+		CreatedAt: timestamppb.New(evidenceNow.Add(-time.Hour)), FinishedAt: timestamppb.New(evidenceNow.Add(-time.Minute))}
+	planLost := "the plan this run started with can no longer be read from its history, so its ending names no task"
+	tasksLost := "the record of this run's tasks was lost from object storage before the run was archived, so its tasks are not shown"
+	must.OK(t, f.archiver.ArchiveRead(ctx, run, engine.ArchiveRead{Scope: 0, Events: first, Losses: []string{planLost}}))
+	must.OK(t, store.MarkResumed(ctx, evidenceResumed, 3, 0))
+	run.Status, run.Error = orkstackv1.Status_STATUS_SUCCEEDED, nil
+	must.OK(t, f.archiver.ArchiveRead(ctx, run, engine.ArchiveRead{Scope: 3, Events: second, Losses: []string{tasksLost}}))
+	f.reader.setRun(run)
+
+	got := f.collectEvidence(&orkstackv1.ExportRunEvidenceRequest{RunId: evidenceResumed})
+	must.OK(t, got.err)
+	report, err := evidence.Verify(bytes.NewReader(got.data))
+	must.OK(t, err)
+	want := []evidence.RecordLoss{{Scope: 0, Reason: planLost}, {Scope: 3, Reason: tasksLost}}
+	if !report.OK() || !slices.Equal(got.manifest.RecordLosses, want) || !slices.Equal(report.RecordLosses, want) {
+		t.Fatalf("manifest losses %+v, report %+v (failures %+v); want %+v",
+			got.manifest.RecordLosses, report.RecordLosses, report.Failures, want)
+	}
+}

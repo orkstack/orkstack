@@ -180,7 +180,7 @@ func (e *evidenceExport) build(
 	m := &evidence.Manifest{
 		SchemaVersion:    evidence.SchemaVersion,
 		EventGaps:        eventGaps,
-		RecordLosses:     losses,
+		RecordLosses:     lossesOf(newestScope(endings), losses),
 		RunID:            archived.GetId(),
 		Namespace:        namespace,
 		OrkflowNamespace: archived.GetOrkflowNamespace(),

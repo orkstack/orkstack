@@ -36,6 +36,9 @@ const (
 	// skips a number it does not account for, or that is not an archive body.
 	FailureEventSequence = "event sequence broken"
 	FailureBadStream     = "not an archive body"
+	// FailureLossMismatch is an archive body whose loss lines are not the
+	// losses the manifest states of its ending: one left out, or one added.
+	FailureLossMismatch = "losses are not the ones its manifest states"
 	// FailureDetailMismatch is a resolution whose detail member is absent, or
 	// is not the detail its record's bytes name.
 	FailureDetailMismatch = "detail is not the one its record names"
@@ -62,7 +65,7 @@ type Report struct {
 	EventGaps []EventGap `json:"event_gaps,omitempty"`
 	// RecordLosses are the losses the run's record states, as the manifest
 	// names them: a notice, never a failure, and never a silent pass.
-	RecordLosses []string `json:"record_losses,omitempty"`
+	RecordLosses []RecordLoss `json:"record_losses,omitempty"`
 }
 
 // OK reports whether the bundle matched its manifest in every respect.
@@ -180,7 +183,12 @@ func Verify(r io.Reader) (*Report, error) {
 		var stream *streamCheck
 		if len(manifest.Endings) > 0 && (entry.member.Kind == KindRun || entry.member.Kind == KindEnding) {
 			stream = newStreamCheck(manifest, name)
-			into = io.MultiWriter(hash, stream)
+			into = io.MultiWriter(into, stream)
+		}
+		var losses *lossCheck
+		if entry.member.Kind == KindRun || entry.member.Kind == KindEnding {
+			losses = newLossCheck(manifest, name)
+			into = io.MultiWriter(into, losses)
 		}
 		size, err := io.Copy(into, tr)
 		if err != nil {
@@ -200,10 +208,18 @@ func Verify(r io.Reader) (*Report, error) {
 		case got != entry.member.SHA256:
 			failures = append(failures, Failure{Path: name, Reason: FailureDigestMismatch,
 				Want: entry.member.SHA256, Got: got})
-		case stream != nil:
-			if failure := stream.end(); failure != nil {
-				failure.Path = name
-				failures = append(failures, *failure)
+		default:
+			if stream != nil {
+				if failure := stream.end(); failure != nil {
+					failure.Path = name
+					failures = append(failures, *failure)
+				}
+			}
+			if losses != nil && len(failures) == 0 {
+				if failure := losses.end(); failure != nil {
+					failure.Path = name
+					failures = append(failures, *failure)
+				}
 			}
 		}
 		if len(failures) > 0 {

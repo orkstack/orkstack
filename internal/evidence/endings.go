@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -147,6 +149,8 @@ func (c *streamCheck) take(line []byte) {
 	case "run":
 		c.run = true
 		return
+	case "loss":
+		return // lossCheck holds them to the manifest
 	case "gap":
 		first, last = record.Gap.First, record.Gap.Last
 		if first > c.last+1 && c.scopes[uint64(first)] {
@@ -178,4 +182,80 @@ func (c *streamCheck) resumedAt(sequence int64, eventType string) bool {
 		return true
 	}
 	return false
+}
+
+// lossCheck holds an archive body's loss lines, as it is hashed, to the
+// losses the manifest states of the ending it is: exactly those, in order.
+type lossCheck struct {
+	stated []string
+	found  []string
+	line   []byte
+	bad    bool
+}
+
+func newLossCheck(m *Manifest, path string) *lossCheck {
+	scope, named := uint64(0), len(m.Endings) == 0 && path == runPath
+	for _, e := range m.Endings {
+		if e.Path == path {
+			scope, named = e.Scope, true
+		}
+	}
+	c := &lossCheck{}
+	for _, loss := range m.RecordLosses {
+		if named && loss.Scope == scope {
+			c.stated = append(c.stated, loss.Reason)
+		}
+	}
+	return c
+}
+
+// Write takes the body's bytes; a line too long to be a loss line is skipped,
+// never kept.
+func (c *lossCheck) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		head, rest, ended := bytes.Cut(p, []byte("\n"))
+		if len(c.line)+len(head) <= maxLossLine {
+			c.line = append(c.line, head...)
+		} else {
+			c.bad, c.line = true, c.line[:0]
+		}
+		p = rest
+		if ended {
+			c.take()
+		}
+	}
+	return n, nil
+}
+
+// maxLossLine bounds the line a loss check keeps: a loss line is one
+// sentence, far below it.
+const maxLossLine = 64 << 10
+
+func (c *lossCheck) take() {
+	line := c.line
+	c.line = c.line[:0]
+	if c.bad {
+		c.bad = false
+		return
+	}
+	if !bytes.Contains(line, []byte(`"loss"`)) {
+		return
+	}
+	var record struct {
+		Kind string `json:"kind"`
+		Loss string `json:"loss"`
+	}
+	if json.Unmarshal(line, &record) == nil && record.Kind == "loss" {
+		c.found = append(c.found, record.Loss)
+	}
+}
+
+// end checks what follows the last newline and returns what was found.
+func (c *lossCheck) end() *Failure {
+	c.take()
+	if slices.Equal(c.found, c.stated) {
+		return nil
+	}
+	return &Failure{Reason: FailureLossMismatch, Want: strings.Join(c.stated, "; "), Got: strings.Join(c.found, "; ")}
 }
