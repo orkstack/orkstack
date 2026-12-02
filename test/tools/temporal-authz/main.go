@@ -1,0 +1,152 @@
+// Command temporal-authz runs a Temporal server whose authorizer knows each
+// caller by the API key it presents and allows a caller only the API names
+// listed for it, writing every decision as a JSON line. It is how
+// TestIntegration_AnOrkerCallsOnlyItsList (cmd/orkctl) proves which Temporal
+// calls an Orker makes (docs/DEPLOY.md, "A narrower credential for Orkers").
+//
+// It is a module of its own: go.temporal.io/server needs an OpenTelemetry log
+// API that ork and orker do not link, so its graph is kept apart from the
+// binaries' (docscheck's TestBinaries_DoNotLinkTheTemporalServer holds that).
+// The server is Temporal's own (temporaltest, sqlite in memory, at the
+// version go.mod pins), built with the authorizer and claim mapper a
+// self-hosted operator would build into theirs; nothing here stands in for
+// Temporal.
+//
+// Usage:
+//
+//	temporal-authz -keys keys.json -allow allow.json -calls calls.jsonl
+//
+// keys.json maps an API key to its subject; allow.json maps a subject to the
+// API names it may call (a subject with none may call anything). It prints
+// "frontend <host:port>" once the server answers, and stops on SIGTERM or
+// SIGINT. A caller that presents no key is the server's own and is allowed.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+
+	"go.temporal.io/server/common/authorization"
+	"go.temporal.io/server/common/config"
+	"go.temporal.io/server/temporal"
+	"go.temporal.io/server/temporaltest"
+)
+
+// Call is one decision, as a line of the calls file.
+type Call struct {
+	Subject   string `json:"subject"`
+	APIName   string `json:"api"`
+	Namespace string `json:"namespace"`
+	Allowed   bool   `json:"allowed"`
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "temporal-authz:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	keysPath := flag.String("keys", "", "JSON file mapping an API key to its subject")
+	allowPath := flag.String("allow", "", "JSON file mapping a subject to the API names it may call")
+	callsPath := flag.String("calls", "", "file to append each decision to, one JSON line each")
+	flag.Parse()
+	if *keysPath == "" || *callsPath == "" {
+		return fmt.Errorf("-keys and -calls are required")
+	}
+	keys := map[string]string{}
+	if err := readJSON(*keysPath, &keys); err != nil {
+		return err
+	}
+	allowed := map[string]map[string]bool{}
+	if *allowPath != "" {
+		lists := map[string][]string{}
+		if err := readJSON(*allowPath, &lists); err != nil {
+			return err
+		}
+		for subject, names := range lists {
+			allowed[subject] = map[string]bool{}
+			for _, name := range names {
+				allowed[subject][name] = true
+			}
+		}
+	}
+	calls, err := os.OpenFile(*callsPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer calls.Close()
+	a := &authorizer{allowed: allowed, out: json.NewEncoder(calls)}
+
+	ts := temporaltest.NewServer(temporaltest.WithBaseServerOptions(
+		temporal.WithClaimMapper(func(*config.Config) authorization.ClaimMapper { return claimMapper(keys) }),
+		temporal.WithAuthorizer(a),
+	))
+	defer ts.Stop()
+	fmt.Printf("frontend %s\n", ts.GetFrontendHostPort())
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	<-ctx.Done()
+	return nil
+}
+
+func readJSON(path string, into any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, into); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// claimMapper knows a caller by the bearer its API key is sent as. An
+// unknown key has no subject, and is refused.
+type claimMapper map[string]string
+
+func (m claimMapper) GetClaims(info *authorization.AuthInfo) (*authorization.Claims, error) {
+	key := strings.TrimSpace(strings.TrimPrefix(info.AuthToken, "Bearer "))
+	return &authorization.Claims{Subject: m[key]}, nil
+}
+
+type authorizer struct {
+	allowed map[string]map[string]bool
+	mu      sync.Mutex
+	out     *json.Encoder
+}
+
+// Authorize allows the server's own calls (no claims: it presents no key),
+// refuses a caller with no subject, and allows a subject what it is listed
+// for, everything when it has no list. Each decision about a caller that
+// presented a key is written out.
+func (a *authorizer) Authorize(_ context.Context, caller *authorization.Claims, target *authorization.CallTarget) (authorization.Result, error) {
+	if caller == nil {
+		return authorization.Result{Decision: authorization.DecisionAllow}, nil
+	}
+	allow := caller.Subject != ""
+	if list, listed := a.allowed[caller.Subject]; allow && listed {
+		allow = list[target.APIName]
+	}
+	a.mu.Lock()
+	err := a.out.Encode(Call{Subject: caller.Subject, APIName: target.APIName, Namespace: target.Namespace, Allowed: allow})
+	a.mu.Unlock()
+	if err != nil {
+		// A decision that cannot be recorded is refused: the test reads the
+		// record, and an unrecorded allow would pass a call it never saw.
+		return authorization.Result{Decision: authorization.DecisionDeny, Reason: "the call could not be recorded"}, nil
+	}
+	if !allow {
+		return authorization.Result{Decision: authorization.DecisionDeny, Reason: "not on the list for " + caller.Subject}, nil
+	}
+	return authorization.Result{Decision: authorization.DecisionAllow}, nil
+}

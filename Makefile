@@ -253,6 +253,7 @@ lint: ## Run go vet, the gofmt check and staticcheck (pinned in go.mod; default 
 .PHONY: vuln
 vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (needs the network; in no lint or proof gate)
 	go tool govulncheck ./...
+	go tool govulncheck -C test/tools/temporal-authz ./...
 
 # vuln-js and vuln-images read advisory databases over the network too, so like
 # vuln they are in no lint or proof gate; nightly.yml runs both. vuln-js audits

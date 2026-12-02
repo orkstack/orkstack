@@ -25,6 +25,22 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
+  # test/tools/temporal-authz is a module of its own: go.temporal.io/server
+  # needs an OpenTelemetry log API the binaries do not link, so its graph is
+  # kept apart (TestBinaries_DoNotLinkTheTemporalServer). Its server version
+  # follows the compose file's Temporal image.
+  - package-ecosystem: gomod
+    directory: /test/tools/temporal-authz
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      temporal-authz:
+        patterns: ["*"]
+    rebase-strategy: disabled
+    commit-message:
+      prefix: "chore(deps)"
+
   # The first-party activity images: each Dockerfile is in a directory of its
   # own (images/activity-*/), which Dependabot reads only when named, so the
   # entry names them by glob. Their alpine base is pinned again elsewhere,

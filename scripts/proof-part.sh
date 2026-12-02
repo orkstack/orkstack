@@ -273,7 +273,8 @@ part_start_temporal() {
 part_binaries() {
 	local pkg
 	go build -o "$DIR/bin/" "${STACK_BINARIES[@]}" || return 1
-	for pkg in "${STACK_BINARIES[@]}"; do
+	build_nested_tools "$DIR/bin" || return 1
+	for pkg in "${STACK_BINARIES[@]}" "${NESTED_TOOLS[@]}"; do
 		if [ ! -x "$DIR/bin/$(basename "$pkg")" ]; then
 			part_say "go build wrote no $DIR/bin/$(basename "$pkg") for $pkg"
 			return 1
