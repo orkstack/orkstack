@@ -411,8 +411,14 @@ func (h *instanceHost) run(ctx context.Context) instanceEnding {
 		h.logger().Warn("an instance's log could not be stored", "error", err)
 	})
 	defer h.log.Close()
+	// What it reads through its grants, logged in to as the engine's answer
+	// names them, within the setup budget.
+	granted, f := h.a.dispatcher.holdInstanceGrants(ctx, h.door.Instance, spec, h.logger())
+	if f != nil {
+		return failed(f)
+	}
 	c, f := h.a.startService(ctx, serviceStart{name: instanceName(h.ref().SourceID, h.in.GetIndex(), h.in.GetEpoch(), h.attempt), spec: spec,
-		context: serviceContext, image: spec.Image, log: h.log, openAnswer: h.a.openAnswer()})
+		context: serviceContext, image: spec.Image, log: h.log, openAnswer: h.a.openAnswer(), granted: granted})
 	if f != nil {
 		return failed(f)
 	}

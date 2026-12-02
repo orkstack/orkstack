@@ -240,8 +240,13 @@ type MintAttemptTokensResponse struct {
 	// identity.token.instance_max_ttl: the longest the Orker may let what it
 	// logs in to with these tokens live before it asks again. Unset for a task.
 	InstanceMaxTtlSeconds int64 `protobuf:"varint,3,opt,name=instance_max_ttl_seconds,json=instanceMaxTtlSeconds,proto3" json:"instance_max_ttl_seconds,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// instance_grants are, for an event source's instance's mint only, the
+	// grants its grant tokens are for, as the confirmed save's admission
+	// record holds them: the provider and principal to log in as, and the
+	// audience the token is for. The Orker logs in through these alone.
+	InstanceGrants []*IdentityGrant `protobuf:"bytes,4,rep,name=instance_grants,json=instanceGrants,proto3" json:"instance_grants,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *MintAttemptTokensResponse) Reset() {
@@ -293,6 +298,13 @@ func (x *MintAttemptTokensResponse) GetInstanceMaxTtlSeconds() int64 {
 		return x.InstanceMaxTtlSeconds
 	}
 	return 0
+}
+
+func (x *MintAttemptTokensResponse) GetInstanceGrants() []*IdentityGrant {
+	if x != nil {
+		return x.InstanceGrants
+	}
+	return nil
 }
 
 type IssuedToken struct {
@@ -1403,7 +1415,7 @@ var File_orkstack_v1_identity_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\n" +
-	"\"orkstack/v1/identity_service.proto\x12\vorkstack.v1\x1a\x18orkstack/v1/common.proto\x1a\x1eorkstack/v1/event_source.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/identity.proto\x1a\x1aorkstack/v1/activity.proto\"\xef\x04\n" +
+	"\"orkstack/v1/identity_service.proto\x12\vorkstack.v1\x1a\x1aorkstack/v1/activity.proto\x1a\x18orkstack/v1/common.proto\x1a\x1eorkstack/v1/event_source.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/identity.proto\"\xef\x04\n" +
 	"\x18MintAttemptTokensRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1426,11 +1438,12 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\x05_item\">\n" +
 	"\fTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
-	"\baudience\x18\x02 \x01(\tR\baudience\"\xc9\x01\n" +
+	"\baudience\x18\x02 \x01(\tR\baudience\"\x8e\x02\n" +
 	"\x19MintAttemptTokensResponse\x120\n" +
 	"\x06tokens\x18\x01 \x03(\v2\x18.orkstack.v1.IssuedTokenR\x06tokens\x12A\n" +
 	"\x0finput_artifacts\x18\x02 \x03(\v2\x18.orkstack.v1.ArtifactRefR\x0einputArtifacts\x127\n" +
-	"\x18instance_max_ttl_seconds\x18\x03 \x01(\x03R\x15instanceMaxTtlSeconds\"\xde\x01\n" +
+	"\x18instance_max_ttl_seconds\x18\x03 \x01(\x03R\x15instanceMaxTtlSeconds\x12C\n" +
+	"\x0finstance_grants\x18\x04 \x03(\v2\x1a.orkstack.v1.IdentityGrantR\x0einstanceGrants\"\xde\x01\n" +
 	"\vIssuedToken\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\baudience\x18\x02 \x01(\tR\baudience\x12\x14\n" +
@@ -1559,9 +1572,10 @@ var file_orkstack_v1_identity_service_proto_goTypes = []any{
 	nil,                               // 19: orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
 	(*InstanceRef)(nil),               // 20: orkstack.v1.InstanceRef
 	(*ArtifactRef)(nil),               // 21: orkstack.v1.ArtifactRef
-	(*timestamppb.Timestamp)(nil),     // 22: google.protobuf.Timestamp
-	(*SigningKey)(nil),                // 23: orkstack.v1.SigningKey
-	(*ProviderInfo)(nil),              // 24: orkstack.v1.ProviderInfo
+	(*IdentityGrant)(nil),             // 22: orkstack.v1.IdentityGrant
+	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
+	(*SigningKey)(nil),                // 24: orkstack.v1.SigningKey
+	(*ProviderInfo)(nil),              // 25: orkstack.v1.ProviderInfo
 }
 var file_orkstack_v1_identity_service_proto_depIdxs = []int32{
 	1,  // 0: orkstack.v1.MintAttemptTokensRequest.tokens:type_name -> orkstack.v1.TokenRequest
@@ -1569,39 +1583,40 @@ var file_orkstack_v1_identity_service_proto_depIdxs = []int32{
 	20, // 2: orkstack.v1.MintAttemptTokensRequest.instance:type_name -> orkstack.v1.InstanceRef
 	3,  // 3: orkstack.v1.MintAttemptTokensResponse.tokens:type_name -> orkstack.v1.IssuedToken
 	21, // 4: orkstack.v1.MintAttemptTokensResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
-	22, // 5: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
-	6,  // 6: orkstack.v1.ListIssuedTokensResponse.records:type_name -> orkstack.v1.IssuedTokenRecord
-	22, // 7: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
-	7,  // 8: orkstack.v1.IssuedTokenRecord.tokens:type_name -> orkstack.v1.IssuedTokenEntry
-	22, // 9: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
-	22, // 10: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 11: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
-	22, // 12: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
-	23, // 13: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
-	22, // 14: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
-	23, // 15: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
-	16, // 16: orkstack.v1.ListProvidersResponse.pools:type_name -> orkstack.v1.PoolProviders
-	22, // 17: orkstack.v1.ListProvidersResponse.read_at:type_name -> google.protobuf.Timestamp
-	17, // 18: orkstack.v1.PoolProviders.providers:type_name -> orkstack.v1.DeclaredProvider
-	18, // 19: orkstack.v1.DeclaredProvider.orkers:type_name -> orkstack.v1.OrkerProvider
-	24, // 20: orkstack.v1.OrkerProvider.info:type_name -> orkstack.v1.ProviderInfo
-	8,  // 21: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
-	10, // 22: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
-	12, // 23: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
-	0,  // 24: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
-	4,  // 25: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
-	14, // 26: orkstack.v1.IdentityService.ListProviders:input_type -> orkstack.v1.ListProvidersRequest
-	9,  // 27: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
-	11, // 28: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
-	13, // 29: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
-	2,  // 30: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
-	5,  // 31: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
-	15, // 32: orkstack.v1.IdentityService.ListProviders:output_type -> orkstack.v1.ListProvidersResponse
-	27, // [27:33] is the sub-list for method output_type
-	21, // [21:27] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	22, // 5: orkstack.v1.MintAttemptTokensResponse.instance_grants:type_name -> orkstack.v1.IdentityGrant
+	23, // 6: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
+	6,  // 7: orkstack.v1.ListIssuedTokensResponse.records:type_name -> orkstack.v1.IssuedTokenRecord
+	23, // 8: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
+	7,  // 9: orkstack.v1.IssuedTokenRecord.tokens:type_name -> orkstack.v1.IssuedTokenEntry
+	23, // 10: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
+	23, // 11: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
+	23, // 12: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
+	23, // 13: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
+	24, // 14: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
+	23, // 15: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
+	24, // 16: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
+	16, // 17: orkstack.v1.ListProvidersResponse.pools:type_name -> orkstack.v1.PoolProviders
+	23, // 18: orkstack.v1.ListProvidersResponse.read_at:type_name -> google.protobuf.Timestamp
+	17, // 19: orkstack.v1.PoolProviders.providers:type_name -> orkstack.v1.DeclaredProvider
+	18, // 20: orkstack.v1.DeclaredProvider.orkers:type_name -> orkstack.v1.OrkerProvider
+	25, // 21: orkstack.v1.OrkerProvider.info:type_name -> orkstack.v1.ProviderInfo
+	8,  // 22: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
+	10, // 23: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
+	12, // 24: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
+	0,  // 25: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
+	4,  // 26: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
+	14, // 27: orkstack.v1.IdentityService.ListProviders:input_type -> orkstack.v1.ListProvidersRequest
+	9,  // 28: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
+	11, // 29: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
+	13, // 30: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
+	2,  // 31: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
+	5,  // 32: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
+	15, // 33: orkstack.v1.IdentityService.ListProviders:output_type -> orkstack.v1.ListProvidersResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_identity_service_proto_init() }
@@ -1609,10 +1624,10 @@ func file_orkstack_v1_identity_service_proto_init() {
 	if File_orkstack_v1_identity_service_proto != nil {
 		return
 	}
+	file_orkstack_v1_activity_proto_init()
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_event_source_proto_init()
 	file_orkstack_v1_identity_proto_init()
-	file_orkstack_v1_activity_proto_init()
 	file_orkstack_v1_identity_service_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orkstack_v1_identity_service_proto_msgTypes[4].OneofWrappers = []any{}
 	file_orkstack_v1_identity_service_proto_msgTypes[6].OneofWrappers = []any{}

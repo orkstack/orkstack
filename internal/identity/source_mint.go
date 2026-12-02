@@ -62,6 +62,17 @@ type InstanceMintRequest struct {
 	Arrived time.Time
 }
 
+// InstanceGrant is one grant an instance's grant token is for, as the
+// confirmed save's record holds it: what its Orker logs in as.
+type InstanceGrant struct{ Name, Provider, Principal, Audience string }
+
+// InstanceIssued is what an instance's mint answers: its tokens, and the
+// grants its grant tokens are for.
+type InstanceIssued struct {
+	Tokens []IssuedToken
+	Grants []InstanceGrant
+}
+
 // tokenEntry is one token's table entry, as a withdrawal compares it: an
 // identity by name and audience, a grant's login by grant, provider and
 // principal.
@@ -78,35 +89,35 @@ type tokenEntry struct {
 // signed with an instance's claims, each life held to the instance's
 // ceiling, and the record of what was issued written before any is
 // answered. Every IDENTITY_UNAVAILABLE names its held value.
-func (m *Minter) IssueInstance(ctx context.Context, req InstanceMintRequest, caller Caller) ([]IssuedToken, error) {
+func (m *Minter) IssueInstance(ctx context.Context, req InstanceMintRequest, caller Caller) (InstanceIssued, error) {
 	switch {
 	case m.Sources == nil || m.SourceRecords == nil || m.Providers == nil || m.InstanceMaxTTL <= 0:
-		return nil, refuse(ReasonEngineRefused, false, "this engine issues no token to an event source's instance")
+		return InstanceIssued{}, refuse(ReasonEngineRefused, false, "this engine issues no token to an event source's instance")
 	case len(req.Tokens) == 0 || len(req.Tokens) > MaxMintTokens:
-		return nil, heldWait(HeldRequestNotDeclared, true, "a mint asks for 1 to %d tokens, not %d", MaxMintTokens, len(req.Tokens))
+		return InstanceIssued{}, heldWait(HeldRequestNotDeclared, true, "a mint asks for 1 to %d tokens, not %d", MaxMintTokens, len(req.Tokens))
 	}
 	// 2i: the confirmed save's record, by that digest and that save.
 	if req.Save == "" {
-		return nil, heldWait(HeldRecordMissing, false, "the attempt's confirm record names no save")
+		return InstanceIssued{}, heldWait(HeldRecordMissing, false, "the attempt's confirm record names no save")
 	}
 	rec, err := m.sourceRecord(ctx, req, req.Digest, req.Save)
 	if err != nil {
-		return nil, err
+		return InstanceIssued{}, err
 	}
 	if rec.Namespace != req.Namespace || rec.EventSource != req.EventSource || rec.EventSourceID != req.EventSourceID {
-		return nil, refuse(ReasonNotAdmitted, true, "the admission record of event source %s save %s names %s/%s (%s)",
+		return InstanceIssued{}, refuse(ReasonNotAdmitted, true, "the admission record of event source %s save %s names %s/%s (%s)",
 			req.EventSourceID, req.Save, rec.Namespace, rec.EventSource, rec.EventSourceID)
 	}
 	entries := make([]tokenEntry, 0, len(req.Tokens))
 	asked := make(map[string]bool, len(req.Tokens))
 	for _, ask := range req.Tokens {
 		if asked[ask.Name] {
-			return nil, heldWait(HeldRequestNotDeclared, true, "the instance asks for %q twice", ask.Name)
+			return InstanceIssued{}, heldWait(HeldRequestNotDeclared, true, "the instance asks for %q twice", ask.Name)
 		}
 		asked[ask.Name] = true
 		e, ok := m.tableEntry(rec.Table, ask)
 		if !ok {
-			return nil, heldWait(HeldRequestNotDeclared, true, "save %s declares no %q for audience %q", req.Save, ask.Name, ask.Audience)
+			return InstanceIssued{}, heldWait(HeldRequestNotDeclared, true, "save %s declares no %q for audience %q", req.Save, ask.Name, ask.Audience)
 		}
 		entries = append(entries, e)
 	}
@@ -117,19 +128,19 @@ func (m *Minter) IssueInstance(ctx context.Context, req InstanceMintRequest, cal
 	// Newest is read from a memo described after the request arrived, which
 	// is written after the save, so it is never older than the confirmed one.
 	if req.Newest == nil {
-		return nil, heldWait(HeldRecordMissing, false, "the source's newest save is not known to this engine")
+		return InstanceIssued{}, heldWait(HeldRecordMissing, false, "the source's newest save is not known to this engine")
 	}
 	if req.Newest.Save != req.Save {
 		newest, err := m.sourceRecord(ctx, req, req.Newest.Digest, req.Newest.Save)
 		if err != nil {
-			return nil, err
+			return InstanceIssued{}, err
 		}
 		if newest.WithdrawNow {
 			for _, e := range entries {
 				if !tableHolds(newest.Table, e) {
 					w := heldWait(HeldRequestNotDeclared, false, "save %s withdrew %q at once", req.Newest.Save, e.name)
 					w.Withdrawn = req.Newest.Save
-					return nil, w
+					return InstanceIssued{}, w
 				}
 			}
 		}
@@ -141,11 +152,11 @@ func (m *Minter) IssueInstance(ctx context.Context, req InstanceMintRequest, cal
 	case err != nil:
 		w := heldWait(HeldUnanswered, false, "whether event source %s's save %s is still allowed could not be asked: %v", req.EventSourceID, req.Save, err)
 		w.cause = err
-		return nil, w
+		return InstanceIssued{}, w
 	case answer.Verdict == SourceRevoked:
-		return nil, refuse(ReasonRevoked, true, "event source %s's save %s: %s %q no longer holds: %s", req.EventSourceID, req.Save, answer.Kind, answer.Name, answer.Why)
+		return InstanceIssued{}, refuse(ReasonRevoked, true, "event source %s's save %s: %s %q no longer holds: %s", req.EventSourceID, req.Save, answer.Kind, answer.Name, answer.Why)
 	case answer.Verdict != SourceAllowed:
-		return nil, heldWait(HeldUnanswered, false, "whether event source %s's save %s is still allowed could not be read (%s): %s", req.EventSourceID, req.Save, answer.Unread, answer.Why)
+		return InstanceIssued{}, heldWait(HeldUnanswered, false, "whether event source %s's save %s is still allowed could not be read (%s): %s", req.EventSourceID, req.Save, answer.Unread, answer.Why)
 	}
 	// 8: sign, record, answer.
 	return m.signInstance(ctx, req, rec, entries, caller)
@@ -179,11 +190,13 @@ func (m *Minter) tableEntry(table []artifacts.SourceAdmitted, ask TokenAsk) (tok
 		case !isGrant && e.Grant == "" && e.Name == ask.Name && e.Audience == ask.Audience:
 			return tokenEntry{name: e.Name, audience: e.Audience, ttl: time.Duration(e.TTLSeconds) * time.Second}, true
 		case isGrant && e.Grant == grant:
+			// The Orker knows no provider before its first answer, so a
+			// grant's token may name no audience: it is the provider's.
 			p, ok := m.Providers(e.Provider)
-			if !ok || p.Audience() != ask.Audience {
+			if !ok || (ask.Audience != "" && p.Audience() != ask.Audience) {
 				continue
 			}
-			return tokenEntry{name: ask.Name, audience: ask.Audience, grant: e.Grant, provider: e.Provider, principal: e.Principal}, true
+			return tokenEntry{name: ask.Name, audience: p.Audience(), grant: e.Grant, provider: e.Provider, principal: e.Principal}, true
 		}
 	}
 	return tokenEntry{}, false
@@ -206,10 +219,10 @@ func tableHolds(table []artifacts.SourceAdmitted, e tokenEntry) bool {
 	return false
 }
 
-func (m *Minter) signInstance(ctx context.Context, req InstanceMintRequest, rec artifacts.SourceAdmission, entries []tokenEntry, caller Caller) ([]IssuedToken, error) {
+func (m *Minter) signInstance(ctx context.Context, req InstanceMintRequest, rec artifacts.SourceAdmission, entries []tokenEntry, caller Caller) (InstanceIssued, error) {
 	signer, err := m.Signer()
 	if err != nil {
-		return nil, refuse(ReasonEngineRefused, false, "no signing key is eligible: %v", err)
+		return InstanceIssued{}, refuse(ReasonEngineRefused, false, "no signing key is eligible: %v", err)
 	}
 	now := m.Now().UTC()
 	record := artifacts.SourceIssuedRecord{Namespace: req.Namespace, EventSource: req.EventSource, EventSourceID: req.EventSourceID,
@@ -224,26 +237,32 @@ func (m *Minter) signInstance(ctx context.Context, req InstanceMintRequest, rec 
 			ServiceDigest: req.Digest, Identity: e.name, Grant: e.grant, Audience: e.audience, Pool: req.Pool, Orker: caller.OrkerID,
 			Now: now, Lifetime: life, JTI: jti})
 		if err != nil {
-			return nil, refuse(ReasonEngineRefused, false, "the claims of %q: %v", e.name, err)
+			return InstanceIssued{}, refuse(ReasonEngineRefused, false, "the claims of %q: %v", e.name, err)
 		}
 		token, err := signer.Sign("JWT", claims)
 		if err != nil {
-			return nil, refuse(ReasonEngineRefused, false, "sign %q: %v", e.name, err)
+			return InstanceIssued{}, refuse(ReasonEngineRefused, false, "sign %q: %v", e.name, err)
 		}
 		out = append(out, IssuedToken{Name: e.name, Audience: e.audience, Token: token, JTI: jti, KID: signer.KeyID(), IssuedAt: now, ExpiresIn: life})
 		record.Tokens = append(record.Tokens, artifacts.IssuedEntry{Name: e.name, Audience: e.audience, Subject: claims["sub"].(string),
 			JTI: jti, KID: signer.KeyID(), IssuedAtUnix: now.Unix(), ExpiresAtUnix: now.Add(life).Unix()})
 	}
 	// The record of what was issued is written before any token leaves.
+	issued := InstanceIssued{Tokens: out}
+	for _, e := range entries {
+		if e.grant != "" {
+			issued.Grants = append(issued.Grants, InstanceGrant{Name: e.grant, Provider: e.provider, Principal: e.principal, Audience: e.audience})
+		}
+	}
 	if !m.RecordIssuance {
-		return out, nil
+		return issued, nil
 	}
 	if _, err := m.SourceRecords.WriteSourceIssued(ctx, record); err != nil {
 		w := heldWait(HeldUnanswered, false, "the record of what was issued could not be written: %v", err)
 		w.cause = err
-		return nil, w
+		return InstanceIssued{}, w
 	}
-	return out, nil
+	return issued, nil
 }
 
 // heldWait is an instance's IDENTITY_UNAVAILABLE naming its held value.

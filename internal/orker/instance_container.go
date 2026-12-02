@@ -33,6 +33,8 @@ type serviceStart struct {
 	log     *instanceLog
 	// openAnswer opens the container's answer filesystem.
 	openAnswer func(pid int, path string) (*servicehost.AnswerDir, error)
+	// granted are the secrets read through its grants, nil for none.
+	granted *instanceGrants
 }
 
 // serviceContainer is a service's container as its Orker holds it: its files, its
@@ -83,7 +85,7 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 		}
 	}()
 	var f *instanceFailure
-	if c.ws, f = a.newServiceWorkspace(s.name, s.context, s.spec); f != nil {
+	if c.ws, f = a.newServiceWorkspace(s.name, s.context, s.spec, s.granted); f != nil {
 		return nil, f
 	}
 	c.mask = d.newAttemptMask(s.log.window.Orker)

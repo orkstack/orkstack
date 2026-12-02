@@ -65,6 +65,11 @@ func (a *Activities) checkInstancePolicy(ctx context.Context, spec *eventsources
 			spec.Concurrency, spec.Limits.MaxBodyBytes, size, a.sourceHost.SpoolBytes, SourceHostSpoolBytesVar)
 	}
 	for _, s := range spec.Secrets {
+		if s.Grant != "" {
+			// Read through a grant: judged against the engine's answer
+			// (holdInstanceGrants), never against this Orker's own sources.
+			continue
+		}
 		if f := a.dispatcher.checkInstanceSecret(s); f != nil {
 			return f
 		}

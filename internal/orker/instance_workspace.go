@@ -37,7 +37,7 @@ func (w *serviceWorkspace) remove() error {
 // newServiceWorkspace makes the tree of one start of an instance, with its
 // context, its configuration and its secrets, sealed. Nothing of it is left when
 // it fails.
-func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost.Context, spec *eventsources.ServiceSpec) (_ *serviceWorkspace, failure *instanceFailure) {
+func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost.Context, spec *eventsources.ServiceSpec, granted *instanceGrants) (_ *serviceWorkspace, failure *instanceFailure) {
 	d := a.dispatcher
 	if !singlePathElement(name) {
 		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "a start cannot be named %q", sourcehost.SafeWord(name, 64))
@@ -92,17 +92,34 @@ func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost
 		}
 	}
 	for _, s := range spec.Secrets {
-		if f := d.checkInstanceSecret(s); f != nil {
-			return nil, f
+		var value []byte
+		if !singlePathElement(s.Name) {
+			return nil, instanceFail(eventsources.ReasonSecretNotPermitted, "a secret's name is a file's name, which %q cannot be", sourcehost.SafeWord(s.Name, 64))
 		}
-		value, f := d.resolveSecret(&orkstackv1.SecretRef{Name: s.Name, Source: s.Source})
-		if f != nil {
-			return nil, secretFailure(f)
+		if s.Grant != "" {
+			// Read through its grant at setup, never resolved here.
+			var ok bool
+			if value, ok = granted.value(s.Name); !ok {
+				return nil, instanceFail(eventsources.ReasonSecretUnresolved, "secret %q was not read through its grant", s.Name)
+			}
+		} else {
+			if f := d.checkInstanceSecret(s); f != nil {
+				return nil, f
+			}
+			var f *Failure
+			if value, f = d.resolveSecret(&orkstackv1.SecretRef{Name: s.Name, Source: s.Source}); f != nil {
+				return nil, secretFailure(f)
+			}
 		}
 		if err := writeIdentityFile(filepath.Join(w.input, "secrets", s.Name), value); err != nil {
 			return nil, stalled("its secrets could not be written", err)
 		}
-		w.secrets = append(w.secrets, secretValue{name: s.Name, value: value})
+		w.secrets = append(w.secrets, secretValue{name: s.Name, value: value, unmasked: s.Unmasked})
+	}
+	if granted != nil {
+		// What the logins handed over to be masked, a secret's other forms
+		// among them, is masked with the rest.
+		w.secrets = append(w.secrets, granted.masked...)
 	}
 	for _, dir := range []string{filepath.Join(w.input, "secrets"), w.input} {
 		if err := os.Chmod(dir, 0o555); err != nil {

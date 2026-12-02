@@ -47,6 +47,8 @@ type loginProvider struct {
 	closed     int
 	secret     []byte
 	secretErr  error
+	// also are further forms of the secret it asks the Orker to mask.
+	also [][]byte
 }
 
 func (p *loginProvider) Name() string                 { return p.name }
@@ -74,7 +76,7 @@ func (p *loginProvider) Login(ctx context.Context, principal string, _ provider.
 type loginSession struct{ p *loginProvider }
 
 func (s loginSession) Secret(context.Context, provider.Parsed) (provider.Value, error) {
-	return provider.Value{Bytes: s.p.secret}, s.p.secretErr
+	return provider.Value{Bytes: s.p.secret, Also: s.p.also}, s.p.secretErr
 }
 func (loginSession) Credential(context.Context, provider.Parsed) (provider.Bundle, error) {
 	return provider.Bundle{Files: map[string][]byte{"password": []byte("a-leased-password-value"), "config": []byte("region = eu")},

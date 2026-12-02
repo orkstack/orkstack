@@ -2,11 +2,11 @@ syntax = "proto3";
 
 package orkstack.v1;
 
+import "orkstack/v1/activity.proto";
 import "orkstack/v1/common.proto";
 import "orkstack/v1/event_source.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/identity.proto";
-import "orkstack/v1/activity.proto";
 
 option go_package = "github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1";
 
@@ -93,6 +93,11 @@ message MintAttemptTokensResponse {
   // identity.token.instance_max_ttl: the longest the Orker may let what it
   // logs in to with these tokens live before it asks again. Unset for a task.
   int64 instance_max_ttl_seconds = 3;
+  // instance_grants are, for an event source's instance's mint only, the
+  // grants its grant tokens are for, as the confirmed save's admission
+  // record holds them: the provider and principal to log in as, and the
+  // audience the token is for. The Orker logs in through these alone.
+  repeated IdentityGrant instance_grants = 4;
 }
 
 message IssuedToken {

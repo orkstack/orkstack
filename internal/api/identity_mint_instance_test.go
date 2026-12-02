@@ -170,6 +170,11 @@ func TestMintInstance_IssuesForAHeldInstance(t *testing.T) {
 	if got := resp.Msg.GetInstanceMaxTtlSeconds(); got != int64((2 * time.Hour).Seconds()) {
 		t.Fatalf("instance_max_ttl_seconds = %d, want the engine's 2h", got)
 	}
+	grants := resp.Msg.GetInstanceGrants()
+	if len(grants) != 1 || grants[0].GetName() != "sqs-read" || grants[0].GetProvider() != "aws" ||
+		grants[0].GetPrincipal() != "arn:aws:iam::1:role/r" || grants[0].GetAudience() != "sts.amazonaws.com" {
+		t.Fatalf("instance_grants = %+v", grants)
+	}
 }
 
 // TestMintInstance_Answers: every way an instance's mint issues nothing,

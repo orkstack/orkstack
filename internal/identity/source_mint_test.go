@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,10 +122,11 @@ func heldOf(t *testing.T, err error) (*MintError, string) {
 // answered.
 func TestIssueInstance_IssuesWhatTheSaveAdmitted(t *testing.T) {
 	w := newInstanceWorld(t)
-	tokens, err := w.minter.IssueInstance(context.Background(), w.request(), Caller{Principal: "orker:o1", OrkerID: "o1"})
+	issued, err := w.minter.IssueInstance(context.Background(), w.request(), Caller{Principal: "orker:o1", OrkerID: "o1"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	tokens := issued.Tokens
 	if len(tokens) != 2 {
 		t.Fatalf("tokens = %+v", tokens)
 	}
@@ -145,6 +147,32 @@ func TestIssueInstance_IssuesWhatTheSaveAdmitted(t *testing.T) {
 	}
 	if w.still.recordRead != 1 {
 		t.Fatalf("7i read the record %d times, want once", w.still.recordRead)
+	}
+	want := []InstanceGrant{{Name: "sqs-read", Provider: "aws", Principal: "arn:aws:iam::1:role/r", Audience: "aud-aws"}}
+	if !slices.Equal(issued.Grants, want) {
+		t.Fatalf("grants = %+v, want %+v", issued.Grants, want)
+	}
+}
+
+// TestIssueInstance_AGrantTokenMayNameNoAudience: an instance's Orker does
+// not know a grant's provider before its first mint, so it asks for the
+// grant's token with no audience; the engine answers the provider's.
+func TestIssueInstance_AGrantTokenMayNameNoAudience(t *testing.T) {
+	w := newInstanceWorld(t)
+	req := w.request()
+	req.Tokens = []TokenAsk{{Name: "grant:sqs-read"}}
+	issued, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issued.Tokens) != 1 || issued.Tokens[0].Audience != "aud-aws" || len(issued.Grants) != 1 || issued.Grants[0].Audience != "aud-aws" {
+		t.Fatalf("issued = %+v", issued)
+	}
+	// An identity's audience is never left to the engine.
+	req.Tokens = []TokenAsk{{Name: "broker"}}
+	_, err = w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
+	if _, held := heldOf(t, err); held != HeldRequestNotDeclared {
+		t.Fatalf("an identity with no audience = %v", err)
 	}
 }
 
@@ -310,12 +338,12 @@ func TestIssueInstance_ALifeIsItsEntrys(t *testing.T) {
 	req.Tokens = []TokenAsk{{Name: "broker", Audience: "https://a.example"}}
 	w.still.record = artifacts.RecordRead[artifacts.SourceAdmission]{Answer: artifacts.RecordFound, Value: rec}
 	w.still.policies[0].p.Audiences = []string{"https://a.example", "https://b.example"}
-	tokens, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
+	issued, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tokens) != 1 || tokens[0].ExpiresIn != 15*time.Minute {
-		t.Fatalf("tokens = %+v, want one living its entry's 15m", tokens)
+	if len(issued.Tokens) != 1 || issued.Tokens[0].ExpiresIn != 15*time.Minute || len(issued.Grants) != 0 {
+		t.Fatalf("issued = %+v, want one token living its entry's 15m and no grant", issued)
 	}
 }
 

@@ -2843,6 +2843,19 @@ IconElement is one element of an ActivityIcon.
 | `attributes` | repeated [`IconAttribute`](#iconattribute) | attributes are its geometry and presentation attributes, in the order the SVG gave them. |
 | `children` | repeated [`IconElement`](#iconelement) | children are a g's elements; every other element has none. |
 
+### IdentityGrant
+
+IdentityGrant is one of a namespace's grants as a run was admitted with
+it: which provider a task logs in to through it, and as whom
+(docs/PROVIDERS.md).
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | name is the grant's name in its namespace's identity policy. |
+| `provider` | `string` | provider is the name of the declared provider. |
+| `principal` | `string` | principal is whom a login through the grant is, in the provider's terms. |
+| `audience` | `string` | audience is the audience its identity token is for. |
+
 ### IdentityRef
 
 IdentityRef is one identity a task holds: a token for one audience,
@@ -3767,6 +3780,7 @@ it.
 | `tokens` | repeated [`IssuedToken`](#issuedtoken) |  |
 | `input_artifacts` | repeated [`ArtifactRef`](#artifactref) | input_artifacts are the artifacts of the run's start the task names, each under its input's name, as the engine read them from the records of the tasks that produced them: the only ones its attempt stages. One a failure handler passed, whose producer has no record, is its name alone. |
 | `instance_max_ttl_seconds` | `int64` | instance_max_ttl_seconds is, for an event source's instance's mint only, identity.token.instance_max_ttl: the longest the Orker may let what it logs in to with these tokens live before it asks again. Unset for a task. |
+| `instance_grants` | repeated [`IdentityGrant`](#identitygrant) | instance_grants are, for an event source's instance's mint only, the grants its grant tokens are for, as the confirmed save's admission record holds them: the provider and principal to log in as, and the audience the token is for. The Orker logs in through these alone. |
 
 ### NamedArtifact
 
