@@ -22,7 +22,8 @@ import (
 // section 2): a sealed run whose input, with: values, task outputs, an
 // artifact name its container chose, a template that fails to render, an
 // approval's values and a rejection's reason each hold the canary, run through
-// a fan-out, an await, a failed task and a switch to a new history, leaves
+// a fan-out, awaits, failure handlers that fail and a switch to a new
+// history, leaves
 // none of it in plaintext in any of its histories, read raw with their memos
 // and search attributes. A replica holding the engines' key reads it back.
 // The control is the same run unsealed, in which the scan finds the canary.
@@ -33,7 +34,7 @@ func TestIntegration_PayloadEncryption_PlaintextCanary(t *testing.T) {
 			runID, scope, run := s.startCanaryRun(sealed)
 			// The approval is resolved once the run has carried on, so its
 			// values and the rejection land in a later history.
-			s.awaitSwitch(runID)
+			s.awaitSwitch(runID, run.GetRunID())
 			approve := completion("approve", `{"said":"`+engine.Canary+`"}`, "user:ada")
 			must.OKf(t, s.temporal.SignalWorkflow(s.ctx, runID, "", engine.ResolveAwaitSignal, payloadcrypt.Seal(scope, approve)), "approve")
 			deny := &orkstackv1.AwaitSignal{TaskId: "deny", Reject: true, Reason: "no, " + engine.Canary,
@@ -56,6 +57,11 @@ func TestIntegration_PayloadEncryption_PlaintextCanary(t *testing.T) {
 			}
 			if row := taskRunNamed(got, "deny"); !strings.Contains(row.GetError().GetMessage(), engine.Canary) {
 				t.Fatalf("the rejection reads back as %v, not its reason", row.GetError())
+			}
+			for _, handler := range []string{"render", "fails"} {
+				if row := taskRunNamed(got, handler); row.GetStatus() != orkstackv1.Status_STATUS_FAILED {
+					t.Fatalf("failure handler %s ended %v, want FAILED after the switch", handler, row.GetStatus())
+				}
 			}
 		})
 	}
@@ -80,13 +86,18 @@ func (s *sealedE2E) startCanaryRun(sealed bool) (string, *payloadcrypt.Scope, cl
 	convert.Each = &orkstackv1.EachSpec{OverArtifact: "list/rows.jsonl", Format: orkstackv1.EachLineFormat_EACH_LINE_FORMAT_JSONL,
 		As: "item", MaxItems: 10, MaxParallel: 2,
 		Source: &orkstackv1.EachSource{Artifact: &orkstackv1.EachArtifactSource{Producer: "list", Name: "rows.jsonl"}}}
-	render := s.shell("render", `true`, "convert")
+	// The failures come after the switch, as failure handlers of the
+	// rejection: a run that failed first would end before it carried on.
+	render := s.shell("render", `true`, "deny")
 	render.With = broken
-	fails := s.shell("fails", `echo `+engine.Canary+` >&2; exit 3`, "convert")
+	fails := s.shell("fails", `echo `+engine.Canary+` >&2; exit 3`, "deny")
+	for _, handler := range []*orkstackv1.Task{render, fails} {
+		handler.Join = orkstackv1.JoinPolicy_JOIN_POLICY_ANY_FAILED
+	}
 	wf := &orkstackv1.Orkflow{Name: "canary", Version: "1", Description: engine.Canary, Tasks: []*orkstackv1.Task{
 		{Id: "approve", Await: &orkstackv1.AwaitSpec{TimeoutSeconds: 600}},
+		{Id: "deny", Await: &orkstackv1.AwaitSpec{TimeoutSeconds: 600}},
 		list, convert, render, fails,
-		{Id: "deny", Needs: []string{"approve"}, Await: &orkstackv1.AwaitSpec{TimeoutSeconds: 600}},
 	}}
 	plan := s.plan()
 	plan.EachLines = engine.DefaultEachLinesPolicy()
@@ -126,13 +137,20 @@ func (s *sealedE2E) startRunAsync(wf *orkstackv1.Orkflow, plan engine.RunPlan, s
 	return runID, scope, run
 }
 
-// awaitSwitch waits until runID has carried on into a new history.
-func (s *sealedE2E) awaitSwitch(runID string) {
+// awaitSwitch waits until runID has carried on from its first execution,
+// first, into a new history.
+func (s *sealedE2E) awaitSwitch(runID, first string) {
 	t := s.t
 	t.Helper()
-	first := s.describe(runID).GetWorkflowExecutionInfo().GetExecution().GetRunId()
 	deadline := time.Now().Add(3 * time.Minute)
-	for s.describe(runID).GetWorkflowExecutionInfo().GetExecution().GetRunId() == first {
+	for {
+		info := s.describe(runID).GetWorkflowExecutionInfo()
+		if info.GetExecution().GetRunId() != first {
+			return
+		}
+		if info.GetCloseTime() != nil {
+			t.Fatalf("run %s ended %v before it carried on", runID, info.GetStatus())
+		}
 		if time.Now().After(deadline) {
 			t.Fatalf("run %s never carried on", runID)
 		}
