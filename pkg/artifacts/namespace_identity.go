@@ -101,9 +101,21 @@ type NamespacePolicy struct {
 type Grant struct {
 	Provider    string   `json:"provider"`
 	Principal   string   `json:"principal"`
-	Orkflows    []string `json:"orkflows"`
+	Orkflows    []string `json:"orkflows,omitempty"`
 	CurrentOnly bool     `json:"current_only,omitzero"`
 	Origins     []string `json:"origins,omitempty"`
+	// EventSources are the event sources whose instances may use the grant
+	// for their own identities, credentials and secrets: each a source's
+	// name and the Orkflow it binds, never a wildcard. A grant lists
+	// Orkflows, sources or both.
+	EventSources []GrantEventSource `json:"event_sources,omitempty"`
+}
+
+// GrantEventSource is one event source a grant admits: its name and the
+// Orkflow it binds (<owner>/<name> for a shared one).
+type GrantEventSource struct {
+	Source  string `json:"source"`
+	Orkflow string `json:"orkflow"`
 }
 
 type policyWire struct {
@@ -367,8 +379,17 @@ func checkPolicy(p NamespacePolicy) string {
 		if !slug(g.Provider) || !text(g.Principal) || !plainText(g.Principal, false) {
 			return fmt.Sprintf("grant %q needs a provider and a principal", name)
 		}
-		if len(g.Orkflows) < 1 || len(g.Orkflows) > MaxGrantOrkflows {
-			return fmt.Sprintf("grant %q lists %d Orkflows, not 1 to %d", name, len(g.Orkflows), MaxGrantOrkflows)
+		if len(g.Orkflows) == 0 && len(g.EventSources) == 0 {
+			return fmt.Sprintf("grant %q lists no Orkflows or event sources", name)
+		}
+		if len(g.Orkflows) > MaxGrantOrkflows {
+			return fmt.Sprintf("grant %q lists %d Orkflows, more than %d", name, len(g.Orkflows), MaxGrantOrkflows)
+		}
+		if g.Orkflows != nil && len(g.Orkflows) == 0 {
+			return fmt.Sprintf("grant %q's empty Orkflows are written as none", name)
+		}
+		if reason := checkGrantEventSources(name, g.EventSources); reason != "" {
+			return reason
 		}
 		if reason := distinct("grant "+name+"'s Orkflow", g.Orkflows, grantOrkflow); reason != "" {
 			return reason
@@ -382,6 +403,29 @@ func checkPolicy(p NamespacePolicy) string {
 	}
 	if p.Generation < 1 || len(p.ChangedBy) > maxAdmittedText || !plainText(p.ChangedBy, true) || (p.ChangedByVerified && p.ChangedBy == "") || p.ChangedAt.IsZero() {
 		return "a policy needs a generation and when it was changed, and a verified writer is named"
+	}
+	return ""
+}
+
+// checkGrantEventSources says why a grant's event sources cannot be
+// stored, or "": at most MaxGrantOrkflows entries, each a source's name and
+// the Orkflow it binds, neither a wildcard, none twice.
+func checkGrantEventSources(grant string, entries []GrantEventSource) string {
+	if entries != nil && len(entries) == 0 {
+		return fmt.Sprintf("grant %q's empty event sources are written as none", grant)
+	}
+	if len(entries) > MaxGrantOrkflows {
+		return fmt.Sprintf("grant %q lists %d event sources, more than %d", grant, len(entries), MaxGrantOrkflows)
+	}
+	seen := map[GrantEventSource]bool{}
+	for _, e := range entries {
+		if !slug(e.Source) || e.Orkflow == "*" || !grantOrkflow(e.Orkflow) {
+			return fmt.Sprintf("grant %q's event source %q/%q is not a source's name and the Orkflow it binds", grant, e.Source, e.Orkflow)
+		}
+		if seen[e] {
+			return fmt.Sprintf("grant %q lists event source %q bound to %q twice", grant, e.Source, e.Orkflow)
+		}
+		seen[e] = true
 	}
 	return ""
 }
