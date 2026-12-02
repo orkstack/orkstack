@@ -26,7 +26,12 @@ import (
 // history, leaves
 // none of it in plaintext in any of its histories, read raw with their memos
 // and search attributes. A replica holding the engines' key reads it back.
-// The control is the same run unsealed, in which the scan finds the canary.
+// The control is the same run unsealed, which also carries on, and in which
+// the scan finds the canary.
+//
+// It covers the execution cluster only. The bucket (artifacts, logs,
+// snapshots, the run archive) is plaintext by design (payload-encryption.md
+// section 7, O46), so the canary is expected there, and nothing here reads it.
 func TestIntegration_PayloadEncryption_PlaintextCanary(t *testing.T) {
 	s := startSealedE2E(t)
 	for _, sealed := range []bool{true, false} {
