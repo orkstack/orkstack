@@ -27,6 +27,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/dextest"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
+	"github.com/orkstack/orkstack/internal/testsupport/testbin"
 	"github.com/orkstack/orkstack/internal/testsupport/toxiproxytest"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -37,7 +38,7 @@ func (s *identityStack) background(args ...string) *watcher {
 	s.t.Helper()
 	w := &watcher{done: make(chan struct{})}
 	cmd := exec.CommandContext(s.ctx, s.orkctl, append(append([]string{}, args...), "--server", "http://"+s.addr)...)
-	cmd.Dir, cmd.Env = s.root, append(os.Environ(), "ORK_TOKEN_FILE="+s.token)
+	cmd.Dir, cmd.Env = s.root, append(testbin.StackEnv(os.Environ()), "ORK_TOKEN_FILE="+s.token)
 	cmd.Stdout, cmd.Stderr = &w.out, &w.err
 	if err := cmd.Start(); err != nil {
 		s.t.Fatalf("start orkctl %v: %v", args, err)
@@ -79,10 +80,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	tp, err := toxiproxytest.Start(ctx, root, id, dextest.ProcessOwner())
 	if errors.Is(err, toxiproxytest.ErrAbsent) {
-		if required, _ := strconv.ParseBool(os.Getenv("ORK_REQUIRE_INFRA")); required {
-			t.Fatalf("ORK_REQUIRE_INFRA is set, so an absent prerequisite is a failure: %v", err)
-		}
-		t.Skip(err)
+		infraAbsent(t, "%v", err)
 	}
 	must.OK(t, err)
 	t.Cleanup(func() {
@@ -140,7 +138,11 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 				break
 			}
 			if time.Now().After(deadline) || !sub.running() {
-				t.Fatalf("the request never landed in the cluster (%s); the submission: %v\n%s%s", saw, sub.exit, sub.out.String(), sub.err.String())
+				state := "still running"
+				if !sub.running() {
+					state = fmt.Sprint(sub.exit)
+				}
+				t.Fatalf("the request never landed in the cluster (%s); the submission: %s\n%s%s", saw, state, sub.out.String(), sub.err.String())
 			}
 			time.Sleep(50 * time.Millisecond)
 		}

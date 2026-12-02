@@ -46,8 +46,8 @@ func TestIntegration_SecretCanariesAreFoundNowhere(t *testing.T) {
 	start, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	col, err := otelcoltest.Start(start, root, t.TempDir(), id, dextest.ProcessOwner())
-	if errors.Is(err, otelcoltest.ErrAbsent) && os.Getenv("ORK_REQUIRE_INFRA") != "1" {
-		t.Skip(err)
+	if errors.Is(err, otelcoltest.ErrAbsent) {
+		infraAbsent(t, "%v", err)
 	}
 	must.OK(t, err)
 	t.Cleanup(func() {

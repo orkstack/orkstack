@@ -58,6 +58,8 @@ func TestIntegration_AnEngineLostBetweenAStartAndItsRecord(t *testing.T) {
 	var key string
 	select {
 	case key = <-held:
+	case <-sub.done:
+		t.Fatalf("the submission ended before replica b wrote a chain record: %v\n%s%s", sub.exit, sub.out.String(), sub.err.String())
 	case <-time.After(3 * time.Minute):
 		t.Fatalf("replica b never wrote a chain record:\n%s%s", sub.out.String(), sub.err.String())
 	}

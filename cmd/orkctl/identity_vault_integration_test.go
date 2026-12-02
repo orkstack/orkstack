@@ -53,8 +53,8 @@ func newVaultStack(t *testing.T, more ...string) *vaultStack {
 	start, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	v, err := vaulttest.Start(start, vaulttest.Options{Root: root, Dir: t.TempDir(), ProofID: id, Owner: dextest.ProcessOwner(), LeasedKV: true})
-	if errors.Is(err, vaulttest.ErrNoImage) && os.Getenv("ORK_REQUIRE_INFRA") != "1" {
-		t.Skip(err) // under ORK_REQUIRE_INFRA=1 it fails below
+	if errors.Is(err, vaulttest.ErrNoImage) {
+		infraAbsent(t, "%v", err)
 	}
 	must.OK(t, err)
 	t.Cleanup(func() {

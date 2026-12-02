@@ -172,13 +172,15 @@ func RunArgs(image, config, out, proofID, owner string) []string {
 
 // Stop stops the Collector and removes it.
 func (c *Collector) Stop(ctx context.Context) error {
+	var errs []error
 	if out, err := exec.CommandContext(ctx, "docker", "stop", "-t", "5", c.ID).CombinedOutput(); err != nil {
-		return fmt.Errorf("otelcoltest: docker stop %s: %v: %s", c.ID, err, strings.TrimSpace(string(out)))
+		errs = append(errs, fmt.Errorf("otelcoltest: docker stop %s: %v: %s", c.ID, err, strings.TrimSpace(string(out))))
 	}
+	// Removed whether or not it stopped: it was run without --rm.
 	if out, err := exec.CommandContext(ctx, "docker", "rm", "-f", c.ID).CombinedOutput(); err != nil {
-		return fmt.Errorf("otelcoltest: docker rm %s: %v: %s", c.ID, err, strings.TrimSpace(string(out)))
+		errs = append(errs, fmt.Errorf("otelcoltest: docker rm %s: %v: %s", c.ID, err, strings.TrimSpace(string(out))))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // Find is every exported line that holds one of needles, one entry each,

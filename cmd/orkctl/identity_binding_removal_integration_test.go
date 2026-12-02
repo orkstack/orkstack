@@ -45,7 +45,7 @@ func (s *identityStack) watch(addr, token, id string) *watcher {
 	s.t.Helper()
 	w := &watcher{done: make(chan struct{})}
 	cmd := exec.CommandContext(s.ctx, s.orkctl, "-n", "default", "run", "watch", id, "--server", "http://"+addr)
-	cmd.Dir, cmd.Env = s.root, append(os.Environ(), "ORK_TOKEN_FILE="+token)
+	cmd.Dir, cmd.Env = s.root, append(testbin.StackEnv(os.Environ()), "ORK_TOKEN_FILE="+token)
 	cmd.Stdout, cmd.Stderr = &w.out, &w.err
 	if err := cmd.Start(); err != nil {
 		s.t.Fatalf("start a watch: %v", err)

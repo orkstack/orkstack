@@ -124,7 +124,11 @@ func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
 		reads, _, _ := read()
 		return reads >= atKill+1000, strconv.Itoa(reads-atKill) + " reads since"
 	})
-	if reads, bad, gens := read(); bad != 0 {
+	reads, bad, gens := read()
+	if bad != 0 {
 		t.Fatalf("of %d reads over %d generations, %d were of a generation that was not whole", reads, gens, bad)
 	}
+	// Old or new: the kill fell before `current` moved (one generation
+	// read), or after it (two). Either is the bullet's; which is reported.
+	t.Logf("%d reads after the kill, over %d generation(s) the container saw", reads-atKill, gens)
 }
