@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,7 +27,9 @@ import (
 )
 
 // providerFixture builds test/fixtures/provider-bash, pushes it under a tag
-// of this process's own and returns it by digest, as a declaration names it.
+// of this process's own (owner is proof.OrkerID's, which carries this
+// process's pid, AGENTS.md §11.1) and returns it by digest, as a declaration
+// names it.
 func providerFixture(ctx context.Context, t *testing.T, owner string) string {
 	t.Helper()
 	registry := localcatalog.Registry()
@@ -109,6 +112,37 @@ func leftBehind(ctx context.Context, t *testing.T, owner string) []string {
 	return out
 }
 
+// made counts, from the runtime's own event log since since, the holders
+// created for the Orker owner, by the kind of volume each held (ork-state- or
+// ork-answer-), and the provider networks created: the control that what the
+// leftover check finds gone did exist.
+func made(ctx context.Context, t *testing.T, owner string, since time.Time) (state, answer, networks int) {
+	t.Helper()
+	cli := containerCLI(t)
+	until := strconv.FormatInt(time.Now().Add(time.Second).Unix(), 10)
+	from := strconv.FormatInt(since.Unix(), 10)
+	out, err := exec.CommandContext(ctx, cli, "events", "--since", from, "--until", until, "--filter", "type=container", "--filter", "event=create",
+		"--filter", "label=ork.orker="+owner, "--format", `{{index .Actor.Attributes "`+orker.StateHolderLabel+`"}}`).CombinedOutput()
+	must.OKf(t, err, "the runtime's container events: %s", out)
+	for _, held := range strings.Fields(string(out)) {
+		switch {
+		case strings.HasPrefix(held, "ork-state-"):
+			state++
+		case strings.HasPrefix(held, "ork-answer-"):
+			answer++
+		}
+	}
+	out, err = exec.CommandContext(ctx, cli, "events", "--since", from, "--until", until, "--filter", "type=network", "--filter", "event=create",
+		"--format", "{{.Actor.Attributes.name}}").CombinedOutput()
+	must.OKf(t, err, "the runtime's network events: %s", out)
+	for _, name := range strings.Fields(string(out)) {
+		if strings.HasPrefix(name, "ork-pvd-") {
+			networks++
+		}
+	}
+	return state, answer, networks
+}
+
 // fixtureHost binds providers to an Orker named owner, and checks, when the
 // test ends, that nothing of that Orker's is left.
 func fixtureHost(ctx context.Context, t *testing.T, owner string, providers ...*image.Provider) {
@@ -138,6 +172,7 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 	defer cancel()
 	owner := proof.OrkerID("pvdanswer")
 	uses := providerFixture(ctx, t, owner)
+	since := time.Now()
 	p := declareFixture(t, uses, image.NetworkNone, "secrets:\n  payments-app:\n    db: the-db-password\nlifetimeSeconds: 600\n")
 	fixtureHost(ctx, t, owner, p)
 
@@ -165,6 +200,11 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 		t.Fatalf("the renew read the session's state as %q", renewed.Files["namespace"])
 	}
 	must.OKf(t, s.Close(ctx), "close the session")
+	// The control of the leftover check: a holder of the session's state and
+	// one of each of its four operations' answers did exist.
+	if state, answer, _ := made(ctx, t, owner, since); state != 1 || answer != 4 {
+		t.Fatalf("holders created: %d of state, %d of answers; want 1 and 4", state, answer)
+	}
 	joined := strings.Join(log.lines, "\n")
 	for _, want := range []string{`asking provider "fixture" for credential "db" (operation 2)`,
 		`credential "db" issued by provider "fixture", handle "fixture/1"`, `provider "fixture" closed`} {
@@ -226,6 +266,7 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 	defer cancel()
 	owner := proof.OrkerID("pvdstate")
 	uses := providerFixture(ctx, t, owner)
+	since := time.Now()
 	p := declareFixture(t, uses, image.NetworkNone, "lifetimeSeconds: 600\n")
 	fixtureHost(ctx, t, owner, p)
 
@@ -270,6 +311,12 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 			t.Errorf("the session of %s read back %q", ns, results[i])
 		}
 	}
+	// The control: two state mounts, one a session, and an answer holder for
+	// each of the six operations (a credential, a renew and a close each),
+	// did exist.
+	if state, answer, _ := made(ctx, t, owner, since); state != 2 || answer != 6 {
+		t.Fatalf("holders created: %d of state, %d of answers; want 2 and 6", state, answer)
+	}
 }
 
 // TestIntegration_ProviderImage_OwnNetwork: the fixture on a network of its
@@ -302,6 +349,7 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	hostIP := hostAddress(t)
 
 	uses := providerFixture(ctx, t, owner)
+	since := time.Now()
 	p := declareFixture(t, uses, image.NetworkDefault, "secrets: {}\nmode: reach\nreach:\n  - "+hostIP+":"+port+"\n  - "+canaryIP+":8081\n")
 	fixtureHost(ctx, t, owner, p)
 	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcnet", TaskID: "t", Attempt: 1}
@@ -318,5 +366,10 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	}
 	if !strings.Contains(got, canaryIP+":8081 closed") {
 		t.Fatalf("a container on the default network was reached from the provider's own network:\n%s", got)
+	}
+	// The control: each operation (the secret and the close) ran with a
+	// network of its own.
+	if state, answer, networks := made(ctx, t, owner, since); state != 1 || answer != 2 || networks < 2 {
+		t.Fatalf("created: %d state holders, %d answer holders, %d provider networks; want 1, 2 and at least 2", state, answer, networks)
 	}
 }
