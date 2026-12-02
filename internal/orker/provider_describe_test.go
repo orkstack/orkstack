@@ -96,3 +96,36 @@ func TestProviderCalled_KeepsOnlyACodeOfItsShape(t *testing.T) {
 		t.Fatalf("a code that holds a path is kept as %q, want its class", code)
 	}
 }
+
+// TestDescribeOrker_AVaultProviderSaysItsWriteMounts: a vault provider
+// carries the mounts whose credentials are issued by a write, by mount, with
+// their kind; one with none carries none, and no other type carries any.
+func TestDescribeOrker_AVaultProviderSaysItsWriteMounts(t *testing.T) {
+	store, err := artifacts.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	set, err := provider.ParseWith([]byte("providers:\n  zulu:\n    type: vault\n    address: https://vault.internal:8200\n    audience: v\n"+
+		"    write_mounts:\n      ssh-prod: ssh\n      certs: pki\n"+
+		"  plain:\n    type: vault\n    address: https://vault.internal:8200\n    audience: v\n"+
+		"  aws:\n    type: aws\n    region: eu-west-1\n"), types.All())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := NewActivitiesWithOptions(store, Options{Runtime: &reapRecorder{}, WorkRoot: t.TempDir()})
+	a.Dispatcher().SetProviders(set, 1, time.Second)
+	got, err := a.DescribeOrker(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mounts := map[string][]string{}
+	for _, p := range got.GetProviders() {
+		for _, m := range p.GetVaultWriteMounts() {
+			mounts[p.GetName()] = append(mounts[p.GetName()], m.GetMount()+"="+m.GetKind())
+		}
+	}
+	if !slices.Equal(mounts["zulu"], []string{"certs=pki", "ssh-prod=ssh"}) || len(mounts["plain"]) != 0 || len(mounts["aws"]) != 0 {
+		t.Fatalf("write mounts = %v; want zulu's two by mount and none elsewhere", mounts)
+	}
+}

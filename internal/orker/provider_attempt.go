@@ -23,6 +23,7 @@ import (
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/provider/image"
+	"github.com/orkstack/orkstack/internal/provider/vault"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
@@ -43,7 +44,8 @@ func (d *OCIDispatcher) SetProviders(set provider.Set, maxConcurrent int, callTi
 
 // describeProviders is what DescribeOrker says this Orker declares, in name
 // order: the name and the type, the settings that decide what a task's
-// credentials carry (an aws provider's session tags), and how this Orker's
+// credentials carry (an aws provider's session tags, a vault provider's write
+// mounts, an image provider's digest and contracts), and how this Orker's
 // last call to it ended; nothing else of the declaration.
 func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 	var out []*orkstackv1.ProviderInfo
@@ -60,6 +62,11 @@ func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 			info.AwsSessionTags = &orkstackv1.AwsSessionTags{Enabled: on, Transitive: transitive}
 			if on {
 				info.AwsSessionTags.Keys = slices.Clone(artifacts.SessionTagKeys)
+			}
+		}
+		if mounted, ok := p.(interface{ WriteMounts() []vault.WriteMount }); ok {
+			for _, m := range mounted.WriteMounts() {
+				info.VaultWriteMounts = append(info.VaultWriteMounts, &orkstackv1.VaultWriteMount{Mount: m.Mount, Kind: m.Kind})
 			}
 		}
 		if ip, ok := p.(*image.Provider); ok {

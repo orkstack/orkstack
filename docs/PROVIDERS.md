@@ -44,7 +44,8 @@ providers:
 what each pool's Orkers declare, read from each live Orker's own answer:
 every provider any Orker of the pool declares, each Orker's declaration, and
 `differs` when an Orker that answered lacks it or declares it otherwise.
-Each Orker's declaration carries an aws provider's session tag setting and
+Each Orker's declaration carries an aws provider's session tag setting, a
+vault provider's write mounts with their kind, and
 how that Orker's last call to the provider ended (its time, and the
 provider's error code when it failed), kept in the Orker's memory only; a
 last call never makes a provider differ. Orkers that did not answer are
