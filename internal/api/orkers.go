@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -13,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
 )
@@ -196,6 +199,8 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	row.MaxRequest = described.GetMaxRequest()
 	row.MetadataProbes = described.GetMetadataProbes()
 	row.ServiceHost = described.GetServiceHost()
+	row.EngineAttestor = reportedAttestor(described.GetEngineAttestor())
+	row.PrincipalId = reportedPrincipal(described.GetPrincipalId())
 	for _, profile := range described.GetProfiles() {
 		listed := project(profile, orkerProfilePublic)
 		for i, c := range listed.GetContracts() {
@@ -219,6 +224,30 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 		row.Providers = append(row.Providers, project(provider, providerInfoPublic))
 	}
 	return row
+}
+
+// reportedAttestor is the attestor an Orker reported for its own credential,
+// as the inventory lists it (e63-design.md §5 step 6): kubernetes, spiffe or
+// none as reported; unknown for an Orker that reported nothing (one from
+// before Orker attestation) or a value this engine does not know. The
+// Orker's own report: display and the list filter only, never a decision.
+func reportedAttestor(reported string) string {
+	switch reported {
+	case "kubernetes", "spiffe", "none":
+		return reported
+	}
+	return "unknown"
+}
+
+// reportedPrincipal is the principal an Orker reported, for display: one that
+// is longer than a principal id or holds a character that is not printable is
+// not carried.
+func reportedPrincipal(reported string) string {
+	if len(reported) > authn.MaxIDBytes || !utf8.ValidString(reported) ||
+		strings.ContainsFunc(reported, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return ""
+	}
+	return reported
 }
 
 // The inventory's allow-lists for an Orker's profiles. ListOrkers carries the
