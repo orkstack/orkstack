@@ -16,6 +16,7 @@
 package temporalconn
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -26,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/tlsfiles"
 	"go.temporal.io/sdk/client"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -111,15 +113,12 @@ func refusal(setting, reason string) error {
 	return &SettingError{Setting: setting, Reason: reason}
 }
 
-// Observer hears what the files did. Its methods must not block; the one
-// implementation is telemetry's metrics. setting is the setting that names
-// the file (SettingCAFile, …), never its path.
+// Observer hears what the files did and what the cluster refused. Its
+// methods must not block; the one implementation is telemetry's metrics.
+// setting is the setting that names the file (SettingCAFile, …), never its
+// path.
 type Observer interface {
-	// FileReloaded reports a re-read after boot, adopted (ok) or refused.
-	FileReloaded(setting string, ok bool)
-	// CertificateLoaded reports the end of the certificates a file holds:
-	// the earliest of them.
-	CertificateLoaded(setting string, notAfter time.Time)
+	tlsfiles.Observer
 	// AuthFailure counts one call the cluster refused as unauthenticated.
 	AuthFailure()
 }
@@ -143,7 +142,7 @@ type Security struct {
 	files       []string
 	apiKey      func(context.Context) (string, error)
 	looks       []func()
-	keyWatch    *watched[apiKey] // for tests
+	keyWatch    *tlsfiles.Watched[apiKey] // for tests
 }
 
 // Refresh looks at every file now, as a handshake or a call would: a file
@@ -162,7 +161,7 @@ func (s Security) Watch(ctx context.Context) {
 	if len(s.looks) == 0 {
 		return
 	}
-	ticker := time.NewTicker(rereadEvery)
+	ticker := time.NewTicker(tlsfiles.RereadEvery)
 	defer ticker.Stop()
 	for {
 		select {
@@ -216,8 +215,9 @@ func New(s Settings, hostPort string, o Options) (Security, error) {
 
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
 	sec := Security{TLS: cfg}
+	fo := tlsfiles.Options{Logger: o.Logger, Observer: o.Observer, Now: o.Now, Subject: "temporal TLS", Refuse: refusal}
 	if s.CAFile != "" {
-		roots, err := watch(o, SettingCAFile, []string{s.CAFile}, loadRoots)
+		roots, err := tlsfiles.Watch(fo, []string{SettingCAFile}, []string{s.CAFile}, tlsfiles.LoadRoots(refusal, SettingCAFile))
 		if err != nil {
 			return Security{}, err
 		}
@@ -227,31 +227,32 @@ func New(s Settings, hostPort string, o Options) (Security, error) {
 		// InsecureSkipVerify hands verification to, and it fails closed.
 		cfg.InsecureSkipVerify = true
 		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
-			return verifyServer(cs, serverName, roots.current().pool)
+			return verifyServer(cs, serverName, roots.Current().Pool)
 		}
-		sec.looks = append(sec.looks, func() { roots.current() })
+		sec.looks = append(sec.looks, func() { roots.Current() })
 		sec.files = append(sec.files, s.CAFile)
 	}
 	if s.CertFile != "" {
-		pair, err := watch(o, SettingCertFile, []string{s.CertFile, s.KeyFile}, loadPair)
+		pair, err := tlsfiles.Watch(fo, []string{SettingCertFile, SettingKeyFile}, []string{s.CertFile, s.KeyFile},
+			tlsfiles.LoadPair(refusal, SettingCertFile, SettingKeyFile))
 		if err != nil {
 			return Security{}, err
 		}
 		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			c := pair.current().cert
+			c := pair.Current().Cert
 			return &c, nil
 		}
-		sec.looks = append(sec.looks, func() { pair.current() })
+		sec.looks = append(sec.looks, func() { pair.Current() })
 		sec.files = append(sec.files, s.CertFile, s.KeyFile)
 	}
 	if s.APIKeyFile != "" {
-		key, err := watch(o, SettingAPIKeyFile, []string{s.APIKeyFile}, loadAPIKey)
+		key, err := tlsfiles.Watch(fo, []string{SettingAPIKeyFile}, []string{s.APIKeyFile}, loadAPIKey)
 		if err != nil {
 			return Security{}, err
 		}
-		sec.apiKey = func(context.Context) (string, error) { return key.current().key, nil }
+		sec.apiKey = func(context.Context) (string, error) { return key.Current().key, nil }
 		sec.Credentials = client.NewAPIKeyDynamicCredentials(sec.apiKey)
-		sec.looks = append(sec.looks, func() { key.current() })
+		sec.looks = append(sec.looks, func() { key.Current() })
 		sec.keyWatch = key
 		sec.files = append(sec.files, s.APIKeyFile)
 	}
@@ -327,3 +328,21 @@ func (nopObserver) CertificateLoaded(string, time.Time) {}
 func (nopObserver) AuthFailure()                        {}
 
 func ptr(b bool) *bool { return &b }
+
+// apiKey is the API key a file holds.
+type apiKey struct{ key string }
+
+func (apiKey) End() time.Time { return time.Time{} }
+
+func loadAPIKey(contents [][]byte) (apiKey, error) {
+	key := string(bytes.TrimSpace(contents[0]))
+	if key == "" {
+		return apiKey{}, refusal(SettingAPIKeyFile, "the file is empty")
+	}
+	for i := 0; i < len(key); i++ {
+		if key[i] < 0x21 || key[i] > 0x7e {
+			return apiKey{}, refusal(SettingAPIKeyFile, "holds a character a request header cannot carry: a space, a line end or a byte outside printable ASCII")
+		}
+	}
+	return apiKey{key: key}, nil
+}
