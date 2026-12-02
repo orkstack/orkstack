@@ -105,6 +105,12 @@ func (g *globalFlags) resolveCredentials() error {
 		// which says so.
 		presented := new(atomic.Bool)
 		c.presented = presented
+		//
+		// presented records that a server asked. orkctl keeps no TLS session
+		// cache (cfg.ClientSessionCache stays nil), so every connection is a
+		// full handshake and a server that wants a certificate always asks;
+		// with a cache, a resumed session would ask for none and
+		// clientCertNotice would warn falsely.
 		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 			presented.Store(true)
 			return &pair, nil
@@ -187,7 +193,7 @@ func (n *clientCertNotice) RoundTrip(request *http.Request) (*http.Response, err
 	if err == nil && response.TLS != nil && !n.presented.Load() {
 		n.once.Do(func() {
 			fmt.Fprintf(n.warn, "warning: %s did not ask for a client certificate, so --client-cert was not presented "+
-				"(an engine asks for one when engine.tls.client_ca_file is set)\n", n.server)
+				"(an engine asks for one when engine.tls.client_ca_file is set)\n", serverHost(n.server))
 		})
 	}
 	return response, err
@@ -199,4 +205,13 @@ func (g *globalFlags) warnWriter() io.Writer {
 		return g.stderr
 	}
 	return os.Stderr
+}
+
+// serverHost is the host and port of a --server URL, for a message: never its
+// user information, which may hold a password.
+func serverHost(server string) string {
+	if u, err := url.Parse(server); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "the server"
 }

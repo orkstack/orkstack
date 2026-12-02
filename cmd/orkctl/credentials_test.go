@@ -266,7 +266,7 @@ func TestCredentials_ACAFileFromTheEnvironment(t *testing.T) {
 // the request sent without it; and a server that asks for none is said to
 // have asked for none, on stderr, while the command goes on.
 func TestCredentials_AClientCertificateIsNeverDroppedSilently(t *testing.T) {
-	ca, _, _, _ := testCertificate(t, nil, nil, true, "engine-clients")
+	ca, caKey, _, _ := testCertificate(t, nil, nil, true, "engine-clients")
 	other, otherKey, _, _ := testCertificate(t, nil, nil, true, "another-ca")
 	_, _, certPEM, keyPEM := testCertificate(t, other, otherKey, false, "stranger")
 	certFile, keyFile := writeFile(t, "client.pem", string(certPEM)), writeFile(t, "client.key", string(keyPEM))
@@ -297,6 +297,21 @@ func TestCredentials_AClientCertificateIsNeverDroppedSilently(t *testing.T) {
 		"--client-cert", certFile, "--client-key", keyFile}, &out, &errOut); code == exitOK {
 		t.Fatal("a client certificate the server does not trust was left out and the request sent without it")
 	}
+	if !strings.Contains(errOut.String(), "certificate") {
+		t.Fatalf("the refusal does not come from the certificate: %q", errOut.String())
+	}
+	// The control, on the same server: a certificate it trusts is accepted,
+	// and a server that asked is not said to have asked for none.
+	_, _, trustedPEM, trustedKeyPEM := testCertificate(t, ca, caKey, false, "operator")
+	trustedCert, trustedKeyFile := writeFile(t, "trusted.pem", string(trustedPEM)), writeFile(t, "trusted.key", string(trustedKeyPEM))
+	errOut.Reset()
+	if code := Execute([]string{"admin", "info", "--server", asking.URL, "--ca-file", askingCA,
+		"--client-cert", trustedCert, "--client-key", trustedKeyFile}, &out, &errOut); code != exitOK {
+		t.Fatalf("a client certificate the server trusts = %d: %s", code, errOut.String())
+	}
+	if strings.Contains(errOut.String(), "did not ask") {
+		t.Fatalf("a server that asked is said to have asked for none: %q", errOut.String())
+	}
 
 	quiet, quietCA := serve(nil)
 	errOut.Reset()
@@ -306,5 +321,14 @@ func TestCredentials_AClientCertificateIsNeverDroppedSilently(t *testing.T) {
 	}
 	if !strings.Contains(errOut.String(), "did not ask for a client certificate") {
 		t.Fatalf("no warning that --client-cert was not presented: %q", errOut.String())
+	}
+	// The warning names the server's host and nothing else of its URL: a
+	// password written into --server stays out of a log.
+	errOut.Reset()
+	withUser := strings.Replace(quiet.URL, "https://", "https://operator:hunter2@", 1)
+	Execute([]string{"admin", "info", "--server", withUser, "--ca-file", quietCA,
+		"--client-cert", certFile, "--client-key", keyFile}, &out, &errOut)
+	if strings.Contains(errOut.String(), "hunter2") || !strings.Contains(errOut.String(), "did not ask") {
+		t.Fatalf("the warning is missing, or prints the server URL's password: %q", errOut.String())
 	}
 }

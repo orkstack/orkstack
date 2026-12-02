@@ -65,8 +65,10 @@ func TestIntegration_OrkctlReachesAnEngineServingTLS(t *testing.T) {
 	if _, stderr, code := withRoots("orkflow", "list", "--client-cert", clientCert, "--client-key", clientKey); code != 0 {
 		t.Fatalf("orkflow list over TLS with a client certificate: exit %d: %s", code, stderr)
 	}
-	if _, _, code := withRoots("orkflow", "list", "--client-cert", strangerCert, "--client-key", strangerKey); code == 0 {
+	if _, stderr, code := withRoots("orkflow", "list", "--client-cert", strangerCert, "--client-key", strangerKey); code == 0 {
 		t.Fatal("orkflow list succeeded with a client certificate of another CA")
+	} else if !strings.Contains(stderr, "certificate") {
+		t.Errorf("the refusal of another CA's certificate does not come from the certificate: %s", stderr)
 	}
 	if _, stderr, code := cli("orkflow", "list", "--server", server); code == 0 {
 		t.Fatal("orkflow list succeeded without --ca-file: the engine's certificate was not verified")
