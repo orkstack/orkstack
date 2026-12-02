@@ -24,6 +24,8 @@ func FuzzSPIFFESubject(f *testing.F) {
 	f.Add("payments", "", "deploy", "apply", "", "ork.acme.dev", "spiffe://ork.acme.dev/ork/ns/payments/orkflow/deploy/task/apply")
 	f.Add("payments", "platform", "deploy-lib", "apply", "deployer", "a", "spiffe://a/ork/ns/x/shared/y/z/task/t/grant/g")
 	f.Add("pay:ments", "", "de/ploy", "apply", "", "ORK", "spiffe://ork.acme.dev/ork/ns/a/orkflow/b/task/c/")
+	f.Add("payments", "", "", "", "", "a", "spiffe://ork.acme.dev/ork/ns/payments/event-source/orders")
+	f.Add("payments", "", "", "", "", "a", "spiffe://ork.acme.dev/ork/ns/payments/event-source/orders/grant/sqs-read")
 	f.Fuzz(func(t *testing.T, ns, owner, orkflow, task, grant, domain, id string) {
 		s := Subject{Namespace: ns, Owner: owner, Orkflow: orkflow, Task: task, Grant: grant}
 		if built, err := s.SPIFFEID(domain); err == nil {
