@@ -380,6 +380,10 @@ A task may not return the login's token, or a field named `password`,
 `client_secret`, in its `values.json`. Any other value of a credential is
 masked in logs and may be returned.
 
+Vault cuts a lease to what is left of the login that reads it: one read when
+the login has less than 30 s left is read once more, from a fresh login, and
+only once. One still under 30 s is refused, `CREDENTIAL_REFUSED`
+(`lease-ttl-20s-under-30s`): give the role, or the secret, a longer `ttl`.
 A lease is renewed at a third of its life. When Vault will not extend it (its
 role's `max_ttl`), a new one is read: **a new username and password**. A
 process that opened a connection with the old one keeps it until Vault revokes

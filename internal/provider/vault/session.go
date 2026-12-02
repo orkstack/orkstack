@@ -407,7 +407,45 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 	if d.path == "" {
 		return s.loginCredential(ctx)
 	}
-	if d.write != "" {
+	if d.write != "" && d.write != kindKubernetes {
+		return s.write(ctx, ref, d)
+	}
+	b, err := s.readLease(ctx, ref, d)
+	var short *shortLease
+	if !errors.As(err, &short) {
+		return b, err
+	}
+	// Vault cuts a lease to what is left of the token that reads it: one read
+	// late in a login's life is too short to be put in place. It is read once
+	// more from a fresh login, and only once.
+	l, err := s.current()
+	if err != nil {
+		return provider.Bundle{}, err
+	}
+	slog.Info("a vault lease was cut short by the end of the login that read it; logging in again to read it once more",
+		"provider", s.p.name, "path", d.path, "lease_ttl", short.life.String())
+	if _, err := s.again(ctx, l); err != nil {
+		return provider.Bundle{}, duringCall(opIssue, err)
+	}
+	b, err = s.readLease(ctx, ref, d)
+	if errors.As(err, &short) {
+		// Short from a fresh login too: the role's own ttl is under what a
+		// credential must have.
+		return provider.Bundle{}, failed(provider.Refused, opIssue,
+			fmt.Sprintf("lease-ttl-%s-under-%s", short.life, provider.MinBundleLifetime), nil)
+	}
+	return b, err
+}
+
+// shortLease is a lease shorter than a credential may be.
+type shortLease struct{ life time.Duration }
+
+func (e *shortLease) Error() string { return "a lease of " + e.life.String() + " is too short" }
+
+// readLease reads one leased credential: a path that answers with a lease, or
+// a Kubernetes token. One too short is a *shortLease.
+func (s *session) readLease(ctx context.Context, ref provider.Parsed, d detail) (provider.Bundle, error) {
+	if d.write == kindKubernetes {
 		return s.write(ctx, ref, d)
 	}
 	sent := s.p.now()
@@ -415,7 +453,12 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 	if err != nil {
 		return provider.Bundle{}, err
 	}
-	return leaseBundle(body, sent)
+	b, err := leaseBundle(body, sent)
+	if err == nil && b.Lifetime < provider.MinBundleLifetime {
+		// Its lease ends with the login that read it, revoked at the close.
+		return provider.Bundle{}, &shortLease{life: b.Lifetime.Round(time.Second)}
+	}
+	return b, err
 }
 
 // minCredentialLogin is the shortest login handed over as a credential: what a

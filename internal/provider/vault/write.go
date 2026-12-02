@@ -517,7 +517,7 @@ func (s *session) kubernetesCreds(ctx context.Context, d detail, in map[string]s
 	}
 	if life < provider.MinBundleLifetime {
 		s.revokeLease(ctx, d, a.LeaseID, "it is too short to be used")
-		return provider.Bundle{}, shortLived(d, life)
+		return provider.Bundle{}, &shortLease{life: life}
 	}
 	life = min(life, provider.MaxLifetime)
 	return provider.Bundle{
