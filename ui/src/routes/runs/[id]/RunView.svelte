@@ -2361,6 +2361,13 @@
 		if (kind.fanOut) return retriedItemsLabel(task.items) !== null;
 		return flakesByTask.has(task.id) || attemptsSeen(attemptsByTask.get(task.id) ?? NO_ATTEMPTS) > 1;
 	}
+	// An item's pending reason, as its row's (TaskRun.pending_reason on the item):
+	// only while the item is in the status the snapshot read it in.
+	function itemPendingWords(item: ItemView, itemRun: TaskRun | undefined): string {
+		const reason = itemRun?.pendingReason ?? '';
+		if (!reason || itemRun?.status !== item.status) return '';
+		return isTerminal(runStatus) ? reason : `waits: ${reason}`;
+	}
 	// One drawing per declared icon in the page's own sprite, however many tasks run the image.
 	const declaredSprites = $derived.by(() => {
 		const byIcon = new Map<ActivityInfo['icon'], string>();
@@ -3369,7 +3376,11 @@
 					reason={current || activeView.error ? '' : activeView.message}
 					resolved={!current && task_isAwait(activeView) && activeView.status === Status.SUCCEEDED ? { runId: run.id, namespace: data.namespace, taskId: activeView.id, output: activeView.output, valuesRef: activeView.valuesRef } : undefined}
 					imageReference={activityByTask.get(activeView.id)?.reference || def?.image?.reference}
-					note={fanned && !current ? 'Select an item to see its attempts and log.' : ''}
+					note={current
+						? itemPendingWords(current, itemRun)
+						: fanned
+							? 'Select an item to see its attempts and log.'
+							: ''}
 					pin={!current && activeView.pin ? { name: activeView.pin, accent: pinAccent(activeView.pin) } : undefined}
 					join={!current && joinWords(activeView.join) ? { words: joinWords(activeView.join), tip: joinTitle(activeView.join, def?.needs ?? []) } : undefined}
 					waitsFor={!current && rowKind(activeView).waiting ? blockingNeeds(activeView) : undefined}
@@ -3545,7 +3556,7 @@
 						{#if runError?.cause && hasError(runError.cause)}
 							<div class="border-t border-rule pt-2.5" data-testid="run-error-cause"><p class="mb-1 text-sm font-semibold text-ink-3">Cause</p><FailurePanel error={runError.cause} testid="run-error-cause-panel" tone="note" flat compact /></div>
 						{/if}
-						{#if run?.lastFailure && hasError(run.lastFailure)}
+						{#if run?.lastFailure && hasError(run.lastFailure) && (run.lastFailure.code !== runError?.code || run.lastFailure.message !== runError?.message)}
 							<div class="border-t border-rule pt-2.5" data-testid="run-last-failure"><p class="mb-1 text-sm font-semibold text-ink-3">Last failure</p><FailurePanel error={run.lastFailure} testid="run-last-failure-panel" tone="note" flat compact /></div>
 						{/if}
 					</div>
