@@ -49,6 +49,12 @@ const (
 	// ArchiveKindGap marks a line recording a gap in the run's events: a range
 	// lost before archiving, or one never published.
 	ArchiveKindGap = "gap"
+	// ArchiveKindLoss marks a line stating, in the engine's own sentence, a
+	// part of the run's record that was lost before it was archived: the
+	// record of its tasks, or the plan it started with. The run's error says
+	// the same; this line is what an evidence bundle reads, since nothing a
+	// task wrote can be one.
+	ArchiveKindLoss = "loss"
 	// DefaultArchivePageSize bounds an unlimited archive query, so a list never
 	// fetches an unbounded number of bodies.
 	DefaultArchivePageSize = 200
@@ -63,6 +69,7 @@ type archiveLine struct {
 	Run   stablejson.RawJSON `json:"run,omitzero"`
 	Event stablejson.RawJSON `json:"event,omitzero"`
 	Gap   *EventGap          `json:"gap,omitzero"`
+	Loss  string             `json:"loss,omitzero"`
 }
 
 // EventGap is a range of a run's event sequence its stream does not hold,
@@ -141,6 +148,12 @@ func StreamGapEvent(runID string, first, last int64, at *timestamppb.Timestamp) 
 // one gap line per gap in the events, placed after the events that precede
 // it.
 func MarshalRunArchive(run *orkstackv1.Run, events []*orkstackv1.Event, gaps ...EventGap) ([]byte, error) {
+	return MarshalRunArchiveStating(run, events, nil, gaps...)
+}
+
+// MarshalRunArchiveStating is MarshalRunArchive for a run whose record lost
+// what losses state: one loss line each, after the run line.
+func MarshalRunArchiveStating(run *orkstackv1.Run, events []*orkstackv1.Event, losses []string, gaps ...EventGap) ([]byte, error) {
 	if run.GetId() == "" {
 		return nil, fmt.Errorf("engine: archive run: run id is required")
 	}
@@ -151,6 +164,14 @@ func MarshalRunArchive(run *orkstackv1.Run, events []*orkstackv1.Event, gaps ...
 	}
 	if err := appendArchiveLine(&body, archiveLine{Kind: ArchiveKindRun, Run: runJSON}); err != nil {
 		return nil, fmt.Errorf("engine: archive run %q: %w", run.GetId(), err)
+	}
+	for _, loss := range losses {
+		if strings.TrimSpace(loss) == "" {
+			return nil, fmt.Errorf("engine: archive run %q: an empty loss", run.GetId())
+		}
+		if err := appendArchiveLine(&body, archiveLine{Kind: ArchiveKindLoss, Loss: loss}); err != nil {
+			return nil, fmt.Errorf("engine: archive run %q: loss: %w", run.GetId(), err)
+		}
 	}
 	pending := append([]EventGap(nil), gaps...)
 	sort.SliceStable(pending, func(i, j int) bool { return pending[i].First < pending[j].First })
@@ -208,6 +229,30 @@ func UnmarshalRunArchiveGaps(body []byte) ([]EventGap, error) {
 	return gaps, nil
 }
 
+// UnmarshalRunArchiveLosses returns the loss lines of an archive body, in
+// the order they were written; nil for a body that states none.
+func UnmarshalRunArchiveLosses(body []byte) ([]string, error) {
+	var losses []string
+	for number, raw := range bytes.Split(body, []byte("\n")) {
+		line := bytes.TrimSpace(raw)
+		if len(line) == 0 {
+			continue
+		}
+		var record archiveLine
+		if err := json.Unmarshal(line, &record); err != nil {
+			return nil, fmt.Errorf("engine: read archive line %d: %w", number+1, err)
+		}
+		if record.Kind != ArchiveKindLoss {
+			continue
+		}
+		if strings.TrimSpace(record.Loss) == "" {
+			return nil, fmt.Errorf("engine: read archive line %d: an empty loss", number+1)
+		}
+		losses = append(losses, record.Loss)
+	}
+	return losses, nil
+}
+
 // UnmarshalRunArchive reverses MarshalRunArchive. A body with no run line is
 // rejected: the archive would not be able to answer `run get`.
 func UnmarshalRunArchive(body []byte) (*orkstackv1.Run, []*orkstackv1.Event, error) {
@@ -239,9 +284,9 @@ func UnmarshalRunArchive(body []byte) (*orkstackv1.Run, []*orkstackv1.Event, err
 				return nil, nil, fmt.Errorf("engine: read archive line %d: event: %w", number+1, err)
 			}
 			events = append(events, decoded)
-		case ArchiveKindGap:
-			// Read by UnmarshalRunArchiveGaps; the run and its events are
-			// whole without it.
+		case ArchiveKindGap, ArchiveKindLoss:
+			// Read by UnmarshalRunArchiveGaps and UnmarshalRunArchiveLosses;
+			// the run and its events are whole without them.
 		default:
 			return nil, nil, fmt.Errorf("engine: read archive line %d: unknown kind %q", number+1, record.Kind)
 		}
@@ -290,7 +335,7 @@ func UnmarshalRunLine(body []byte) (*orkstackv1.Run, error) {
 			}
 			BoundErrorCauses(decoded)
 			return decoded, nil
-		case ArchiveKindEvent, ArchiveKindGap:
+		case ArchiveKindEvent, ArchiveKindGap, ArchiveKindLoss:
 		default:
 			return nil, fmt.Errorf("engine: read archive line %d: %w %q", number, errArchiveKindUnknown, kind.Kind)
 		}
@@ -405,6 +450,17 @@ func (a *RunArchiver) Archive(ctx context.Context, run *orkstackv1.Run, events [
 // ArchiveEnding is Archive for the ending under scope: 0 for the run's first,
 // else that of the resume it followed. Each ending has a body of its own.
 func (a *RunArchiver) ArchiveEnding(ctx context.Context, run *orkstackv1.Run, scope uint64, events []*orkstackv1.Event, gaps ...EventGap) error {
+	return a.archiveEnding(ctx, run, scope, events, nil, gaps)
+}
+
+// ArchiveRead is ArchiveEnding for an ending read from the run's history:
+// its events, its gaps and the losses its record states.
+func (a *RunArchiver) ArchiveRead(ctx context.Context, run *orkstackv1.Run, read ArchiveRead) error {
+	return a.archiveEnding(ctx, run, read.Scope, read.Events, read.Losses, read.Gaps)
+}
+
+func (a *RunArchiver) archiveEnding(ctx context.Context, run *orkstackv1.Run, scope uint64, events []*orkstackv1.Event,
+	losses []string, gaps []EventGap) error {
 	if a == nil {
 		return nil
 	}
@@ -418,7 +474,7 @@ func (a *RunArchiver) ArchiveEnding(ctx context.Context, run *orkstackv1.Run, sc
 		}
 		run = listed
 	}
-	body, err := MarshalRunArchive(run, events, gaps...)
+	body, err := MarshalRunArchiveStating(run, events, losses, gaps...)
 	if err != nil {
 		return err
 	}

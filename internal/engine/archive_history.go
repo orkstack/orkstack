@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"go.temporal.io/api/workflowservice/v1"
@@ -38,25 +37,6 @@ const (
 		"earlier ending, so its tasks are not shown"
 	recordNeverSentence = "no record of this run's tasks was ever written to object storage, so its tasks are not shown"
 )
-
-// recordLossSentences are every sentence a run's record states a loss with,
-// in the order a reader states them.
-var recordLossSentences = []string{recordLostSentence, recordStaleSentence, recordSetAsideSentence,
-	recordNeverSentence, planLostSentence, planUnreadSentence}
-
-// RecordLossesOf is every loss the run's record states: the engine's own
-// sentences its error carries, in recordLossSentences' order. An evidence
-// bundle states them beside its event gaps.
-func RecordLossesOf(run *orkstackv1.Run) []string {
-	said := run.GetError().GetMessage() + "\n" + run.GetError().GetDetails()
-	var losses []string
-	for _, sentence := range recordLossSentences {
-		if strings.Contains(said, sentence) {
-			losses = append(losses, sentence)
-		}
-	}
-	return losses
-}
 
 // EachFinishedRun hands visit every run the cluster holds that finished before
 // closedBefore, page by page, until visit fails or the index ends. It lists a
@@ -116,7 +96,7 @@ func (r *TemporalRunReader) readForArchiveAt(ctx context.Context, runID string, 
 	if !st.closed {
 		return nil, ArchiveRead{}, fmt.Errorf("engine: archive run %s: %w", runID, errRunNotFinished)
 	}
-	return projection.run, ArchiveRead{Events: projection.events, Gaps: st.gaps, CanceledBy: projection.canceledBy, Scope: st.scope, AsBase: st.readAsBase}, nil
+	return projection.run, ArchiveRead{Events: projection.events, Gaps: st.gaps, Losses: st.losses, CanceledBy: projection.canceledBy, Scope: st.scope, AsBase: st.readAsBase}, nil
 }
 
 // loadRecordForArchive loads the newest record of the run's tasks it can read,
@@ -128,10 +108,11 @@ func (r *TemporalRunReader) readForArchiveAt(ctx context.Context, runID string, 
 func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID string, st *scanState) error {
 	projection := st.projection
 	if projection.snapshotURI == "" {
-		st.recordLoss = recordNeverSentence
 		if st.carryRefused {
-			st.recordLoss = recordLostSentence
+			st.lose(recordLostSentence)
+			return nil
 		}
+		st.lose(recordNeverSentence)
 		return nil
 	}
 	for i, uri := range []string{projection.snapshotURI, projection.priorSnapshotURI} {
@@ -143,7 +124,7 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 			projection.run = mergeRunSnapshot(projection.run, run)
 			projection.snapshotLoaded = true
 			if i > 0 {
-				st.recordLoss = recordStaleSentence
+				st.lose(recordStaleSentence)
 			}
 			return nil
 		}
@@ -153,7 +134,7 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 		slog.Warn("archiving a run from its history: a record of its tasks cannot be recovered",
 			"run_id", runID, "uri", uri, "error", err)
 	}
-	st.recordLoss = recordLostSentence
+	st.lose(recordLostSentence)
 	return nil
 }
 
@@ -261,7 +242,7 @@ func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, 
 		slog.ErrorContext(ctx, "archive: a run reset under a plan key the engine cannot read is archived as its base ended; its own ending is in its history alone",
 			"run_id", runID, "scope", read.Scope, "code", run.GetError().GetCode())
 	}
-	return unverified, h.archive.ArchiveEnding(ctx, run, read.Scope, read.Events, read.Gaps...)
+	return unverified, h.archive.ArchiveRead(ctx, run, read)
 }
 
 // backfilled writes the audit records a force-canceled run lacks.

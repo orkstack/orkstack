@@ -1641,7 +1641,7 @@ func (r *TemporalRunReader) scanExecution(
 				if closed.Failure, closed.Plan, lost, err = r.closedFailure(ctx, runID, execution, closing, st.lastResort); err != nil {
 					return "", err
 				}
-				st.recordLoss = joinLoss(st.recordLoss, lost)
+				st.lose(lost)
 			}
 			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
 			if st.forArchive || st.recordLoss != "" {
@@ -1771,17 +1771,6 @@ func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution 
 		return failure, PlanRecorded, "", nil
 	}
 	return failure, PlanNotRecorded, "", nil
-}
-
-// joinLoss is what the run's record says was lost: both, when both were.
-func joinLoss(was, more string) string {
-	switch {
-	case more == "":
-		return was
-	case was == "":
-		return more
-	}
-	return was + "; " + more
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle

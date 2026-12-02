@@ -162,6 +162,13 @@ func (e *evidenceExport) build(
 		return nil, connect.NewError(connect.CodeDataLoss,
 			fmt.Errorf("archive body of run %q records an unreadable gap: %w", run.GetId(), err))
 	}
+	// So does a run whose record states a loss: the archive's loss lines,
+	// never what the run's error happens to say, which a task wrote part of.
+	losses, err := engine.UnmarshalRunArchiveLosses(body)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeDataLoss,
+			fmt.Errorf("archive body of run %q records an unreadable loss: %w", run.GetId(), err))
+	}
 	runKey, err := artifacts.RunEndingKey(run.GetId(), newestScope(endings))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -173,7 +180,7 @@ func (e *evidenceExport) build(
 	m := &evidence.Manifest{
 		SchemaVersion:    evidence.SchemaVersion,
 		EventGaps:        eventGaps,
-		RecordLosses:     engine.RecordLossesOf(archived),
+		RecordLosses:     losses,
 		RunID:            archived.GetId(),
 		Namespace:        namespace,
 		OrkflowNamespace: archived.GetOrkflowNamespace(),

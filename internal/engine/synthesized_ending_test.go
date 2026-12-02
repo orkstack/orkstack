@@ -494,24 +494,32 @@ func TestSynthesizedTerminalEvent_StopsItemsAndKeepsNoTime(t *testing.T) {
 	}
 }
 
-// TestRecordLossesOf: the losses a run's record states are exactly the
-// engine's own sentences its error carries, in one order, and nothing a
-// task's own words might hold.
-func TestRecordLossesOf(t *testing.T) {
-	for name, tc := range map[string]struct {
-		run  *orkstackv1.Run
-		want []string
-	}{
-		"none":     {run: &orkstackv1.Run{Error: &orkstackv1.Error{Code: "RUN_FAILED", Details: `task "a"`}}},
-		"no error": {run: &orkstackv1.Run{}},
-		"its plan": {run: &orkstackv1.Run{Error: &orkstackv1.Error{Details: `task "a"; ` + planLostSentence}}, want: []string{planLostSentence}},
-		"plan and tasks": {run: &orkstackv1.Run{Error: &orkstackv1.Error{Code: RunRecordIncompleteCode,
-			Message: recordStaleSentence, Details: planUnreadSentence}}, want: []string{recordStaleSentence, planUnreadSentence}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := RecordLossesOf(tc.run); !slices.Equal(got, tc.want) {
-				t.Fatalf("RecordLossesOf = %q, want %q", got, tc.want)
-			}
-		})
+// TestRunArchive_StatesItsLosses: the losses an archive states are its own
+// loss lines, in the order written, and never what the run's error says,
+// which a task wrote part of; an empty loss is neither written nor read.
+func TestRunArchive_StatesItsLosses(t *testing.T) {
+	run := &orkstackv1.Run{Id: "ork-r", Error: &orkstackv1.Error{Code: "RUN_FAILED", Message: recordLostSentence,
+		Details: `task "a"; ` + planLostSentence}}
+	body, err := MarshalRunArchive(run, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if losses, err := UnmarshalRunArchiveLosses(body); err != nil || losses != nil {
+		t.Fatalf("a run whose task wrote the words states %q, %v", losses, err)
+	}
+	stated := []string{recordStaleSentence, planUnreadSentence}
+	body, err = MarshalRunArchiveStating(run, nil, stated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	losses, err := UnmarshalRunArchiveLosses(body)
+	if err != nil || !slices.Equal(losses, stated) {
+		t.Fatalf("losses = %q, %v; want %q", losses, err, stated)
+	}
+	if read, _, err := UnmarshalRunArchive(body); err != nil || read.GetId() != "ork-r" {
+		t.Fatalf("a body stating losses reads as %v, %v", read, err)
+	}
+	if _, err := MarshalRunArchiveStating(run, nil, []string{" "}); err == nil {
+		t.Fatal("an empty loss was written")
 	}
 }

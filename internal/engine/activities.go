@@ -56,6 +56,9 @@ type RunEventSource interface {
 type ArchiveRead struct {
 	Events []*orkstackv1.Event
 	Gaps   []EventGap
+	// Losses are what the run's record states it lost before it was
+	// archived, each in the engine's own sentence (ArchiveKindLoss).
+	Losses []string
 	// CanceledBy is the principal the run's cancellation request recorded
 	// (cancelPrincipal), or empty; applyCanceledBy decides whether the run
 	// shows it.
@@ -335,7 +338,7 @@ func (a *EventActivities) PublishEvent(
 	// each is archived as an explicit gap: a run with a gap in its events
 	// still reaches the archive (AGENTS.md §15), and every read of the gap
 	// names its cause.
-	return a.archive.ArchiveEnding(ctx, snapshot, archived.Scope, archived.Events, archived.Gaps...)
+	return a.archive.ArchiveRead(ctx, snapshot, *archived)
 }
 
 // publishAttempts is how many attempts RunWorkflow gives the projection

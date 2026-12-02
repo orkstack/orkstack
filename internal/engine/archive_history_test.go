@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -605,6 +606,11 @@ func TestReader_AnEndingWhosePlanIsGoneIsArchivedSayingSo(t *testing.T) {
 			if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || run.GetError().GetTaskCode() != "" ||
 				!strings.Contains(run.GetError().GetDetails(), tc.says) {
 				t.Fatalf("archived %s %v; want FAILED naming no task and saying %q", run.GetStatus(), run.GetError(), tc.says)
+			}
+			body, err := archiver.LoadRunBody(ctx, runID)
+			must.OKf(t, err, "LoadRunBody")
+			if losses, err := UnmarshalRunArchiveLosses(body); err != nil || !slices.Contains(losses, tc.says) {
+				t.Fatalf("the archive states %q, %v; want %q among them", losses, err, tc.says)
 			}
 		})
 	}

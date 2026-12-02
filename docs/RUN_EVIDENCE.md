@@ -225,10 +225,12 @@ Every member is exactly what it would be without one — `run.jsonl` is still th
 archive body verbatim, gap lines included, and still `present` — so the
 bundle is exactly what the archive holds.
 
-A run whose record states that part of it was lost before it was archived (the
-record of its tasks, or the plan it started with, so its ending names no task)
-says so in its error in `run.jsonl`, and the bundle names each such loss in one
-more key, in the engine's own sentence:
+A run whose record lost part of itself before it was archived (the record of
+its tasks, or the plan it started with, so its ending names no task) says so in
+its error, and states each loss in a `loss` line of `run.jsonl`
+(`docs/STORAGE.md`). The bundle names each such line in one more key, in the
+engine's own sentence, and never anything the run's error says, which a task
+wrote part of:
 
 ```json
   "record_losses": [

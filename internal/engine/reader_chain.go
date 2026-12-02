@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,8 +74,10 @@ type scanState struct {
 	began bool
 	// carryRefused: a carry failed verification, so nothing it names was read.
 	carryRefused bool
-	// recordLoss says what of the run's record could not be recovered.
+	// recordLoss says what of the run's record could not be recovered, and
+	// losses each such loss on its own (lose).
 	recordLoss string
+	losses     []string
 	// resetFrom is the execution the newest reset read was made from, and
 	// publishedSinceReset whether this execution published anything after it.
 	resetFrom           string
@@ -572,3 +575,18 @@ type renamedError struct {
 
 func (e *renamedError) Error() string { return e.text }
 func (e *renamedError) Unwrap() error { return e.err }
+
+// lose states one more loss of the run's record: on its error (recordLoss)
+// and on its own, for the archive's loss lines. A loss stated already is not
+// stated twice.
+func (st *scanState) lose(sentence string) {
+	if sentence == "" || slices.Contains(st.losses, sentence) {
+		return
+	}
+	st.losses = append(st.losses, sentence)
+	if st.recordLoss == "" {
+		st.recordLoss = sentence
+		return
+	}
+	st.recordLoss += "; " + sentence
+}
