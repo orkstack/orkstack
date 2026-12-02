@@ -5551,11 +5551,12 @@ SigningKey is one signing key as the engine that answers sees it.
 | `retired_at` | `google.protobuf.Timestamp` | retired_at and retired_by: a retired key never signs again. |
 | `retired_by` | `string` |  |
 | `held_here` | `bool` | held_here says this engine's identity.signing.key_files lists it. |
-| `active` | `bool` | active says this engine would sign with it now; inactive_reason says why not. |
+| `active` | `bool` | active says the key is eligible to sign on this engine: published, not retired and activated, and its engine holds it; inactive_reason says why not. Several keys may be active at once; signing says which one signs. |
 | `inactive_reason` | `string` |  |
 | `holders` | repeated [`SigningKeyHolder`](#signingkeyholder) | holders are the engines that confirmed holding it within the last week. |
 | `unheld` | `bool` | unheld says no engine confirmed holding it within the last week and it is not retired: a report, never a control. |
 | `compromised_from` | `google.protobuf.Timestamp` | compromised_from, set, is the instant from which the key, retired as compromised, verifies nothing it signed. |
+| `signing` | `bool` | signing is true for exactly the key this engine signs a task's token with at the moment of the answer: the first active key in its identity.signing.key_files order, while its copy of the published keys is fresh. It is false for every key when the engine can sign with none. It is per engine: during a rotation it may differ between engines. |
 
 ### SigningKeyHolder
 

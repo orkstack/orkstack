@@ -95,6 +95,10 @@ outage during a rolling restart cannot stop signing.
 An engine signs with the first key in its list that qualifies. When none
 qualifies, the attempt to sign fails with `IDENTITY_KEY_NOT_ACTIVE`, and
 `orkctl admin identity keys list` shows which condition each key fails.
+A key is `active` when it is eligible to sign, and several may be; `signing`
+is true for the one the answering engine signs with at that moment, and for
+none when it can sign with none. It is per engine: during a rotation it may
+differ between engines.
 
 The delay is a bound the operator owns. It must be longer than the longest
 time any relying party keeps an old key set, plus the time an export takes
@@ -977,7 +981,7 @@ sleep has no record, so it does not hold the identity back.
 |---|---|
 | `orkctl admin identity issuer get` | the issuer URL, the subject format and trust domain, when this engine last read the keys and what the issuer URL served |
 | `orkctl admin identity issuer export --out DIR` | writes `.well-known/openid-configuration` and `jwks.json`, and `spiffe-bundle.json` with a trust domain set |
-| `orkctl admin identity keys list` | every key: its id, algorithm, when it was published and activated, whether it is retired, whether this engine would sign with it and why not, and the engines that hold it |
+| `orkctl admin identity keys list` | every key: its id, algorithm, when it was published and activated, whether it is retired, whether it is eligible to sign here and why not, and whether this engine signs with it, and the engines that hold it |
 | `orkctl admin identity keys retire [--] KID` | retires a key: no engine signs with it again, and it is no longer served. A key id may begin with `-`; give it after `--`, with every flag before the `--` |
 
 The reads need `identity.read` at the deployment. Retiring needs

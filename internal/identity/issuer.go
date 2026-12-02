@@ -123,9 +123,12 @@ type KeyStatus struct {
 	RetiredAt       time.Time
 	RetiredBy       string
 	CompromisedFrom time.Time
-	// Active says this replica would sign with it now; Why says why not.
-	Active bool
-	Why    string
+	// Active says the key is eligible to sign on this replica; Why says why
+	// not. Signing is true for the one key Signer would sign with at the
+	// moment of the answer, and for none when Signer refuses.
+	Active  bool
+	Why     string
+	Signing bool
 	// HeldHere: this replica's configuration lists the key. Holders are
 	// the engines that confirmed it within HolderForget; Unheld says none
 	// did and it is not retired.
@@ -533,6 +536,12 @@ func (i *Issuer) Signer() (*jwt.Signer, error) {
 	now := i.now().UTC()
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	return i.signerLocked(now)
+}
+
+// signerLocked is the one rule that picks the signing key, for Signer and
+// for Keys' Signing mark. Callers hold i.mu.
+func (i *Issuer) signerLocked(now time.Time) (*jwt.Signer, error) {
 	if i.readAt.IsZero() {
 		return nil, fmt.Errorf("%w: the published signing keys have not been read yet (%v)", ErrKeyNotActive, i.readErr)
 	}
@@ -587,6 +596,10 @@ func (i *Issuer) Keys() []KeyStatus {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	var out []KeyStatus
+	signing := ""
+	if k, err := i.signerLocked(now); err == nil {
+		signing = k.KeyID()
+	}
 	add := func(kid string, alg jwt.Algorithm) {
 		st := KeyStatus{KeyID: kid, Algorithm: alg, HeldHere: i.holds(kid)}
 		if p, ok := i.doc.Key(kid); ok {
@@ -602,6 +615,7 @@ func (i *Issuer) Keys() []KeyStatus {
 		if st.HeldHere {
 			st.Why = i.whyNot(kid, now)
 			st.Active = st.Why == ""
+			st.Signing = signing != "" && kid == signing
 		} else if st.Published {
 			if reason := eligible(i.doc, mustKey(i.doc, kid), now, i.cfg.ActivationDelay); reason != "" {
 				st.Why = reason

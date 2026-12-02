@@ -191,6 +191,7 @@ func signingKeyMessage(k identity.KeyStatus, live []string) *orkstackv1.SigningK
 		CompromisedFrom: timestampOrNil(k.CompromisedFrom),
 		HeldHere:        k.HeldHere,
 		Active:          k.Active,
+		Signing:         k.Signing,
 		InactiveReason:  k.Why,
 		Unheld:          k.Unheld,
 	}

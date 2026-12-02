@@ -711,3 +711,50 @@ func TestIssuer_AnOlderReadMovesNoClock(t *testing.T) {
 		t.Fatalf("an older read moved readAt from %s to %s", readAt, got)
 	}
 }
+
+// TestIssuer_KeysSayWhichOneSigns: Keys marks Signing on exactly the key
+// Signer answers, the first active key in the configured order even when a
+// later one is active too, and on none when nothing may sign.
+func TestIssuer_KeysSayWhichOneSigns(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		serve       []int // which of the keys the live issuer serves
+		wantSigning int   // index of the key marked signing, -1 for none
+		wantActive  []bool
+	}{
+		{"one eligible key", []int{0}, 0, []bool{true, false}},
+		{"two eligible keys", []int{0, 1}, 0, []bool{true, true}},
+		{"no eligible key", nil, -1, []bool{false, false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			keys := []*jwt.Signer{newKey(t), newKey(t)}
+			r := h.replica("e1", keys...)
+			h.clock.add(24 * time.Hour)
+			for _, n := range tc.serve {
+				h.live.serve(keys[n].KeyID())
+			}
+			refresh(t, r)
+			got := r.Keys()
+			if len(got) != 2 {
+				t.Fatalf("%d keys, want 2", len(got))
+			}
+			for n, st := range got {
+				if st.KeyID != keys[n].KeyID() {
+					t.Fatalf("key %d is %s, want the configured order", n, st.KeyID)
+				}
+				if st.Active != tc.wantActive[n] {
+					t.Errorf("key %d: active = %v, want %v (%s)", n, st.Active, tc.wantActive[n], st.Why)
+				}
+				if st.Signing != (n == tc.wantSigning) {
+					t.Errorf("key %d: signing = %v, want %v", n, st.Signing, n == tc.wantSigning)
+				}
+			}
+			if tc.wantSigning >= 0 {
+				signsWith(t, r, keys[tc.wantSigning])
+			} else if _, err := r.Signer(); !errors.Is(err, ErrKeyNotActive) {
+				t.Errorf("Signer() = %v, want ErrKeyNotActive", err)
+			}
+		})
+	}
+}
