@@ -562,10 +562,10 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 // closed reports that the cluster says delivery id's workflow has closed, so
 // it reads no body again; false when it runs or cannot be described.
 func (l *WebhookLauncher) closed(ctx context.Context, id string) bool {
-	described, err := l.client.DescribeWorkflowExecution(ctx, id, "")
-	if err != nil {
+	described, err := l.client.DescribeWorkflow(ctx, id, "")
+	if err != nil || described == nil {
 		return false
 	}
-	status := described.GetWorkflowExecutionInfo().GetStatus()
+	status := described.Status
 	return status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING && status != enums.WORKFLOW_EXECUTION_STATUS_UNSPECIFIED
 }

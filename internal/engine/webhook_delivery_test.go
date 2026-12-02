@@ -18,8 +18,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
-	workflowpb "go.temporal.io/api/workflow/v1"
-	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
@@ -482,12 +480,12 @@ func TestWebhookLauncher_ADeliveryThatFinishedLeavesNoBodyBehind(t *testing.T) {
 	c := &mocks.Client{}
 	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("started", "req", "run"))
-	described := func(status enums.WorkflowExecutionStatus) *workflowservice.DescribeWorkflowExecutionResponse {
-		return &workflowservice.DescribeWorkflowExecutionResponse{WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{Status: status}}
+	described := func(status enums.WorkflowExecutionStatus) *client.WorkflowExecutionDescription {
+		return &client.WorkflowExecutionDescription{WorkflowExecutionMetadata: client.WorkflowExecutionMetadata{Status: status}}
 	}
-	c.On("DescribeWorkflowExecution", mock.Anything, mock.Anything, mock.Anything).
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
 		Return(described(enums.WORKFLOW_EXECUTION_STATUS_COMPLETED), nil).Once()
-	c.On("DescribeWorkflowExecution", mock.Anything, mock.Anything, mock.Anything).
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
 		Return(described(enums.WORKFLOW_EXECUTION_STATUS_RUNNING), nil).Once()
 	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
 	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
