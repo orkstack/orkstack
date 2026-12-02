@@ -536,7 +536,7 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 		TaskQueue:             l.queue,
 		WorkflowIDReusePolicy: enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 	}, WebhookDeliveryWorkflowType, in)
-	if temporal.IsWorkflowExecutionAlreadyStartedError(err) {
+	if categoryOf(err).alreadyStarted {
 		// Started before under this one id: an ending's delivery the archive
 		// sweep queued on another replica or an earlier pass
 		// (webhooks.EndingDeliveryID). It is queued. A body this call stored
