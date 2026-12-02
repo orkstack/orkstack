@@ -3,6 +3,7 @@
 package engine_test
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -191,11 +192,23 @@ func TestIntegration_StoppingOrkerHeartbeatsAcrossALongGrace(t *testing.T) {
 	a, _ := stoppingOrker(d, "orker-sb-a-"+d.token, pool)
 	long := d.submit("long-" + d.token)
 	awaitRunningOn(d, a, long)
-	b, _ := stoppingOrker(d, "orker-sb-b-"+d.token, pool)
-
+	// The stop begins as soon as the task runs, so the task's hold is counted
+	// from the stop, give or take the time awaitRunningOn takes: B is started
+	// in the window and never before it, because how long an Orker takes to
+	// start would otherwise move the task's end towards the stop.
 	stopped := time.Now()
 	stop := a.activities.BeginStop(orker.StopSequence{Grace: grace})
 	d.transcript.line("A %s began to stop at %s with a grace of %s; its task holds %ds", a.id, stopped.Format(time.RFC3339), grace, hold)
+	// Positive control: its beats are heard across the window, by the same
+	// attempt, while it runs. A beat at the t0 instant alone reaches
+	// stopped+30s; passing stopped+45s takes beats sent well after it. It is
+	// watched from the stop, beside B's start and the quick task, so nothing
+	// another Orker takes to start can delay the watch past the task's end.
+	heard := stopped.Add(task.HeartbeatTimeout + task.HeartbeatTimeout/2)
+	beats := make(chan string, 1)
+	go func() { beats <- awaitBeatAfter(ctx, d, long, a.id, stopped, heard) }()
+
+	b, _ := stoppingOrker(d, "orker-sb-b-"+d.token, pool)
 	d.awaitFleet(orkersWhere("orker_id", a.id), time.Minute, "A reading stopping",
 		func(rows []*orkstackv1.Orker) bool { return len(rows) == 1 && rows[0].GetStopping() != nil })
 
@@ -210,42 +223,23 @@ func TestIntegration_StoppingOrkerHeartbeatsAcrossALongGrace(t *testing.T) {
 	}
 	d.transcript.line("a new task submitted while A stops succeeded on %s", pinTaskRun(t, second, "echo").GetOrkerId())
 
-	// Positive control: its beats are heard across the window, by the same
-	// attempt, while it runs. A beat at the t0 instant alone reaches
-	// stopped+30s; passing stopped+45s takes beats sent well after it.
-	heard := stopped.Add(task.HeartbeatTimeout + task.HeartbeatTimeout/2)
-	deadline := time.Now().Add(3 * task.HeartbeatTimeout)
-	for {
-		resp, err := d.runs.InspectRun(ctx, connect.NewRequest(&orkstackv1.InspectRunRequest{RunId: long, Namespace: d.orkNS}))
-		if err != nil {
-			t.Fatalf("InspectRun(%s): %v", long, err)
-		}
-		attempts := resp.Msg.GetAttempts()
-		if len(attempts) != 1 || attempts[0].GetAttempt() != 1 || (attempts[0].GetOrkerId() != "" && attempts[0].GetOrkerId() != a.id) {
-			t.Fatalf("InspectRun lists %v while the task runs on A, want its one first attempt", attempts)
-		}
-		if beat := attempts[0].GetLastHeartbeatAt(); beat != nil && beat.AsTime().After(heard) {
-			d.transcript.line("last heartbeat %s, %s after the stop began", beat.AsTime().Format(time.RFC3339),
-				beat.AsTime().Sub(stopped).Round(time.Second))
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no heartbeat after %v within %s of the stop (the attempt's last: %v): the stopping Orker stopped beating",
-				heard, 3*task.HeartbeatTimeout, attempts[0].GetLastHeartbeatAt())
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("context ended: %v", ctx.Err())
-		case <-time.After(time.Second):
-		}
+	if said := <-beats; strings.HasPrefix(said, "last heartbeat") {
+		d.transcript.line("%s", said)
+	} else {
+		t.Fatal(said)
 	}
 
 	run := d.await(long)
-	finished := time.Since(stopped)
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("the task ended %v: %v; a stopping Orker's task must finish within the grace", run.GetStatus(), run.GetError())
 	}
 	work := pinTaskRun(t, run, "work")
+	// When the task finished, as the run recorded it: the test's own clock is
+	// read later, after B's start and the quick task.
+	if work.GetFinishedAt() == nil {
+		t.Fatalf("the task's finish is not recorded: %v", work)
+	}
+	finished := work.GetFinishedAt().AsTime().Sub(stopped)
 	if work.GetOrkerId() != a.id || work.GetAttempt() != 1 {
 		t.Errorf("the task finished on %s as attempt %d, want attempt 1 on the stopping Orker %s", work.GetOrkerId(), work.GetAttempt(), a.id)
 	}
@@ -275,4 +269,39 @@ func TestIntegration_StoppingOrkerHeartbeatsAcrossALongGrace(t *testing.T) {
 		t.Fatalf("A's stop did not end within %s of its last task finishing: the stop stalled", task.HeartbeatTimeout)
 	}
 	t.Logf("EVIDENCE heartbeats across a long grace: attempt 1 on %s finished %s into a %s grace", a.id, finished.Round(time.Second), grace)
+}
+
+// awaitBeatAfter watches the attempt of runID's one task on orkerID until its last
+// heartbeat, as InspectRun reads it, is later than heard, and says what it saw: a
+// line beginning "last heartbeat" when it was heard, else why it was not. It runs
+// beside the test's own steps, so it reports rather than fails.
+func awaitBeatAfter(ctx context.Context, d *cordonDeployment, runID, orkerID string, stopped, heard time.Time) string {
+	deadline := stopped.Add(4 * task.HeartbeatTimeout)
+	for {
+		resp, err := d.runs.InspectRun(ctx, connect.NewRequest(&orkstackv1.InspectRunRequest{RunId: runID, Namespace: d.orkNS}))
+		if err != nil {
+			return fmt.Sprintf("InspectRun(%s): %v", runID, err)
+		}
+		attempts := resp.Msg.GetAttempts()
+		if len(attempts) == 0 {
+			return fmt.Sprintf("InspectRun lists no attempt %s after the stop began: the task ended before a beat after %v could be seen",
+				time.Since(stopped).Round(time.Second), heard.Format(time.RFC3339))
+		}
+		if len(attempts) != 1 || attempts[0].GetAttempt() != 1 || (attempts[0].GetOrkerId() != "" && attempts[0].GetOrkerId() != orkerID) {
+			return fmt.Sprintf("InspectRun lists %v while the task runs on A, want its one first attempt", attempts)
+		}
+		if beat := attempts[0].GetLastHeartbeatAt(); beat != nil && beat.AsTime().After(heard) {
+			return fmt.Sprintf("last heartbeat %s, %s after the stop began", beat.AsTime().Format(time.RFC3339),
+				beat.AsTime().Sub(stopped).Round(time.Second))
+		}
+		if time.Now().After(deadline) {
+			return fmt.Sprintf("no heartbeat after %v within %s of the stop (the attempt's last: %v): the stopping Orker stopped beating",
+				heard, 4*task.HeartbeatTimeout, attempts[0].GetLastHeartbeatAt())
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Sprintf("context ended: %v", ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
 }
