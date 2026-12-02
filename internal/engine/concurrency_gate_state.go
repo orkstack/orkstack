@@ -731,17 +731,26 @@ func (g *gateState) target(i, h int) int {
 // oldest untargeted holder, while there is one (D15). The gate calls it at
 // each grant.
 func (g *gateState) retarget() {
-	for i := 0; i < len(g.Queue); i++ {
-		q := g.Queue[i]
-		if q.Strategy != gateStrategyCancelOldest || q.Superseding {
-			continue
+	// target moves the entry it targets, so each pass starts again from the
+	// head of the line.
+	for {
+		i := slices.IndexFunc(g.Queue, func(q gateEntry) bool { return q.Strategy == gateStrategyCancelOldest && !q.Superseding })
+		if i < 0 {
+			return
 		}
-		h := g.victimFor(q.Run)
+		h := g.victimFor(g.Queue[i].Run)
 		if h < 0 {
 			return
 		}
 		g.target(i, h)
 	}
+}
+
+// pruneSupersedes forgets the supersedes still to deliver to an entry that
+// left the gate on its own (drop reports one): telling a run that has
+// released its slot would only record it not applied.
+func (g *gateState) pruneSupersedes(drop func(run string, seqBase int64, taskIx int) bool) {
+	g.Supersedes = slices.DeleteFunc(g.Supersedes, func(s gateSupersede) bool { return drop(s.Run, s.SeqBase, s.TaskIx) })
 }
 
 // placeFor is where an entry with no victim arriving at (arrivedAt, seq)
@@ -856,6 +865,7 @@ func (g *gateState) release(run string, seqBase int64, taskIx int, n int64, now 
 	}
 	g.Holders = slices.DeleteFunc(g.Holders, match)
 	g.Queue = slices.DeleteFunc(g.Queue, match)
+	g.pruneSupersedes(func(r string, sb int64, ix int) bool { return r == run && sb == seqBase && ix == taskIx })
 	g.addTomb(gateTomb{Key: slotTombKey(run, seqBase, taskIx), Until: now.Add(g.Tunables.tombstoneLife()), N: n}, now)
 	return freed
 }
@@ -884,6 +894,7 @@ func (g *gateState) releaseAll(run string, below int64, now time.Time) {
 	drop := func(e gateEntry) bool { return e.Run == run && e.SeqBase < below }
 	g.Holders = slices.DeleteFunc(g.Holders, drop)
 	g.Queue = slices.DeleteFunc(g.Queue, drop)
+	g.pruneSupersedes(func(r string, sb int64, _ int) bool { return r == run && sb < below })
 	key := runTombKey(run)
 	if i := slices.IndexFunc(g.Tombstones, func(t gateTomb) bool { return t.RunLevel && t.Key == key && now.Before(t.Until) }); i >= 0 {
 		below = max(below, g.Tombstones[i].Below)

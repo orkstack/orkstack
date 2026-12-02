@@ -162,3 +162,46 @@ func TestGateDecideAcquire_PendingSupersedesCountAgainstTheBound(t *testing.T) {
 		t.Fatalf("q4 = %+v, want full_bound with a supersede pending", d)
 	}
 }
+
+// Two victimless cancel_oldest entries and two untargeted holders: one
+// retarget gives each its own victim, none skipped.
+func TestGateRetarget_GivesEveryVictimlessEntryItsVictim(t *testing.T) {
+	g := newTestGate()
+	g.decideAcquire(acq("q1", 2, gateStrategyQueue, gateT0), gateT0, false)
+	g.decideAcquire(acq("q2", 2, gateStrategyQueue, gateT0), gateT0, false)
+	at := gateT0.Add(time.Second)
+	g.decideAcquire(acq("c3", 2, gateStrategyCancelOldest, at), at, true)
+	g.decideAcquire(acq("c4", 2, gateStrategyCancelOldest, at), at, true)
+	// The queue holders end; two cancel_oldest holders take their place.
+	g.Holders = []gateEntry{
+		{Run: "h1", TaskIx: gateRunLevel, SeqBase: 1, Limit: 2, Strategy: gateStrategyCancelOldest, GrantedAt: at, Seq: 10},
+		{Run: "h2", TaskIx: gateRunLevel, SeqBase: 1, Limit: 2, Strategy: gateStrategyCancelOldest, GrantedAt: at, Seq: 11},
+	}
+	g.retarget()
+	if got := pendingSupersedes(g); !slices.Equal(got, []string{"h1<-c3:cancel_oldest", "h2<-c4:cancel_oldest"}) {
+		t.Fatalf("supersedes %v, want h1 by c3 and h2 by c4", got)
+	}
+}
+
+// A victim that releases its slot before it is told takes its pending
+// supersede with it: nothing is sent to a run that no longer holds an entry.
+func TestGateRelease_PrunesThePendingSupersede(t *testing.T) {
+	g := newTestGate()
+	g.decideAcquire(acq("h1", 1, gateStrategyCancelOldest, gateT0), gateT0, false)
+	g.decideAcquire(acq("c2", 1, gateStrategyCancelOldest, gateT0), gateT0, true)
+	if len(g.Supersedes) != 1 {
+		t.Fatalf("supersedes %v, want h1's", g.Supersedes)
+	}
+	g.release("h1", 1, gateRunLevel, 0, gateT0)
+	if len(g.Supersedes) != 0 {
+		t.Fatalf("supersedes %v after h1 released, want none", g.Supersedes)
+	}
+	g.decideAcquire(acq("h3", 1, gateStrategyReplace, gateT0), gateT0, true)
+	g.decideAcquire(acq("h4", 1, gateStrategyReplace, gateT0), gateT0, true)
+	g.releaseAll("h3", 2, gateT0)
+	for _, s := range g.Supersedes {
+		if s.Run == "h3" {
+			t.Fatalf("supersedes %v keep h3's after its release_all", g.Supersedes)
+		}
+	}
+}

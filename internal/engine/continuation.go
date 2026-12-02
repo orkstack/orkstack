@@ -479,6 +479,11 @@ func (s *runState) canSwitchNow(ctx workflow.Context, inFlight map[string]workfl
 		s.openedUnclosedPins() != 0 || !s.hasUnfinishedTasks() || !s.cascadeIdle() {
 		return false
 	}
+	// A supersede delivered and not yet read is read first: the next
+	// generation's channel would never see it (§6.1).
+	if s.conc != nil && s.conc.supersedes != nil && s.conc.supersedes.Len() > 0 {
+		return false
+	}
 	// A run with pause state carries it in its saved state, once the gate
 	// allows; otherwise a paused run carries on only once unpaused.
 	return s.pauseCarries(ctx) || !s.paused()

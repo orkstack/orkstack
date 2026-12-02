@@ -845,7 +845,8 @@ func runWorkflow(
 		}
 		selector.Select(ctx)
 		// Superseded: the operator-cancel path, under its own code, and no
-		// failure handler starts (§6.1).
+		// failure handler starts (§6.1). The channel is registered only for
+		// a plan with a run-level slot, so runSlot is never nil here.
 		if superseded != nil {
 			return state.fail(ctx, cancelRun, inFlight, "", supersededError(superseded.By, state.conc.plan.runSlot().Key, superseded.Strategy))
 		}

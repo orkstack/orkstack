@@ -107,11 +107,14 @@ func supersededByOf(cause error) string {
 	return by
 }
 
-// supersedesRunSlot reports a supersede of this run's run-level slot.
-func (c *concRunState) supersedesRunSlot(runID string, sup ConcurrencySupersede, seqBase, n int64) bool {
+// supersedesRunSlot reports a supersede of this run's run-level slot in its
+// current incarnation, whatever its ordinal: a run that gave its slot back
+// and asked again is still the run the gate superseded, and a supersede
+// never reaches a run that holds no entry of it. One of an earlier
+// incarnation (a resumed run's) is not this run's.
+func (c *concRunState) supersedesRunSlot(runID string, sup ConcurrencySupersede, seqBase int64) bool {
 	slot := c.plan.runSlot()
-	return slot != nil && sup.Gate == slot.GateID && sup.Run == runID && sup.TaskIx == gateRunLevel &&
-		sup.SeqBase == seqBase && sup.N == n
+	return slot != nil && sup.Gate == slot.GateID && sup.Run == runID && sup.TaskIx == gateRunLevel && sup.SeqBase == seqBase
 }
 
 func newConcRunState(plan *ConcurrencyPlan) *concRunState {
@@ -325,10 +328,10 @@ func (s *runState) waitForRunSlot(ctx workflow.Context, slot *ConcurrencySlotPla
 			sel.AddReceive(c.supersedes, func(ch workflow.ReceiveChannel, _ bool) {
 				var sup ConcurrencySupersede
 				ch.Receive(ctx, &sup)
-				if c.supersedesRunSlot(s.runID, sup, req.SeqBase, req.N) {
+				if c.supersedesRunSlot(s.runID, sup, req.SeqBase) {
 					superseded = &sup
 				} else {
-					workflow.GetLogger(ctx).Warn("a queued run ignored a supersede that is not its entry's", "run", s.runID, "supersede", sup)
+					workflow.GetLogger(ctx).Warn("a queued run read and dropped a supersede of an earlier incarnation", "run", s.runID, "supersede", sup)
 				}
 			})
 		}
@@ -813,20 +816,25 @@ func supersededClose(details *commonpb.Payloads) (string, bool) {
 // sleepTimerAfterEmit's precedent.
 var concDeadlineLeftRunning = false
 
-// addSupersedeCase listens, while the run holds its run-level slot, for a
-// supersede of it: one of another slot is logged and left.
+// addSupersedeCase listens for a supersede of the run's run-level slot in
+// every pass of the main loop, whether the run holds its slot, gave it back
+// while paused, or waits for it again: the gate drops a supersede once it is
+// delivered, so a run that may be told one always reads it. One of an
+// earlier incarnation is read and dropped. A run in its failure handlers
+// does not read it: its ending is already decided, and it gives its slot
+// back as it ends.
 func (s *runState) addSupersedeCase(ctx workflow.Context, selector workflow.Selector, superseded **ConcurrencySupersede) {
 	c := s.conc
-	if c == nil || c.supersedes == nil || c.held == nil {
+	if c == nil || c.supersedes == nil {
 		return
 	}
 	selector.AddReceive(c.supersedes, func(ch workflow.ReceiveChannel, _ bool) {
 		var sup ConcurrencySupersede
 		ch.Receive(ctx, &sup)
-		if c.supersedesRunSlot(s.runID, sup, c.seqBase, c.ordinal) {
+		if c.supersedesRunSlot(s.runID, sup, c.seqBase) {
 			*superseded = &sup
 			return
 		}
-		workflow.GetLogger(ctx).Warn("a run ignored a supersede that is not its slot's", "run", s.runID, "supersede", sup)
+		workflow.GetLogger(ctx).Warn("a run read and dropped a supersede of an earlier incarnation", "run", s.runID, "supersede", sup)
 	})
 }

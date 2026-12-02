@@ -2457,8 +2457,10 @@ tasks:
   shows who superseded a run (`Superseded by`), and the audit trail records
   each supersede (`concurrency.supersede`). A run that superseded another and
   then leaves the line itself (canceled, timed out) leaves the run it
-  superseded superseded. Both are a run's: a task's limit always waits in
-  line.
+  superseded superseded. A run already failing when it is superseded keeps
+  its own ending: it runs its failure handlers and ends `FAILED`, and the
+  new run starts once it has. Both are a run's: a task's limit always waits
+  in line.
 - The block is part of the definition digest, its timeout in its short form
   (`2h` and `120m` are one definition), and an Orkflow that omits it keeps
   its digest. It is not part of the declared interface.

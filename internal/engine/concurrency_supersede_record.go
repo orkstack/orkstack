@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -38,12 +39,15 @@ type ConcurrencySupersedeRecord struct {
 	Supersede ConcurrencySupersede `json:"supersede"`
 }
 
-// RecordSupersede writes one record, once: its id is the supersede's and
-// its kind's (gate, victim, seq_base, superseder, strategy), so a step run
-// again writes nothing new.
+// RecordSupersede writes one record: its id is the supersede's and its
+// kind's (gate, victim, seq_base, superseder, strategy) with the instant the
+// gate first tried to deliver it, so a retry within one gate execution
+// writes nothing new. A supersede a gate carries on undelivered across a
+// continue-as-new is recorded again by the next execution.
 func (a *GateActivities) RecordSupersede(ctx context.Context, r ConcurrencySupersedeRecord) error {
 	if a.audit == nil {
-		return errors.New("record a concurrency supersede: this engine has no audit store")
+		// Nothing to retry: the supersede goes on unrecorded.
+		return temporal.NewNonRetryableApplicationError("record a concurrency supersede: this engine has no audit store", "NO_AUDIT_STORE", nil)
 	}
 	rec := supersedeAuditRecord(r)
 	if a.auditVerified != nil && a.auditVerified() {
