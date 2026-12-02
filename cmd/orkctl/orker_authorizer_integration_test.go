@@ -25,79 +25,6 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/tlsfront"
 )
 
-// authzOrkflow drives the Orker paths below in one run: a plain task, a task
-// that fails once and is retried, a pin of two tasks, a fan-out over an
-// artifact's lines (its line index is built by the Orker), and a fan-out
-// over an array.
-const authzOrkflow = `apiVersion: orkstack/v1
-kind: Orkflow
-name: %s
-version: "0.1.0"
-tasks:
-  - id: rows
-    uses: shell
-    network: none
-    with:
-      op: script
-      interpreter: sh
-      script: |
-        printf '{"n": 1}\n{"n": 2}\n{"n": 3}\n' > /orkstack/output/artifacts/rows.jsonl
-  - id: per-row
-    uses: shell
-    network: none
-    needs: [rows]
-    each:
-      over_artifact: rows/rows.jsonl
-      format: jsonl
-      as: row
-      max_items: 10
-    with:
-      op: script
-      interpreter: sh
-      script: echo {{ .each.row.n }}
-  - id: flaky
-    uses: shell
-    network: none
-    retry:
-      max_attempts: 2
-    with:
-      op: script
-      interpreter: sh
-      script: |
-        if [ "{{ .task.attempt }}" = "1" ]; then exit 1; fi
-  - id: warm
-    uses: shell
-    pin: workspace
-    network: none
-    with:
-      op: script
-      interpreter: sh
-      script: echo warm > /orkstack/shared/warm.txt
-  - id: use
-    uses: shell
-    pin: workspace
-    network: none
-    needs: [warm]
-    with:
-      op: script
-      interpreter: sh
-      script: cat /orkstack/shared/warm.txt
-`
-
-// sleeperOrkflow is a task that runs until it is cancelled.
-const sleeperOrkflow = `apiVersion: orkstack/v1
-kind: Orkflow
-name: %s
-version: "0.1.0"
-tasks:
-  - id: sleep
-    uses: shell
-    network: none
-    with:
-      op: exec
-      command: ["sleep", "600"]
-`
-
 // TestIntegration_AnOrkerCallsOnlyItsList runs an engine and an Orker against
 // a Temporal server whose authorizer holds the Orker's credential to
 // orker.TemporalCalls and allows the engine everything, each known by its own
@@ -135,6 +62,11 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 		Certificate: ca.Issue(t, testpki.LeafOptions{Name: "temporal", Hosts: []string{"127.0.0.1"}}).TLS(t),
 	})
 	caFile := testpki.Write(t, dir, "ca.pem", ca.PEM)
+	t.Cleanup(func() {
+		// Every run says what the Orker called, so a failure part way still
+		// shows it.
+		t.Logf("the Orker called:\n%s", strings.Join(apiNames(server.calls(t), "orker"), "\n"))
+	})
 	tlsEnv := func(key string) []string {
 		return []string{
 			"ORK_TEMPORAL_TLS_CA_FILE=" + caFile,
