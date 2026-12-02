@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -257,7 +258,8 @@ type Config struct {
 	// one task may hold an identity for.
 	IdentityAttemptsExtra, IdentityAttemptsMax int
 	// IdentityTokenTTL is identity.token.ttl, the life an admission pins for
-	// an identity that names none.
+	// an identity that names none; zero is identity.DefaultTokenTTL, so an
+	// admission never pins none.
 	IdentityTokenTTL time.Duration
 	// SessionTags are the audiences whose tokens carry session tags: those of
 	// the deployment's providers that ask for them. A submit pins them into
@@ -1025,7 +1027,7 @@ func NewService(cfg Config) *Service {
 		identityAttemptsMaxExtra: cfg.IdentityAttemptsMaxExtra,
 		identityAttemptsExtra:    cfg.IdentityAttemptsExtra,
 		identityAttemptsMax:      cfg.IdentityAttemptsMax,
-		identityTokenTTL:         cfg.IdentityTokenTTL,
+		identityTokenTTL:         cmp.Or(cfg.IdentityTokenTTL, identity.DefaultTokenTTL),
 		sessionTags:              cfg.SessionTags,
 		admissions:               cfg.Admissions,
 		engineBuild:              cfg.EngineBuild,

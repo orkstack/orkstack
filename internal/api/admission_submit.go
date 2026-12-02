@@ -626,7 +626,7 @@ func checkAdmissionTemplate(a artifacts.Admission) error {
 			reasonTableTooLarge, a.Orkflow, a.OrkflowVersion, artifacts.MaxAdmissionBytes>>10)))
 	}
 	if err != nil {
-		return notAdmissible(fmt.Errorf("Orkflow %s@%s: %w", a.Orkflow, a.OrkflowVersion, err))
+		return notAdmissible(fmt.Errorf("the Orkflow %s@%s: %w", a.Orkflow, a.OrkflowVersion, err))
 	}
 	return nil
 }

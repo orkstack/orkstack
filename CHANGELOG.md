@@ -182,6 +182,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Fixed
 
+- An identity task that names no `ttl_seconds` can be submitted again, taking `identity.token.ttl`; a run whose identities cannot be admitted is refused `IDENTITY_NOT_ADMISSIBLE`, not an internal error ([REASONS.md](https://github.com/orkstack/orkstack/blob/main/docs/REASONS.md)).
 - A failure handler that awaits or sleeps while its run carries on is no longer canceled when the run then fails; upgrade with no run in that state ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#joins-and-failure-handlers-join)).
 - The run page reads the evidence of a run whose event stream has a gap, instead of refusing its manifest ([RUN_EVIDENCE.md](https://github.com/orkstack/orkstack/blob/main/docs/RUN_EVIDENCE.md#a-run-whose-stream-has-a-gap)).
 - An artifact's provenance names the owner of a shared Orkflow whose child run holds it, instead of reading as the namespace's own Orkflow of that name ([UI_CLI_PARITY.md](https://github.com/orkstack/orkstack/blob/main/docs/UI_CLI_PARITY.md#artifact-provenance)).
