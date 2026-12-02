@@ -392,7 +392,8 @@ refused, and no login is made again for it
 (`login-ttl-32s-under-45s`).
 
 **Engines that issue on a write.** A mount named in `write_mounts` is
-written, never read. A credential's `path` there has its kind's one shape,
+written, never read, and its kind is taken as declared: a mount given the
+wrong kind is sent a task's `params:` all the same. A credential's `path` there has its kind's one shape,
 and `params:` are what is sent with it:
 
 ```yaml

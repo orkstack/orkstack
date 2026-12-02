@@ -744,3 +744,57 @@ func TestClose_ACertificateIssuedDuringTheCloseIsNotLost(t *testing.T) {
 		t.Fatalf("logged %q; want the serial", log.String())
 	}
 }
+
+// TestCredential_VaultsWordsAreChecked: an answer that names another serial
+// has the certificate's own revoked, never the one it named; text around a
+// PEM block is refused; a lease of another path is never revoked.
+func TestCredential_VaultsWordsAreChecked(t *testing.T) {
+	ca := newTestCA(t)
+	t.Run("another serial", func(t *testing.T) {
+		f, s := writeFault(t, "")
+		data, _ := ca.issue(t, time.Hour, 0x60)
+		data["serial_number"] = "aa:bb" // a live certificate of someone else's
+		f.on("POST pki-int/issue/web", body(dataBody(t, data, "")))
+		var revoked []string
+		f.on("POST pki-int/revoke", func(w http.ResponseWriter, r *http.Request) {
+			revoked = append(revoked, fmt.Sprint(sent(t, r)["serial_number"]))
+		})
+		if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err == nil {
+			t.Fatal("an answer naming another serial was used")
+		}
+		if !slices.Equal(revoked, []string{"60"}) {
+			t.Fatalf("revoked %v; want the certificate's own serial alone", revoked)
+		}
+	})
+	t.Run("text around a certificate", func(t *testing.T) {
+		f, s := writeFault(t, "")
+		data, _ := ca.issue(t, time.Hour, 0x61)
+		data["certificate"] = "an unmasked note\n" + data["certificate"].(string)
+		f.on("POST pki-int/issue/web", body(dataBody(t, data, "")))
+		f.on("POST pki-int/revoke", status(204))
+		if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err == nil {
+			t.Fatal("a certificate with text before it was used")
+		}
+	})
+	t.Run("a chain that is not certificates", func(t *testing.T) {
+		f, s := writeFault(t, "")
+		data, _ := ca.issue(t, time.Hour, 0x62)
+		data["ca_chain"] = []string{"not a certificate"}
+		f.on("POST pki-int/issue/web", body(dataBody(t, data, "")))
+		f.on("POST pki-int/revoke", status(204))
+		if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err == nil {
+			t.Fatal("a chain that is not certificates was handed over plain")
+		}
+	})
+	t.Run("a lease of another path", func(t *testing.T) {
+		f, s := writeFault(t, "")
+		f.on("POST k8s-prod/creds/ci", body(`{"lease_id":"auth/token/create/xyz","lease_duration":600,"renewable":true,"data":{"service_account_token":"t","service_account_name":"n","service_account_namespace":"ns"}}`))
+		f.on("PUT sys/leases/revoke", status(204))
+		if _, err := s.Credential(context.Background(), writeRef(t, s, "k8s-prod/creds/ci", nil)); err == nil {
+			t.Fatal("a lease of another path was used")
+		}
+		if n := f.count("PUT sys/leases/revoke"); n != 0 {
+			t.Fatalf("revoked a lease of another path %d times", n)
+		}
+	})
+}

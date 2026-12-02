@@ -205,24 +205,26 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 	if a.Data.Kind() != '{' || json.Unmarshal(a.Data, &data) != nil {
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
-	serial := strings.TrimSpace(data.Serial)
 	cert, err := certificateOf(data.Certificate)
-	if serial == "" && err == nil {
-		serial = serialOf(cert)
-	}
-	if err != nil || data.Serial == "" {
-		if serial != "" {
-			s.revokeSerial(ctx, d, serial, "its answer was malformed")
-		} else {
-			// Vault may have issued a certificate nobody can name: a short
-			// role ttl is what bounds it.
-			s.unrevoked(kindPKI)
-			slog.Error("vault answered an issue with no certificate or serial that can be read; whatever it issued is not revoked", "provider", s.p.name, "mount", d.mount, "role", d.role)
-		}
+	if err != nil {
+		// Nothing Vault said can be trusted to name what it issued, so
+		// nothing is revoked by it: a short role ttl is what bounds it.
+		s.unrevoked(kindPKI)
+		slog.Error("vault answered an issue with no certificate that can be read; whatever it issued is not revoked", "provider", s.p.name, "mount", d.mount, "role", d.role)
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
-	if !keyOf(data.PrivateKey, cert) {
-		s.revokeSerial(ctx, d, serial, "its key was not its certificate's")
+	// Only the certificate's own serial is ever revoked or handed over: the
+	// answer's is checked against it, never used in its place.
+	serial := serialOf(cert)
+	if data.Serial != "" && !sameSerial(data.Serial, serial) {
+		s.revokeSerial(ctx, d, serial, "its answer named another serial")
+		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
+	}
+	key, keyOK := keyOf(data.PrivateKey, cert)
+	chain, chainOK := certificatesOf(data.CAChain)
+	issuing, issuingOK := certificatesOf(nonEmpty(data.IssuingCA))
+	if !keyOK || !chainOK || !issuingOK {
+		s.revokeSerial(ctx, d, serial, "its key or its CA was not one")
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
 	life := cert.NotAfter.Sub(got)
@@ -234,21 +236,19 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 		s.revokeSerial(ctx, d, serial, "it is too short to be used")
 		return provider.Bundle{}, shortLived(d, life)
 	}
-	key := pemText(data.PrivateKey)
-	chain := ""
-	for _, c := range data.CAChain {
-		chain += pemText(c)
-	}
+	// What is handed over is written again from what was parsed, so nothing
+	// Vault put around a PEM block reaches a file that is not masked.
+	leaf := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
 	files := map[string][]byte{
 		"private_key.pem": []byte(key),
-		"certificate.pem": []byte(pemText(data.Certificate)),
-		"bundle.pem":      []byte(key + pemText(data.Certificate) + chain),
+		"certificate.pem": []byte(leaf),
+		"bundle.pem":      []byte(key + leaf + chain),
 		"serial_number":   []byte(serial + "\n"),
 		wholeFile:         slices.Clone(a.Data),
 	}
 	plain := map[string]bool{"certificate.pem": true, "serial_number": true}
-	if data.IssuingCA != "" {
-		files["issuing_ca.pem"], plain["issuing_ca.pem"] = []byte(pemText(data.IssuingCA)), true
+	if issuing != "" {
+		files["issuing_ca.pem"], plain["issuing_ca.pem"] = []byte(issuing), true
 	}
 	if chain != "" {
 		files["ca_chain.pem"], plain["ca_chain.pem"] = []byte(chain), true
@@ -272,35 +272,65 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 		Lifetime: min(life, provider.MaxLifetime), Handle: pkiHandle{}}, nil
 }
 
-// pemText is a PEM value as a file holds it: ending in one newline.
-func pemText(v string) string { return strings.TrimSpace(v) + "\n" }
-
 // certificateOf is the one certificate a PEM value holds.
 func certificateOf(v string) (*x509.Certificate, error) {
-	block, rest := pem.Decode([]byte(strings.TrimSpace(v)))
-	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 {
+	v = strings.TrimSpace(v)
+	block, rest := pem.Decode([]byte(v))
+	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 || !strings.HasPrefix(v, "-----BEGIN ") {
 		return nil, fmt.Errorf("not one PEM certificate")
 	}
 	return x509.ParseCertificate(block.Bytes)
 }
 
-// keyOf reports whether v is one PKCS #8 private key, the one whose public
-// half cert certifies.
-func keyOf(v string, cert *x509.Certificate) bool {
-	block, rest := pem.Decode([]byte(strings.TrimSpace(v)))
-	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
-		return false
+// keyOf is v written again as one PKCS #8 private key, ok when it is one and
+// its public half is the one cert certifies.
+func keyOf(v string, cert *x509.Certificate) (string, bool) {
+	v = strings.TrimSpace(v)
+	block, rest := pem.Decode([]byte(v))
+	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 || !strings.HasPrefix(v, "-----BEGIN ") {
+		return "", false
 	}
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
-		return false
+		return "", false
 	}
 	signer, ok := key.(crypto.Signer)
 	if !ok {
-		return false // an X25519 key, say: no certificate Vault issues is of one
+		return "", false // an X25519 key, say: no certificate Vault issues is of one
 	}
 	pub, ok := signer.Public().(interface{ Equal(crypto.PublicKey) bool })
-	return ok && pub.Equal(cert.PublicKey)
+	if !ok || !pub.Equal(cert.PublicKey) {
+		return "", false
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: block.Bytes})), true
+}
+
+// certificatesOf is each value, one PEM certificate, written again and
+// joined; ok is false when one is not.
+func certificatesOf(values []string) (string, bool) {
+	var out strings.Builder
+	for _, v := range values {
+		cert, err := certificateOf(v)
+		if err != nil {
+			return "", false
+		}
+		out.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
+	}
+	return out.String(), true
+}
+
+func nonEmpty(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return []string{v}
+}
+
+// sameSerial reports whether a serial Vault wrote is serial, in either case,
+// with or without its colons.
+func sameSerial(written, serial string) bool {
+	norm := func(v string) string { return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(v), ":", "")) }
+	return len(written) <= 256 && norm(written) == norm(serial)
 }
 
 type revokeRequest struct {
@@ -401,21 +431,22 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 	cert, ok := key.(*ssh.Certificate)
 	if err != nil || !ok || len(bytes.TrimSpace(rest)) != 0 || !bytes.Equal(cert.Key.Marshal(), sshPub.Marshal()) {
 		if data.SignedKey != "" || data.Serial != "" {
-			// Vault may have signed something that cannot be revoked.
+			// Vault may have signed something that cannot be revoked. Its
+			// serial is not one this Orker can read, so none is logged.
 			s.unrevoked(kindSSH)
-			slog.Error("vault answered a sign with a certificate that cannot be used; vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "role", d.role, "serial", data.Serial)
+			slog.Error("vault answered a sign with a certificate that cannot be used; vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "role", d.role)
 		}
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
 	if cert.ValidBefore == ssh.CertTimeInfinity || cert.ValidBefore > 1<<62 {
 		s.unrevoked(kindSSH)
-		slog.Error("vault signed an ssh certificate that never expires; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
+		slog.Error("vault signed an ssh certificate that never expires; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", sshSerial(cert))
 		return provider.Bundle{}, failed(provider.Refused, opIssue, "issue-never-expires-role-"+d.role, nil)
 	}
 	life := time.Unix(int64(cert.ValidBefore), 0).Sub(got)
 	if s.tooLong(life) {
 		s.unrevoked(kindSSH)
-		slog.Error("vault signed an ssh certificate that outlives max_issue_ttl; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
+		slog.Error("vault signed an ssh certificate that outlives max_issue_ttl; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", sshSerial(cert))
 		return provider.Bundle{}, s.lifeOver(d, life)
 	}
 	if life < provider.MinBundleLifetime {
@@ -426,7 +457,7 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 		Files: map[string][]byte{
 			sshKeyFile:  private,
 			sshPubFile:  authorized,
-			sshCertFile: []byte(strings.TrimSpace(data.SignedKey) + "\n"),
+			sshCertFile: ssh.MarshalAuthorizedKey(cert),
 			wholeFile:   slices.Clone(a.Data),
 		},
 		Plain:    map[string]bool{sshPubFile: true, sshCertFile: true},
@@ -465,6 +496,13 @@ func (s *session) kubernetesCreds(ctx context.Context, d detail, in map[string]s
 	if a.LeaseID == "" || !ok {
 		slog.Error("vault issued a kubernetes token with no lease; it is not used, and is Vault's to end", "provider", s.p.name, "mount", d.mount, "role", d.role)
 		return provider.Bundle{}, failed(provider.Invalid, opIssue, "no-lease", nil)
+	}
+	if !leaseOf(a.LeaseID, d) {
+		// A lease of another path is never revoked or renewed by this
+		// session: it could be anyone's.
+		s.unrevoked(kindKubernetes)
+		slog.Error("vault issued a kubernetes token under a lease of another path; it is not used, and ends with the attempt's login", "provider", s.p.name, "mount", d.mount, "role", d.role)
+		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
 	if s.tooLong(life) {
 		s.revokeLease(ctx, d, a.LeaseID, "it outlives max_issue_ttl")
@@ -531,3 +569,14 @@ func (s *session) revokeLease(ctx context.Context, d detail, id, why string) {
 		slog.Error("a vault lease could not be revoked; it ends with the attempt's login, or revoke it by its lease id", "provider", s.p.name, "why", why, "mount", d.mount, "lease_id", id, "error", err)
 	}
 }
+
+// leaseOf reports whether id is a lease of the path d was written at, as
+// Vault names one: <mount>/creds/<role>/<id>, of the locator's characters.
+func leaseOf(id string, d detail) bool {
+	rest, ok := strings.CutPrefix(id, d.path+"/")
+	return ok && rest != "" && len(id) <= 512 && !strings.Contains(rest, "/") && provider.ValidLocator(id) == nil
+}
+
+// sshSerial is an SSH certificate's serial as Vault writes it: 16
+// hexadecimal digits.
+func sshSerial(cert *ssh.Certificate) string { return fmt.Sprintf("%016x", cert.Serial) }
