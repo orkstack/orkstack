@@ -511,6 +511,15 @@ func renderVerifyReport(r *evidence.Report) string {
 		}
 		row(label, gap.Sentence(), "")
 	}
+	// A stated loss is a notice too: the run's record says what of it was
+	// lost before it was archived, in the engine's own words.
+	for i, loss := range r.RecordLosses {
+		label := ""
+		if i == 0 {
+			label = "record losses"
+		}
+		row(label, loss, "")
+	}
 	tokens := reasonTokens(r)
 	for i, token := range tokens {
 		label := ""

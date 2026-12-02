@@ -168,7 +168,7 @@ that exported a bundle verifies it, so keep that release for bundles an engine
 before 0.4.0 exported (versions 1 and 2). A change an older reader could misread
 bumps the version.
 
-Version 3 may carry `event_gaps`, the `withheld` state, `endings`,
+Version 3 may carry `event_gaps`, `record_losses`, the `withheld` state, `endings`,
 `orkflow_namespace`, an artifact's `source_*` keys, and the record members
 below with their `missing` state, `record_state`, `resume_scope` and the
 `missing` count.
@@ -224,6 +224,20 @@ it was archived", or "never published".
 Every member is exactly what it would be without one — `run.jsonl` is still the
 archive body verbatim, gap lines included, and still `present` — so the
 bundle is exactly what the archive holds.
+
+A run whose record states that part of it was lost before it was archived (the
+record of its tasks, or the plan it started with, so its ending names no task)
+says so in its error in `run.jsonl`, and the bundle names each such loss in one
+more key, in the engine's own sentence:
+
+```json
+  "record_losses": [
+    "the plan this run started with can no longer be read from its history, so its ending names no task"
+  ]
+```
+
+`orkctl run evidence verify` prints each under `record losses`: a notice, like
+a gap, never a failure.
 
 ### A resumed run
 

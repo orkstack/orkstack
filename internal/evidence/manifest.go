@@ -185,6 +185,11 @@ type Manifest struct {
 	// object storage before the run was archived, or never published. The
 	// archive body (run.jsonl) records the same ranges as gap lines.
 	EventGaps []EventGap `json:"event_gaps,omitempty"`
+	// RecordLosses is set only when the run's record states that part of it
+	// was lost before it was archived (its tasks' record, or the plan it
+	// started with), each in the engine's own sentence, which the run's error
+	// in run.jsonl carries too.
+	RecordLosses []string `json:"record_losses,omitempty"`
 	// Endings is set only for a run that was resumed: each of its endings, the
 	// first first and the one this bundle is of last.
 	Endings []Ending `json:"endings,omitempty"`
@@ -371,6 +376,11 @@ func ParseManifest(document []byte) (*Manifest, error) {
 	for _, gap := range manifest.EventGaps {
 		if gap.First < 1 || gap.Last < gap.First {
 			return nil, fmt.Errorf("evidence: MANIFEST.json event gap %d–%d is not a range", gap.First, gap.Last)
+		}
+	}
+	for _, loss := range manifest.RecordLosses {
+		if strings.TrimSpace(loss) == "" {
+			return nil, fmt.Errorf("evidence: MANIFEST.json states an empty record loss")
 		}
 	}
 	return &manifest, nil

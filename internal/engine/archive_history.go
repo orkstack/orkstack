@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.temporal.io/api/workflowservice/v1"
@@ -37,6 +38,25 @@ const (
 		"earlier ending, so its tasks are not shown"
 	recordNeverSentence = "no record of this run's tasks was ever written to object storage, so its tasks are not shown"
 )
+
+// recordLossSentences are every sentence a run's record states a loss with,
+// in the order a reader states them.
+var recordLossSentences = []string{recordLostSentence, recordStaleSentence, recordSetAsideSentence,
+	recordNeverSentence, planLostSentence, planUnreadSentence}
+
+// RecordLossesOf is every loss the run's record states: the engine's own
+// sentences its error carries, in recordLossSentences' order. An evidence
+// bundle states them beside its event gaps.
+func RecordLossesOf(run *orkstackv1.Run) []string {
+	said := run.GetError().GetMessage() + "\n" + run.GetError().GetDetails()
+	var losses []string
+	for _, sentence := range recordLossSentences {
+		if strings.Contains(said, sentence) {
+			losses = append(losses, sentence)
+		}
+	}
+	return losses
+}
 
 // EachFinishedRun hands visit every run the cluster holds that finished before
 // closedBefore, page by page, until visit fails or the index ends. It lists a

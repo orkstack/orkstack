@@ -90,3 +90,24 @@ func TestEventGapSentence_NamesTheCause(t *testing.T) {
 		}
 	}
 }
+
+// TestVerify_ReportsRecordLossesAsANotice: a bundle whose run's record says
+// part of it was lost (its plan, its tasks' record) reports each such
+// sentence as a stated loss: a notice, like a gap, never silently passed.
+func TestVerify_ReportsRecordLossesAsANotice(t *testing.T) {
+	f := newFixture()
+	lost := "the plan this run started with can no longer be read from its history, so its ending names no task"
+	f.manifest.RecordLosses = []string{lost}
+	report, err := Verify(bytes.NewReader(writeFixture(t, f)))
+	must.OKf(t, err, "Verify")
+	if !report.OK() {
+		t.Fatalf("a bundle stating a loss failed verification: %+v", report.Failures)
+	}
+	if len(report.RecordLosses) != 1 || report.RecordLosses[0] != lost {
+		t.Fatalf("report losses = %q, want %q", report.RecordLosses, lost)
+	}
+	f.manifest.RecordLosses = []string{""}
+	if _, err := Verify(bytes.NewReader(writeFixture(t, f))); err == nil {
+		t.Fatal("a manifest stating an empty loss was read")
+	}
+}

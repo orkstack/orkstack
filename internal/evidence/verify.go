@@ -60,6 +60,9 @@ type Report struct {
 	// published — as the manifest names them. A notice, never a failure: the
 	// bundle is exactly what the archive holds.
 	EventGaps []EventGap `json:"event_gaps,omitempty"`
+	// RecordLosses are the losses the run's record states, as the manifest
+	// names them: a notice, never a failure, and never a silent pass.
+	RecordLosses []string `json:"record_losses,omitempty"`
 }
 
 // OK reports whether the bundle matched its manifest in every respect.
@@ -107,6 +110,7 @@ func Verify(r io.Reader) (*Report, error) {
 	}
 	report.Manifest = manifest
 	report.EventGaps = manifest.EventGaps
+	report.RecordLosses = manifest.RecordLosses
 
 	type slot struct {
 		index  int

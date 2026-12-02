@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -490,5 +491,27 @@ func TestSynthesizedTerminalEvent_StopsItemsAndKeepsNoTime(t *testing.T) {
 	}
 	if run.GetFinishedAt() != nil || event.GetTimestamp() != nil {
 		t.Errorf("a close with no time ended at %v / %v", run.GetFinishedAt(), event.GetTimestamp())
+	}
+}
+
+// TestRecordLossesOf: the losses a run's record states are exactly the
+// engine's own sentences its error carries, in one order, and nothing a
+// task's own words might hold.
+func TestRecordLossesOf(t *testing.T) {
+	for name, tc := range map[string]struct {
+		run  *orkstackv1.Run
+		want []string
+	}{
+		"none":     {run: &orkstackv1.Run{Error: &orkstackv1.Error{Code: "RUN_FAILED", Details: `task "a"`}}},
+		"no error": {run: &orkstackv1.Run{}},
+		"its plan": {run: &orkstackv1.Run{Error: &orkstackv1.Error{Details: `task "a"; ` + planLostSentence}}, want: []string{planLostSentence}},
+		"plan and tasks": {run: &orkstackv1.Run{Error: &orkstackv1.Error{Code: RunRecordIncompleteCode,
+			Message: recordStaleSentence, Details: planUnreadSentence}}, want: []string{recordStaleSentence, planUnreadSentence}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := RecordLossesOf(tc.run); !slices.Equal(got, tc.want) {
+				t.Fatalf("RecordLossesOf = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
