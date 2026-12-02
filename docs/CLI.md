@@ -2808,6 +2808,11 @@ declaring one admits tasks within, and RESERVED what stands reserved against
 it, pinned members included and each outstanding poll counted at the per-task
 cap, so an idle Orker shows its pollers' share; both are - for an Orker that
 declares none.
+CREDENTIAL is what the Orker reported of its own credential: kubernetes or
+spiffe when an attestor's token, none when not attested, unknown for an Orker
+from before Orker attestation or one that could not be asked; PRINCIPAL is the
+principal it reported. Both are the Orker's own report, never a decision:
+--filter attestor!=kubernetes keeps every Orker that could not be asked.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES
