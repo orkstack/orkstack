@@ -979,9 +979,15 @@ its own writes (`internal/api/audit.go`). A record is written once to
 
 ## Transport, listeners and configuration
 
-- **The API listener is plain HTTP.** The engine serves HTTP/1.1 and unencrypted
-  HTTP/2 (h2c) on one address (`internal/api/server.go`, `NewServer`). It has no
-  TLS listener.
+- **The API listener is plain HTTP unless it is given a certificate.** By
+  default the engine serves HTTP/1.1 and unencrypted HTTP/2 (h2c) on one
+  address (`internal/api/server.go`, `NewServerWith`), for a gateway in front
+  to terminate TLS. With `engine.tls.cert_file` and `engine.tls.key_file` it
+  serves HTTP/1.1 and HTTP/2 over TLS on that address and no plaintext, and
+  with `engine.tls.client_ca_file` it requests a client certificate, never
+  requiring one, and fails the handshake of one that does not verify
+  (`internal/api/listener_tls.go`; DEPLOY.md, "The API listener's TLS").
+  The admin listener stays plaintext and loopback by default.
 - **The web UI shares the API's origin.** The engine serves the UI's static
   build at `/` on that same listener (`internal/webui`), so the browser's
   Connect calls and its run and task-log sockets are same-origin. That is where

@@ -133,6 +133,7 @@ func checkSearchAttributesWith(ctx context.Context, svc searchAttributeRegistrar
 		} else if got != want {
 			return answers, requiredAttributeError(namespace, SearchAttrOrkflowPayloadEngineKey, want, "the cluster has it as "+got.String())
 		}
+		answers.PayloadEngineKey = true
 	}
 	for _, group := range runIndexGroups {
 		usable := true

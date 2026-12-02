@@ -40,8 +40,11 @@ func TestCheckSearchAttributes_PayloadEngineKeyRequiredWhenEncrypting(t *testing
 func TestCheckSearchAttributes_PayloadEngineKeyPresentOrNotNeeded(t *testing.T) {
 	attrs := allRunAttributes()
 	attrs[SearchAttrOrkflowPayloadEngineKey] = enumspb.INDEXED_VALUE_TYPE_KEYWORD
-	_, err := checkSearchAttributesWith(context.Background(), &fakeOperator{custom: attrs}, "ork-main", slog.New(slog.DiscardHandler), IndexOptions{PayloadEncryption: true})
+	answers, err := checkSearchAttributesWith(context.Background(), &fakeOperator{custom: attrs}, "ork-main", slog.New(slog.DiscardHandler), IndexOptions{PayloadEncryption: true})
 	must.OKf(t, err, "present")
+	if !answers.PayloadEngineKey {
+		t.Fatal("present, but the answer says the payload key attribute is not")
+	}
 
 	var logs bytes.Buffer
 	_, err = checkSearchAttributesWith(context.Background(), &fakeOperator{custom: allRunAttributes()}, "ork-main", slog.New(slog.NewTextHandler(&logs, nil)), IndexOptions{})

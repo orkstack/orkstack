@@ -26,6 +26,10 @@ const (
 // Kubernetes token (docs/AUTHENTICATION.md, "From orkctl").
 const tokenFileEnvVar = "ORK_TOKEN_FILE"
 
+// caFileEnvVar is --ca-file's default. Unlike the flag, it applies only to an
+// https server: an http one ignores it rather than refusing.
+const caFileEnvVar = "ORK_CA_FILE"
+
 // cliCredentials are how orkctl authenticates and which roots it trusts.
 type cliCredentials struct {
 	tokenFile  string
@@ -54,6 +58,9 @@ func (g *globalFlags) resolveCredentials() error {
 	if c.tokenFile != "" && !strings.HasPrefix(g.server, "https://") && !loopbackServer(g.server) {
 		return fmt.Errorf("a token file is presented only to an https:// server or a loopback http one: "+
 			"%s would carry the token in the clear", g.server)
+	}
+	if c.caFile == "" && strings.HasPrefix(g.server, "https://") {
+		c.caFile = os.Getenv(caFileEnvVar)
 	}
 	if (c.clientCert == "") != (c.clientKey == "") {
 		return errors.New("--client-cert and --client-key are given together")

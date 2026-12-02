@@ -3952,6 +3952,7 @@ boot.
 | `OrkflowOriginRootRunId` | Keyword | filtering runs by `origin.root_run_id` (everything below a root) | a list filtered by root walks every run instead, and fails rather than answer short when it cannot finish | `run_root_index` |
 | `OrkflowRunPaused` | Keyword | showing a paused run as `PAUSED` in lists, the `PAUSED` status filter, and the paused-runs count (`ork.runs.paused`) | a paused run lists as `RUNNING`, a list filtered on `PAUSED` is refused, and paused runs are not counted; once runs have written it, removing it stops them (below) | `run_paused_index` |
 | `OrkflowResultsRecorded` | Keyword | `true` on a run whose results are recorded by the engine (one that holds a task identity, or belongs to a run tree in which one does), stamped at its start: the `results_recorded` run filter and `orkctl run records --not-applied` | the engine warns at boot, naming it, and starts; its runs carry no mark, and the filter and the command are refused by name | `results_recorded_index` |
+| `OrkflowPayloadEngineKey` | Keyword | the id of the engines' payload key a sealed run's or schedule's own key is wrapped under, stamped at its start: the open runs under one key file are counted by it before the file is retired | **required while payload encryption is on**: registered at boot with the others, and the engine refuses to start without it, naming it, its type and the command that creates it. Unused otherwise | `payload_engine_key_index` |
 | `OrkflowGatePhase` | Keyword | a concurrency gate's phase, `active` or `lingering`, so the cluster counts a namespace's active limit keys | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowRunQueued` | Keyword | `true` on a run waiting for a concurrency slot | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowConcurrencyHeld` | KeywordList | the gate ids a run holds, by which a rebuilding gate lists the open runs | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
@@ -3986,6 +3987,7 @@ temporal operator search-attribute create --namespace ork-main --name OrkflowOri
 temporal operator search-attribute create --namespace ork-main --name OrkflowOriginRootRunId --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowRunPaused --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowResultsRecorded --type Keyword
+temporal operator search-attribute create --namespace ork-main --name OrkflowPayloadEngineKey --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowGatePhase --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowRunQueued --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowConcurrencyHeld --type KeywordList
@@ -4009,6 +4011,7 @@ tcld namespace search-attributes add --namespace ork-main.acct1 \
   --search-attribute OrkflowOriginRootRunId=Keyword \
   --search-attribute OrkflowRunPaused=Keyword \
   --search-attribute OrkflowResultsRecorded=Keyword \
+  --search-attribute OrkflowPayloadEngineKey=Keyword \
   --search-attribute OrkflowGatePhase=Keyword \
   --search-attribute OrkflowRunQueued=Keyword \
   --search-attribute OrkflowConcurrencyHeld=KeywordList \
@@ -4028,8 +4031,9 @@ counts your own attributes in the same namespace against them:
 | Temporal Cloud | 40 | 5 |
 | Elasticsearch | no Temporal limit | no Temporal limit |
 
-OrkStack uses eight Keyword and two KeywordList attributes, so a SQL-backed
-namespace has two Keyword and one KeywordList left for your own. On Elasticsearch an attribute is shared by every
+OrkStack uses eight Keyword and two KeywordList attributes, nine Keyword
+with payload encryption on, so a SQL-backed namespace has two Keyword (one
+with payload encryption) and one KeywordList left for your own. On Elasticsearch an attribute is shared by every
 namespace of the cluster. Temporal Cloud does not support removing a custom
 attribute (its docs send you to Temporal Support), so one added there
 stays.
@@ -4046,7 +4050,9 @@ On a cluster another team runs, the engine's Temporal credential need not be
 an admin's. Three things then need a cluster admin, once, before the first
 engine boots: the namespace, its retention, and the search attributes above.
 With those in place every `ork` and `orker` boots on a credential that
-needs no admin access (below says exactly what it needs).
+needs no admin access (below says exactly what it needs). Set
+`temporal.manage_namespace: false` there too, so neither binary asks the
+cluster to change them at all ("A cluster OrkStack does not administer").
 
 **What the cluster admin creates.** The retention is the namespace's
 retention TTL, and it decides OrkStack's maximum run retention: an engine
@@ -4072,6 +4078,7 @@ tcld namespace create --namespace ork-main --region <region> --retention-days 4 
   --search-attribute OrkflowOriginRootRunId=Keyword \
   --search-attribute OrkflowRunPaused=Keyword \
   --search-attribute OrkflowResultsRecorded=Keyword \
+  --search-attribute OrkflowPayloadEngineKey=Keyword \
   --search-attribute OrkflowGatePhase=Keyword \
   --search-attribute OrkflowRunQueued=Keyword \
   --search-attribute OrkflowConcurrencyHeld=KeywordList \
@@ -4184,6 +4191,88 @@ at error.
 On an Orker, every file these settings name is one of its own paths, which
 no secret floor admits as a task's secret (§5, "Secrets on a shared pool").
 `orkctl` never dials Temporal and needs none of this.
+
+### A cluster OrkStack does not administer
+
+By default each binary creates the Temporal namespace at boot, the engine
+registers the search attributes above, and the engine sets the namespace's
+retention from the maximum run retention. A managed cluster (Temporal Cloud,
+or one another team runs) administers namespaces through its own control
+plane. There, set `temporal.manage_namespace: false` on every `ork` and
+`orker`: neither then makes any of those calls, and each checks instead.
+
+- **The namespace.** Each binary describes it at boot and refuses to start
+  when the cluster does not have it, naming it and the command that creates
+  it.
+- **The search attributes.** The engine reads which the namespace has. Each
+  one missing, or of another type, is logged at warn with its name, its type,
+  what goes without it and the command that creates it; the engine starts,
+  and only the feature that attribute serves falls back, as the table above
+  says. `OrkflowPayloadEngineKey` (Keyword) is the exception: while payload
+  encryption is on, the engine refuses to start without it, managed or not,
+  because the open runs under one engine key are counted by it before that
+  key's file may be retired.
+- **The retention.** The engine never sets it. It needs the cluster to keep a
+  finished run at least as long as the larger of the maximum run retention
+  and an idempotency key's life, plus `engine.cleanup.retention_buffer`: the
+  retention the engine would otherwise set itself. Shorter, the engine
+  refuses to start, saying the retention it found and the one it needs. A
+  first boot takes the retention it finds less the buffer as the maximum.
+  `orkctl admin retention set` refuses (`failed_precondition`, with the same
+  two numbers) a maximum the cluster's retention could not hold; lowering it
+  is always allowed.
+- **The interval.** The cluster's retention can be lowered at any time by
+  whoever administers it, and a run the cluster deletes before OrkStack
+  retires it is lost. So the archive sweep reads the retention again on
+  every pass (below), and the engine refuses to start when
+  `engine.cleanup.interval` is longer than `engine.cleanup.retention_buffer`,
+  since a lowered retention could otherwise delete a run between two checks.
+
+The two refusals that name the cluster's retention, at boot and from
+`orkctl admin retention set`, are the only places OrkStack names it to a
+client: an operator has to act on it there.
+
+**The check on every pass.** Managed or not, each pass of the archive sweep
+compares the cluster's retention with what the maximum run retention needs.
+
+| Outcome | What happens |
+|---|---|
+| `confirmed` | nothing more |
+| `short` | logged at error with both numbers, the finished runs at risk and when the first of them is deleted; `orkctl admin retention get` and the Admin page's Maximum run retention say so until it clears |
+| `failed` | the retention or the stored maximum could not be read: counted, never read as a pass. After three in a row it is logged at error, and the Admin page says since when the cluster's retention has not been confirmed |
+
+| Metric | Labels | What it counts |
+|---|---|---|
+| `ork.temporal.retention_check` | `outcome` | each pass's check: `confirmed`, `short` or `failed` |
+| `ork.temporal.retention_short` | | seconds the cluster's retention is short of what is needed at the last check; 0 when it is not |
+
+### The API listener's TLS
+
+The API listener serves plaintext HTTP/1.1 and HTTP/2 by default, for a
+gateway in front to terminate TLS. Without one, the engine serves TLS
+itself:
+
+| Setting | What it does |
+|---|---|
+| `engine.tls.cert_file`, `engine.tls.key_file` | the server certificate chain and its key; set both or neither. The port then serves HTTP/1.1 and HTTP/2 over TLS (ALPN) and no plaintext |
+| `engine.tls.client_ca_file` | PEM roots a client certificate must chain to. The listener requests one and does not require one, since a browser has none and signs in; a certificate that is presented and does not verify fails the handshake |
+
+The rules are those of "Temporal over TLS": every file must be a regular
+file of at most 1 MiB that reads and parses, the key must match its
+certificate, a client CA needs a certificate, a refusal names the setting
+and never a file's content, and the minimum is TLS 1.2. Files are re-read
+on change and once a minute, as there, and counted on the same metrics,
+`ork.file` being `engine.tls.cert_file` or `engine.tls.client_ca_file`. A
+changed client CA takes effect at the next handshake. Health checks stay on
+the admin listener, which does not serve TLS.
+
+`orkctl` reaches an engine serving TLS with an `https://` server, verified
+against the system's roots or `--ca-file` (`ORK_CA_FILE`), and presents a
+certificate with `--client-cert` and `--client-key`. It offers its
+certificate only when the engine names that certificate's issuer, as any
+Go client does: one of another CA is not sent at all. An Orker reaches it
+with `orker.engine.ca_file` and, for mutual TLS, `orker.engine.auth.cert_file`
+and `orker.engine.auth.key_file`.
 
 ### The processes themselves
 
@@ -7742,6 +7831,8 @@ carry no namespace and go to the default sink.
 | `ork.cleanup.passes`, `ork.cleanup.pass.duration` | `outcome` | engine, each pass: `completed` (it reached the end of the index), `drain` (it stopped at a full batch and the next pass continues at once) or `failed` (the walk itself failed: the policy, the namespace list, the index list) |
 | `ork.cleanup.errors` | `ork.cleanup.step` | engine, each failure, by the step that failed: `policy`, `namespaces`, `backstop`, `list`, `state`, `lookup`, `archive_check`, `retire`, `delete`, `mark` |
 | `ork.retention.backstop.refused` | `outcome` | engine, each time the cluster refuses the engine the right to set its namespace's retention, at boot or in a cleanup pass: `covered` (the retention it keeps is at least the backstop) or `short` (it is less; the boot refuses) |
+| `ork.temporal.retention_check` | `outcome` | engine, each archive sweep pass: whether the cluster's retention holds what the maximum run retention needs: `confirmed`, `short` or `failed` (it could not be read; never a pass) ("A cluster OrkStack does not administer") |
+| `ork.temporal.retention_short` | — | engine, each archive sweep pass that checked: seconds the cluster's retention is short of what is needed, 0 when it is not. **Alert above 0** |
 | `ork.cleanup.last_pass` | — | engine: unix time of the last complete walk whose every run could be read. **Alert** when cleanup is enabled and it is older than three intervals |
 | `ork.cleanup.retention_lag` | `ork.namespace` | engine, from the last walk that could tell: how far past its own due time the most overdue run the walk left unretired is, 0 when none is. Twin: `ork.deployment.cleanup.retention_lag`, the deployment maximum |
 

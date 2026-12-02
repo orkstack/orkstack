@@ -1368,6 +1368,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		"run_root_index", index.Root,
 		"run_paused_index", index.Paused,
 		"results_recorded_index", index.ResultsRecorded,
+		"payload_engine_key_index", index.PayloadEngineKey,
 		"concurrency_index", index.Limits())
 
 	// Every read is answered by Temporal and the archive (AGENTS.md §7), so

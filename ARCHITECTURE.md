@@ -50,7 +50,7 @@ user-facing `pool`; Temporal task-queue translation stays internal
 ### API (`internal/api`, served by `cmd/ork`)
 
 Connect services (Orkflow, Run, Namespace, Activity, System, Webhook,
-Trigger, Schedule, Stats, Cache, Automation, Audit) on one h2c port, plus
+Trigger, Schedule, Stats, Cache, Automation, Audit) on one port (h2c, or HTTP/1.1 and HTTP/2 over TLS with `engine.tls.*`), plus
 `/ws/runs/{id}` and the per-task log socket, and two plain-HTTP route families
 meant for callers outside the operator's boundary: trigger invoke
 (`POST /v1/triggers/{id}`) and the await callback door

@@ -105,10 +105,12 @@ else rotates (a CI job's GitHub or Kubernetes token) is sent as it is now. It
 is presented only to an `https://` server or a loopback `http://` one
 (`localhost`, or a loopback address; a name under `localhost` is not one),
 and refused for any other: it would cross the network in the clear.
-`--ca-file` sets the roots an `https://` server is verified against, in
-place of the system's, and `--client-cert` with `--client-key` presents a
-client certificate; a client certificate takes precedence over a token
-file. This release's engine authenticates bearer tokens, sign-ins, and
+`--ca-file` (`ORK_CA_FILE`, which an `http://` server ignores) sets the
+roots an `https://` server is verified against, in place of the system's,
+and `--client-cert` with `--client-key` presents a client certificate; a
+client certificate takes precedence over a token file. An engine serves
+`https://` itself with `engine.tls.*` (DEPLOY.md, "The API listener's
+TLS"). This release's engine authenticates bearer tokens, sign-ins, and
 service-account and break-glass assertions; it does not yet take a
 principal from a client certificate.
 

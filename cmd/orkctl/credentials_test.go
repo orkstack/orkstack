@@ -226,3 +226,36 @@ func TestCredentials_AServiceAccountSignsEachRequest(t *testing.T) {
 		t.Errorf("with a token file the bearer is %q; want the file's token", last)
 	}
 }
+
+// TestCredentials_ACAFileFromTheEnvironment: ORK_CA_FILE is --ca-file's
+// default. It is used for an https server, and, unlike the flag, an http
+// server ignores it: an operator who exports it for one engine is not refused
+// by another that serves plaintext on loopback.
+func TestCredentials_ACAFileFromTheEnvironment(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle(orkstackv1connect.NewSystemServiceHandler(&recordingEngine{}))
+	tlsServer := httptest.NewTLSServer(mux)
+	t.Cleanup(tlsServer.Close)
+	plain := httptest.NewUnstartedServer(mux)
+	plain.Config.Protocols = new(http.Protocols)
+	plain.Config.Protocols.SetHTTP1(true)
+	plain.Config.Protocols.SetUnencryptedHTTP2(true)
+	plain.Start()
+	t.Cleanup(plain.Close)
+	t.Setenv(serverEnvVar, "")
+	t.Setenv(namespaceEnvVar, "")
+	t.Setenv(principalEnvVar, "")
+	t.Setenv(tokenFileEnvVar, "")
+	t.Setenv(configEnvVar, t.TempDir()+"/config.json")
+	caFile := writeFile(t, "server-ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw})))
+	t.Setenv(caFileEnvVar, caFile)
+
+	var out, errOut strings.Builder
+	if code := Execute([]string{"admin", "info", "--server", tlsServer.URL}, &out, &errOut); code != exitOK {
+		t.Fatalf("admin info with %s = %d: %s", caFileEnvVar, code, errOut.String())
+	}
+	errOut.Reset()
+	if code := Execute([]string{"admin", "info", "--server", plain.URL}, &out, &errOut); code != exitOK {
+		t.Fatalf("admin info over plaintext loopback with %s set = %d: %s", caFileEnvVar, code, errOut.String())
+	}
+}

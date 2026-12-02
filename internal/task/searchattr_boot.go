@@ -16,6 +16,10 @@ type IndexAnswers struct {
 	// limit's four attributes, and ResultsRecorded whether its results are
 	// recorded by the engine.
 	Namespace, Origin, Root, Paused, Concurrency, ResultsRecorded bool
+	// PayloadEngineKey is whether the cluster has the payload key attribute,
+	// asked only while payload encryption is on (IndexOptions), where it is
+	// required: false then never comes back with a nil error.
+	PayloadEngineKey bool
 }
 
 // IndexOptions say which features that need an index are on: the index
@@ -127,6 +131,7 @@ func EnsureSearchAttributes(ctx context.Context, temporalClient client.Client, n
 		if err := ensurePayloadEngineKeySearchAttribute(ctx, temporalClient.OperatorService(), namespace); err != nil {
 			return answers, err
 		}
+		answers.PayloadEngineKey = true
 	}
 	return answers, nil
 }
