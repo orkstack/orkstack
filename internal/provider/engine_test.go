@@ -542,6 +542,50 @@ func TestEngine_AWriteFaultPastTheHoldLimitDropsTheBundle(t *testing.T) {
 	}
 }
 
+// TestEngine_ADroppedBundleEqualToTheOneInUseUnmasksNothing is AGENTS.md
+// §11's credential dropped before a task could read it, equal to the one the
+// task is reading: a provider whose every answer holds the same values (a
+// static secret, re-read at each refresh) answers a refresh whose bundle is
+// dropped. Past the dropped bundle's expiry and grace, its values leave the
+// masker only as its own: the bundle in place holds the same value, so it is
+// still masked. The positive control is the value masked before, and the
+// dropped bundle having been dropped (a fault past the hold limit).
+func TestEngine_ADroppedBundleEqualToTheOneInUseUnmasksNothing(t *testing.T) {
+	r := newRig(t, 30*time.Minute, 0)
+	r.p.SetSameValues()
+	r.setup()
+	same := r.file("password")
+	if !r.masked(same) {
+		t.Fatal("the value in place is not masked")
+	}
+	var fault sync.Mutex
+	failing := true
+	provider.SetAfterWrite(r.engine, "db", func() error {
+		fault.Lock()
+		defer fault.Unlock()
+		if failing {
+			return errors.New("no space left on device")
+		}
+		return nil
+	})
+	r.tickFor(13*time.Minute + 20*time.Second)
+	if r.p.Issued() < 3 {
+		t.Fatalf("issued %d; past the hold limit the held bundle is dropped and the next try starts afresh", r.p.Issued())
+	}
+	fault.Lock()
+	failing = false
+	fault.Unlock()
+	r.tickFor(2 * time.Minute)
+	if got := r.file("password"); got != same {
+		t.Fatalf("the file holds %q; the provider answers %q every time", got, same)
+	}
+	r.tickFor(35 * time.Minute) // past the dropped bundle's expiry plus the grace
+	r.notStopped()
+	if r.file("password") != same || !r.masked(same) {
+		t.Fatalf("the value the task reads, %q, was unmasked when a dropped bundle equal to it expired", same)
+	}
+}
+
 // TestEngine_AMaskerThatWillNotTakeTheValuesStopsAskingForThatCredential:
 // the new files are not put in place, the provider is asked no more, and at
 // expiry a required credential stops the container, naming the cause.
