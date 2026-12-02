@@ -72,9 +72,10 @@ func TestIntegration_AScheduleReappliedGainsNoBinder(t *testing.T) {
 	}
 	schedule := func() *orkstackv1.Schedule {
 		t.Helper()
-		resp := &orkstackv1.Schedule{}
+		// orkctl prints the whole GetScheduleResponse.
+		resp := &orkstackv1.GetScheduleResponse{}
 		must.OK(t, api.UnmarshalJSON([]byte(s.cli("-n", "default", "schedule", "get", "nightly", "--json")), resp))
-		return resp
+		return resp.GetSchedule()
 	}
 	// binding is the schedule's binding record as the engine stored it:
 	// the API does not show a schedule's binder.
