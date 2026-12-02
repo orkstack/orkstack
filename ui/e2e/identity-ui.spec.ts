@@ -226,8 +226,7 @@ test.beforeAll(async () => {
 		const r = await call<{ orkers?: { orkerId: string }[] }>('ActivityService/ListOrkers', {});
 		return (r.orkers ?? []).some((o) => o.orkerId === ORKER_ID);
 	}, 120_000);
-	// The engine's keys come first, in its configured order, and it signs
-	// with the first it may: the second is ready, not signing.
+	// The engine's keys come first, in its configured order.
 	const keysNow = await call<{ keys?: { keyId: string; heldHere?: boolean }[] }>('IdentityService/ListSigningKeys', {});
 	keyB = (keysNow.keys ?? []).filter((k) => k.heldHere)[1]?.keyId ?? '';
 });
@@ -246,9 +245,8 @@ test('Identity → Issuer shows the issuer, its keys and a subject, and retires 
 	await expect(page.getByTestId('identity-issuer-url')).toHaveText(ISSUER);
 	await expect(page.getByTestId('identity-subject-format')).toHaveText('ork');
 	await expect(page.getByTestId('identity-subject-ork')).toContainText('ork:namespace:payments:orkflow:settle:task:upload');
-	await expect(page.getByTestId('identity-keys').locator('[data-stage="signing"]')).toHaveCount(1);
 	expect(keyB, 'a second key the engine holds').not.toBe('');
-	await expect(page.getByTestId(`identity-key-state-${keyB}`)).toHaveText('Ready');
+	await expect(page.getByTestId(`identity-key-state-${keyB}`)).toHaveText('Can sign');
 	await expect(page.getByTestId('identity-doc-jwks')).toBeVisible();
 	await shot(page, 'issuer.png');
 

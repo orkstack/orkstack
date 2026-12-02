@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { SigningKeySchema } from '../src/lib/gen/orkstack/v1/identity_pb';
-import { exampleSubjects, keyLife, keyLives, liveCheck, parseInstant, retireEffect } from '../src/lib/issuer';
+import { exampleSubjects, keyLife, liveCheck, parseInstant, retireEffect } from '../src/lib/issuer';
 
 const at = (iso: string) => timestampFromMs(Date.parse(iso));
 const key = (o: Parameters<typeof create<typeof SigningKeySchema>>[1] = {}) =>
@@ -12,7 +12,7 @@ test('keyLife names each stage of a key, compromise before retirement', () => {
 	expect(keyLife(key({ published: false })).stage).toBe('unpublished');
 	expect(keyLife(key({ heldHere: true, active: false, inactiveReason: 'published 3h ago; the activation delay is 24h' })).stage).toBe('waiting');
 	expect(keyLife(key({ heldHere: true, active: false, inactiveReason: 'x' })).detail).toBe('x');
-	expect(keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true })).stage).toBe('signing');
+	expect(keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true })).stage).toBe('ready');
 	expect(keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z') })).stage).toBe('verifying');
 	expect(keyLife(key({ retiredAt: at('2026-11-20T00:00:00Z'), retiredBy: 'user:dex:ana' })).stage).toBe('retired');
 	expect(keyLife(key({ retiredAt: at('2026-11-20T00:00:00Z'), compromisedFrom: at('2026-11-10T00:00:00Z') })).stage).toBe('compromised');
@@ -20,17 +20,6 @@ test('keyLife names each stage of a key, compromise before retirement', () => {
 	const unheld = keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), unheld: true }));
 	expect(unheld.stage).toBe('verifying');
 	expect(unheld.unheld).toBe(true);
-});
-
-test('keyLives names only the first active key as the signer; a later one is ready, not signing', () => {
-	const a = key({ keyId: 'kid-a', activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true });
-	const b = key({ keyId: 'kid-b', activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true });
-	const c = key({ keyId: 'kid-c', activatedAt: at('2026-11-02T00:00:00Z') });
-	expect(keyLives([a, b, c]).map((l) => l.stage)).toEqual(['signing', 'ready', 'verifying']);
-	expect(keyLives([a, b, c])[1].word).toBe('Ready');
-	// A retired first key leaves the next active one signing.
-	const gone = key({ keyId: 'kid-r', retiredAt: at('2026-11-20T00:00:00Z'), heldHere: true });
-	expect(keyLives([gone, b]).map((l) => l.stage)).toEqual(['retired', 'signing']);
 });
 
 test('every stage carries a word and a mark, never colour alone', () => {
