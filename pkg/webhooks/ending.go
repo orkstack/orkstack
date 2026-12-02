@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 )
 
@@ -16,9 +15,11 @@ import (
 // cluster starts its delivery once, and different for any other. The stamp
 // is the ending's own instant, so the id keeps NewDeliveryID's shape and
 // listing order.
-func EndingDeliveryID(namespace, runID string, sequence int64, webhookID string, at time.Time) string {
+func EndingDeliveryID(namespace, runID, webhookID string, at time.Time) string {
 	h := sha256.New()
-	for _, part := range []string{"ending", namespace, runID, strconv.FormatInt(sequence, 10), webhookID} {
+	// Not the ending's sequence: it follows the history a pass could read,
+	// which a lost event segment changes, and the id must not.
+	for _, part := range []string{"ending", namespace, runID, webhookID, at.UTC().Format(time.RFC3339Nano)} {
 		h.Write([]byte(part))
 		h.Write([]byte{0})
 	}
@@ -56,7 +57,7 @@ func (n *Notifier) QueueEnding(ctx context.Context, delivery Delivery) ([]Ending
 	var refused []EndingNotQueued
 	for _, hook := range hooks {
 		one := delivery
-		one.ID = EndingDeliveryID(delivery.Namespace, delivery.RunID, delivery.Sequence, hook.ID, delivery.Timestamp)
+		one.ID = EndingDeliveryID(delivery.Namespace, delivery.RunID, hook.ID, delivery.Timestamp)
 		one.QueuedAt = delivery.Timestamp.UTC()
 		if n.launcher == nil {
 			n.dispatch(ctx, hook, one) // one attempt in-process, as Notify makes

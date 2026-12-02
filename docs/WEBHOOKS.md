@@ -398,9 +398,11 @@ reason `WEBHOOK_DESTINATION_BLOCKED` ([REASONS.md](REASONS.md), "Webhooks").
   "The archive sweep"), or sooner when the run is resumed. Each
   subscription gets it once, under one `X-Ork-Delivery` id however many
   sweeps or replicas queue it. If it cannot be queued before the sweep's last
-  chance, the run is archived without it: its delivery record says it was
-  not queued (redeliver it), the not-queued metric counts it, and the run's
-  archive and evidence bundle state the loss.
+  chance, the run is archived without it: the not-queued metric counts it,
+  the run's archive and evidence bundle state the loss, and, when its
+  subscriptions could be read, each one's delivery record says it was not
+  queued (redeliver it). When they could not be read, there is no record to
+  redeliver: reconcile with `GetRun`.
 
 ### What the cluster holds
 

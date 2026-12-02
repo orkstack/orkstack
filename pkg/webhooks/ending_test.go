@@ -96,18 +96,19 @@ func TestQueueEnding_SaysWhatCouldNotBeQueued(t *testing.T) {
 }
 
 // TestEndingDeliveryID: an ending's delivery id is valid, the same for the
-// same ending and subscription, and different for any other.
+// same ending and subscription, whatever sequence a pass read it at, and
+// different for any other.
 func TestEndingDeliveryID(t *testing.T) {
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-	id := webhooks.EndingDeliveryID("default", "ork-r", 7, "wh-a", at)
-	if !webhooks.ValidDeliveryID(id) || id != webhooks.EndingDeliveryID("default", "ork-r", 7, "wh-a", at) {
+	id := webhooks.EndingDeliveryID("default", "ork-r", "wh-a", at)
+	if !webhooks.ValidDeliveryID(id) || id != webhooks.EndingDeliveryID("default", "ork-r", "wh-a", at) {
 		t.Fatalf("id %q is not valid and stable", id)
 	}
 	for _, other := range []string{
-		webhooks.EndingDeliveryID("other", "ork-r", 7, "wh-a", at),
-		webhooks.EndingDeliveryID("default", "ork-s", 7, "wh-a", at),
-		webhooks.EndingDeliveryID("default", "ork-r", 8, "wh-a", at),
-		webhooks.EndingDeliveryID("default", "ork-r", 7, "wh-b", at),
+		webhooks.EndingDeliveryID("other", "ork-r", "wh-a", at),
+		webhooks.EndingDeliveryID("default", "ork-s", "wh-a", at),
+		webhooks.EndingDeliveryID("default", "ork-r", "wh-b", at),
+		webhooks.EndingDeliveryID("default", "ork-r", "wh-a", at.Add(time.Nanosecond)),
 	} {
 		if other == id {
 			t.Errorf("%q names another ending's delivery too", id)

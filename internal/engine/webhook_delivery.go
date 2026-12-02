@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -516,6 +518,12 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be encoded", Code: webhooks.NotQueuedBodyUnencodable, Err: err}
 	}
+	// Whether the body is there already: a delivery queued again (an ending
+	// the archive sweep queues on another pass) must not lose the body its
+	// workflow sends, nor leave one behind that no workflow will.
+	digest := sha256.Sum256(body)
+	_, readErr := l.bodies.GetDeliveryBody(ctx, delivery.ID, hex.EncodeToString(digest[:]))
+	created := errors.Is(readErr, artifacts.ErrNotFound)
 	sum, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be stored", Code: webhooks.NotQueuedBodyUnstored, Err: err}
@@ -536,8 +544,13 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 	if temporal.IsWorkflowExecutionAlreadyStartedError(err) {
 		// Started before under this one id: an ending's delivery the archive
 		// sweep queued on another replica or an earlier pass
-		// (webhooks.EndingDeliveryID). It is queued; its body is that
-		// workflow's.
+		// (webhooks.EndingDeliveryID). It is queued. A body this call stored
+		// is no workflow's: that one sends, or sent, its own.
+		if created {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_ = l.bodies.DeleteDeliveryBody(cleanup, delivery.ID, sum)
+		}
 		return nil
 	}
 	if err != nil {

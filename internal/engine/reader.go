@@ -1644,6 +1644,9 @@ func (r *TemporalRunReader) scanExecution(
 				st.lose(lost)
 			}
 			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
+			// Each execution's close decides it: an earlier one's ending is not
+			// the run's once a later execution closed.
+			st.ending = nil
 			if terminal != nil && !forced.built() && status == orkstackv1.Status_STATUS_FAILED {
 				st.ending = terminal
 			}
