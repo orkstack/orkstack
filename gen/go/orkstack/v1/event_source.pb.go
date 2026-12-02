@@ -2518,13 +2518,17 @@ type ServiceInterface struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// schema_version is 1.
 	SchemaVersion int32 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
-	// profile is the profile the image implements: "event-source".
+	// profile is the profile the image implements: "event-source" or
+	// "provider".
 	Profile string `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
 	// with declares the keys of the image's `with:` block, in the activity
 	// interface's grammar.
 	With map[string]*FieldSchema `protobuf:"bytes,3,rep,name=with,proto3" json:"with,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// event_source is what an image of the event-source profile declares.
-	EventSource   *EventSourceDeclaration `protobuf:"bytes,4,opt,name=event_source,json=eventSource,proto3" json:"event_source,omitempty"`
+	EventSource *EventSourceDeclaration `protobuf:"bytes,4,opt,name=event_source,json=eventSource,proto3" json:"event_source,omitempty"`
+	// provider is what an image of the provider profile declares
+	// (docs/PROVIDER_CONTRACT.md, "A provider image").
+	Provider      *ProviderDeclaration `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2587,6 +2591,118 @@ func (x *ServiceInterface) GetEventSource() *EventSourceDeclaration {
 	return nil
 }
 
+func (x *ServiceInterface) GetProvider() *ProviderDeclaration {
+	if x != nil {
+		return x.Provider
+	}
+	return nil
+}
+
+// ProviderDeclaration is what a provider image says it answers. Each
+// operation it does not declare is never asked of it.
+type ProviderDeclaration struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// secrets: it answers `secret`.
+	Secrets bool `protobuf:"varint,1,opt,name=secrets,proto3" json:"secrets,omitempty"`
+	// credentials: it answers `credential`.
+	Credentials bool `protobuf:"varint,2,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	// ciphertext: a secret may carry a ciphertext for it to decrypt.
+	Ciphertext bool `protobuf:"varint,3,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	// renew: it answers `renew`; otherwise a new credential is asked for at
+	// each refresh.
+	Renew bool `protobuf:"varint,4,opt,name=renew,proto3" json:"renew,omitempty"`
+	// close: it wants `close` at the end of the attempt, to revoke what it
+	// issued.
+	Close bool `protobuf:"varint,5,opt,name=close,proto3" json:"close,omitempty"`
+	// idempotent: a `credential` operation repeated in the same session issues
+	// nothing new, so one that ended with no answer may be tried again.
+	Idempotent bool `protobuf:"varint,6,opt,name=idempotent,proto3" json:"idempotent,omitempty"`
+	// params are the parameter names a credential may send; any other is
+	// refused when the Orkflow is created.
+	Params        []string `protobuf:"bytes,7,rep,name=params,proto3" json:"params,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProviderDeclaration) Reset() {
+	*x = ProviderDeclaration{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderDeclaration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderDeclaration) ProtoMessage() {}
+
+func (x *ProviderDeclaration) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderDeclaration.ProtoReflect.Descriptor instead.
+func (*ProviderDeclaration) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ProviderDeclaration) GetSecrets() bool {
+	if x != nil {
+		return x.Secrets
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetCredentials() bool {
+	if x != nil {
+		return x.Credentials
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetCiphertext() bool {
+	if x != nil {
+		return x.Ciphertext
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetRenew() bool {
+	if x != nil {
+		return x.Renew
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetClose() bool {
+	if x != nil {
+		return x.Close
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetIdempotent() bool {
+	if x != nil {
+		return x.Idempotent
+	}
+	return false
+}
+
+func (x *ProviderDeclaration) GetParams() []string {
+	if x != nil {
+		return x.Params
+	}
+	return nil
+}
+
 // EventSourceDeclaration is what a source image declares about how it
 // delivers.
 type EventSourceDeclaration struct {
@@ -2610,7 +2726,7 @@ type EventSourceDeclaration struct {
 
 func (x *EventSourceDeclaration) Reset() {
 	*x = EventSourceDeclaration{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2622,7 +2738,7 @@ func (x *EventSourceDeclaration) String() string {
 func (*EventSourceDeclaration) ProtoMessage() {}
 
 func (x *EventSourceDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2635,7 +2751,7 @@ func (x *EventSourceDeclaration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventSourceDeclaration.ProtoReflect.Descriptor instead.
 func (*EventSourceDeclaration) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{15}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EventSourceDeclaration) GetDelivery() DeliveryClass {
@@ -2698,7 +2814,7 @@ type SourceImage struct {
 
 func (x *SourceImage) Reset() {
 	*x = SourceImage{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2710,7 +2826,7 @@ func (x *SourceImage) String() string {
 func (*SourceImage) ProtoMessage() {}
 
 func (x *SourceImage) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2723,7 +2839,7 @@ func (x *SourceImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceImage.ProtoReflect.Descriptor instead.
 func (*SourceImage) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{16}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SourceImage) GetName() string {
@@ -2834,7 +2950,7 @@ type Receipt struct {
 
 func (x *Receipt) Reset() {
 	*x = Receipt{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2846,7 +2962,7 @@ func (x *Receipt) String() string {
 func (*Receipt) ProtoMessage() {}
 
 func (x *Receipt) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2859,7 +2975,7 @@ func (x *Receipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receipt.ProtoReflect.Descriptor instead.
 func (*Receipt) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{17}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Receipt) GetId() string {
@@ -3051,7 +3167,7 @@ type InstanceRef struct {
 
 func (x *InstanceRef) Reset() {
 	*x = InstanceRef{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3063,7 +3179,7 @@ func (x *InstanceRef) String() string {
 func (*InstanceRef) ProtoMessage() {}
 
 func (x *InstanceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3076,7 +3192,7 @@ func (x *InstanceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstanceRef.ProtoReflect.Descriptor instead.
 func (*InstanceRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{18}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *InstanceRef) GetNamespace() string {
@@ -3342,15 +3458,28 @@ const file_orkstack_v1_event_source_proto_rawDesc = "" +
 	"\x05index\x18\x01 \x01(\x05R\x05index\x12\x1a\n" +
 	"\bselector\x18\x02 \x01(\tR\bselector\x12\x12\n" +
 	"\x04held\x18\x03 \x01(\bR\x04held\x12\x1a\n" +
-	"\bselected\x18\x04 \x01(\tR\bselected\"\xab\x02\n" +
+	"\bselected\x18\x04 \x01(\tR\bselected\"\xe9\x02\n" +
 	"\x10ServiceInterface\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\x05R\rschemaVersion\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12;\n" +
 	"\x04with\x18\x03 \x03(\v2'.orkstack.v1.ServiceInterface.WithEntryR\x04with\x12F\n" +
-	"\fevent_source\x18\x04 \x01(\v2#.orkstack.v1.EventSourceDeclarationR\veventSource\x1aQ\n" +
+	"\fevent_source\x18\x04 \x01(\v2#.orkstack.v1.EventSourceDeclarationR\veventSource\x12<\n" +
+	"\bprovider\x18\x05 \x01(\v2 .orkstack.v1.ProviderDeclarationR\bprovider\x1aQ\n" +
 	"\tWithEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.orkstack.v1.FieldSchemaR\x05value:\x028\x01\"\x8a\x02\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.orkstack.v1.FieldSchemaR\x05value:\x028\x01\"\xd5\x01\n" +
+	"\x13ProviderDeclaration\x12\x18\n" +
+	"\asecrets\x18\x01 \x01(\bR\asecrets\x12 \n" +
+	"\vcredentials\x18\x02 \x01(\bR\vcredentials\x12\x1e\n" +
+	"\n" +
+	"ciphertext\x18\x03 \x01(\bR\n" +
+	"ciphertext\x12\x14\n" +
+	"\x05renew\x18\x04 \x01(\bR\x05renew\x12\x14\n" +
+	"\x05close\x18\x05 \x01(\bR\x05close\x12\x1e\n" +
+	"\n" +
+	"idempotent\x18\x06 \x01(\bR\n" +
+	"idempotent\x12\x16\n" +
+	"\x06params\x18\a \x03(\tR\x06params\"\x8a\x02\n" +
 	"\x16EventSourceDeclaration\x126\n" +
 	"\bdelivery\x18\x01 \x01(\x0e2\x1a.orkstack.v1.DeliveryClassR\bdelivery\x12'\n" +
 	"\x0fmax_concurrency\x18\x02 \x01(\x05R\x0emaxConcurrency\x12\x1a\n" +
@@ -3491,7 +3620,7 @@ func file_orkstack_v1_event_source_proto_rawDescGZIP() []byte {
 }
 
 var file_orkstack_v1_event_source_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_orkstack_v1_event_source_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_orkstack_v1_event_source_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_orkstack_v1_event_source_proto_goTypes = []any{
 	(DeliveryClass)(0),             // 0: orkstack.v1.DeliveryClass
 	(MessageFormat)(0),             // 1: orkstack.v1.MessageFormat
@@ -3518,98 +3647,100 @@ var file_orkstack_v1_event_source_proto_goTypes = []any{
 	(*AttributeValues)(nil),        // 22: orkstack.v1.AttributeValues
 	(*MatchResult)(nil),            // 23: orkstack.v1.MatchResult
 	(*ServiceInterface)(nil),       // 24: orkstack.v1.ServiceInterface
-	(*EventSourceDeclaration)(nil), // 25: orkstack.v1.EventSourceDeclaration
-	(*SourceImage)(nil),            // 26: orkstack.v1.SourceImage
-	(*Receipt)(nil),                // 27: orkstack.v1.Receipt
-	(*InstanceRef)(nil),            // 28: orkstack.v1.InstanceRef
-	nil,                            // 29: orkstack.v1.EventSource.MapEntry
-	nil,                            // 30: orkstack.v1.EventSource.ArtifactsEntry
-	nil,                            // 31: orkstack.v1.EventSource.EnvEntry
-	nil,                            // 32: orkstack.v1.MessageMetadata.AttributesEntry
-	nil,                            // 33: orkstack.v1.ServiceInterface.WithEntry
-	nil,                            // 34: orkstack.v1.Receipt.BrokerEntry
-	(*structpb.Struct)(nil),        // 35: google.protobuf.Struct
-	(*ResourceRequest)(nil),        // 36: orkstack.v1.ResourceRequest
-	(*Payload)(nil),                // 37: orkstack.v1.Payload
-	(*timestamppb.Timestamp)(nil),  // 38: google.protobuf.Timestamp
-	(*AsksFor)(nil),                // 39: orkstack.v1.AsksFor
-	(*ConsentView)(nil),            // 40: orkstack.v1.ConsentView
-	(*SecretRef)(nil),              // 41: orkstack.v1.SecretRef
-	(*IdentityRef)(nil),            // 42: orkstack.v1.IdentityRef
-	(*CredentialRef)(nil),          // 43: orkstack.v1.CredentialRef
-	(*structpb.Value)(nil),         // 44: google.protobuf.Value
-	(*durationpb.Duration)(nil),    // 45: google.protobuf.Duration
-	(*FieldSchema)(nil),            // 46: orkstack.v1.FieldSchema
+	(*ProviderDeclaration)(nil),    // 25: orkstack.v1.ProviderDeclaration
+	(*EventSourceDeclaration)(nil), // 26: orkstack.v1.EventSourceDeclaration
+	(*SourceImage)(nil),            // 27: orkstack.v1.SourceImage
+	(*Receipt)(nil),                // 28: orkstack.v1.Receipt
+	(*InstanceRef)(nil),            // 29: orkstack.v1.InstanceRef
+	nil,                            // 30: orkstack.v1.EventSource.MapEntry
+	nil,                            // 31: orkstack.v1.EventSource.ArtifactsEntry
+	nil,                            // 32: orkstack.v1.EventSource.EnvEntry
+	nil,                            // 33: orkstack.v1.MessageMetadata.AttributesEntry
+	nil,                            // 34: orkstack.v1.ServiceInterface.WithEntry
+	nil,                            // 35: orkstack.v1.Receipt.BrokerEntry
+	(*structpb.Struct)(nil),        // 36: google.protobuf.Struct
+	(*ResourceRequest)(nil),        // 37: orkstack.v1.ResourceRequest
+	(*Payload)(nil),                // 38: orkstack.v1.Payload
+	(*timestamppb.Timestamp)(nil),  // 39: google.protobuf.Timestamp
+	(*AsksFor)(nil),                // 40: orkstack.v1.AsksFor
+	(*ConsentView)(nil),            // 41: orkstack.v1.ConsentView
+	(*SecretRef)(nil),              // 42: orkstack.v1.SecretRef
+	(*IdentityRef)(nil),            // 43: orkstack.v1.IdentityRef
+	(*CredentialRef)(nil),          // 44: orkstack.v1.CredentialRef
+	(*structpb.Value)(nil),         // 45: google.protobuf.Value
+	(*durationpb.Duration)(nil),    // 46: google.protobuf.Duration
+	(*FieldSchema)(nil),            // 47: orkstack.v1.FieldSchema
 }
 var file_orkstack_v1_event_source_proto_depIdxs = []int32{
-	35, // 0: orkstack.v1.EventSource.with:type_name -> google.protobuf.Struct
-	36, // 1: orkstack.v1.EventSource.resources:type_name -> orkstack.v1.ResourceRequest
+	36, // 0: orkstack.v1.EventSource.with:type_name -> google.protobuf.Struct
+	37, // 1: orkstack.v1.EventSource.resources:type_name -> orkstack.v1.ResourceRequest
 	0,  // 2: orkstack.v1.EventSource.delivery:type_name -> orkstack.v1.DeliveryClass
 	1,  // 3: orkstack.v1.EventSource.format:type_name -> orkstack.v1.MessageFormat
 	11, // 4: orkstack.v1.EventSource.match:type_name -> orkstack.v1.MatchRule
-	37, // 5: orkstack.v1.EventSource.input:type_name -> orkstack.v1.Payload
-	29, // 6: orkstack.v1.EventSource.map:type_name -> orkstack.v1.EventSource.MapEntry
-	30, // 7: orkstack.v1.EventSource.artifacts:type_name -> orkstack.v1.EventSource.ArtifactsEntry
+	38, // 5: orkstack.v1.EventSource.input:type_name -> orkstack.v1.Payload
+	30, // 6: orkstack.v1.EventSource.map:type_name -> orkstack.v1.EventSource.MapEntry
+	31, // 7: orkstack.v1.EventSource.artifacts:type_name -> orkstack.v1.EventSource.ArtifactsEntry
 	13, // 8: orkstack.v1.EventSource.pause:type_name -> orkstack.v1.EventSourcePause
-	38, // 9: orkstack.v1.EventSource.created_at:type_name -> google.protobuf.Timestamp
-	38, // 10: orkstack.v1.EventSource.updated_at:type_name -> google.protobuf.Timestamp
-	39, // 11: orkstack.v1.EventSource.asks_for:type_name -> orkstack.v1.AsksFor
-	40, // 12: orkstack.v1.EventSource.consented:type_name -> orkstack.v1.ConsentView
-	41, // 13: orkstack.v1.EventSource.secrets:type_name -> orkstack.v1.SecretRef
-	42, // 14: orkstack.v1.EventSource.identities:type_name -> orkstack.v1.IdentityRef
-	43, // 15: orkstack.v1.EventSource.credentials:type_name -> orkstack.v1.CredentialRef
-	31, // 16: orkstack.v1.EventSource.env:type_name -> orkstack.v1.EventSource.EnvEntry
-	38, // 17: orkstack.v1.EventSource.deleting_since:type_name -> google.protobuf.Timestamp
+	39, // 9: orkstack.v1.EventSource.created_at:type_name -> google.protobuf.Timestamp
+	39, // 10: orkstack.v1.EventSource.updated_at:type_name -> google.protobuf.Timestamp
+	40, // 11: orkstack.v1.EventSource.asks_for:type_name -> orkstack.v1.AsksFor
+	41, // 12: orkstack.v1.EventSource.consented:type_name -> orkstack.v1.ConsentView
+	42, // 13: orkstack.v1.EventSource.secrets:type_name -> orkstack.v1.SecretRef
+	43, // 14: orkstack.v1.EventSource.identities:type_name -> orkstack.v1.IdentityRef
+	44, // 15: orkstack.v1.EventSource.credentials:type_name -> orkstack.v1.CredentialRef
+	32, // 16: orkstack.v1.EventSource.env:type_name -> orkstack.v1.EventSource.EnvEntry
+	39, // 17: orkstack.v1.EventSource.deleting_since:type_name -> google.protobuf.Timestamp
 	3,  // 18: orkstack.v1.MatchRule.field:type_name -> orkstack.v1.MessageField
-	44, // 19: orkstack.v1.MatchRule.equals:type_name -> google.protobuf.Value
-	44, // 20: orkstack.v1.MatchRule.in:type_name -> google.protobuf.Value
+	45, // 19: orkstack.v1.MatchRule.equals:type_name -> google.protobuf.Value
+	45, // 20: orkstack.v1.MatchRule.in:type_name -> google.protobuf.Value
 	3,  // 21: orkstack.v1.MapRule.field:type_name -> orkstack.v1.MessageField
 	4,  // 22: orkstack.v1.EventSourcePause.cause:type_name -> orkstack.v1.PauseCause
-	38, // 23: orkstack.v1.EventSourcePause.since:type_name -> google.protobuf.Timestamp
+	39, // 23: orkstack.v1.EventSourcePause.since:type_name -> google.protobuf.Timestamp
 	5,  // 24: orkstack.v1.EventSourceStatus.state:type_name -> orkstack.v1.EventSourceState
-	45, // 25: orkstack.v1.EventSourceStatus.retention:type_name -> google.protobuf.Duration
-	45, // 26: orkstack.v1.EventSourceStatus.lease:type_name -> google.protobuf.Duration
-	38, // 27: orkstack.v1.EventSourceStatus.checked_at:type_name -> google.protobuf.Timestamp
+	46, // 25: orkstack.v1.EventSourceStatus.retention:type_name -> google.protobuf.Duration
+	46, // 26: orkstack.v1.EventSourceStatus.lease:type_name -> google.protobuf.Duration
+	39, // 27: orkstack.v1.EventSourceStatus.checked_at:type_name -> google.protobuf.Timestamp
 	0,  // 28: orkstack.v1.EventSourceStatus.delivery:type_name -> orkstack.v1.DeliveryClass
 	15, // 29: orkstack.v1.EventSourceStatus.instances:type_name -> orkstack.v1.EventSourceInstance
 	16, // 30: orkstack.v1.EventSourceStatus.failed_revision:type_name -> orkstack.v1.RevisionFailure
 	17, // 31: orkstack.v1.EventSourceStatus.waiting_revision:type_name -> orkstack.v1.RevisionWaiting
 	18, // 32: orkstack.v1.EventSourceStatus.handover:type_name -> orkstack.v1.EventSourceHandover
 	6,  // 33: orkstack.v1.EventSourceInstance.state:type_name -> orkstack.v1.InstanceState
-	38, // 34: orkstack.v1.EventSourceInstance.started_at:type_name -> google.protobuf.Timestamp
-	38, // 35: orkstack.v1.EventSourceInstance.reported_at:type_name -> google.protobuf.Timestamp
-	45, // 36: orkstack.v1.EventSourceInstance.restart_delay:type_name -> google.protobuf.Duration
-	38, // 37: orkstack.v1.EventSourceInstance.next_start_at:type_name -> google.protobuf.Timestamp
-	38, // 38: orkstack.v1.EventSourceInstance.rotates_at:type_name -> google.protobuf.Timestamp
-	38, // 39: orkstack.v1.EventSourceInstance.held_since:type_name -> google.protobuf.Timestamp
-	38, // 40: orkstack.v1.RevisionFailure.at:type_name -> google.protobuf.Timestamp
-	38, // 41: orkstack.v1.RevisionWaiting.next_start_at:type_name -> google.protobuf.Timestamp
-	38, // 42: orkstack.v1.RevisionWaiting.since:type_name -> google.protobuf.Timestamp
+	39, // 34: orkstack.v1.EventSourceInstance.started_at:type_name -> google.protobuf.Timestamp
+	39, // 35: orkstack.v1.EventSourceInstance.reported_at:type_name -> google.protobuf.Timestamp
+	46, // 36: orkstack.v1.EventSourceInstance.restart_delay:type_name -> google.protobuf.Duration
+	39, // 37: orkstack.v1.EventSourceInstance.next_start_at:type_name -> google.protobuf.Timestamp
+	39, // 38: orkstack.v1.EventSourceInstance.rotates_at:type_name -> google.protobuf.Timestamp
+	39, // 39: orkstack.v1.EventSourceInstance.held_since:type_name -> google.protobuf.Timestamp
+	39, // 40: orkstack.v1.RevisionFailure.at:type_name -> google.protobuf.Timestamp
+	39, // 41: orkstack.v1.RevisionWaiting.next_start_at:type_name -> google.protobuf.Timestamp
+	39, // 42: orkstack.v1.RevisionWaiting.since:type_name -> google.protobuf.Timestamp
 	7,  // 43: orkstack.v1.EventSourceHandover.state:type_name -> orkstack.v1.HandoverState
 	8,  // 44: orkstack.v1.EventSourceHandover.block:type_name -> orkstack.v1.HandoverBlock
-	38, // 45: orkstack.v1.EventSourceHandover.since:type_name -> google.protobuf.Timestamp
+	39, // 45: orkstack.v1.EventSourceHandover.since:type_name -> google.protobuf.Timestamp
 	0,  // 46: orkstack.v1.EventSourceHandoverRow.delivery:type_name -> orkstack.v1.DeliveryClass
 	18, // 47: orkstack.v1.EventSourceHandoverRow.handover:type_name -> orkstack.v1.EventSourceHandover
-	38, // 48: orkstack.v1.MessageMetadata.published_at:type_name -> google.protobuf.Timestamp
-	32, // 49: orkstack.v1.MessageMetadata.attributes:type_name -> orkstack.v1.MessageMetadata.AttributesEntry
-	33, // 50: orkstack.v1.ServiceInterface.with:type_name -> orkstack.v1.ServiceInterface.WithEntry
-	25, // 51: orkstack.v1.ServiceInterface.event_source:type_name -> orkstack.v1.EventSourceDeclaration
-	0,  // 52: orkstack.v1.EventSourceDeclaration.delivery:type_name -> orkstack.v1.DeliveryClass
-	24, // 53: orkstack.v1.SourceImage.interface:type_name -> orkstack.v1.ServiceInterface
-	9,  // 54: orkstack.v1.Receipt.outcome:type_name -> orkstack.v1.ReceiptOutcome
-	38, // 55: orkstack.v1.Receipt.received_at:type_name -> google.protobuf.Timestamp
-	38, // 56: orkstack.v1.Receipt.decided_at:type_name -> google.protobuf.Timestamp
-	34, // 57: orkstack.v1.Receipt.broker:type_name -> orkstack.v1.Receipt.BrokerEntry
-	38, // 58: orkstack.v1.Receipt.limit_checked_at:type_name -> google.protobuf.Timestamp
-	12, // 59: orkstack.v1.EventSource.MapEntry.value:type_name -> orkstack.v1.MapRule
-	2,  // 60: orkstack.v1.EventSource.ArtifactsEntry.value:type_name -> orkstack.v1.MessagePart
-	22, // 61: orkstack.v1.MessageMetadata.AttributesEntry.value:type_name -> orkstack.v1.AttributeValues
-	46, // 62: orkstack.v1.ServiceInterface.WithEntry.value:type_name -> orkstack.v1.FieldSchema
-	63, // [63:63] is the sub-list for method output_type
-	63, // [63:63] is the sub-list for method input_type
-	63, // [63:63] is the sub-list for extension type_name
-	63, // [63:63] is the sub-list for extension extendee
-	0,  // [0:63] is the sub-list for field type_name
+	39, // 48: orkstack.v1.MessageMetadata.published_at:type_name -> google.protobuf.Timestamp
+	33, // 49: orkstack.v1.MessageMetadata.attributes:type_name -> orkstack.v1.MessageMetadata.AttributesEntry
+	34, // 50: orkstack.v1.ServiceInterface.with:type_name -> orkstack.v1.ServiceInterface.WithEntry
+	26, // 51: orkstack.v1.ServiceInterface.event_source:type_name -> orkstack.v1.EventSourceDeclaration
+	25, // 52: orkstack.v1.ServiceInterface.provider:type_name -> orkstack.v1.ProviderDeclaration
+	0,  // 53: orkstack.v1.EventSourceDeclaration.delivery:type_name -> orkstack.v1.DeliveryClass
+	24, // 54: orkstack.v1.SourceImage.interface:type_name -> orkstack.v1.ServiceInterface
+	9,  // 55: orkstack.v1.Receipt.outcome:type_name -> orkstack.v1.ReceiptOutcome
+	39, // 56: orkstack.v1.Receipt.received_at:type_name -> google.protobuf.Timestamp
+	39, // 57: orkstack.v1.Receipt.decided_at:type_name -> google.protobuf.Timestamp
+	35, // 58: orkstack.v1.Receipt.broker:type_name -> orkstack.v1.Receipt.BrokerEntry
+	39, // 59: orkstack.v1.Receipt.limit_checked_at:type_name -> google.protobuf.Timestamp
+	12, // 60: orkstack.v1.EventSource.MapEntry.value:type_name -> orkstack.v1.MapRule
+	2,  // 61: orkstack.v1.EventSource.ArtifactsEntry.value:type_name -> orkstack.v1.MessagePart
+	22, // 62: orkstack.v1.MessageMetadata.AttributesEntry.value:type_name -> orkstack.v1.AttributeValues
+	47, // 63: orkstack.v1.ServiceInterface.WithEntry.value:type_name -> orkstack.v1.FieldSchema
+	64, // [64:64] is the sub-list for method output_type
+	64, // [64:64] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_event_source_proto_init() }
@@ -3622,14 +3753,14 @@ func file_orkstack_v1_event_source_proto_init() {
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_event_source_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orkstack_v1_event_source_proto_msgTypes[1].OneofWrappers = []any{}
-	file_orkstack_v1_event_source_proto_msgTypes[15].OneofWrappers = []any{}
+	file_orkstack_v1_event_source_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_event_source_proto_rawDesc), len(file_orkstack_v1_event_source_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   25,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

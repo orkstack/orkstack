@@ -556,6 +556,18 @@ func (d *OCIDispatcher) executeAttempt(
 		emit(fmt.Sprintf(format, args...))
 	}, logstream.StderrMarker)
 	mask.note = emit
+	// stored is emit for a line that must be in the store before the next
+	// step: a provider image's trace (docs/PROVIDER_CONTRACT.md).
+	mask.stored = func(line string) error {
+		line = mask.line(line)
+		if export != nil {
+			export.Write(line)
+		}
+		if d.LogSinkObserver != nil {
+			d.LogSinkObserver(in, line)
+		}
+		return sink.WriteStored(line)
+	}
 
 	// beat, result and failure are DECLARED here and assigned below, so end can
 	// read all three. end is defined before them because the panic recovery

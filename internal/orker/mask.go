@@ -29,6 +29,9 @@ type attemptMask struct {
 	logs   bool // orker.log.mask_secrets
 	values bool // orker.values.refuse_secrets
 	note   func(line string)
+	// stored writes one line to the task's own log as note does and
+	// returns once it is in the store (nil: lines are noted, not stored).
+	stored func(line string) error
 	// finder builds the values check's automaton: logstream.NewSecretFinder,
 	// or a test's, to prove a check that cannot be built fails the attempt.
 	finder func([]logstream.NamedValue) (*logstream.SecretFinder, error)

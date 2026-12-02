@@ -2,6 +2,7 @@ package eventsources
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -155,6 +156,99 @@ func ReadServiceLabels(labels map[string]string) (Image, error) {
 	return img, nil
 }
 
+// validateWith holds an interface's with: to the activity interface's
+// grammar.
+func validateWith(iface *orkstackv1.ServiceInterface) error {
+	for _, key := range sortedKeys(iface.GetWith()) {
+		f := iface.GetWith()[key]
+		for _, t := range strings.Split(f.GetType(), "|") {
+			switch t {
+			case "string", "number", "boolean", "object", "array":
+			default:
+				return fmt.Errorf("with.%s: type is string, number, boolean, object, array or several joined by |", SafeText(key, 64))
+			}
+		}
+		if f.GetRequired() && f.GetDefault() != nil {
+			return fmt.Errorf("with.%s: a key with a default is not required", SafeText(key, 64))
+		}
+	}
+	return nil
+}
+
+// ValidateServiceInterface holds an interface of any hosted profile to the
+// family's rules and its own profile's: what the packer and the authored
+// document's parser ask; a reader of one profile's images asks that
+// profile's validator.
+func ValidateServiceInterface(iface *orkstackv1.ServiceInterface) error {
+	switch iface.GetProfile() {
+	case ProfileEventSource:
+		return ValidateInterface(iface)
+	case ProfileProvider:
+		return ValidateProviderInterface(iface)
+	}
+	return fmt.Errorf("the interface's profile is %q; it is %s or %s", SafeText(iface.GetProfile(), 64), ProfileEventSource, ProfileProvider)
+}
+
+// providerParamShape is a credential parameter's name: the shape
+// internal/provider's ValidParamsShape holds a params key to.
+var providerParamShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// maxProviderParams is the most parameter names an image declares, as many
+// as one credential may send.
+const maxProviderParams = 16
+
+// ValidateProviderInterface holds a provider image's interface to the
+// provider profile (docs/PROVIDER_CONTRACT.md, "A provider image").
+func ValidateProviderInterface(iface *orkstackv1.ServiceInterface) error {
+	if iface.GetSchemaVersion() != 1 {
+		return fmt.Errorf("schemaVersion %d; this release reads 1", iface.GetSchemaVersion())
+	}
+	if iface.GetProfile() != ProfileProvider {
+		return fmt.Errorf("the interface's profile is %q; a provider image's is %s", SafeText(iface.GetProfile(), 64), ProfileProvider)
+	}
+	if iface.GetEventSource() != nil {
+		return fmt.Errorf("event_source: is the %s profile's block; a provider image's profile is %s", ProfileEventSource, ProfileProvider)
+	}
+	if err := validateWith(iface); err != nil {
+		return err
+	}
+	d := iface.GetProvider()
+	switch {
+	case !d.GetSecrets() && !d.GetCredentials():
+		return fmt.Errorf("provider: answers secrets, credentials or both")
+	case d.GetCiphertext() && !d.GetSecrets():
+		return fmt.Errorf("provider.ciphertext is a secret's: it needs secrets")
+	case (d.GetRenew() || d.GetIdempotent() || len(d.GetParams()) > 0) && !d.GetCredentials():
+		return fmt.Errorf("provider.renew, idempotent and params are a credential's: they need credentials")
+	case len(d.GetParams()) > maxProviderParams:
+		return fmt.Errorf("provider.params names %d parameters; at most %d", len(d.GetParams()), maxProviderParams)
+	}
+	seen := map[string]bool{}
+	for _, p := range d.GetParams() {
+		if !providerParamShape.MatchString(p) || seen[p] {
+			return fmt.Errorf("provider.params: %q is not a parameter name of %s, or is named twice", SafeText(p, 64), providerParamShape)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
+// ParseServiceInterfaceLabel reads a packed ServiceInterface of any hosted
+// profile and holds it to that profile.
+func ParseServiceInterfaceLabel(raw string) (*orkstackv1.ServiceInterface, error) {
+	if len(raw) > MaxInterfaceLabelBytes {
+		return nil, fmt.Errorf("the interface is %d bytes; at most %d", len(raw), MaxInterfaceLabelBytes)
+	}
+	iface := &orkstackv1.ServiceInterface{}
+	if err := protojson.Unmarshal([]byte(raw), iface); err != nil {
+		return nil, fmt.Errorf("the interface does not parse")
+	}
+	if err := ValidateServiceInterface(iface); err != nil {
+		return nil, err
+	}
+	return iface, nil
+}
+
 // ParseInterfaceLabel reads a packed ServiceInterface and holds it to what
 // a source image must declare.
 func ParseInterfaceLabel(raw string) (*orkstackv1.ServiceInterface, error) {
@@ -179,18 +273,11 @@ func ValidateInterface(iface *orkstackv1.ServiceInterface) error {
 	if iface.GetProfile() != ProfileEventSource {
 		return fmt.Errorf("the interface's profile is %q; a source image's is %s", SafeText(iface.GetProfile(), 64), ProfileEventSource)
 	}
-	for _, key := range sortedKeys(iface.GetWith()) {
-		f := iface.GetWith()[key]
-		for _, t := range strings.Split(f.GetType(), "|") {
-			switch t {
-			case "string", "number", "boolean", "object", "array":
-			default:
-				return fmt.Errorf("with.%s: type is string, number, boolean, object, array or several joined by |", SafeText(key, 64))
-			}
-		}
-		if f.GetRequired() && f.GetDefault() != nil {
-			return fmt.Errorf("with.%s: a key with a default is not required", SafeText(key, 64))
-		}
+	if iface.GetProvider() != nil {
+		return fmt.Errorf("provider: is the %s profile's block; a source image's profile is %s", ProfileProvider, ProfileEventSource)
+	}
+	if err := validateWith(iface); err != nil {
+		return err
 	}
 	decl := iface.GetEventSource()
 	if decl.GetMaxConcurrency() < 0 || decl.GetMaxConcurrency() > MaxConcurrency {

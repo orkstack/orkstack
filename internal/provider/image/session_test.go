@@ -58,6 +58,10 @@ func (r *fakeRunner) Run(_ context.Context, op Operation, read func(Answer) erro
 	}
 	return Exit{}, nil
 }
+func (r *fakeRunner) log() AttemptLog {
+	return AttemptLog{Trace: r.Trace, Mask: r.Mask, IsSecret: r.IsSecret}
+}
+
 func (r *fakeRunner) Trace(_ context.Context, line string) error {
 	if r.traceFail {
 		return errors.New("store down")
@@ -125,7 +129,7 @@ func newSession(t *testing.T, r *fakeRunner, maxLifetime time.Duration) provider
 	if err := p.Bind(r, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	s, err := p.Login(context.Background(), "payments-app", provider.Attempt{Namespace: "payments", RunID: "ork-1", TaskID: "upload", Attempt: 2},
+	s, err := p.Login(WithAttempt(context.Background(), r.log()), "payments-app", provider.Attempt{Namespace: "payments", RunID: "ork-1", TaskID: "upload", Attempt: 2},
 		func(context.Context) (string, time.Duration, error) {
 			return "token-" + fmt.Sprint(len(r.ops)+1), time.Hour, nil
 		})
@@ -399,6 +403,14 @@ func TestProvider_BindAndLogin(t *testing.T) {
 	if _, err := p.Login(context.Background(), "x", provider.Attempt{}, nil); err == nil {
 		t.Fatal("a provider with no runner logged in")
 	}
+	if err := p.Bind(&fakeRunner{}, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	var pe *provider.Error
+	if _, err := p.Login(context.Background(), "x", provider.Attempt{}, nil); !errors.As(err, &pe) || pe.Code != "NO_ATTEMPT_LOG" {
+		t.Fatalf("a login with no attempt log: %v", err)
+	}
+	p = &Provider{name: "gcp"}
 	if err := p.Bind(&fakeRunner{}, 0); err == nil {
 		t.Fatal("bound with no call timeout")
 	}

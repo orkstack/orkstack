@@ -41,14 +41,34 @@ type Runner interface {
 	// container could not be made, started or opened: D1a); a container
 	// that started and failed is an Exit.
 	Run(ctx context.Context, op Operation, read func(Answer) error) (Exit, error)
+}
+
+// AttemptLog is the one attempt's own log and masker. A provider is shared
+// by every attempt of its Orker, so the attempt's are carried in the
+// context the Orker hands its provider engine (WithAttempt), and a session
+// keeps those of the attempt that opened it.
+type AttemptLog struct {
 	// Trace writes one [ork] line to the attempt's own log, masked, and
 	// returns once it is stored (provider-contract.md §5.3).
-	Trace(ctx context.Context, line string) error
+	Trace func(ctx context.Context, line string) error
 	// Mask is the attempt's masker over text an image wrote.
-	Mask(text string) string
-	// IsSecret reports whether text is one of the attempt's own secret
-	// values, which a handle must never be.
-	IsSecret(text string) bool
+	Mask func(text string) string
+	// IsSecret reports whether text is, or holds, one of the attempt's own
+	// secret values, which a handle must never be.
+	IsSecret func(text string) bool
+}
+
+type attemptKey struct{}
+
+// WithAttempt carries an attempt's log and masker to the sessions its
+// engine opens.
+func WithAttempt(ctx context.Context, log AttemptLog) context.Context {
+	return context.WithValue(ctx, attemptKey{}, log)
+}
+
+func attemptFrom(ctx context.Context) (AttemptLog, bool) {
+	log, ok := ctx.Value(attemptKey{}).(AttemptLog)
+	return log, ok && log.Trace != nil && log.Mask != nil && log.IsSecret != nil
 }
 
 // State is a session's state mount.
@@ -171,6 +191,11 @@ func (p *Provider) Login(ctx context.Context, principal string, who provider.Att
 		return nil, &provider.Error{Class: provider.Unavailable, Op: "login", Code: "NOT_HOSTED",
 			Err: errors.New("this process runs no provider image")}
 	}
+	log, ok := attemptFrom(ctx)
+	if !ok {
+		return nil, &provider.Error{Class: provider.Unavailable, Op: "login", Code: "NO_ATTEMPT_LOG",
+			Err: errors.New("the attempt's log was not handed to its provider engine")}
+	}
 	grant, err := json.Marshal(map[string]string{"principal": principal})
 	if err != nil {
 		return nil, err
@@ -183,7 +208,7 @@ func (p *Provider) Login(ctx context.Context, principal string, who provider.Att
 	if err != nil {
 		return nil, asProviderError("login", "STATE_UNAVAILABLE", err)
 	}
-	return &session{p: p, iface: iface, state: state, who: who, token: token, grant: grant}, nil
+	return &session{p: p, iface: iface, state: state, who: who, token: token, grant: grant, log: log}, nil
 }
 
 // asProviderError keeps a runner's *provider.Error, and gives anything else
@@ -204,6 +229,7 @@ type session struct {
 	who   provider.Attempt
 	token provider.TokenSource
 	grant []byte
+	log   AttemptLog
 
 	// mu holds one operation at a time, so the state mount is never in two
 	// containers, and orders Close after any operation running.
@@ -366,7 +392,7 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 	if issues {
 		// Written, and stored, before the container starts: an image that
 		// issues and then hangs still leaves this line (§5.3).
-		if err := s.p.runner.Trace(ctx, fmt.Sprintf("[ork] asking provider %q for credential %q (operation %d)", s.p.name, ref.Name, n)); err != nil {
+		if err := s.log.Trace(ctx, fmt.Sprintf("[ork] asking provider %q for credential %q (operation %d)", s.p.name, ref.Name, n)); err != nil {
 			return Result{}, nil, false, fail(provider.Unavailable, "TRACE_UNSTORED", err)
 		}
 	}
@@ -417,11 +443,11 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 		if reason == "" {
 			reason = "SERVICE_EXITED"
 		}
-		detail := s.p.runner.Mask(exit.Detail)
+		detail := s.log.Mask(exit.Detail)
 		slog.Warn("a provider image's operation ended with no answer", "provider", s.p.name, "op", op, "operation", n, "reason", reason, "detail", detail)
 		return Result{}, nil, repeatable[reason], fail(provider.Unavailable, reason, errors.New(detail))
 	}
-	shown := s.p.runner.Mask(res.Handle)
+	shown := s.log.Mask(res.Handle)
 	if violation == nil && res.Handle != "" {
 		if violation = s.handleViolation(op, res, files); violation != nil {
 			// It holds a secret the masker may not know yet.
@@ -451,7 +477,7 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 		return Result{}, nil, false, cause
 	}
 	if res.Err != nil {
-		res.Err.Code = s.p.runner.Mask(res.Err.Code)
+		res.Err.Code = s.log.Mask(res.Err.Code)
 		return Result{}, nil, false, res.Err
 	}
 	if issues {
@@ -459,8 +485,8 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 		if res.Lifetime > 0 {
 			expires = time.Now().Add(res.Lifetime).UTC().Format(time.RFC3339)
 		}
-		line := fmt.Sprintf("[ork] credential %q issued by provider %q, handle %q, expires %s", ref.Name, s.p.name, s.p.runner.Mask(res.Handle), expires)
-		if err := s.p.runner.Trace(ctx, line); err != nil {
+		line := fmt.Sprintf("[ork] credential %q issued by provider %q, handle %q, expires %s", ref.Name, s.p.name, s.log.Mask(res.Handle), expires)
+		if err := s.log.Trace(ctx, line); err != nil {
 			return Result{}, nil, false, fail(provider.Unavailable, "TRACE_UNSTORED", err)
 		}
 	}
@@ -471,7 +497,7 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 // attempt's own, or a value of a file the same answer issues, which the
 // masker does not know yet when the line naming the handle is stored.
 func (s *session) handleViolation(op string, res Result, files map[string][]byte) error {
-	if s.p.runner.IsSecret(res.Handle) {
+	if s.log.IsSecret(res.Handle) {
 		return violationError(op, "the handle is one of the attempt's own secret values")
 	}
 	for _, f := range res.Files {
@@ -488,7 +514,7 @@ func (s *session) handleViolation(op string, res Result, files map[string][]byte
 func (s *session) traceAfter(ctx context.Context, line string) error {
 	tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), traceTimeout)
 	defer cancel()
-	err := s.p.runner.Trace(tctx, line)
+	err := s.log.Trace(tctx, line)
 	if err != nil {
 		slog.Warn("a provider image's trace line could not be stored", "provider", s.p.name, "error", err)
 	}

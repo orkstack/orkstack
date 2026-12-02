@@ -3,6 +3,7 @@ package orker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -335,6 +336,34 @@ func (s *logChunkSink) Write(line string) {
 			break
 		}
 	}
+}
+
+// WriteStored writes line and flushes it at once, whatever the pace, and
+// reports whether it is in the store: a provider image's trace line must be
+// stored before the next step is taken (docs/PROVIDER_CONTRACT.md,
+// "result.json"), and one that could not be stops that step. A store that
+// is cooling down is tried all the same, as Close tries it. An attempt with
+// no log store (nil) stores nothing and has nothing to report.
+func (s *logChunkSink) WriteStored(line string) error {
+	if s == nil {
+		return nil
+	}
+	s.Write(line)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.closed:
+		return errors.New("the attempt's log is closed")
+	case s.truncated:
+		return errors.New("the attempt's log reached its cap; the line was not stored")
+	}
+	dropped := s.dropped
+	s.coolUntil = time.Time{}
+	s.flushLocked()
+	if s.dropped > dropped {
+		return errors.New("the attempt's log could not be stored")
+	}
+	return nil
 }
 
 // Truncated reports whether this attempt's output hit the cap.

@@ -4474,6 +4474,21 @@ since; detail travels only on the Orker's own answer.
 | `routing_confirmed` | `bool` |  |
 | `revision` | `string` |  |
 
+### ProviderDeclaration
+
+ProviderDeclaration is what a provider image says it answers. Each
+operation it does not declare is never asked of it.
+
+| Field | Type | Description |
+|---|---|---|
+| `secrets` | `bool` | secrets: it answers `secret`. |
+| `credentials` | `bool` | credentials: it answers `credential`. |
+| `ciphertext` | `bool` | ciphertext: a secret may carry a ciphertext for it to decrypt. |
+| `renew` | `bool` | renew: it answers `renew`; otherwise a new credential is asked for at each refresh. |
+| `close` | `bool` | close: it wants `close` at the end of the attempt, to revoke what it issued. |
+| `idempotent` | `bool` | idempotent: a `credential` operation repeated in the same session issues nothing new, so one that ended with no answer may be tried again. |
+| `params` | repeated `string` | params are the parameter names a credential may send; any other is refused when the Orkflow is created. |
+
 ### ProviderInfo
 
 ProviderInfo is one provider an Orker declares (ORK_PROVIDERS): what
@@ -5592,9 +5607,10 @@ label, authored as `kind: ServiceInterface`.
 | Field | Type | Description |
 |---|---|---|
 | `schema_version` | `int32` | schema_version is 1. |
-| `profile` | `string` | profile is the profile the image implements: "event-source". |
+| `profile` | `string` | profile is the profile the image implements: "event-source" or "provider". |
 | `with` | map&lt;`string`, [`FieldSchema`](#fieldschema)&gt; | with declares the keys of the image's `with:` block, in the activity interface's grammar. |
 | `event_source` | [`EventSourceDeclaration`](#eventsourcedeclaration) | event_source is what an image of the event-source profile declares. |
+| `provider` | [`ProviderDeclaration`](#providerdeclaration) | provider is what an image of the provider profile declares (docs/PROVIDER_CONTRACT.md, "A provider image"). |
 
 ### ServiceProfileVersions
 

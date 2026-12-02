@@ -995,3 +995,35 @@ func TestLogChunkSink_ACancelDuringAnUploadStillStoresTheChunk(t *testing.T) {
 		t.Fatalf("sequence = %d, want 1", sink.Sequence())
 	}
 }
+
+// TestLogChunkSink_WriteStoredIsInTheStoreWhenItReturns: a provider image's
+// trace line (docs/PROVIDER_CONTRACT.md, "result.json") is stored before
+// the next step, whatever the pace; a line that could not be stored says so,
+// so the step is not taken.
+func TestLogChunkSink_WriteStoredIsInTheStoreWhenItReturns(t *testing.T) {
+	store := &recordingLogStore{}
+	sink := newLogChunkSink(context.Background(), store, testRef(), LogOptions{
+		FlushBytes: 1 << 20, FlushInterval: time.Hour, MaxBytes: 1 << 20,
+	})
+	sink.Write("buffered first")
+	if err := sink.WriteStored("[ork] asking provider"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.body(); got != "buffered first\n[ork] asking provider\n" {
+		t.Fatalf("after WriteStored the store holds %q", got)
+	}
+
+	failing := &recordingLogStore{fail: func(int64) error { return errors.New("bucket unavailable") }}
+	sink = newLogChunkSink(context.Background(), failing, testRef(), LogOptions{FlushBytes: 1 << 20, FlushInterval: time.Hour, MaxBytes: 1 << 20})
+	if err := sink.WriteStored("[ork] asking provider"); err == nil {
+		t.Fatal("a line the store refused was reported stored")
+	}
+	sink.Close()
+	if err := sink.WriteStored("late"); err == nil {
+		t.Fatal("a line after Close was reported stored")
+	}
+	var none *logChunkSink
+	if err := none.WriteStored("x"); err != nil {
+		t.Fatalf("an attempt that stores no log: %v", err)
+	}
+}

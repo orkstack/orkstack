@@ -21,8 +21,8 @@ func serviceInterfaceSchemaKeys() map[string]map[string]any {
 			"description": "The document format's version: exactly `orkstack/v1`."},
 		"serviceInterfaceDocument.kind": {"const": KindServiceInterface,
 			"description": "Exactly `ServiceInterface`: a service image's interface, packed into its `" + eventsources.InterfaceLabel + "` label at build time."},
-		"serviceInterfaceDocument.profile": {"const": eventsources.ProfileEventSource,
-			"description": "The profile the image implements: `event-source`."},
+		"serviceInterfaceDocument.profile": {"enum": []any{eventsources.ProfileEventSource, eventsources.ProfileProvider},
+			"description": "The profile the image implements: `event-source` or `provider`."},
 		"serviceInterfaceDocument.with": {
 			"type":                 []any{"object", "null"},
 			"maxProperties":        MaxInterfaceFields,
@@ -31,6 +31,7 @@ func serviceInterfaceSchemaKeys() map[string]map[string]any {
 			"description":          "The keys of the image's `with:` block, each with its own `type`, `required` and `default`, as an activity interface's `fields:`.",
 		},
 		"serviceInterfaceDocument.event_source": {"$ref": "#/definitions/serviceinterface.event_source"},
+		"serviceInterfaceDocument.provider":     {"$ref": "#/definitions/serviceinterface.provider"},
 		"serviceFieldDocument.type": {"type": "string", "pattern": interfaceTypePattern,
 			"description": "One of string, number, boolean, object, array, or several joined by `|`."},
 		"serviceFieldDocument.required": {"type": "boolean",
@@ -44,6 +45,15 @@ func serviceInterfaceSchemaKeys() map[string]map[string]any {
 		"eventSourceDeclarationDocument.ordering":       flag("Messages can carry a group the image delivers in order."),
 		"eventSourceDeclarationDocument.dead_letter":    flag("The broker stops delivering a message after a maximum; an at-least-once image must not say false."),
 		"eventSourceDeclarationDocument.extends_leases": flag("The image keeps a message leased until its verdict; an at-least-once image must not say false."),
+		"providerDeclarationDocument.secrets":           flag("It answers `secret`."),
+		"providerDeclarationDocument.credentials":       flag("It answers `credential`."),
+		"providerDeclarationDocument.ciphertext":        flag("A secret may carry a ciphertext for it to decrypt; it needs `secrets`."),
+		"providerDeclarationDocument.renew":             flag("It answers `renew`; otherwise a new credential is asked for at each refresh."),
+		"providerDeclarationDocument.close":             flag("It wants `close` at the end of the attempt, to revoke what it issued."),
+		"providerDeclarationDocument.idempotent":        flag("A `credential` operation repeated in the same session issues nothing new, so one that ended with no answer may be tried again."),
+		"providerDeclarationDocument.params": {"type": "array", "maxItems": 16, "uniqueItems": true,
+			"items":       map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+			"description": "The parameter names a credential may send; any other is refused when the Orkflow is created."},
 	}
 }
 
@@ -64,6 +74,10 @@ func ServiceInterfaceSchema() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	providerDecl, err := interfaceObjectSchema(providerDeclarationDocument{}, keys, used)
+	if err != nil {
+		return nil, err
+	}
 	var stale []string
 	for entry := range keys {
 		if !used[entry] {
@@ -77,6 +91,7 @@ func ServiceInterfaceSchema() (map[string]any, error) {
 	field["required"] = []any{"type"}
 	field["description"] = "One `with:` key: `type`, `required` and `default`."
 	decl["description"] = "What an image of the event-source profile declares about how it delivers."
+	providerDecl["description"] = "What an image of the provider profile says it answers (docs/PROVIDER_CONTRACT.md)."
 	root["required"] = []any{"apiVersion", "kind", "profile"}
 	root["$schema"] = SchemaDialect
 	root["$comment"] = SchemaComment
@@ -86,6 +101,7 @@ func ServiceInterfaceSchema() (map[string]any, error) {
 	root["definitions"] = map[string]any{
 		"serviceinterface.field":        field,
 		"serviceinterface.event_source": decl,
+		"serviceinterface.provider":     providerDecl,
 	}
 	return root, nil
 }

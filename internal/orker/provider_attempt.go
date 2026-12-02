@@ -22,6 +22,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -196,6 +197,9 @@ type providerAttempt struct {
 	declared []provider.CredentialSpec
 	grants   map[string]provider.Grant
 	dir      string
+	// log is the attempt's log and masker, carried to the provider images
+	// its engine logs in to while it runs (image.WithAttempt).
+	log image.AttemptLog
 	// remove gives back the attempt's own directory in the identity storage,
 	// when it is this attempt's to give back.
 	base    string
@@ -266,7 +270,8 @@ func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, 
 		return fail(providerFailure(ctx, in, err))
 	}
 	pa.engine = engine
-	budget, cancel := context.WithDeadline(ctx, deadline)
+	pa.log = mask.attemptLog()
+	budget, cancel := context.WithDeadline(image.WithAttempt(ctx, pa.log), deadline)
 	defer cancel()
 	if err := engine.Open(budget); err != nil {
 		return fail(providerFailure(ctx, in, err))
@@ -466,7 +471,7 @@ func (t *grantTokens) mint(ctx context.Context, names []string) error {
 func (pa *providerAttempt) start(ctx context.Context, onStop func(*Failure)) {
 	pa.onStop.Store(&onStop)
 	pa.tell()
-	ctx, pa.cancel = context.WithCancel(ctx)
+	ctx, pa.cancel = context.WithCancel(image.WithAttempt(ctx, pa.log))
 	pa.done = make(chan struct{})
 	go func() {
 		defer close(pa.done)
@@ -586,6 +591,22 @@ func newProviderMasker(mask *attemptMask, secrets []providerSecret) *providerMas
 		}
 	}
 	return m
+}
+
+// attemptLog is this attempt's log and masker, for the provider images its
+// engine logs in to (image.WithAttempt). A trace line is stored before it
+// returns; a handle that the masker would change holds a secret.
+func (m *providerMasker) attemptLog() image.AttemptLog {
+	return image.AttemptLog{
+		Trace: func(_ context.Context, line string) error {
+			if m.mask == nil || m.mask.stored == nil {
+				return errors.New("this attempt stores no log lines")
+			}
+			return m.mask.stored(line)
+		},
+		Mask:     m.mask.text,
+		IsSecret: func(text string) bool { return m.mask.text(text) != text },
+	}
 }
 
 func (m *providerMasker) note(line string) {
