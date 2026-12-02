@@ -50,6 +50,15 @@ anything runs again. Resume the run again: the result is checked once more. The
 preview shows it as "to be read back" when it is there, and its task among those
 that run again when it is not.
 
+A run that failed without recording its own ending, because its last state
+could not be stored, is resumed the same way, whatever its error says, and
+needs no task chosen. Its tasks read as of an earlier event, and each it had
+not ended (`stopped when the run ended`) runs again, unless the task's result
+was saved after all, in which case it is kept. A pin that was open when it
+ended runs again whole, and an awaited task is read from its record. If every
+task had ended and none failed, it failed only to save its state, and nothing
+is left to run (`NOTHING_TO_RESUME`).
+
 A run with a `timeout:` gets a fresh one, in full, when its tasks start again:
 the time before that, spent reading results back or waiting for a concurrency
 slot, is not counted. So `timeout:` bounds each resume, not the run's life.

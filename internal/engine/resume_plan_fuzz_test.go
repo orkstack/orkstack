@@ -170,6 +170,18 @@ func fuzzPlanInput(data []byte) ResumePlanInput {
 			}
 		}
 	}
+	// A failed base that ended with no ending of its own, last so a seed's
+	// bytes still mean what they did: its rows are a force-cancelled base's,
+	// with whatever its close said.
+	if in.Class == ResumeBaseFailed && g.n(4) == 0 {
+		in.Class = ResumeBaseUnended
+		in.Base.Error.Code = "RUN_STATE_UNWRITABLE"
+		for _, t := range in.Definition.Tasks {
+			if t.Pin == "p0" && g.n(2) == 0 {
+				in.Facts.OpenPins["p0"] = true
+			}
+		}
+	}
 	return in
 }
 
@@ -214,11 +226,11 @@ func referenceRerunSet(in ResumePlanInput, plan *ResumePlan) map[ResumeUnit]bool
 			r := row(u)
 			switch {
 			case in.Evidence.Kept[u] == KeptGone && (r.Status == sOK || r.ReadingBack ||
-				r.GetError().GetCode() == ReasonResumeNotReadBack || in.Class == ResumeBaseForceCanceled):
+				r.GetError().GetCode() == ReasonResumeNotReadBack || in.Class.Unfinished()):
 				ref[u] = true
 			case r.Status != sOK && r.Status != sSkip:
 				ref[u] = true
-			case in.Class == ResumeBaseForceCanceled && in.Facts.OpenPins[t.Pin]:
+			case in.Class.Unfinished() && in.Facts.OpenPins[t.Pin]:
 				ref[u] = true
 			}
 		}
