@@ -34,6 +34,7 @@ func newNamespaceCommand(g *globalFlags) *cobra.Command {
 		newNamespaceUpdateCommand(g),
 		newNamespaceDeleteCommand(g),
 		newNamespaceUseCommand(g),
+		newNamespaceIdentityCommand(g),
 	)
 	return cmd
 }

@@ -185,7 +185,7 @@ func renderIdentityPolicy(out io.Writer, id *orkstackv1.NamespaceIdentity) {
 		return
 	}
 	if len(id.GetAudiences()) > 0 {
-		fmt.Fprintf(out, "Identity audiences:\t%s\n", strings.Join(id.GetAudiences(), ", "))
+		fmt.Fprintf(out, "Identity audiences:\t%s\n", terminalSafe(strings.Join(id.GetAudiences(), ", ")))
 	}
 	if id.AttemptsExtra != nil {
 		fmt.Fprintf(out, "Identity attempts extra:\t%d\n", id.GetAttemptsExtra())
@@ -207,6 +207,6 @@ func renderIdentityPolicy(out io.Writer, id *orkstackv1.NamespaceIdentity) {
 		if g.GetCurrentOnly() {
 			line += "; current version only"
 		}
-		fmt.Fprintf(out, "Grant %s:\t%s\n", name, line)
+		fmt.Fprintf(out, "Grant %s:\t%s\n", terminalSafe(name), terminalSafe(line))
 	}
 }
