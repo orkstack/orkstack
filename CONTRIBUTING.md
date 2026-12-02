@@ -349,8 +349,10 @@ pull it once when the host lacks it: Dex (`dex-image.txt`), Moto
 etcd (`kube-apiserver-image.txt`, `etcd-image.txt`; `internal/testsupport/kubeapitest`),
 SPIRE's server, agent and spiffe-helper (`spire-server-image.txt`,
 `spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`),
-and Toxiproxy (`toxiproxy-image.txt`; `internal/testsupport/toxiproxytest`), for a
-fault in one direction of a connection.
+Toxiproxy (`toxiproxy-image.txt`; `internal/testsupport/toxiproxytest`), for a
+fault in one direction of a connection, and the OpenTelemetry Collector
+(`otelcol-image.txt`; `internal/testsupport/otelcoltest`), the image the
+development stack's observability profile runs.
 None needs privileges, and none ships in a release.
 
 ### The usb-serial test device

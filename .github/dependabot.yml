@@ -77,7 +77,9 @@ updates:
 
   # The development stack's and the quickstart's compose files pin images by
   # digest too. deploy/skopeo-image.txt, deploy/cosign-image.txt,
-  # deploy/grype-image.txt, deploy/dex-image.txt, deploy/moto-image.txt, deploy/vault-image.txt, the QEMU and BuildKit images in release.yml's
+  # deploy/grype-image.txt, deploy/dex-image.txt, deploy/moto-image.txt, deploy/vault-image.txt, deploy/toxiproxy-image.txt,
+  # deploy/otelcol-image.txt (kept equal to the compose file's Collector, which
+  # this ecosystem moves; TestImage_IsPinnedAndTheStacksOwn holds them equal), the QEMU and BuildKit images in release.yml's
   # `with:`, proof.yml's BuildKit, and the BuildKit image in nightly.yml's
   # vuln-images job, both kept equal to release.yml's, are moved by hand.
   - package-ecosystem: docker-compose

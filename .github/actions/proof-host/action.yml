@@ -18,6 +18,14 @@ inputs:
     description: Pull the Vault image deploy/vault-image.txt pins (internal/provider/vault's integration tests)
     required: false
     default: "false"
+  toxiproxy:
+    description: Pull the Toxiproxy image deploy/toxiproxy-image.txt pins (internal/testsupport/toxiproxytest, the identity chaos tests' one-way faults)
+    required: false
+    default: "false"
+  otelcol:
+    description: Pull the OpenTelemetry Collector image deploy/otelcol-image.txt pins (internal/testsupport/otelcoltest, the secret canary test)
+    required: false
+    default: "false"
   kube-apiserver:
     description: Pull the Kubernetes API server and etcd images deploy/kube-apiserver-image.txt and deploy/etcd-image.txt pin (internal/testsupport/kubeapitest)
     required: false
@@ -285,6 +293,37 @@ runs:
       uses: ./.github/actions/proof-fetch
       with:
         image: ${{ steps.vault-image.outputs.image }}
+    # The Toxiproxy and OpenTelemetry Collector images the identity chaos
+    # tests run (deploy/toxiproxy-image.txt, deploy/otelcol-image.txt), as
+    # Vault's is.
+    - name: toxiproxy image
+      id: toxiproxy-image
+      if: inputs.toxiproxy == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        image="$(grep -v '^#' deploy/toxiproxy-image.txt | grep -v '^$' | head -1)"
+        [ -n "$image" ] || { echo "deploy/toxiproxy-image.txt names no image" >&2; exit 1; }
+        docker image inspect "$image" >/dev/null 2>&1 || echo "image=$image" >>"$GITHUB_OUTPUT"
+    - name: fetch toxiproxy image
+      if: inputs.toxiproxy == 'true' && steps.toxiproxy-image.outputs.image != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.toxiproxy-image.outputs.image }}
+    - name: otelcol image
+      id: otelcol-image
+      if: inputs.otelcol == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        image="$(grep -v '^#' deploy/otelcol-image.txt | grep -v '^$' | head -1)"
+        [ -n "$image" ] || { echo "deploy/otelcol-image.txt names no image" >&2; exit 1; }
+        docker image inspect "$image" >/dev/null 2>&1 || echo "image=$image" >>"$GITHUB_OUTPUT"
+    - name: fetch otelcol image
+      if: inputs.otelcol == 'true' && steps.otelcol-image.outputs.image != ''
+      uses: ./.github/actions/proof-fetch
+      with:
+        image: ${{ steps.otelcol-image.outputs.image }}
     # The stand-ins of attested Orker credentials' tests, and of Vault's
     # kubernetes secrets engine's (internal/testsupport/kubeapitest and
     # spiretest): each pulled here, by its pinned digest, when the daemon
