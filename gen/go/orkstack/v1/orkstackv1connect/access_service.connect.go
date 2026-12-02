@@ -80,6 +80,12 @@ const (
 	// AccessServiceLowerAuthModeProcedure is the fully-qualified name of the AccessService's
 	// LowerAuthMode RPC.
 	AccessServiceLowerAuthModeProcedure = "/orkstack.v1.AccessService/LowerAuthMode"
+	// AccessServiceRaiseOrkerAttestationProcedure is the fully-qualified name of the AccessService's
+	// RaiseOrkerAttestation RPC.
+	AccessServiceRaiseOrkerAttestationProcedure = "/orkstack.v1.AccessService/RaiseOrkerAttestation"
+	// AccessServiceLowerOrkerAttestationProcedure is the fully-qualified name of the AccessService's
+	// LowerOrkerAttestation RPC.
+	AccessServiceLowerOrkerAttestationProcedure = "/orkstack.v1.AccessService/LowerOrkerAttestation"
 	// AccessServiceExplainAccessProcedure is the fully-qualified name of the AccessService's
 	// ExplainAccess RPC.
 	AccessServiceExplainAccessProcedure = "/orkstack.v1.AccessService/ExplainAccess"
@@ -128,6 +134,15 @@ type AccessServiceClient interface {
 	// LowerAuthMode rewrites the mode record downward, before the engines are
 	// restarted in the lower mode. It never raises one.
 	LowerAuthMode(context.Context, *connect.Request[v1.LowerAuthModeRequest]) (*connect.Response[v1.LowerAuthModeResponse], error)
+	// RaiseOrkerAttestation records this replica's Orker attestation in the mode
+	// record, after a check that every engine of the deployment holds the same.
+	// It never lowers. It asks access.write at the deployment. Not served yet:
+	// an engine of this release answers 404, until Orker attestation ships.
+	RaiseOrkerAttestation(context.Context, *connect.Request[v1.RaiseOrkerAttestationRequest]) (*connect.Response[v1.RaiseOrkerAttestationResponse], error)
+	// LowerOrkerAttestation lowers the mode record's Orker attestation, or drops
+	// pools from it. It asks access.write at the deployment. Not served yet: an
+	// engine of this release answers 404, until Orker attestation ships.
+	LowerOrkerAttestation(context.Context, *connect.Request[v1.LowerOrkerAttestationRequest]) (*connect.Response[v1.LowerOrkerAttestationResponse], error)
 	// ExplainAccess answers, for a principal, a permission and a resource, the
 	// decision and the bindings behind it.
 	ExplainAccess(context.Context, *connect.Request[v1.ExplainAccessRequest]) (*connect.Response[v1.ExplainAccessResponse], error)
@@ -251,6 +266,18 @@ func NewAccessServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(accessServiceMethods.ByName("LowerAuthMode")),
 			connect.WithClientOptions(opts...),
 		),
+		raiseOrkerAttestation: connect.NewClient[v1.RaiseOrkerAttestationRequest, v1.RaiseOrkerAttestationResponse](
+			httpClient,
+			baseURL+AccessServiceRaiseOrkerAttestationProcedure,
+			connect.WithSchema(accessServiceMethods.ByName("RaiseOrkerAttestation")),
+			connect.WithClientOptions(opts...),
+		),
+		lowerOrkerAttestation: connect.NewClient[v1.LowerOrkerAttestationRequest, v1.LowerOrkerAttestationResponse](
+			httpClient,
+			baseURL+AccessServiceLowerOrkerAttestationProcedure,
+			connect.WithSchema(accessServiceMethods.ByName("LowerOrkerAttestation")),
+			connect.WithClientOptions(opts...),
+		),
 		explainAccess: connect.NewClient[v1.ExplainAccessRequest, v1.ExplainAccessResponse](
 			httpClient,
 			baseURL+AccessServiceExplainAccessProcedure,
@@ -308,6 +335,8 @@ type accessServiceClient struct {
 	listSignins               *connect.Client[v1.ListSigninsRequest, v1.ListSigninsResponse]
 	revokeSignins             *connect.Client[v1.RevokeSigninsRequest, v1.RevokeSigninsResponse]
 	lowerAuthMode             *connect.Client[v1.LowerAuthModeRequest, v1.LowerAuthModeResponse]
+	raiseOrkerAttestation     *connect.Client[v1.RaiseOrkerAttestationRequest, v1.RaiseOrkerAttestationResponse]
+	lowerOrkerAttestation     *connect.Client[v1.LowerOrkerAttestationRequest, v1.LowerOrkerAttestationResponse]
 	explainAccess             *connect.Client[v1.ExplainAccessRequest, v1.ExplainAccessResponse]
 	planAccess                *connect.Client[v1.PlanAccessRequest, v1.PlanAccessResponse]
 	exportAccess              *connect.Client[v1.ExportAccessRequest, v1.ExportAccessResponse]
@@ -396,6 +425,16 @@ func (c *accessServiceClient) LowerAuthMode(ctx context.Context, req *connect.Re
 	return c.lowerAuthMode.CallUnary(ctx, req)
 }
 
+// RaiseOrkerAttestation calls orkstack.v1.AccessService.RaiseOrkerAttestation.
+func (c *accessServiceClient) RaiseOrkerAttestation(ctx context.Context, req *connect.Request[v1.RaiseOrkerAttestationRequest]) (*connect.Response[v1.RaiseOrkerAttestationResponse], error) {
+	return c.raiseOrkerAttestation.CallUnary(ctx, req)
+}
+
+// LowerOrkerAttestation calls orkstack.v1.AccessService.LowerOrkerAttestation.
+func (c *accessServiceClient) LowerOrkerAttestation(ctx context.Context, req *connect.Request[v1.LowerOrkerAttestationRequest]) (*connect.Response[v1.LowerOrkerAttestationResponse], error) {
+	return c.lowerOrkerAttestation.CallUnary(ctx, req)
+}
+
 // ExplainAccess calls orkstack.v1.AccessService.ExplainAccess.
 func (c *accessServiceClient) ExplainAccess(ctx context.Context, req *connect.Request[v1.ExplainAccessRequest]) (*connect.Response[v1.ExplainAccessResponse], error) {
 	return c.explainAccess.CallUnary(ctx, req)
@@ -454,6 +493,15 @@ type AccessServiceHandler interface {
 	// LowerAuthMode rewrites the mode record downward, before the engines are
 	// restarted in the lower mode. It never raises one.
 	LowerAuthMode(context.Context, *connect.Request[v1.LowerAuthModeRequest]) (*connect.Response[v1.LowerAuthModeResponse], error)
+	// RaiseOrkerAttestation records this replica's Orker attestation in the mode
+	// record, after a check that every engine of the deployment holds the same.
+	// It never lowers. It asks access.write at the deployment. Not served yet:
+	// an engine of this release answers 404, until Orker attestation ships.
+	RaiseOrkerAttestation(context.Context, *connect.Request[v1.RaiseOrkerAttestationRequest]) (*connect.Response[v1.RaiseOrkerAttestationResponse], error)
+	// LowerOrkerAttestation lowers the mode record's Orker attestation, or drops
+	// pools from it. It asks access.write at the deployment. Not served yet: an
+	// engine of this release answers 404, until Orker attestation ships.
+	LowerOrkerAttestation(context.Context, *connect.Request[v1.LowerOrkerAttestationRequest]) (*connect.Response[v1.LowerOrkerAttestationResponse], error)
 	// ExplainAccess answers, for a principal, a permission and a resource, the
 	// decision and the bindings behind it.
 	ExplainAccess(context.Context, *connect.Request[v1.ExplainAccessRequest]) (*connect.Response[v1.ExplainAccessResponse], error)
@@ -573,6 +621,18 @@ func NewAccessServiceHandler(svc AccessServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(accessServiceMethods.ByName("LowerAuthMode")),
 		connect.WithHandlerOptions(opts...),
 	)
+	accessServiceRaiseOrkerAttestationHandler := connect.NewUnaryHandler(
+		AccessServiceRaiseOrkerAttestationProcedure,
+		svc.RaiseOrkerAttestation,
+		connect.WithSchema(accessServiceMethods.ByName("RaiseOrkerAttestation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	accessServiceLowerOrkerAttestationHandler := connect.NewUnaryHandler(
+		AccessServiceLowerOrkerAttestationProcedure,
+		svc.LowerOrkerAttestation,
+		connect.WithSchema(accessServiceMethods.ByName("LowerOrkerAttestation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	accessServiceExplainAccessHandler := connect.NewUnaryHandler(
 		AccessServiceExplainAccessProcedure,
 		svc.ExplainAccess,
@@ -643,6 +703,10 @@ func NewAccessServiceHandler(svc AccessServiceHandler, opts ...connect.HandlerOp
 			accessServiceRevokeSigninsHandler.ServeHTTP(w, r)
 		case AccessServiceLowerAuthModeProcedure:
 			accessServiceLowerAuthModeHandler.ServeHTTP(w, r)
+		case AccessServiceRaiseOrkerAttestationProcedure:
+			accessServiceRaiseOrkerAttestationHandler.ServeHTTP(w, r)
+		case AccessServiceLowerOrkerAttestationProcedure:
+			accessServiceLowerOrkerAttestationHandler.ServeHTTP(w, r)
 		case AccessServiceExplainAccessProcedure:
 			accessServiceExplainAccessHandler.ServeHTTP(w, r)
 		case AccessServicePlanAccessProcedure:
@@ -726,6 +790,14 @@ func (UnimplementedAccessServiceHandler) RevokeSignins(context.Context, *connect
 
 func (UnimplementedAccessServiceHandler) LowerAuthMode(context.Context, *connect.Request[v1.LowerAuthModeRequest]) (*connect.Response[v1.LowerAuthModeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.AccessService.LowerAuthMode is not implemented"))
+}
+
+func (UnimplementedAccessServiceHandler) RaiseOrkerAttestation(context.Context, *connect.Request[v1.RaiseOrkerAttestationRequest]) (*connect.Response[v1.RaiseOrkerAttestationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.AccessService.RaiseOrkerAttestation is not implemented"))
+}
+
+func (UnimplementedAccessServiceHandler) LowerOrkerAttestation(context.Context, *connect.Request[v1.LowerOrkerAttestationRequest]) (*connect.Response[v1.LowerOrkerAttestationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.AccessService.LowerOrkerAttestation is not implemented"))
 }
 
 func (UnimplementedAccessServiceHandler) ExplainAccess(context.Context, *connect.Request[v1.ExplainAccessRequest]) (*connect.Response[v1.ExplainAccessResponse], error) {

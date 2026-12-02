@@ -241,6 +241,10 @@ A task identity token is a credential OrkStack issues to one attempt,
 because its task declared one. It names the attempt, expires within hours,
 and is accepted by no OrkStack API: it is not a control-plane credential.
 
+A task may declare provider secrets and credentials (§6). The Orker hands
+them to the container as files; a container receives none it did not
+declare.
+
 ## 3. OCI Activity Contract
 
 Treat the OCI Activity Contract as a versioned ABI. Do not communicate required
@@ -468,6 +472,18 @@ terminal rather than retried, because it would time out again on the same
 wall clock; a heartbeat timeout (a lost Orker) stays retryable under the
 task's policy (`docs/OCI_ACTIVITY_CONTRACT.md` §8.1).
 
+A container whose required credential could not be refreshed before it
+expired is stopped by the Orker, and the attempt fails
+`InfrastructureError` (`CREDENTIAL_REFRESH_FAILED`), retried under the
+task's policy; a provider's refusal is a `ContractViolation` and is not
+retried.
+
+A task dispatched differently from the task its run was admitted with is
+an `InfrastructureError`. Between two releases (`IDENTITY_SPEC_SKEW`) it
+is retried, since an Orker of the admitting release would agree. Within
+one release (`TASK_NOT_AS_ADMITTED`) it is not: no attempt on that
+release could differ.
+
 ### 4.1 Durable output commit
 
 The Orker must use an object-storage commit protocol for activity completion:
@@ -627,15 +643,18 @@ bind a `gpu` profile's units, after the image is pulled and before the
 create an isolated workspace
 materialize input artifacts
 resolve secret files
+obtain provider secrets and credentials
 create and mount `/orkstack` workspace
 capture stdout/stderr
 heartbeat Temporal
 handle cancellation
+keep credentials fresh while the container runs
 wait for the process
 validate outputs
 upload artifacts
 write the completion manifest, or hand it to the engine (§4.1)
 return a compact ActivityResult
+end provider logins
 cleanup
 ```
 
@@ -674,8 +693,8 @@ and the fixed reservation `docs/DEPLOY.md` states.
 
 Every Orker of a pool has the same settings — caps, default request,
 capacity, `max_concurrent`, secret schemes and floor, `env` allow-list,
-registry credentials, runtime, pin hosting, profiles, stop grace, log masking, the
-namespaces it serves, whether a secret may be a task's result — so a run never fails because of
+registry credentials, runtime, pin hosting, declared providers, profiles,
+stop grace, log masking, the namespaces it serves, whether a secret may be a task's result — so a run never fails because of
 which Orker took a task. Where they differ, a task fails explicitly with its
 own reason. A committed result is never refused for any of them but the
 namespaces an Orker serves (`orker.namespaces`), which it checks before it
@@ -683,10 +702,13 @@ reads anything: a task of a namespace it does not serve, or whose input names
 a commit of another namespace, fails `NAMESPACE_NOT_SERVED`, a
 `ContractViolation` that ends the task and is never retried, and the Orker
 neither reads nor deletes any commit of it (§4.1). Unset, an Orker serves every namespace. A memo hit
-is never refused for the caps, secret schemes, floor or runtime, but a cached
-task is rendered, its image policy checked and its profiles checked before its
+is never refused for the caps, secret schemes, floor, runtime or declared
+providers, but a cached task is rendered, its image policy checked and its profiles checked before its
 memo lookup, so a differing `env` allow-list, registry credentials or profile
-can refuse it even where the memo would hit (`docs/DEPLOY.md`, "Every Orker of a pool has the same
+can refuse it even where the memo would hit, and a cached task whose `with:`
+templates the run context reads its run-context object before its memo
+lookup, so an unreadable object refuses it even where the memo would hit
+(`docs/DEPLOY.md`, "Every Orker of a pool has the same
 settings").
 
 A device or gpu profile may differ between Orkers of a pool while a roll changes it, under contract labels: a run pins the contract its image declares, or, when it declares none, the labels every Orker of the pool that answered at submit serves; an Orker serves it with a contract that owns a pinned label with a definition submit saw, or by the operator's `accepts:`, and an Orker that serves none fails the attempt before any container, a never-started fault.
@@ -808,6 +830,11 @@ refuses any other at dispatch, empty floor or not, and an operator gives a task
 such a value only under a source of the task's own. A bearer credential
 OrkStack mints for a caller (a trigger token, an await callback token) is
 disclosed once and stored only as a salted hash.
+
+A source is `env:`, `file:`, or a provider the deployment declared: a
+provider's name is a source scheme, bounded by the same two lists. Which
+provider-side principal a task may act as is a **grant** of its namespace,
+named by the task and resolved at submit.
 
 A credential of the cluster's namespace is trusted with everything Temporal
 carries: what a run does next, a Signal and so an approval, every event,
@@ -1246,10 +1273,21 @@ allow-list and checks, from the Orker inventory, that a live, capable Orker
 serves it, refuses a task whose declared request exceeds its pool's per-task
 cap, which is a pool-wide setting, asking the pool's Orkers over their own
 control channels, and then decides the
-image-policy selection, telemetry selection, cache plan, every composed
-child's plan, the origin, any await callback tokens, and each task's
+image-policy selection, telemetry selection, cache plan, how many
+attempts of each task may hold its identity, every composed child's plan, the origin, any await callback tokens, and each task's
 fairness key (its namespace) and weight. All of it rides the
-replay-pinned `RunPlan` and is never re-read. A run that a schedule or a trigger starts
+replay-pinned `RunPlan` and is never re-read.
+
+Which identities a run's tasks may hold is not read from the plan: the
+engine that admits a run records it once, with who may start that run,
+in object storage that only engines can write, and a run with no such
+record, or one something else started, obtains none. The record's
+digest is in the run's start and cannot be guessed before it, so the
+start itself shows who made it: the engine that starts a run records
+that start, and if it could not, the first engine that needs the record
+writes it from the start's own input.
+
+A run that a schedule or a trigger starts
 holds an identity only if the engine wrote that object,
 the principal who bound it may submit the Orkflow when the run is admitted,
 and someone consented to the identities the Orkflow asks for. Binding and
@@ -1406,7 +1444,7 @@ built it. Versioning is off unless `ORK_BUILD_ID` is set; leave
 `DefaultVersioningBehavior` unset when it is off. `orkctl release` (status,
 ramp, promote, rollback, wait) is the supported rollout path, and it refuses a
 ramp or promotion the target release's engines and Orkers could not carry. A
-version must drain before its workers are decommissioned. An event source's workflow lives as long as its source and is Pinned all the same: it runs only on the release that started it, so no release ever reads a history another wrote. Event sources therefore need a versioned deployment, and are refused where `ORK_BUILD_ID` is not set. A source moves to another release by handing over: when the release its workflow is pinned to is no longer one the cluster sends new work to, the engines' reconcile pass tells it so, it stops its instances, records what it knows and ends, and it is started again on a routed release from that record. A promotion and a rollback therefore restart each source's instances once, which the commands say first; a ramp moves no source, and nothing is handed over while one stands. A source is handed over only into room the current release has at that moment, counted source by source in one order, and only where that release can read its record and host its image; until then it stays where it is, running, and its release is not drained. A source whose release cannot run its workflow says so, and is not moved by OrkStack. Every start of a source's workflow reads that record from the last execution there was, so none forgets which of the source's revisions worked. The reconcile pass describes each source's workflow and compares that with the record the workflow itself keeps; it signals only for what that record lacks, so a pass over a deployment in which nothing changed signals nothing; it starts a workflow that is missing, ends none, and nothing makes it stop for the sources it can see. A change to a source replaces its instances one at a time, each only when its replacement works; a replacement that has no room yet, or failed for a reason trying again might change, waits and is started again, and a source's new revision is given up only when its container said it cannot work, could not be run for a reason trying again cannot change, or ran one whole attempt of its stated wait without becoming ready. A run that continues
+version must drain before its workers are decommissioned. An event source's workflow lives as long as its source and is Pinned all the same: it runs only on the release that started it, so no release ever reads a history another wrote. Event sources therefore need a versioned deployment, and are refused where `ORK_BUILD_ID` is not set. A source moves to another release by handing over: when the release its workflow is pinned to is no longer one the cluster sends new work to, the engines' reconcile pass tells it so, it stops its instances, records what it knows and ends, and it is started again on a routed release from that record. A promotion and a rollback therefore restart each source's instances once, which the commands say first; a ramp moves no source, and nothing is handed over while one stands. A source is handed over only into room the current release has at that moment, counted source by source in one order, and only where that release can read its record and host its image; until then it stays where it is, running, and its release is not drained. A source whose release cannot run its workflow says so, and is not moved by OrkStack. Every start of a source's workflow reads that record from the last execution there was, so none forgets which of the source's revisions worked. The reconcile pass describes each source's workflow and compares that with the record the workflow itself keeps; it signals only for what that record lacks, so a pass over a deployment in which nothing changed signals nothing; it starts a workflow that is missing, ends none, and nothing makes it stop for the sources it can see. A change to a source replaces its instances one at a time, each only when its replacement works; a replacement that has no room yet, or failed for a reason trying again might change, waits and is started again, and a source's new revision is given up only when its container said it cannot work, could not be run for a reason trying again cannot change, or ran one whole attempt of its stated wait without becoming ready. A promotion or a ramp to a release with no source host for a pool that hosts sources is refused. A run that continues
 as new keeps its pinned build, so a version drains only after its last open
 chain ends. A generation never re-asks a version decision an earlier
 generation made; on an unversioned fleet a later generation may run a newer
@@ -1872,7 +1910,37 @@ includes:
   between the termination and the terminal event still publishes the event
   once;
 - one trace id across a tree, a continuation and a fire; trust setting off → new
-  trace + link.
+  trace + link;
+- a task that outlives its provider's session length keeps a valid
+  credential throughout, and no credential is obtained from another;
+- a force cancel of a run for which a holder of the cluster's Write
+  first started a workflow of its own under a force cancel's name, and
+  one started on the cluster with a decision no engine signed: the
+  real cancel ends the run and the other is ended and recorded; the
+  unsigned one cancels nothing and names nobody; a termination that
+  carries another run's record reads as a plain termination;
+- in a deployment that signs nothing, a workflow started under a
+  force cancel's name for a run: the real force cancel does not attach
+  to it, and ends the run; a termination signed today with a key that
+  was retired, or from the instant a key was called compromised, reads
+  as a plain termination, and one signed before that instant keeps
+  its attribution;
+- an engine unreachable when an attempt asks for an identity: the attempt
+  fails `IDENTITY_UNAVAILABLE` after its budget and is retried under its
+  policy; unreachable at a refresh and back before expiry, nothing fails;
+  past it, the task is stopped with its own reason;
+- a run started on the cluster by anything but an engine obtains no
+  identity;
+- an Orker whose storage credential reaches a control-plane object, and
+  one whose check gets no clear answer (a refusal of everything, a
+  missing bucket, a timeout), each runs every other task, is given no
+  identity and is never paused by the check; an unclear answer never
+  turns "reaches" into "scoped";
+- an Orker asking for an identity of an attempt another Orker holds is
+  refused and recorded;
+- the identity signing key rotated while tasks run: no request for a token
+  fails for good, tokens of both keys verify until the old one is retired,
+  and a retired key signs nothing more on any replica.
 
 Scale and soak tests leave the per-merge proof only through
 `scripts/proof-nightly-tests.txt`, and Playwright specs through its spec-side
@@ -2495,6 +2563,7 @@ internal/authn/        Who a request is from: trusted issuers, service accounts,
 internal/jwt/          The rules OrkStack holds a JWT to, on top of go-jose: algorithms, headers, claims, request binding; signing for the issuer
 internal/authz/        The one decision whether an Orkflow may compose another namespace's (shared_with)
 internal/identity/     Task identity: the issuer and its signing keys, what engines sign for each other, and the rules of the identity records
+internal/temporalconn/ How ork and orker secure their connection to Temporal
 internal/evidence/     Run evidence bundle format, writer, and offline verifier
 internal/schemas/      JSON Schemas of the authored documents, generated from the parsers' key tables
 internal/testsupport/  Test-only helpers shared by suites

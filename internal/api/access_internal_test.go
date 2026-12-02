@@ -1645,3 +1645,85 @@ func TestAccessRows_ResumeRunChecks(t *testing.T) {
 		})
 	}
 }
+
+// TestAuthz_EveryListHasItsRule holds every list RPC to how it answers a
+// caller who does not hold the permission on the whole scope it names
+// (docs/ACCESS.md, "Lists"; authn-authz.md §5.3, D-P11a-1): rows left out,
+// a filter required, or the list decided on one resource or its whole
+// scope, which such a caller is refused. A new list that is none of these
+// fails here until it is given its rule.
+func TestAuthz_EveryListHasItsRule(t *testing.T) {
+	type rule struct{ rows, filter string }
+	ruled := map[string]rule{
+		orkstackv1connect.OrkflowServiceListOrkflowsProcedure:         {rows: "orkflows", filter: "name"},
+		orkstackv1connect.NamespaceServiceListNamespacesProcedure:     {rows: "namespaces", filter: "name"},
+		orkstackv1connect.RunServiceListRunsProcedure:                 {filter: "orkflow_name"},
+		orkstackv1connect.WebhookServiceListDeliveriesProcedure:       {rows: "deliveries", filter: "namespace"},
+		orkstackv1connect.AuditServiceListAuditRecordsProcedure:       {filter: "namespace"},
+		orkstackv1connect.ScheduleServiceListSchedulesProcedure:       {rows: "schedules"},
+		orkstackv1connect.TriggerServiceListTriggersProcedure:         {rows: "triggers"},
+		orkstackv1connect.WebhookServiceListWebhooksProcedure:         {rows: "webhooks"},
+		orkstackv1connect.EventSourceServiceListEventSourcesProcedure: {rows: "event_sources"},
+	}
+	// Lists decided on one resource (a run, an Orkflow), or on a scope a
+	// caller holds whole or is refused: nothing in them is another scope's.
+	whole := map[string]string{
+		orkstackv1connect.OrkflowServiceListOrkflowVersionsProcedure:          "one Orkflow",
+		orkstackv1connect.OrkflowServiceListOrkflowCallersProcedure:           "one Orkflow; its handler names only the callers the caller may read",
+		orkstackv1connect.RunServiceListTaskAttemptsProcedure:                 "one run",
+		orkstackv1connect.RunServiceListRecordedResultsProcedure:              "one run",
+		orkstackv1connect.RunServiceListRunArtifactsProcedure:                 "one run; artifact kinds by their own permissions",
+		orkstackv1connect.IdentityServiceListIssuedTokensProcedure:            "one run",
+		orkstackv1connect.ConcurrencyServiceListConcurrencyLimitsProcedure:    "the namespace, whole",
+		orkstackv1connect.NamespaceServiceListPoolsProcedure:                  "the namespace, whole",
+		orkstackv1connect.EventSourceServiceListReceiptsProcedure:             "one event source",
+		orkstackv1connect.EventSourceServiceListEventSourceHandoversProcedure: "the namespace, whole; every namespace only at the deployment",
+		orkstackv1connect.ActivityServiceListActivitiesProcedure:              "the deployment",
+		orkstackv1connect.ActivityServiceListOrkersProcedure:                  "the deployment",
+		orkstackv1connect.SystemServiceListReleasesProcedure:                  "the deployment",
+		orkstackv1connect.SystemServiceListTelemetrySinksProcedure:            "the deployment",
+		orkstackv1connect.IdentityServiceListSigningKeysProcedure:             "the deployment",
+		orkstackv1connect.AccessServiceListPermissionsProcedure:               "the deployment",
+		orkstackv1connect.AccessServiceListPrincipalsProcedure:                "the deployment",
+		orkstackv1connect.AccessServiceListSigninsProcedure:                   "the deployment",
+		orkstackv1connect.AccessServiceListAccessRevisionsProcedure:           "the deployment",
+	}
+	for procedure, row := range accessRows {
+		method := procedure[strings.LastIndex(procedure, "/")+1:]
+		if !strings.HasPrefix(method, "List") {
+			continue
+		}
+		want, isRuled := ruled[procedure]
+		_, isWhole := whole[procedure]
+		switch {
+		case isRuled && isWhole, !isRuled && !isWhole:
+			t.Errorf("%s: a list must have exactly one rule: rows, a filter, or decided whole", procedure)
+		case isRuled:
+			if row.list == nil {
+				t.Errorf("%s: no list rule; want rows %q, filter %q", procedure, want.rows, want.filter)
+				continue
+			}
+			if row.list.rows != want.rows || row.list.filterField != want.filter {
+				t.Errorf("%s: rows %q, filter %q; want %q, %q", procedure, row.list.rows, row.list.filterField, want.rows, want.filter)
+			}
+			// A delivery is decided by its webhook's subscription, which
+			// filterRowsOf reads; every other row names its own resource.
+			byRow := row.list.rowResource != nil || row.list.rows == "deliveries"
+			if (row.list.rows != "") != byRow || (row.list.filterField != "") != (row.list.filterResource != nil) {
+				t.Errorf("%s: a rule names a field with no resource to decide it by", procedure)
+			}
+		case row.list != nil:
+			t.Errorf("%s: decided whole, yet it has a list rule", procedure)
+		}
+	}
+	for procedure := range ruled {
+		if _, ok := accessRows[procedure]; !ok {
+			t.Errorf("%s: ruled here, but has no access row", procedure)
+		}
+	}
+	for procedure := range whole {
+		if _, ok := accessRows[procedure]; !ok {
+			t.Errorf("%s: decided whole here, but has no access row", procedure)
+		}
+	}
+}

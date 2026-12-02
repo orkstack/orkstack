@@ -46,6 +46,7 @@ export const suiteBinaries: Record<string, string> = {
 	'cosign-sign': './test/tools/cosign-sign',
 	// Starts Dex, the identity provider the sign-in spec signs people in at.
 	dexrun: './test/tools/dexrun',
+	devtoken: './test/tools/devtoken',
 	'deaf-poller': './test/tools/deaf-poller',
 	// The helpers specs used to `go run`: a compile and link per call (about
 	// 24 calls a run) against a build once here.

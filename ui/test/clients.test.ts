@@ -18,16 +18,15 @@ scanTest('every generated file declares at most one service', () => {
 		expect(`${file}: ${declared}`).toBe(`${file}: ${Math.min(declared, 1)}`);
 		services += declared;
 	}
-	// Twenty services; EventSourceService has no client module until the
-	// UI gains its event-source pages, nor ConcurrencyAdminService until it
-	// gains the reset, and AttemptService and EventSourceHostService are
-	// called only by Orkers, so they have none.
+	// Twenty services; ConcurrencyAdminService has no client module until
+	// the UI gains the reset, and AttemptService and EventSourceHostService
+	// are called only by Orkers, so they have none.
 	expect(services).toBe(20);
 });
 
 scanTest('each client module imports only its own service', () => {
 	const modules = listDir(root + 'clients').filter((f) => f.endsWith('.ts'));
-	expect(modules.length).toBe(16);
+	expect(modules.length).toBe(17);
 	for (const module of modules) {
 		const source = read(`clients/${module}`);
 		const generated = [...source.matchAll(/from '\.\.\/gen\/orkstack\/v1\/(\w+)'/g)].map((m) => m[1]);

@@ -6,11 +6,11 @@ message it receives starts one run of the Orkflow. It is the fourth way runs
 start, beside a submit, a [schedule](ORKFLOW_SCHEDULES.md) and a
 [trigger](ORKFLOW_TRIGGERS.md).
 
-**In this release no source consumes anything.** A source can be created,
-read, changed, paused, deleted and evaluated against a message you supply,
-and its document is all there is of it: no instance runs and no message is
-read. A later release runs sources on Orkers. No first-party source image
-ships yet: a source names an image by its registry reference.
+A source runs as **instances** on [source hosts](DEPLOY.md#source-hosts):
+Orkers of its pool that host services. Each instance is one container of the
+source image, which hands each message to its Orker; the engine judges it and
+starts its run. No first-party source image ships yet: a source names an image
+by its registry reference.
 
 ## Before you start
 
@@ -201,10 +201,13 @@ most two evaluations at once on an engine.
 |---|---|
 | `orkctl event-source create NAME --orkflow O --uses IMAGE [--with K=V] [--file F]` | create a source |
 | `orkctl event-source list [--filter …]` | a namespace's sources |
-| `orkctl event-source get NAME` | the source and its state |
-| `orkctl event-source update NAME [flags \| --file F] [--rebind]` | change it, under the version it read |
+| `orkctl event-source get NAME` | the source, its state, each instance and the broker's figures (below) |
+| `orkctl event-source update NAME [flags \| --file F] [--rebind] [--in-place] [--no-wait]` | change it, under the version it read |
 | `orkctl event-source pause NAME --reason TEXT`, `resume NAME` | pause and resume it |
-| `orkctl event-source delete NAME` | delete it, by the id read under the name |
+| `orkctl event-source restart NAME [--refresh-image] [--in-place]` | replace its instances, one at a time |
+| `orkctl event-source receipts NAME [--filter …] [--since D]` | what was decided about its messages, newest first |
+| `orkctl event-source logs NAME [--instance N] [--start N] [--stderr] [-f]` | one instance's output |
+| `orkctl event-source delete NAME [--no-wait]` | delete it, by the id read under the name, and wait until it is gone |
 | `orkctl event-source evaluate` | evaluate a message (above) |
 | `orkctl event-source images [REFERENCE]` | what a source image declares |
 
@@ -247,7 +250,8 @@ a candidate, whose answer shows its Orkflow's inputs; `eventsource.write`
 delete and for `orkctl event-source images`, which makes the engine fetch
 from a registry with its own credentials, the namespace's image policy
 checked first and at most 30 a minute a namespace on an engine; and
-`eventsource.operate` for pause and resume (a resume with `run.submit`).
+`eventsource.operate` for pause, resume (with `run.submit`) and restart;
+`eventsource.logs.read` for an instance's logs.
 A delete of a source this engine cannot read (`orkctl event-source delete
 NAME --id ID`) is decided at its namespace. An update whose source names
 another Orkflow than the stored one is refused
@@ -269,6 +273,25 @@ automation apply` send a delete whose answer is not known again with the
 same id, five attempts in all, and report a delete answered `NOT_FOUND`, or
 never answered, as not finished, never as gone. A namespace that holds a
 source cannot be deleted.
+
+### In the UI
+
+**Operate → Event sources** (`/admin/event-sources`) lists a namespace's
+sources with the same filters as `orkctl event-source list`. A source's page
+shows its state (a paused source with its code, reason and who paused it), a
+revision that failed or waits, a hand-over in progress, and the broker's
+figures as the image reports them (`not reported` where it reports none); its
+instances, each with its Orker and a live log pane (stdout and stderr, kept to
+the last 2,000 lines); and its receipts, newest first, filterable and paged,
+each with its outcome, the run it started and the marks a reader derives
+(`superseded`, `run retired`). **Pause**, **Resume**, **Restart** and
+**Delete** are offered only to a caller the permissions above allow, each
+with the `orkctl` command it is. A run an event source started names the
+source and the message's identity on its page, as text.
+
+**Admin → Releases** shows, for each release, how many sources' workflows it
+holds and how many instances its Orkers host, and lists every source not on
+the current release, with why, beside each pool's room for instances.
 
 ## How its instances are kept
 
@@ -301,6 +324,57 @@ could not be read or is not there.
 The numbers a source's instances are kept by are fixed when it first starts;
 a release or a setting that changes one moves only sources that start after
 it.
+
+## Its state, receipts and logs
+
+`orkctl event-source get` derives a source's state on read, never from
+anything stored: what its document says, then what runs it says. Each
+instance shows its Orker, how often it was started, its last failure and when
+it starts again; nothing an instance says of itself is shown until the engine
+has its own record that it confirmed. The broker's figures (pending,
+unacknowledged, redelivered, dead letters) are the image's own, shown with
+the time it reported them, and "not reported" where it did not say. The
+revision running, one that could not be applied and why, and one that waits
+for room or for its new instance to start again are each a line. A source on
+a release the deployment no longer routes to says what its hand-over waits
+for (`EVENT_SOURCE_HANDOVER_PENDING`). The reasons are in
+[REASONS.md](REASONS.md#event-sources).
+
+`orkctl event-source receipts` lists the **receipts**: one record for each
+message delivery, of what was decided about it, newest first. An accepted
+message names its run; a rejected, dropped or dead-lettered one names its
+reason and cause. A dead letter is expected, and is marked superseded when
+the same message was accepted later. A message's identity is the
+publisher's text and is never shown as a link. Receipts are filtered by
+outcome, message and time from their keys alone, so a filtered listing reads
+only what it shows.
+
+`orkctl event-source logs` prints one instance's stdout or stderr, of its
+latest start unless `--start` names another, with the Orker's own lines; `-f`
+follows it until the instance starts again. Each instance's log is a rolling
+window ([DEPLOY.md](DEPLOY.md), `orker.event_sources.log_bytes_per_hour`):
+where it dropped lines the output says how many bytes.
+
+`create` and `update` wait, up to 90 seconds unless `--no-wait`, for the
+revision they wrote, and say what happened. The wait is a convenience: a
+revision that does not work replaces nothing whether anybody waits or not.
+
+## Restarting, and changing in place
+
+`orkctl event-source restart` replaces a source's instances without changing
+the source, one at a time and each beside the one it replaces: for a rotated
+secret, or with `--refresh-image` to resolve a registry reference in `uses:`
+to its digest again (a tag that moves changes nothing by itself). It is also
+the one command for a source whose instances were lost: like every write it
+starts what runs a source where nothing does.
+
+On a pool with no room for one more instance a change or a restart waits for
+room. `--in-place` stops each instance before its replacement starts instead;
+it says first what it will stop, what that means for the source's delivery
+class (an at-most-once source loses what is published meanwhile), and that
+the slot it frees is not reserved, and asks. It is refused
+`EVENT_SOURCE_IN_PLACE_REFUSED`, naming them, while another source's instance
+waits for a host on that pool.
 
 ## Who bound a source
 

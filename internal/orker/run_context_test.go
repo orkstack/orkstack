@@ -344,3 +344,52 @@ func TestExecute_ARefusedRunContextNamesBothCauses(t *testing.T) {
 		}
 	}
 }
+
+// scheduledRunContextTree is testRunContextTree started by a schedule's fire.
+func scheduledRunContextTree() artifacts.RunContextObject {
+	tree := testRunContextTree()
+	fire := &artifacts.RunContextScheduleFire{NominalTime: "2026-11-11T05:00:00Z", NominalTimeLocal: "2026-11-11T00:00:00-05:00",
+		FiredAt: "2026-11-11T05:00:00.401Z", Kind: "SCHEDULED", TimeZone: "America/New_York",
+		DataInterval: &artifacts.RunContextDataInterval{Start: "2026-11-10T00:00:00-05:00", End: "2026-11-11T00:00:00-05:00",
+			StartUTC: "2026-11-10T05:00:00Z", EndUTC: "2026-11-11T05:00:00Z", StartDate: "2026-11-10", EndDate: "2026-11-11"}}
+	tree.Root.Origin = artifacts.RunContextOrigin{Kind: "RUN_ORIGIN_KIND_SCHEDULE", ID: "sch-3f9a", Reference: "2026-11-11T05:00:00Z",
+		Description: "nightly", Schedule: fire}
+	tree.Root.OriginShared = &artifacts.RunContextOrigin{Kind: "RUN_ORIGIN_KIND_SCHEDULE", ID: "sch-3f9a", Description: "nightly", Schedule: fire}
+	return tree
+}
+
+// TestExecute_TaskJSONCarriesTheScheduleFire: a scheduled run's task reads
+// run.origin.schedule as the run-context object holds it, in the keys the
+// activity contract names; a child of it, inside a shared Orkflow too, reads
+// it as its root's origin.
+func TestExecute_TaskJSONCarriesTheScheduleFire(t *testing.T) {
+	h, sha, _ := runContextHarness(t, scheduledRunContextTree())
+	in := testRunContextInput(0, "", "")
+	in.RunContext.ObjectSha256 = sha
+	if _, err := h.dispatcher.Execute(context.Background(), in); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	run := h.runtime.task[0]["run"].(map[string]any)
+	schedule, _ := run["origin"].(map[string]any)["schedule"].(map[string]any)
+	interval, _ := schedule["dataInterval"].(map[string]any)
+	if schedule["nominalTime"] != "2026-11-11T05:00:00Z" || schedule["nominalTimeLocal"] != "2026-11-11T00:00:00-05:00" ||
+		schedule["firedAt"] != "2026-11-11T05:00:00.401Z" || schedule["kind"] != "SCHEDULED" || schedule["timeZone"] != "America/New_York" ||
+		interval["start"] != "2026-11-10T00:00:00-05:00" || interval["end"] != "2026-11-11T00:00:00-05:00" ||
+		interval["startUtc"] != "2026-11-10T05:00:00Z" || interval["endUtc"] != "2026-11-11T05:00:00Z" ||
+		interval["startDate"] != "2026-11-10" || interval["endDate"] != "2026-11-11" {
+		t.Fatalf("run.origin.schedule = %v", schedule)
+	}
+	if _, ok := schedule["dataIntervalAbsent"]; ok {
+		t.Fatalf("an interval and why it is absent: %v", schedule)
+	}
+
+	tree := scheduledRunContextTree()
+	child, _, f := runContextTaskJSON(testRunContextInput(2, "ork-mid", "ork-root"), objectLineage(testRunContextInput(2, "ork-mid", "ork-root"), &tree), false, 1, time.Now())
+	if f != nil {
+		t.Fatal(f)
+	}
+	if child.Origin.Schedule != nil || child.Root == nil || child.Root.Origin.Schedule == nil ||
+		child.Root.Origin.Schedule.DataInterval.StartDate != "2026-11-10" {
+		t.Fatalf("a child's origin %+v, root %+v", child.Origin, child.Root)
+	}
+}

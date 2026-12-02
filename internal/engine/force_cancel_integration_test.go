@@ -52,6 +52,9 @@ type fcStack struct {
 	mu sync.Mutex
 	// terminal are the last events published of each run, by sequence.
 	terminal map[string][]int64
+	// poisonedTasks counts, by run, the workflow tasks a poisoned replica
+	// was given and failed.
+	poisonedTasks map[string]int
 }
 
 func newFCStack(t *testing.T, ctx context.Context, scenario string) *fcStack {
@@ -79,7 +82,7 @@ func newFCStack(t *testing.T, ctx context.Context, scenario string) *fcStack {
 	must.OK(t, keys.Publish(ctx))
 	enforce := func() string { return "enforce" }
 
-	f := &fcStack{chaosStack: s, keys: keys, audit: artifacts.NewMemoryAuditStore(), terminal: map[string][]int64{}}
+	f := &fcStack{chaosStack: s, keys: keys, audit: artifacts.NewMemoryAuditStore(), terminal: map[string][]int64{}, poisonedTasks: map[string]int{}}
 	s.runQueue = task.DefaultQueue
 	s.starter = engine.NewTemporalStarterWithOrkerQueue(s.control, s.runQueue, s.orkerQueue).WithNamespaceIndex(true).WithOriginIndex(true).
 		WithRootIndex(true).WithConcurrencyIndex(true).WithClusterIdentity(s.namespace, "engine-a")
@@ -109,13 +112,24 @@ func (f *fcStack) steps() replicaOptions {
 
 // poisoned registers the engine's workflows with a RunWorkflow that fails its
 // workflow task each time, as a release that cannot replay a run does.
-type poisoned struct{ worker.Worker }
+type poisoned struct {
+	worker.Worker
+	// failed counts each run's workflow task this replica was given.
+	failed func(runID string)
+}
 
 func (p poisoned) RegisterWorkflowWithOptions(w any, o workflow.RegisterOptions) {
 	if o.Name == engine.RunWorkflowType {
 		// Its arguments are its own: one they could not be read into would
 		// close it instead.
-		w = reflect.MakeFunc(reflect.TypeOf(w), func([]reflect.Value) []reflect.Value {
+		w = reflect.MakeFunc(reflect.TypeOf(w), func(args []reflect.Value) []reflect.Value {
+			ctx, ok := args[0].Interface().(workflow.Context)
+			if !ok {
+				panic("a poisoned RunWorkflow's first argument is not its workflow context")
+			}
+			if p.failed != nil {
+				p.failed(workflow.GetInfo(ctx).WorkflowExecution.ID)
+			}
 			panic("this release cannot run this run")
 		}).Interface()
 	}
@@ -127,7 +141,11 @@ func (f *fcStack) startPoisoned(name string) *chaosReplica {
 	f.t.Helper()
 	c := f.dial(name, "")
 	w := worker.New(c, f.runQueue, worker.Options{DisableRegistrationAliasing: true, LocalActivityWorkerOnly: true, Identity: name, Interceptors: engine.RunWorkerInterceptors()})
-	engine.RegisterWorkflows(poisoned{w})
+	engine.RegisterWorkflows(poisoned{Worker: w, failed: func(runID string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.poisonedTasks[runID]++
+	}})
 	registerRunActivities(w, engine.NewSnapshotActivities(f.store), f.values)
 	for _, register := range f.steps().extra {
 		register(w)
@@ -202,6 +220,14 @@ func (f *fcStack) indexed(runID string, n int64) {
 
 // failing waits until the run's workflow task has failed, so the run is the
 // loop the test is about and not one that has simply not been looked at.
+//
+// A failure is in the history only when it ends a task's first attempt: the
+// cluster records the attempts after a timed-out or failed one only once one
+// completes. So a task the stopped replica had started, which timed out and
+// which the poisoned replica then fails, shows no WorkflowTaskFailed; the
+// poisoned replica's own count of the tasks it failed says so instead. A
+// force cancel's stall test reads the tasks a run completed, never the ones
+// it failed, so a run whose failures are not recorded still reads stalled.
 func (f *fcStack) failing(runID string) {
 	f.t.Helper()
 	deadline := time.Now().Add(2 * time.Minute)
@@ -212,10 +238,35 @@ func (f *fcStack) failing(runID string) {
 				return
 			}
 		}
+		f.mu.Lock()
+		failed := f.poisonedTasks[runID]
+		f.mu.Unlock()
+		if failed > 0 {
+			return
+		}
 		if time.Now().After(deadline) {
 			f.t.Fatalf("run %s's workflow task never failed", runID)
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// quiet waits until no workflow task of the run is pending or running, so a
+// replica stopped next leaves none half done: the poke's task is then a
+// first attempt, whose failure the history records.
+func (f *fcStack) quiet(runID string) {
+	f.t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		d, err := describeExecution(f.control, f.ctx, runID, "")
+		must.OKf(f.t, err, "describe %s", runID)
+		if d.GetPendingWorkflowTask() == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("run %s kept a workflow task pending for a minute", runID)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
@@ -304,6 +355,7 @@ func TestIntegration_ForceCancelStalledRun(t *testing.T) {
 	if v, err := view(); err != nil || !slices.Equal(holders(v), []string{runID}) {
 		t.Fatalf("the gate is held by %v, %v; want %s", holders(v), err, runID)
 	}
+	f.quiet(runID)
 	healthy.stop()
 	f.startPoisoned("engine-2")
 	f.poke(runID)
@@ -459,6 +511,7 @@ func TestIntegration_ForceCancelEngineKilledAfterTerminate(t *testing.T) {
 	f.start(runID, compile(t, stuckDoc), nil, f.plan(engine.DefaultHistoryMaxEvents, engine.DefaultHistoryMaxBytes, nil))
 	stream := f.openStream(f.reader, runID, 0)
 	held.waitEntered(t, "hold", 2*time.Minute)
+	f.quiet(runID)
 	healthy.stop()
 	projection.Stop()
 	first := f.startPoisoned("engine-2")

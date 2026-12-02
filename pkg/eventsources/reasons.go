@@ -43,6 +43,38 @@ const (
 	// ReasonInvalid is a document that breaks a bound or a rule of its own,
 	// before anything else is read.
 	ReasonInvalid = "EVENT_SOURCE_INVALID"
+	// ReasonSourceHostUnavailable: an instance has waited for a source host
+	// that is not there, or none of the pool's serves its namespace.
+	ReasonSourceHostUnavailable = "SOURCE_HOST_UNAVAILABLE"
+	// ReasonSourceHostFull: an instance waits, and every source host of the
+	// pool is at its maximum or has no room.
+	ReasonSourceHostFull = "SOURCE_HOST_FULL"
+	// ReasonSourceRestarting: an instance's last attempt failed and it is
+	// started again.
+	ReasonSourceRestarting = "SOURCE_RESTARTING"
+	// ReasonInstanceUnconfirmed: something has held an instance's task for
+	// two confirmation intervals and never confirmed at the door.
+	ReasonInstanceUnconfirmed = "EVENT_SOURCE_INSTANCE_UNCONFIRMED"
+	// ReasonInstanceStopStuck: an instance's container could not be stopped.
+	ReasonInstanceStopStuck = "EVENT_SOURCE_INSTANCE_STOP_STUCK"
+	// ReasonInPlaceRefused refuses an in-place change while another source's
+	// instance waits for a host on the same pool.
+	ReasonInPlaceRefused = "EVENT_SOURCE_IN_PLACE_REFUSED"
+	// ReasonRevisionFailed warns that a source's newest service revision
+	// could not be applied, and the last one that worked still runs.
+	ReasonRevisionFailed = "EVENT_SOURCE_REVISION_FAILED"
+	// ReasonHistoryHigh warns that what OrkStack keeps for a source has grown
+	// past twice its budget.
+	ReasonHistoryHigh = "EVENT_SOURCE_HISTORY_HIGH"
+	// ReasonAcceptFailing is a source whose probes pass while accepting a
+	// message still fails.
+	ReasonAcceptFailing = "ACCEPT_FAILING"
+	// ReasonHandoverPending warns that a source runs on a release the
+	// deployment no longer routes to and has not been handed over yet.
+	ReasonHandoverPending = "EVENT_SOURCE_HANDOVER_PENDING"
+	// ReasonContinued notes, for a day, that OrkStack stopped and started a
+	// source's instances itself.
+	ReasonContinued = "EVENT_SOURCE_CONTINUED"
 	// ReasonIdentityUnsupported refuses identities, credentials and
 	// grant-backed secrets on a source: a task holds them, and a source
 	// does not yet.

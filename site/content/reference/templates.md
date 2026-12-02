@@ -28,10 +28,10 @@ An excerpt from [`examples/http-post.ork.yaml`](https://github.com/orkstack/orks
 
 | Field | Rendered by | Names available |
 |---|---|---|
-| `with:` of a task | the Orker, when the task starts | `.inputs`, `.tasks.<id>.output`, `.tasks.<id>.artifacts`, `.each`, and the three helpers |
-| `condition:` | the engine, once, before the task starts | `.inputs` and `.tasks.<id>.output` only. No helpers |
-| `with:` of a composed task | the engine | `.inputs` and `.tasks.<id>.output` only. No helpers |
-| `outputs:` of an Orkflow | the engine | `.inputs` and `.tasks.<id>.output` of any task but a fan-out. No helpers |
+| `with:` of a task | the Orker, when the task starts | `.inputs`, `.tasks.<id>.output`, `.tasks.<id>.artifacts`, `.each`, `.run`, `.task`, and the three helpers |
+| `condition:` | the engine, once, before the task starts | `.inputs`, `.tasks.<id>.output`, and `.run.origin.kind`, `.run.origin.schedule`, `.run.createdAt`, `.run.startedAt`. No helpers |
+| `with:` of a composed task | the engine | `.inputs`, `.tasks.<id>.output` and `.run`. No helpers |
+| `outputs:` of an Orkflow | the engine | `.inputs`, `.tasks.<id>.output` of any task but a fan-out, and `.run`. No helpers |
 | `each.over` | the engine, when the run reaches the task | one reference to an array: `.inputs` or `.tasks.<id>.output` |
 
 Every other field, such as `command`, `env`, `uses` and `needs`, is literal text.
@@ -44,6 +44,10 @@ Every other field, such as `command`, `env`, `uses` and `needs`, is literal text
 | `.tasks.<id>.output.<key>` | A key from an upstream task's `values.json`. |
 | `.tasks.<id>.artifacts` | The upstream task's artifact references. Prefer the `artifact` helper. |
 | `.each.<as>`, `.each.index`, `.each.count` | The current item of a fan-out, its position from `0`, and the number of items. `as` defaults to `item`. |
+| `.run.…` | The run: its id, Orkflow, `createdAt`, `startedAt`, `deadline`, what started it (`origin`, with a schedule's `dataInterval`), and its `parent` and `root`. The keys are `task.json`'s. |
+| `.task.…` | The task's `id`, `pool`, `attempt`, `ownAttempt`, `maxAttempts`, `scheduledAt` and `attemptStartedAt`. In a task's `with:` only. |
+
+A `.run` key that does not apply, such as `.run.parent` of a top-level run, is empty. Guard it with `{{ with .run.parent }}…{{ end }}`. A key outside the list is refused at create.
 
 A template in a task's `with:` or `condition:` reads only the tasks in `needs:`, directly or through them; naming another task is refused at create. `outputs:` may read any task except a fan-out.
 
@@ -81,5 +85,6 @@ Compare an enum with `eq` rather than rendering a free-form answer bare. A rende
 ## See also
 
 - [DSL.md, “Templating”](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating): the full rules
+- [DSL.md, “The run and the task”](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#the-run-and-the-task): every `.run` and `.task` key, and the warnings for cached tasks
 - [ORKFLOW_PATTERNS.md, “The rule: the platform moves data, tasks compute”](https://github.com/orkstack/orkstack/blob/main/docs/ORKFLOW_PATTERNS.md#the-rule-the-platform-moves-data-tasks-compute): why computation belongs in a task
 - Keys: [Orkflow keys](/docs/reference/orkflow-keys/)

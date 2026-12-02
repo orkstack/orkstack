@@ -22,6 +22,7 @@ import (
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/gen/go/orkstack/v1/orkstackv1connect"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
@@ -567,9 +568,15 @@ func TestIntegration_ScheduleFireStartsRunWithScheduleOrigin(t *testing.T) {
 	must.OKf(t, err, "scheduledAt %q", fire.ScheduledAt)
 	// The reference is the nominal time in RFC 3339 UTC, whole seconds; a
 	// manual fire's nominal time is the instant it was requested.
-	if origin["kind"] != "SCHEDULE" || origin["id"] != id || origin["description"] != "nightly" ||
-		origin["reference"] != nominal.UTC().Truncate(time.Second).Format(time.RFC3339) || origin["principal"] != "" {
+	if origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE || origin.GetId() != id || origin.GetDescription() != "nightly" ||
+		origin.GetReference() != nominal.UTC().Truncate(time.Second).Format(time.RFC3339) || origin.GetPrincipal() != "" {
 		t.Fatalf("run %s origin = %v, want SCHEDULE %s nightly at %s", runID, origin, id, fire.ScheduledAt)
+	}
+	// What the fire told the run: fired by hand, its nominal time the one the
+	// fire recorded, in the schedule's zone.
+	if told := origin.GetSchedule(); told.GetKind() != orkstackv1.ScheduleFireKind_SCHEDULE_FIRE_KIND_BY_HAND ||
+		!told.GetNominalTime().AsTime().Truncate(time.Second).Equal(nominal.Truncate(time.Second)) || told.GetTimeZone() != "Europe/Lisbon" {
+		t.Fatalf("run %s origin.schedule = %v, want BY_HAND at %s in Europe/Lisbon", runID, told, fire.ScheduledAt)
 	}
 	t.Logf("EVIDENCE run_get_json=%s", compactJSON(t, runJSON))
 

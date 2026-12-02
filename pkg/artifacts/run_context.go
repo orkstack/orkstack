@@ -81,6 +81,10 @@ type RunContextOrigin struct {
 	Description       string `json:"description,omitzero"`
 	Principal         string `json:"principal,omitzero"`
 	PrincipalVerified bool   `json:"principalVerified,omitzero"`
+	// Schedule is what a schedule's fire told the run: on a SCHEDULE origin
+	// only, and in the shared origin too, since none of it is text a caller
+	// chose.
+	Schedule *RunContextScheduleFire `json:"schedule,omitzero"`
 }
 
 // RunContextEntry is one run of the tree. The root's entry is empty.
@@ -164,6 +168,12 @@ func checkRunContextObject(o RunContextObject) string {
 		return "a shared origin with no shared entry"
 	case s != nil && (s.Principal != "" || s.PrincipalVerified || s.Reference != ""):
 		return "the shared origin names a principal or reference"
+	}
+	if reason := checkScheduleFire(o.Root.Origin.Kind, o.Root.Origin.Schedule); reason != "" {
+		return reason
+	}
+	if s := o.Root.OriginShared; s != nil {
+		return checkScheduleFire(s.Kind, s.Schedule)
 	}
 	return ""
 }

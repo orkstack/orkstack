@@ -9,6 +9,98 @@ Everything an orkflow or a run belongs to is scoped by a namespace.
 --namespace picks one for a single command; `orkctl namespace use`
 remembers one so it does not have to be typed again.
 
+## `orkctl access`
+
+Apply and export the access document
+
+The access document (kind: Access) declares the deployment's custom roles,
+bindings, service accounts and disabled principals, authored as YAML and
+kept in Git (docs/ACCESS.md). apply plans it against the stored document
+and sends each planned write in order; export prints the stored document
+as one. orkctl admin binding, role and service-account change one thing at
+a time.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl access apply`
+
+Apply an access document
+
+apply plans the access document (kind: Access) against the stored one, then
+sends each planned write to the existing RPC it names, in order, each with
+the etag the write before it answered. Nothing is written when the plan has
+an error.
+
+--dry-run prints the plan and writes nothing. --check is a dry run that
+exits 4 when anything would change. Only --prune deletes roles, bindings
+and service accounts the document does not declare, and enables principals
+it no longer lists as disabled. --expect-plan refuses a plan whose digest
+differs from the one reviewed.
+
+A binding at a namespace or an Orkflow is pinned to the one it names when
+it is saved; one made again under its name since is matched by no stale
+binding, which the plan warns of. --repin NAME pins it again.
+
+Flags:
+
+- `--check` — a dry run that exits 4 when anything would change
+- `--dry-run` — print the plan and write nothing
+- `--expect-plan STRING` — refuse unless the plan digest equals this one (sha256:HEX)
+- `--prune` — also delete what the document no longer declares
+- `--repin STRINGARRAY` — NAME: pin this binding again to what its scope names now (repeatable)
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl access export`
+
+Print the stored access document as kind: Access
+
+export prints the stored access document as the kind: Access document an
+apply would make no change from, so access managed by hand can start
+being reviewed in Git (docs/ACCESS.md):
+
+  orkctl access export > access.ork.yaml
+
+It holds no pin, key id or revision: those are the store's.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
 ## `orkctl activity`
 
 Inspect the activities this deployment can run
@@ -1852,6 +1944,7 @@ Flags:
 - `-f, --file STRING` — read the source from this kind: EventSource document
 - `--format STRING` — how a body is read: bytes or json
 - `--instances INT32` — how many containers of the source run
+- `--no-wait` — return once the source is written, without waiting up to 90s for its revision to be applied
 - `--orkflow STRING` — the Orkflow each message starts, fixed at creation
 - `--pool STRING` — the pool whose source hosts run the instances
 - `--rate INT32` — messages a second one instance starts runs for
@@ -1886,6 +1979,7 @@ remove a source this engine cannot read (EVENT_SOURCE_DOCUMENT_UNREADABLE).
 Flags:
 
 - `--id STRING` — delete the source of this id without reading it first
+- `--no-wait` — return once the delete is written, without waiting for the source to be gone
 
 Inherited flags:
 
@@ -2007,6 +2101,36 @@ Inherited flags:
 - `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
 - `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
 
+## `orkctl event-source logs`
+
+Print one instance's stdout or stderr, of one start
+
+logs prints what one instance of a source wrote, of its latest start unless
+--start names another, from the stored log, with the Orker's own lines. -f
+follows it until the instance starts again. Where the rolling window dropped
+lines, stderr says how many bytes.
+
+Flags:
+
+- `-f, --follow` — follow the log until the instance starts again
+- `--instance INT32` — the instance's index
+- `--start INT32` — which start of the instance, from 1; 0 is the latest
+- `--stderr` — print stderr instead of stdout
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
 ## `orkctl event-source pause`
 
 Pause an event source
@@ -2014,6 +2138,75 @@ Pause an event source
 Flags:
 
 - `--reason STRING` — why the source is paused (required)
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl event-source receipts`
+
+List what was decided about an event source's messages, newest first
+
+receipts lists a source's receipts, newest first: each message delivery and
+what was decided about it, with the run it started, or the reason it was not
+accepted. A dead letter is expected, and superseded when the same message was
+accepted later.
+
+Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
+  FIELD         OPERATORS   VALUES
+  outcome       = != =a,b   ACCEPTED DUPLICATE FILTERED REJECTED RELEASED DEAD_LETTERED DROPPED
+  message_id    =           text
+  received_at   >= <        RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
+Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
+A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
+
+Flags:
+
+- `-F, --filter STRINGARRAY` — keep only rows where FIELD OP VALUE holds (repeatable; every filter must hold; --filter help lists the fields)
+- `--limit INT` (default `50`) — the most receipts to print
+- `-s, --since DURATION` — only receipts of messages received in this long before now
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl event-source restart`
+
+Replace an event source's instances, one at a time
+
+restart replaces a source's instances without changing the source: each new
+instance starts beside the one it replaces, which stops once the new one is
+ready. On a pool with no room for one more it waits for room; --in-place
+stops each instance first instead.
+
+--refresh-image resolves a registry reference in uses to its digest again;
+without it the digest the source was written with stays.
+
+Flags:
+
+- `--in-place` — on a pool with no room for one more instance, stop each instance before its replacement starts
+- `--refresh-image` — resolve a registry reference in uses to its digest again
+- `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
 Inherited flags:
 
@@ -2069,13 +2262,16 @@ Flags:
 - `--description STRING` — an operator's label
 - `-f, --file STRING` — read the source from this kind: EventSource document
 - `--format STRING` — how a body is read: bytes or json
+- `--in-place` — on a pool with no room for one more instance, stop each instance before its replacement starts
 - `--instances INT32` — how many containers of the source run
+- `--no-wait` — return once the source is written, without waiting up to 90s for its revision to be applied
 - `--pool STRING` — the pool whose source hosts run the instances
 - `--rate INT32` — messages a second one instance starts runs for
 - `--rebind` — make yourself the source's binder
 - `--uses STRING` — the source image's registry reference
 - `--version STRING` — the Orkflow version to pin (default: the current one, for each message)
 - `--with STRINGARRAY` — an image setting, KEY=VALUE, as a string; repeatable
+- `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
 Inherited flags:
 
@@ -2422,6 +2618,7 @@ the state. The cordon is lost if the Orker restarts.
 
 Flags:
 
+- `--force` — go on even where this source host's event-source instances would have no room on its pool's other source hosts
 - `--reason STRING` — why this Orker is cordoned (required)
 
 Inherited flags:
@@ -2440,10 +2637,12 @@ Inherited flags:
 
 ## `orkctl orker drain`
 
-Cordon one Orker and wait until it runs no task and hosts no pin
+Cordon one Orker and wait until it runs no task and hosts no pin or event-source instance
 
 Cordon one Orker, then ask it every few seconds how much work it still holds,
-until it reports no running task and no open pin.
+until it reports no running task, no open pin and no event-source instance.
+The cordon moves each instance to another source host of its pool, where one
+has room; an instance never ends by itself.
 
 Exit 0 means the Orker measured zero: it is safe to stop the process.
 Exit 4 means --timeout passed first; what is still running is printed, and
@@ -2458,6 +2657,7 @@ Nothing server-side holds drain state: this is a loop in orkctl.
 
 Flags:
 
+- `--force` — go on even where this source host's event-source instances would have no room on its pool's other source hosts
 - `--reason STRING` — cordon reason; default keeps an existing one, else "orkctl orker drain"
 - `--timeout DURATION` (default `30m0s`) — how long to wait for the Orker to finish its tasks and pins (on this command, not the per-request timeout)
 - `-w, --watch` — print a line each time the running tasks or open pins change
@@ -3069,6 +3269,7 @@ carry the runs it would take. Runs already executing are never moved.
 Flags:
 
 - `--percent INT` — share of new runs, 1–100; 0 stops the ramp (required)
+- `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
 Inherited flags:
 

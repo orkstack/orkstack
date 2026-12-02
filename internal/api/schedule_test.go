@@ -711,15 +711,25 @@ func TestPrepareScheduledRun_UsesPrepareAndRecordsScheduleOrigin(t *testing.T) {
 	// The current pointer moves after the schedule was created: an unpinned
 	// fire resolves it at fire time.
 	h.apply(t, strings.Replace(helloYAML(t), `version: "0.2.0"`, `version: "0.3.0"`, 1))
-	acts := api.NewScheduleActivities(h.svc, fixedIndexes{ns: true, origin: false})
+	acts := api.NewScheduleActivities(h.svc, fixedIndexes{ns: true, origin: false}, hourlyMatcher{})
 	at := time.Date(2026, 9, 24, 1, 0, 0, 0, time.FixedZone("Lisbon", 3600))
-	prep, err := acts.PrepareScheduledRun(context.Background(), scheduleRec(""), at)
+	firedAt := at.Add(90 * time.Second)
+	prep, err := acts.PrepareScheduledRun(context.Background(), scheduleRec(""), at, firedAt)
 	must.OKf(t, err, "PrepareScheduledRun")
 	if prep.GetOrkflow().GetVersion() != "0.3.0" || prep.GetRun().GetOrkflowVersion() != "0.3.0" {
 		t.Fatalf("unpinned fire prepared %q, want the current 0.3.0", prep.GetOrkflow().GetVersion())
 	}
+	// What the fire tells its run: a matching time explains it, and the
+	// interval is the one that closed then, rendered in the spec's zone.
 	want := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE, Id: "sch-4a1c0e2b7d3f8156",
-		Reference: "2026-09-24T00:00:00Z", Description: "nightly"}
+		Reference: "2026-09-24T00:00:00Z", Description: "nightly",
+		Schedule: &orkstackv1.RunScheduleFire{
+			NominalTime: timestamppb.New(at), NominalTimeLocal: "2026-09-24T01:00:00+01:00",
+			FiredAt: timestamppb.New(firedAt), Kind: orkstackv1.ScheduleFireKind_SCHEDULE_FIRE_KIND_SCHEDULED,
+			TimeZone: "Europe/Lisbon",
+			DataInterval: &orkstackv1.DataInterval{Start: timestamppb.New(at.Add(-time.Hour)), End: timestamppb.New(at),
+				StartLocal: "2026-09-24T00:00:00+01:00", EndLocal: "2026-09-24T01:00:00+01:00", StartDate: "2026-09-24", EndDate: "2026-09-24"},
+		}}
 	if !proto.Equal(prep.GetRun().GetOrigin(), want) {
 		t.Fatalf("origin = %v, want %v", prep.GetRun().GetOrigin(), want)
 	}
@@ -746,7 +756,7 @@ func TestPrepareScheduledRun_UsesPrepareAndRecordsScheduleOrigin(t *testing.T) {
 		t.Fatalf("prepare saved %d runs in process memory", n)
 	}
 
-	pinned, err := acts.PrepareScheduledRun(context.Background(), scheduleRec("0.2.0"), at)
+	pinned, err := acts.PrepareScheduledRun(context.Background(), scheduleRec("0.2.0"), at, at)
 	if err != nil || pinned.GetOrkflow().GetVersion() != "0.2.0" {
 		t.Fatalf("pinned fire = %v, %v; want 0.2.0", pinned.GetOrkflow().GetVersion(), err)
 	}
@@ -754,16 +764,16 @@ func TestPrepareScheduledRun_UsesPrepareAndRecordsScheduleOrigin(t *testing.T) {
 
 func TestPrepareScheduledRun_SubmitsInputVerbatim(t *testing.T) {
 	h := newScheduleHarness(t)
-	acts := api.NewScheduleActivities(h.svc, fixedIndexes{})
+	acts := api.NewScheduleActivities(h.svc, fixedIndexes{}, hourlyMatcher{})
 	rec := scheduleRec("")
-	prep, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now())
+	prep, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 	must.OK(t, err)
 	if got := prep.GetInput().GetData().AsMap(); len(got) != 1 || got["url"] != "https://httpbin.org/json" {
 		t.Fatalf("no input: prepared %v, want the declared default only", got)
 	}
 	input, _ := structpb.NewStruct(map[string]any{"url": "https://caller.test", "extra": "{{ .now }}"})
 	rec.Input = &orkstackv1.Payload{Data: input}
-	prep, err = acts.PrepareScheduledRun(context.Background(), rec, time.Now())
+	prep, err = acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 	must.OK(t, err)
 	if !proto.Equal(prep.GetInput(), rec.GetInput()) {
 		t.Fatalf("input = %v, want %v verbatim", prep.GetInput(), rec.GetInput())
@@ -772,13 +782,13 @@ func TestPrepareScheduledRun_SubmitsInputVerbatim(t *testing.T) {
 
 func TestPrepareScheduledRun_RefusalIsNonRetryableAndOutageIsRetryable(t *testing.T) {
 	h := newScheduleHarness(t)
-	acts := api.NewScheduleActivities(h.svc, fixedIndexes{})
+	acts := api.NewScheduleActivities(h.svc, fixedIndexes{}, hourlyMatcher{})
 	for name, rec := range map[string]*orkstackv1.ScheduleRecord{
 		"unknown version (NotFound)": scheduleRec("9.9.9"),
 		"unknown namespace":          {ScheduleId: "sch-1", Name: "n", Namespace: "nowhere", OrkflowName: "hello-ork"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now())
+			_, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 			var app *temporal.ApplicationError
 			if !errors.As(err, &app) || app.Type() != engine.ScheduleFireRefusedType || !app.NonRetryable() {
 				t.Fatalf("refusal = %v, want non-retryable %s", err, engine.ScheduleFireRefusedType)
@@ -790,7 +800,7 @@ func TestPrepareScheduledRun_RefusalIsNonRetryableAndOutageIsRetryable(t *testin
 	if _, err := noStarter.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)})); err != nil {
 		t.Fatal(err)
 	}
-	_, err := api.NewScheduleActivities(noStarter, nil).PrepareScheduledRun(context.Background(), scheduleRec(""), time.Now())
+	_, err := api.NewScheduleActivities(noStarter, nil, hourlyMatcher{}).PrepareScheduledRun(context.Background(), scheduleRec(""), time.Now(), time.Now())
 	var app *temporal.ApplicationError
 	if !errors.As(err, &app) || app.Type() != engine.ScheduleFireRefusedType {
 		t.Fatalf("FailedPrecondition = %v, want a refusal", err)
@@ -798,7 +808,7 @@ func TestPrepareScheduledRun_RefusalIsNonRetryableAndOutageIsRetryable(t *testin
 
 	// An outage of the store is retryable: not the refusal type.
 	outage := api.NewService(api.Config{Orkflows: failingOrkflows{err: errors.New("bucket unreachable")}, Starter: &fakeStarter{}})
-	_, err = api.NewScheduleActivities(outage, nil).PrepareScheduledRun(context.Background(), scheduleRec(""), time.Now())
+	_, err = api.NewScheduleActivities(outage, nil, hourlyMatcher{}).PrepareScheduledRun(context.Background(), scheduleRec(""), time.Now(), time.Now())
 	if err == nil {
 		t.Fatal("an outage prepared a run")
 	}
@@ -820,11 +830,11 @@ func (f failingOrkflows) Get(context.Context, string, string, string) (*orkstack
 
 func TestPrepareScheduledRun_OversizedPreparationIsRefused(t *testing.T) {
 	h := newScheduleHarness(t)
-	acts := api.NewScheduleActivities(h.svc, fixedIndexes{})
+	acts := api.NewScheduleActivities(h.svc, fixedIndexes{}, hourlyMatcher{})
 	rec := scheduleRec("")
 	input, _ := structpb.NewStruct(map[string]any{"url": strings.Repeat("x", 300*1024)})
 	rec.Input = &orkstackv1.Payload{Data: input}
-	_, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now())
+	_, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
 	var app *temporal.ApplicationError
 	if !errors.As(err, &app) || app.Type() != engine.ScheduleFireRefusedType ||
 		!strings.Contains(app.Message(), "256 KiB") || !strings.Contains(app.Message(), task.ReasonInputTooLarge) {
@@ -983,4 +993,39 @@ func TestListSchedules_AClusterFailureSaysWhetherAskingAgainCanHelp(t *testing.T
 			}
 		})
 	}
+}
+
+// failingMatcher is a cluster that cannot list a schedule's matching times.
+type failingMatcher struct{ err error }
+
+func (f failingMatcher) MatchingTimes(context.Context, string, string, time.Time, time.Time) ([]time.Time, error) {
+	return nil, f.err
+}
+
+// TestPrepareScheduledRun_MatchingTimesUnreadable: a lookup the cluster
+// refuses fails the preparation with no reason, so the fire's local activity
+// retries it within its budget, and says it could not read the matching
+// times; a schedule the cluster does not have, and an engine with no reader,
+// refuse the fire outright.
+func TestPrepareScheduledRun_MatchingTimesUnreadable(t *testing.T) {
+	h := newScheduleHarness(t)
+	at := time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)
+	down := errors.New("frontend unavailable")
+	_, err := api.NewScheduleActivities(h.svc, fixedIndexes{}, failingMatcher{err: down}).PrepareScheduledRun(context.Background(), scheduleRec(""), at, at)
+	if !errors.Is(err, down) || !strings.Contains(err.Error(), "matching times") || fireRefused(err) {
+		t.Fatalf("err = %v; want the cluster's error, retryable, naming the matching times", err)
+	}
+	gone := serviceerror.NewNotFound("schedule not found")
+	if _, err := api.NewScheduleActivities(h.svc, fixedIndexes{}, failingMatcher{err: gone}).PrepareScheduledRun(context.Background(), scheduleRec(""), at, at); !fireRefused(err) {
+		t.Fatalf("a schedule the cluster does not have: err = %v; want a refusal", err)
+	}
+	_, err = api.NewScheduleActivities(h.svc, fixedIndexes{}, nil).PrepareScheduledRun(context.Background(), scheduleRec(""), at, at)
+	if err == nil || !fireRefused(err) {
+		t.Fatalf("err = %v; want a refusal", err)
+	}
+}
+
+func fireRefused(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == engine.ScheduleFireRefusedType
 }

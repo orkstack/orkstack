@@ -39,6 +39,8 @@ var accessServiceServed = []string{
 	orkstackv1connect.AccessServiceListPrincipalsProcedure,
 	orkstackv1connect.AccessServiceListSigninsProcedure,
 	orkstackv1connect.AccessServiceRevokeSigninsProcedure,
+	orkstackv1connect.AccessServicePlanAccessProcedure,
+	orkstackv1connect.AccessServiceExportAccessProcedure,
 }
 
 // accessHandler serves them; the rest of AccessService is unimplemented.
@@ -93,6 +95,7 @@ func (h accessHandler) GetAccess(ctx context.Context, _ *connect.Request[orkstac
 		head, err := a.Policies.store.Get(readCtx)
 		switch {
 		case errors.Is(err, artifacts.ErrNotFound):
+			doc.Etag = artifacts.AccessAbsentETag
 		case err != nil:
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		default:

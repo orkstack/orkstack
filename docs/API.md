@@ -56,6 +56,8 @@ Defined in `proto/orkstack/v1/access_service.proto`.
 | `ListSignins` | [`ListSigninsRequest`](#listsigninsrequest) | [`ListSigninsResponse`](#listsigninsresponse) |  |
 | `RevokeSignins` | [`RevokeSigninsRequest`](#revokesigninsrequest) | [`RevokeSigninsResponse`](#revokesigninsresponse) |  |
 | `LowerAuthMode` | [`LowerAuthModeRequest`](#lowerauthmoderequest) | [`LowerAuthModeResponse`](#lowerauthmoderesponse) | LowerAuthMode rewrites the mode record downward, before the engines are restarted in the lower mode. It never raises one. |
+| `RaiseOrkerAttestation` | [`RaiseOrkerAttestationRequest`](#raiseorkerattestationrequest) | [`RaiseOrkerAttestationResponse`](#raiseorkerattestationresponse) | RaiseOrkerAttestation records this replica's Orker attestation in the mode record, after a check that every engine of the deployment holds the same. It never lowers. It asks access.write at the deployment. Not served yet: an engine of this release answers 404, until Orker attestation ships. |
+| `LowerOrkerAttestation` | [`LowerOrkerAttestationRequest`](#lowerorkerattestationrequest) | [`LowerOrkerAttestationResponse`](#lowerorkerattestationresponse) | LowerOrkerAttestation lowers the mode record's Orker attestation, or drops pools from it. It asks access.write at the deployment. Not served yet: an engine of this release answers 404, until Orker attestation ships. |
 | `ExplainAccess` | [`ExplainAccessRequest`](#explainaccessrequest) | [`ExplainAccessResponse`](#explainaccessresponse) | ExplainAccess answers, for a principal, a permission and a resource, the decision and the bindings behind it. |
 | `PlanAccess` | [`PlanAccessRequest`](#planaccessrequest) | [`PlanAccessResponse`](#planaccessresponse) | PlanAccess answers the writes that would make the stored document match an authored one (`kind: Access`); the client sends them, as with AutomationService.PlanAutomation. |
 | `ExportAccess` | [`ExportAccessRequest`](#exportaccessrequest) | [`ExportAccessResponse`](#exportaccessresponse) | ExportAccess answers the stored document as an authored one. |
@@ -218,8 +220,7 @@ deployment enforces authentication or its operator set
 event_sources.allow_asserted, and every write is refused
 EVENT_SOURCES_DISABLED while event sources are off and
 EVENT_SOURCES_REQUIRE_VERSIONING on a deployment that is not run as a
-release. In this release no source consumes anything yet: a source can be
-written, read and evaluated.
+release.
 
 A request carries a source as a message and has no namespace of its own:
 a create, an update and the evaluation of a candidate act in the
@@ -235,9 +236,13 @@ Defined in `proto/orkstack/v1/eventsource_service.proto`.
 | `UpdateEventSource` | [`UpdateEventSourceRequest`](#updateeventsourcerequest) | [`UpdateEventSourceResponse`](#updateeventsourceresponse) | UpdateEventSource replaces every field of a source a user writes, under the etag it read, with the same checks as a create. Its name, its namespace and the Orkflow it binds cannot change. |
 | `PauseEventSource` | [`PauseEventSourceRequest`](#pauseeventsourcerequest) | [`PauseEventSourceResponse`](#pauseeventsourceresponse) | PauseEventSource pauses a source with the operator's reason. |
 | `ResumeEventSource` | [`ResumeEventSourceRequest`](#resumeeventsourcerequest) | [`ResumeEventSourceResponse`](#resumeeventsourceresponse) | ResumeEventSource clears a source's pause, after the checks a create makes other than its quotas. It neither rebinds nor consents. |
+| `RestartEventSource` | [`RestartEventSourceRequest`](#restarteventsourcerequest) | [`RestartEventSourceResponse`](#restarteventsourceresponse) | RestartEventSource replaces a source's instances one at a time, each beside the one it replaces, without changing the source: for a rotated secret, or, with refresh_image, to resolve a reference in uses again. On a pool with no room for one more instance it waits for room, unless in_place. |
 | `DeleteEventSource` | [`DeleteEventSourceRequest`](#deleteeventsourcerequest) | [`DeleteEventSourceResponse`](#deleteeventsourceresponse) | DeleteEventSource deletes a source, named by its name and, from every OrkStack client, its id. |
 | `EvaluateEventSourceMessage` | [`EvaluateEventSourceMessageRequest`](#evaluateeventsourcemessagerequest) | [`EvaluateEventSourceMessageResponse`](#evaluateeventsourcemessageresponse) | EvaluateEventSourceMessage runs a stored or candidate source's bounds, parse, filter and mapping over a message given in the request, and says what would happen. It starts nothing and writes nothing. |
+| `ListReceipts` | [`ListReceiptsRequest`](#listreceiptsrequest) | [`ListReceiptsResponse`](#listreceiptsresponse) | ListReceipts returns one source's receipts, newest first: what was decided about each message delivery. |
+| `StreamEventSourceLogs` | [`StreamEventSourceLogsRequest`](#streameventsourcelogsrequest) | stream [`StreamEventSourceLogsResponse`](#streameventsourcelogsresponse) | StreamEventSourceLogs streams one instance's stdout or stderr, of one start, from what was stored, following it when asked. |
 | `InspectSourceImage` | [`InspectSourceImageRequest`](#inspectsourceimagerequest) | [`InspectSourceImageResponse`](#inspectsourceimageresponse) | InspectSourceImage reads what one image declares, or lists the first-party source images this release ships. |
+| `ListEventSourceHandovers` | [`ListEventSourceHandoversRequest`](#listeventsourcehandoversrequest) | [`ListEventSourceHandoversResponse`](#listeventsourcehandoversresponse) | ListEventSourceHandovers returns which release each source runs on and, for one on a release the deployment no longer routes to, or one nothing can be applied to, what it waits for. Asked for every namespace and every release, it also returns each pool's room. |
 
 ### IdentityService
 
@@ -520,6 +525,8 @@ it.
 | `acknowledged_revision` | `int64` | acknowledged_revision is the latest revision written around the API that an admin acknowledged (AcknowledgeAccessRevision). |
 | `mode_record_etag` | `string` | mode_record_etag is the mode record's compare-and-swap token, which LowerAuthModeRequest.record_etag sends back. |
 | `fleet_checked_at` | `google.protobuf.Timestamp` | fleet_checked_at is when the fleet check last read the cluster; engines is what it saw then. Unset before the first check that could read it, and on an engine that runs no fleet check (below enforce). |
+| `mode_record_problem` | `string` | mode_record_problem says in words what is wrong with the mode record as this replica reads it; empty when nothing is. Not set by this release; set once Orker attestation ships. |
+| `orker_attestation_lag` | repeated `string` | orker_attestation_lag are the pools where this replica's Orker attestation differs from the mode record's. Empty in this release; set once Orker attestation ships. |
 
 ### AccessStep
 
@@ -1382,6 +1389,31 @@ value.
 | `refresh` | [`RefreshPolicy`](#refreshpolicy) | refresh says what a refresh that keeps failing does to the attempt. |
 | `params` | map&lt;`string`, `string`&gt; | params are the literal parameters of a path the provider writes rather than reads: never templated, at most 16 keys and 4 KiB. |
 
+### CredentialRefused
+
+CredentialRefused is the cordon cause "credential refused": the engine
+refused this Orker's credential, at its pool or at every pool, at three
+checks in a row. It lifts after three checks the engine answers.
+
+| Field | Type | Description |
+|---|---|---|
+| `reason` | `string` | reason says in plain words what the engine answered, with its code: `unauthenticated`, `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`. |
+| `since` | `google.protobuf.Timestamp` | since is when this Orker cordoned itself. |
+
+### DataInterval
+
+DataInterval is the interval a fire covers, [start, end): its bounds are two
+of the schedule's consecutive fire times.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `google.protobuf.Timestamp` |  |
+| `end` | `google.protobuf.Timestamp` |  |
+| `start_local` | `string` | start_local and end_local are the bounds in the schedule's time zone, RFC 3339 with the zone's offset, rendered once. |
+| `end_local` | `string` |  |
+| `start_date` | `string` | start_date and end_date are the bounds' local dates, YYYY-MM-DD. |
+| `end_date` | `string` |  |
+
 ### DeleteBindingRequest
 
 | Field | Type | Description |
@@ -1589,6 +1621,10 @@ is alive by answering DescribeOrker (§6.5).
 | `run_context_supported` | `bool` | run_context_supported is set from E86; unset until it lands (v0.4.0 proto batch). |
 | `running` | repeated [`RunningAttempt`](#runningattempt) | running lists the attempts this Orker has claimed and not ended, and those whose container it has not removed yet, for the engine's own checks: it is never part of an API answer, so run ids stay in their namespaces. |
 | `running_truncated` | `bool` | running_truncated says running may be short of some: an attempt missing from it then says nothing. |
+| `namespaces` | repeated `string` | namespaces are the namespaces this Orker serves (orker.namespaces), sorted; empty when it serves every namespace. A task or an event-source instance of another is refused NAMESPACE_NOT_SERVED. |
+| `engine_attestor` | `string` | engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine named for this Orker's credential at its latest check of it, empty when it named none. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
+| `principal_id` | `string` | principal_id is the principal the engine named for this Orker's credential at that check. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
+| `credential_refused` | [`CredentialRefused`](#credentialrefused) | credential_refused is set while this Orker has cordoned itself because the engine refuses its credential (CredentialRefused); cordoned is true beside it. Not set by this release; set once Orker attestation ships. |
 | `each_lines_supported` | `bool` | each_lines_supported is true when this Orker indexes the lines of an artifact a fan-out reads, resolves such an item's span and stages a batch's slice file. Submit refuses a fan-out over lines on a pool where an uncordoned Orker answers false. |
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is what the boot's metadata probe found, one entry per address it asked (docs/DEPLOY.md, "Keeping tasks away from the host's identity"). Empty when orker.metadata_probe is off, and from an Orker built before the probe existed. |
 | `store_scope` | [`StoreScope`](#storescope) | store_scope is this Orker's verdict on its own storage credential, from its scope check (docs/DEPLOY.md, "An Orker's own storage credential"). Unspecified for an Orker that never ran the check (an older build). |
@@ -1739,6 +1775,7 @@ answering replica last saw it.
 | `mode` | `string` | mode is the auth.mode the engine runs in. |
 | `last_seen` | `google.protobuf.Timestamp` |  |
 | `settings_differ` | repeated `string` | settings_differ names the settings every replica must hold alike that this engine holds otherwise than the answering one: `auth.admins`, `auth.orkers`. Empty when they agree, or the engine does not say. |
+| `below_record` | `bool` | below_record is true when this engine says another Orker attestation than the mode record holds. Not set by this release; set once Orker attestation ships. |
 
 ### Error
 
@@ -1867,6 +1904,68 @@ delivers.
 | `dead_letter` | optional `bool` | dead_letter says the broker stops delivering after a maximum. Unset means true for at-least-once. |
 | `extends_leases` | optional `bool` | extends_leases says the image keeps a message leased until its verdict. Unset means true for at-least-once. |
 
+### EventSourceHandover
+
+EventSourceHandover says why a source is still on a release the
+deployment no longer routes to, or why nothing can be applied to it. It
+does not say whether a source is next: that needs every source of the
+pool, of every namespace.
+
+| Field | Type | Description |
+|---|---|---|
+| `state` | [`HandoverState`](#handoverstate) |  |
+| `block` | [`HandoverBlock`](#handoverblock) |  |
+| `detail` | `string` | detail is OrkStack's sentence: which record; for BLOCKED, the last failure and the name of the operator's guide. At most 1 KiB. |
+| `since` | `google.protobuf.Timestamp` | since is, for TASK_FAILING only, since when it has been failing. |
+| `slots_needed` | `int32` | slots_needed is, for WAITING and BLOCKED, the instances it asks for; 0 for a source being deleted. |
+| `pool_slots_free` | `int32` | pool_slots_free is the instance slots free now on the current release's source hosts of its pool, all namespaces together; -1 means not known. It is what is unoccupied, not what a hand-over may spend. |
+| `carry_judged` | `bool` | carry_judged is false when the engine that answered is not of the current release: only that release's engines can say whether it can carry a source. |
+| `on_routed_release` | `bool` | on_routed_release is, for BLOCKED, that the release it runs on is one the deployment routes to. It must then not be ended by hand: roll that release back or deploy one that fixes it. |
+| `cannot_carry` | `bool` | cannot_carry is, for BLOCKED where carry_judged, that the current release could not carry it; detail says why. It must then not be ended by hand either. |
+| `admission_refusal` | `string` | admission_refusal is, where the source's last roll failed for an admission refusal, its code and cause; "" otherwise. |
+
+### EventSourceHandoverRow
+
+EventSourceHandoverRow is one source: the release it runs on, and its
+hand-over if any.
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` |  |
+| `name` | `string` |  |
+| `id` | `string` |  |
+| `pool` | `string` |  |
+| `instances` | `int32` | instances is what it asks for. |
+| `delivery` | [`DeliveryClass`](#deliveryclass) |  |
+| `release` | `string` | release is as EventSourceStatus.release. |
+| `handover` | [`EventSourceHandover`](#eventsourcehandover) | handover is unset for a source on a routed release that is not blocked. |
+| `deleting` | `bool` | deleting: a delete has marked it; it is listed until it is gone. |
+| `document_missing` | `bool` | document_missing: a source that still runs on this release and has no document of its id, and was not deleted (EVENT_SOURCE_DOCUMENT_MISSING). Its document was removed from the store by something other than OrkStack. Set only where the engine that answered reads this source's own store and finds no document of this id at two reads. namespace, name, pool and instances are from its saved record; delivery is unset. OrkStack does nothing about it by itself. |
+| `document_not_known` | `bool` | document_not_known: a source that still runs and of which the engine that answered cannot say whether it has a document. Never set with document_missing. Nothing may be ended on such a row: ask again. |
+
+### EventSourceInstance
+
+EventSourceInstance is one instance of a source: one container on one
+source host. Nothing it says of itself is shown until the engine has its
+own record that this attempt confirmed.
+
+| Field | Type | Description |
+|---|---|---|
+| `index` | `int32` |  |
+| `state` | [`InstanceState`](#instancestate) |  |
+| `reason` | `string` | reason is a reason code when the state is not ACTIVE. |
+| `attempt` | `int32` | attempt is how many times it has been started since it was last scheduled afresh. |
+| `orker_id` | `string` | orker_id is the Orker that runs it; empty while it waits for a source host. |
+| `started_at` | `google.protobuf.Timestamp` |  |
+| `reported_at` | `google.protobuf.Timestamp` | reported_at is when this attempt last reported its state; unset until it has. |
+| `last_failure` | `string` | last_failure is the reason its previous attempt ended with, if it failed. |
+| `revision` | `int64` | revision is the service revision it runs. |
+| `restart_delay` | `google.protobuf.Duration` | restart_delay is how long a restart of it would wait now. |
+| `next_start_at` | `google.protobuf.Timestamp` | next_start_at is when it is to be started again, while it waits to be. |
+| `rotates_at` | `google.protobuf.Timestamp` | rotates_at is set only for an instance past its maximum age whose replacement waits for room: when it is stopped if nothing changes. |
+| `held` | `string` | held is why identity's answer was a wait, "" otherwise. |
+| `held_since` | `google.protobuf.Timestamp` | held_since is when that wait began; unset with held empty. |
+
 ### EventSourcePause
 
 EventSourcePause is why a source is paused. While it is set no instance
@@ -1882,6 +1981,21 @@ of the source runs.
 | `principal` | `string` | principal is who paused it, as recorded; empty for OrkStack's own. |
 | `requested_by_orker` | `string` | requested_by_orker is the Orker whose instance asked for OrkStack's pause, as its credential names it; empty where none did. |
 
+### EventSourcePoolRoom
+
+EventSourcePoolRoom is one pool's room, as a hand-over counts it. Only an
+unscoped request returns it, since the count needs every source of the
+pool.
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` |  |
+| `slots` | `int32` | slots is the instance slots of the current release's usable source hosts; -1 when the Orker inventory could not be read. |
+| `spoken_for` | `int32` | spoken_for is what those slots are spoken for, by the hand-over's own count, which includes what sources that have no document ask for. |
+| `waiting_needs` | `int32` | waiting_needs is what the sources waiting to be handed over need. |
+| `blocked_needs` | `int32` | blocked_needs is what the sources blocked on releases no longer routed to need. |
+| `known` | `bool` | known is false when the count could not be made; no source is handed over then, nothing may be ended by it, and spoken_for, waiting_needs and blocked_needs are -1. |
+
 ### EventSourceStatus
 
 EventSourceStatus is a source's state, derived on read and never stored.
@@ -1892,7 +2006,26 @@ EventSourceStatus is a source's state, derived on read and never stored.
 | `reason` | `string` | reason is a reason code when the state is not ACTIVE. |
 | `message` | `string` | message is OrkStack's sentence for it. |
 | `warnings` | repeated `string` | warnings are reason codes that do not stop the source. |
+| `pending` | `int64` | pending to dead_letter_depth are the broker's facts, as the source image last reported them, at checked_at; -1 means the image did not say. OrkStack invents none of them. |
+| `unacknowledged` | `int64` |  |
+| `redelivered` | `int64` |  |
+| `waiting_consumers` | `int64` |  |
+| `retention` | `google.protobuf.Duration` |  |
+| `lease` | `google.protobuf.Duration` |  |
+| `max_deliveries` | `int32` |  |
+| `dead_letter` | `string` |  |
+| `dead_letter_depth` | `int64` |  |
+| `checked_at` | `google.protobuf.Timestamp` | checked_at is when the image last reported the broker's facts. |
+| `publisher_pausable` | `bool` | publisher_pausable: enough rejected messages in a row pause the source. |
 | `delivery` | [`DeliveryClass`](#deliveryclass) | delivery is the source's delivery class. |
+| `instances` | repeated [`EventSourceInstance`](#eventsourceinstance) | instances are the source's instances, one per index. |
+| `applied_revision` | `int64` | applied_revision is the service revision the instances run. |
+| `dropped` | `int64` | dropped is an at-most-once image's own count of the messages it never handed over. |
+| `failed_revision` | [`RevisionFailure`](#revisionfailure) | failed_revision is the last service revision that was tried and did not work, if any; the one before it is still running. |
+| `instances_ready` | `int32` | instances_ready is how many instances are consuming. |
+| `waiting_revision` | [`RevisionWaiting`](#revisionwaiting) | waiting_revision is a service revision whose roll has not finished, if any: it waits for room, for a source host, or for its new instance to be started again. A wait, never a failure. |
+| `release` | `string` | release is the build id of the release the source runs on; empty while it has never been started. While it is being started again, after a hand-over or after an operator ended it, this is still the release it last ran on, handover is unset, and the state is STARTING with EVENT_SOURCE_NOT_CONVERGED. |
+| `handover` | [`EventSourceHandover`](#eventsourcehandover) | handover is set only while the source runs on a release the deployment no longer routes to, or nothing can be applied to it. |
 
 ### EvidenceChunk
 
@@ -2509,6 +2642,9 @@ No fields.
 | `access_revision` | `int64` | access_revision is the access document's revision the answer was computed against. |
 | `orker_id` | `string` | orker_id is the one Orker the caller's credential names (its issuer's orker_id_claim, or a service account's or certificate's Orker); empty when it names none. An Orker refuses to boot unless it is its own id. |
 | `image_policy` | [`ImagePolicySelection`](#imagepolicyselection) | image_policy is what the deployment's image policy holds every image to now: require_digest and allowed_registries, and never a signer, which is a namespace's. It is set only for a verified credential, in observe as in enforce, that names an Orker and holds eventsource.host at any scope: the Orker judges its own probe image by it, and the policy is the deployment's whatever the scope. Unset says that the policy was not read, and set and empty that the deployment has none. |
+| `attestor` | `string` | attestor is `kubernetes` or `spiffe` when the caller's credential is an attestor's own token, from a trusted issuer marked `attests:`; empty otherwise. Not set by this release; set once Orker attestation ships. |
+| `orker_refusals` | repeated [`OrkerRefusal`](#orkerrefusal) | orker_refusals are the engine's refusals of this caller as an Orker: a pool at which a binding grants it an Orker's permission that the pool's attestation rule refuses, or one row with no pool when the caller is disabled. The engine's decision, never the Orker's. Not set by this release; set once Orker attestation ships. |
+| `policy_unavailable` | `bool` | policy_unavailable is true when this answer was built from configuration and the last set of disabled principals, because the access document could not be read within its stale limit: it may miss a binding or a disable written meanwhile. Not set by this release; set once Orker attestation ships. |
 
 ### GetStatsRequest
 
@@ -2944,6 +3080,24 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | `until` | `google.protobuf.Timestamp` |  |
 | `since_is_run_start` | `bool` | since_is_run_start is true when since is the created_at of the run one run_id equality filter names, because no created_at lower bound was given and the engine could read the run. The engine says so rather than leaving a client to infer it from the window's width. A page token carries it, so every page of a listing answers the same. |
 
+### ListEventSourceHandoversRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace scopes the rows to one namespace; empty with all_namespaces asks for every namespace, which only a caller who may read every namespace's sources may, and only where authentication is enforced. |
+| `all_namespaces` | `bool` |  |
+| `release` | `string` | release scopes the rows to the sources on one release, by build id. |
+| `page_size` | `int32` | page_size is at most 100; 0 means 100. |
+| `page_token` | `string` |  |
+
+### ListEventSourceHandoversResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `rows` | repeated [`EventSourceHandoverRow`](#eventsourcehandoverrow) |  |
+| `next_page_token` | `string` |  |
+| `pool_room` | repeated [`EventSourcePoolRoom`](#eventsourcepoolroom) | pool_room is on the first page of a request for every namespace and every release only, counted over every source of each pool, not over the page's rows. |
+
 ### ListEventSourcesRequest
 
 | Field | Type | Description |
@@ -3092,6 +3246,23 @@ No fields.
 | `principals` | repeated [`SeenPrincipal`](#seenprincipal) |  |
 | `next_page_token` | `string` |  |
 | `window_start` | `google.protobuf.Timestamp` | window_start is the earliest instant the answer read. |
+
+### ListReceiptsRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` |  |
+| `name` | `string` |  |
+| `filters` | repeated [`FieldFilter`](#fieldfilter) |  |
+| `page_size` | `int32` | page_size is at most 100; 0 means 50. |
+| `page_token` | `string` |  |
+
+### ListReceiptsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `receipts` | repeated [`Receipt`](#receipt) | receipts are newest first. A DEAD_LETTERED receipt is marked superseded when a later ACCEPTED or DUPLICATE of the same message is among them. |
+| `next_page_token` | `string` |  |
 
 ### ListRecordedResultsRequest
 
@@ -3348,6 +3519,28 @@ last heartbeat.
 |---|---|---|
 | `previous_mode` | `string` |  |
 | `mode` | `string` |  |
+
+### LowerOrkerAttestationRequest
+
+LowerOrkerAttestationRequest lowers the record's Orker attestation one step,
+or drops pools from it.
+
+| Field | Type | Description |
+|---|---|---|
+| `rung` | `string` | rung is `observe` or `off`, below the record's. |
+| `drop_pools` | repeated `string` | drop_pools are recorded pools the record stops listing. |
+| `record_etag` | `string` | record_etag is the AccessStatus.mode_record_etag the caller read. |
+
+### LowerOrkerAttestationResponse
+
+LowerOrkerAttestationResponse is the record's Orker attestation before and
+after the lowering.
+
+| Field | Type | Description |
+|---|---|---|
+| `previous_rung` | `string` | previous_rung and rung are `off`, `observe` or `enforce`. |
+| `rung` | `string` |  |
+| `pools` | repeated `string` | pools are the pools the record still lists. |
 
 ### MapRule
 
@@ -3623,8 +3816,11 @@ Orker is one execution process, observed live.
 | `stopping` | [`OrkerStopping`](#orkerstopping) | stopping is set while this Orker is stopping: it takes no new task and opens no new pin, and keeps its pool live until it exits. Unset from an Orker of a release without a stop grace. |
 | `profiles` | repeated [`OrkerProfile`](#orkerprofile) | profiles are the profiles the Orker offers: name, kind, unit counts and whether its latest check passed. |
 | `profile_cordons` | repeated [`ProfileCordon`](#profilecordon) | profile_cordons are the profile causes that hold the Orker's cordon: cause, profile, reason and since. |
-| `service_host` | [`ServiceHost`](#servicehost) | service_host is set from E90; unset until it lands (v0.4.0 proto batch). |
+| `service_host` | [`ServiceHost`](#servicehost) | service_host is what the Orker hosts of services and whether it is fit to, as it answered; unset for an Orker that hosts none. |
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is DescribeOrkerResult's: what this Orker's metadata probe found at boot, empty when none ran. |
+| `engine_attestor` | `string` | engine_attestor, principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. The listing shows `unknown` for an unset attestor. Not set by this release; set once Orker attestation ships. |
+| `principal_id` | `string` |  |
+| `credential_refused` | [`CredentialRefused`](#credentialrefused) |  |
 
 ### OrkerProfile
 
@@ -3656,6 +3852,15 @@ identity_digest travels only on the Orker's own answer to the engine.
 | `label` | `string` | label names the contract, the one an image declares or a run pins. |
 | `identity_digest` | `string` | identity_digest is the SHA-256 (hex) of this contract's structural identity. |
 | `accepts` | repeated `string` | accepts are the other labels this contract also serves: the operator's assertion that a run pinned to one of them may run under this one. |
+
+### OrkerRefusal
+
+OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` | pool is the pool refused; empty means every pool. |
+| `reason` | `string` | reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`. |
 
 ### OrkerStopping
 
@@ -4159,6 +4364,27 @@ providers document holds none.
 | `more` | `bool` | more is true when this call stopped at its bound (10,000 deletions); call again to continue. A memo written after the listing is never deleted by it. |
 | `namespace` | `string` | resolved |
 
+### RaiseOrkerAttestationRequest
+
+RaiseOrkerAttestationRequest raises the record to this replica's Orker
+attestation.
+
+| Field | Type | Description |
+|---|---|---|
+| `record_etag` | `string` | record_etag is the AccessStatus.mode_record_etag the caller read. |
+| `replace_pools` | repeated `string` | replace_pools are recorded pools whose subjects this raise changes. |
+
+### RaiseOrkerAttestationResponse
+
+RaiseOrkerAttestationResponse is the record's Orker attestation before and
+after the raise.
+
+| Field | Type | Description |
+|---|---|---|
+| `previous_rung` | `string` | previous_rung and rung are `off`, `observe` or `enforce`. |
+| `rung` | `string` |  |
+| `pools` | repeated `string` | pools are the pools the record now lists. |
+
 ### RampReleaseRequest
 
 | Field | Type | Description |
@@ -4187,6 +4413,39 @@ providers document holds none.
 | `kind` | [`ArtifactKind`](#artifactkind) |  |
 | `name` | `string` |  |
 | `item` | optional `int32` | item names the item of a fan-out task_id whose artifact is read; required for a fan-out task (two items may record the same name), refused for any other task. |
+
+### Receipt
+
+Receipt is the record of one settled message delivery, written by the
+Orker that held it, before its verdict. A record, never read for a
+decision; it never holds a body, an attribute value, a credential or a
+broker's error text.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | id is rcp- and the instant the Orker took the message. Two receipts may share one, of one exchange or of two lanes: a receipt is named by its object's key. |
+| `namespace` | `string` |  |
+| `event_source_id` | `string` |  |
+| `event_source_name` | `string` |  |
+| `provider` | `string` | provider is the source image's broker kind, as its status reported it. |
+| `message_id` | `string` | message_id is the message's identity. |
+| `delivery_count` | `int32` | delivery_count is the delivery's number at the broker. |
+| `max_deliveries` | `int32` | max_deliveries is the broker's delivery limit the count was compared with. |
+| `body_sha256` | `string` |  |
+| `body_bytes` | `int64` |  |
+| `outcome` | [`ReceiptOutcome`](#receiptoutcome) |  |
+| `reason` | `string` | reason is the outcome's reason code. |
+| `message` | `string` | message is the reason's one fixed sentence; never variable text. |
+| `run_id` | `string` | run_id is the message's run, for ACCEPTED and DUPLICATE. |
+| `received_at` | `google.protobuf.Timestamp` | received_at is when the Orker took the message from its container. |
+| `decided_at` | `google.protobuf.Timestamp` | decided_at is when the outcome was decided. |
+| `broker` | map&lt;`string`, `string`&gt; | broker holds at most 16 short facts the image reported (a stream and sequence, the SQS ids). |
+| `cause` | `string` | cause is, for RELEASED, DROPPED and DEAD_LETTERED, the reason the delivery was refused or waiting for. |
+| `limit_checked_at` | `google.protobuf.Timestamp` | limit_checked_at is when max_deliveries was read from the broker. |
+| `superseded` | `bool` | superseded is output only: a DEAD_LETTERED receipt followed by an ACCEPTED or DUPLICATE receipt of the same message. |
+| `instance` | `int32` | instance is the instance's index that held the delivery. |
+| `orker_id` | `string` | orker_id is the Orker that settled it. |
+| `retired_run` | `bool` | retired_run: a DUPLICATE answered from the started marker of a run that has since been retired. |
 
 ### ReclaimNamespaceSummary
 
@@ -4355,8 +4614,8 @@ as a pool and a pin are (§7.1).
 | `queued_runs` | `int64` | queued_runs is set from E88; unset until it lands (v0.4.0 proto batch). |
 | `resumable_runs` | `int64` | resumable_runs is how many failed runs are pinned to this release and still held by the cluster: one that can be resumed, can be only while the release runs. It counts child runs, which are never resumed themselves. 0 where the engine resumes no runs. |
 | `paused_runs` | `int64` | paused_runs is how many of runs_in_flight are paused: each keeps this release from draining until its pause ends (at most the deployment's engine.run_pause_timeout_max). 0 where the cluster does not index paused runs. |
-| `event_source_instances` | `int64` | event_source_instances is set from E90; unset until it lands (v0.4.0 proto batch). |
-| `event_sources` | `int32` | event_sources is set from E90; unset until it lands (v0.4.0 proto batch). |
+| `event_source_instances` | `int64` | event_source_instances is how many event-source instances this release's Orkers host, as they answered; -1 where an Orker did not answer, so the figure is not known. |
+| `event_sources` | `int32` | event_sources is how many event sources run on this release, counted as runs_in_flight is; -1 where they could not be counted. |
 | `unserved_pools` | repeated `string` | unserved_pools are the pools this release has served, sorted, on which no ANSWERED Orker of it takes work now (every one cordoned, stopping or gone), listed only while the release has runs in flight. Their tasks wait for an Orker of this release and never move to another (docs/DEPLOY.md §3, "Rolling a release forward"). Empty when runs_unavailable_reason is set. |
 | `identity_runs_unavailable_reason` | `string` | identity_runs_unavailable_reason says open_identity_runs was not counted, in OrkStack's words: the cluster does not index the runs that use task identity, or the index could not be asked. |
 
@@ -4365,7 +4624,7 @@ as a pool and a pin are (§7.1).
 | Field | Type | Description |
 |---|---|---|
 | `kind` | [`ReleaseBlockerKind`](#releaseblockerkind) |  |
-| `pool` | `string` | pool is set for POOL_NOT_SERVED and PINS_NOT_HOSTED, and empty otherwise. |
+| `pool` | `string` | pool is set for POOL_NOT_SERVED, PINS_NOT_HOSTED and SOURCES_NOT_HOSTED, and empty otherwise. |
 | `message` | `string` | message is one complete sentence in OrkStack's words: what is wrong and what to start. It never names the cluster's own objects or mechanisms (AGENTS.md §7.1). |
 
 ### ReportInstanceRequest
@@ -4493,6 +4752,22 @@ ResourceRequest is what a task asks the Orker for. Orker policy may cap it
 | `cpu` | `string` | Kubernetes spelling: "2", "500m" |
 | `memory` | `string` | Kubernetes spelling: "4Gi", "512Mi" |
 | `gpu` | `int32` | gpu is how many units of the task's gpu profile it holds (resources.gpu): 0 for none, otherwise 1 to 64. |
+
+### RestartEventSourceRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` |  |
+| `name` | `string` |  |
+| `in_place` | `bool` | in_place is as UpdateEventSourceRequest.in_place. |
+| `refresh_image` | `bool` | refresh_image resolves a registry reference in uses to its digest again. |
+
+### RestartEventSourceResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `event_source` | [`EventSource`](#eventsource) |  |
+| `warnings` | repeated `string` | warnings say what the restart loses, such as the messages an at-most-once source's broker delivers while an instance is stopped in place. |
 
 ### RestoreRetiredRun
 
@@ -4708,6 +4983,28 @@ RetryPolicy mirrors Temporal retry semantics for a task.
 | `maximum_interval_seconds` | `int32` | default 60, or initial_interval_seconds when longer |
 | `max_interruptions` | optional `int32` | max_interruptions is set from E92; unset until it lands (v0.4.0 proto batch). |
 
+### RevisionFailure
+
+RevisionFailure is a service revision that could not be applied.
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | `int64` |  |
+| `reason` | `string` | reason is why: the new container's check, a failure that is not retried, or an admission refusal with its cause. |
+| `at` | `google.protobuf.Timestamp` |  |
+
+### RevisionWaiting
+
+RevisionWaiting is a service revision whose roll has not finished.
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | `int64` |  |
+| `reason` | `string` | reason is SOURCE_HOST_FULL, SOURCE_HOST_UNAVAILABLE, or SOURCE_RESTARTING with the new instance's last failure and next start. |
+| `last_failure` | `string` |  |
+| `next_start_at` | `google.protobuf.Timestamp` |  |
+| `since` | `google.protobuf.Timestamp` | since is when it began to wait. |
+
 ### RevokeSigninsRequest
 
 | Field | Type | Description |
@@ -4823,7 +5120,8 @@ once, at submit, by the process that accepted the submission, and travels
 on the replay-pinned plan exactly as the definition digest and the
 telemetry selection do (internal/engine/plan.go): recorded in history,
 identical on every replay, readable by any replica. It records; nothing
-in OrkStack reads it to decide anything.
+in OrkStack reads it to decide anything, except an author's condition:
+over its kind and schedule fire (docs/DSL.md, "The run and the task").
 
 | Field | Type | Description |
 |---|---|---|
@@ -4833,7 +5131,7 @@ in OrkStack reads it to decide anything.
 | `description` | `string` | description is the originating object's own human label at the moment of submit — Trigger.description for TRIGGER, the schedule's name for SCHEDULE, the source's name for EVENT_SOURCE — copied so a run stays explainable after that object is deleted. Empty for SUBMIT, RUN_AGAIN and PARENT_RUN. Bounded to 256 bytes by truncation. |
 | `principal` | `string` | principal is what the deployment's gateway asserted in the Ork-Principal request header on the submitting request — the trigger invoke, the Connect SubmitRun — recorded verbatim, bounded to 256 bytes by truncation, and NEVER authenticated: it is the same assertion, on the same terms, as AuditRecord.principal. Empty when no header was present; a client then omits the line entirely rather than showing a blank that could be mistaken for a name. |
 | `root_run_id` | `string` | root_run_id is the id of the run at the top of this run's composed chain: the run that started the chain, which id names only for a direct child. Set on a PARENT_RUN origin and empty on every other kind, so a run-again of a child, a new top-level run, has none. An empty value names no root. Opaque, like id. |
-| `schedule` | [`RunScheduleFire`](#runschedulefire) | schedule is set from E86; unset until it lands (v0.4.0 proto batch). |
+| `schedule` | [`RunScheduleFire`](#runschedulefire) | schedule is what the fire told the run, set on a SCHEDULE origin and unset on every other kind. |
 | `parent_task_id` | `string` | parent_task_id is the composed task that started this run, in the parent run id names. Set on a PARENT_RUN origin and empty on every other kind. |
 | `parent_orkflow` | [`OrkflowRef`](#orkflowref) | parent_orkflow is the parent run's Orkflow, its version and definition digest; its namespace is set only when another namespace owns it. Set as parent_task_id is. |
 | `root_orkflow` | [`OrkflowRef`](#orkflowref) | root_orkflow is the Orkflow of the run root_run_id names, as parent_orkflow is the parent's. Set with root_run_id. |
@@ -4922,10 +5220,22 @@ RunResumed is how a run was resumed, carried by RUN_RESUMED.
 
 ### RunScheduleFire
 
-RunScheduleFire is E86's; it is empty until E86 lands (v0.4.0 proto
-batch).
+RunScheduleFire is what a schedule's fire tells the run it started
+(docs/ORKFLOW_SCHEDULES.md, "What a fire tells its run"). It is decided
+once, when the fire is prepared, from the cluster's own record of the fire
+and the schedule's matching times, and pinned with the run's origin: every
+attempt of every task reads the same values, for the run's whole life. OrkStack computes no
+fire time itself; it reads them from the cluster.
 
-No fields.
+| Field | Type | Description |
+|---|---|---|
+| `nominal_time` | `google.protobuf.Timestamp` | nominal_time is the time the cluster stamped on the fire: the slot of the schedule's spec, jitter not included, for a fire the spec explains; when the cluster handled it for a fire by hand. |
+| `nominal_time_local` | `string` | nominal_time_local is nominal_time in time_zone, RFC 3339 with the zone's offset, rendered once when the fire was prepared. |
+| `fired_at` | `google.protobuf.Timestamp` | fired_at is when the fire started: nominal_time plus its jitter and any lateness. |
+| `kind` | [`ScheduleFireKind`](#schedulefirekind) | kind is SCHEDULED when one of the schedule's matching times explains the fire, on time, late or by backfill, and BY_HAND otherwise. |
+| `time_zone` | `string` | time_zone is the IANA zone the schedule's spec is evaluated in; "UTC" when the spec names none. |
+| `data_interval` | [`DataInterval`](#datainterval) | data_interval is [previous fire time, this fire time): the interval that closed when the fire came due. Unset when it is absent. |
+| `data_interval_absent` | [`DataIntervalAbsence`](#dataintervalabsence) | data_interval_absent says why data_interval is unset; set exactly when it is. |
 
 ### RunTimeout
 
@@ -5008,7 +5318,7 @@ case a client renders "unavailable", never a blank that reads as success.
 
 | Field | Type | Description |
 |---|---|---|
-| `scheduled_at` | `google.protobuf.Timestamp` | scheduled_at is the nominal fire time, jitter included. It is also the started run's origin.reference, in RFC 3339 UTC. |
+| `scheduled_at` | `google.protobuf.Timestamp` | scheduled_at is when the fire was due, jitter included: the nominal fire time plus its jitter. The started run's origin.reference and origin.schedule.nominal_time are the nominal fire time, without jitter. |
 | `actual_at` | `google.protobuf.Timestamp` | actual_at is when the cluster took the action. |
 | `run_id` | `string` | run_id is the run this fire started, once known. The run's own status is a run read (GetRun); this record does not repeat it. |
 | `refusal` | `string` | refusal is why this fire started no run: the ordinary submit refusal, e.g. `orkflow "reconcile" version "3" in namespace "payments" not found` or `pool "gpu" has no live Orker`. |
@@ -5349,6 +5659,27 @@ reading of the inventory at most five seconds old, never a record.
 | `pool` | `string` | pool is the pool the attempt waits on, as TaskRun.pool spells it. |
 | `orkers` | `int32` | orkers is how many Orkers of the pool are cordoned for that reason alone. |
 | `since` | `google.protobuf.Timestamp` | since is when the earliest of those Orkers cordoned itself. |
+
+### StreamEventSourceLogsRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` |  |
+| `name` | `string` |  |
+| `instance` | `int32` | instance is the instance's index. |
+| `start` | `int32` | start is which start of that instance, from 1; 0 means the latest. |
+| `stderr` | `bool` | stderr streams stderr instead of stdout. |
+| `follow` | `bool` | follow keeps the stream open while the instance runs. |
+| `from_seq` | `int64` | from_seq resumes after a chunk already read. |
+
+### StreamEventSourceLogsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `data` | `bytes` |  |
+| `seq` | `int64` |  |
+| `dropped_bytes` | `int64` | dropped_bytes is what the rolling window dropped before this chunk. |
+| `start` | `int32` | start is the start this chunk is of. |
 
 ### StreamEventsRequest
 
@@ -5783,6 +6114,7 @@ reason.
 | `event_source` | [`EventSource`](#eventsource) | event_source is the source as it should be. Its namespace, name and orkflow_name name the stored source and must be its own; its etag is the one a read returned. |
 | `consent` | `string` | consent is as CreateEventSourceRequest.consent. |
 | `rebind` | `bool` | rebind makes the caller the source's binder without changing what it submits. |
+| `in_place` | `bool` | in_place applies a change to what the container is on a pool with no room for one more instance: each instance is stopped before its replacement starts, and the slot it frees is not reserved. Refused EVENT_SOURCE_IN_PLACE_REFUSED while another source's instance waits for a host on that pool. |
 
 ### UpdateEventSourceResponse
 
@@ -6229,6 +6561,17 @@ ConcurrencyWaitOutcome is how a wait in line ended.
 | `CONCURRENCY_WAIT_OUTCOME_UNSUPPORTED` | 7 | UNSUPPORTED: the limit could not take its request. |
 | `CONCURRENCY_WAIT_OUTCOME_FENCED` | 8 | FENCED: the limit refused a stale request. |
 
+### DataIntervalAbsence
+
+DataIntervalAbsence is why a fire's run has no data interval.
+
+| Value | Number | Description |
+|---|---|---|
+| `DATA_INTERVAL_ABSENCE_UNSPECIFIED` | 0 |  |
+| `DATA_INTERVAL_ABSENCE_FIRST_FIRE_TIME` | 1 | FIRST_FIRE_TIME: no fire time precedes this one (the spec's start_at). |
+| `DATA_INTERVAL_ABSENCE_SEARCH_EXHAUSTED` | 2 | SEARCH_EXHAUSTED: no earlier fire time was found within five years, or within the lookup's budget of calls. |
+| `DATA_INTERVAL_ABSENCE_JITTERED` | 3 | JITTERED: the schedule's spec has jitter, and the cluster lists only jittered fire times, so no interval has clean bounds. A data interval needs `jitter: 0`. |
+
 ### DeliveryClass
 
 DeliveryClass is what a source's image promises about a message that
@@ -6415,6 +6758,30 @@ ForceCancelState is what became of a request for a force cancel.
 | `FORCE_CANCEL_STATE_FAILED` | 7 | FAILED: it stopped, and cause says why; the run may still be open. |
 | `FORCE_CANCEL_STATE_PENDING` | 8 | PENDING: a run below whose force cancel had not ended when its cascade stopped waiting. It goes on. |
 
+### HandoverBlock
+
+HandoverBlock is what holds or blocks a hand-over.
+
+| Value | Number | Description |
+|---|---|---|
+| `HANDOVER_BLOCK_UNSPECIFIED` | 0 |  |
+| `HANDOVER_BLOCK_RAMP` | 1 | RAMP: a ramp stands. |
+| `HANDOVER_BLOCK_CANNOT_CARRY` | 2 | CANNOT_CARRY: the current release cannot read its saved record or host its image; detail says which. |
+| `HANDOVER_BLOCK_TASK_FAILING` | 3 | TASK_FAILING: its release keeps failing to run it. |
+| `HANDOVER_BLOCK_NO_ENGINE` | 4 | NO_ENGINE: no engine of its release is left to run it. |
+
+### HandoverState
+
+HandoverState is why a source is still on a release the deployment no
+longer routes to.
+
+| Value | Number | Description |
+|---|---|---|
+| `HANDOVER_STATE_UNSPECIFIED` | 0 |  |
+| `HANDOVER_STATE_WAITING` | 1 | WAITING: it is handed over as its pool on the current release has room and its turn comes. |
+| `HANDOVER_STATE_HELD` | 2 | HELD: it cannot be handed over as things stand; block says why. |
+| `HANDOVER_STATE_BLOCKED` | 3 | BLOCKED: nothing can be applied to it; block says which cause. |
+
 ### HeartbeatUnavailableReason
 
 HeartbeatUnavailableReason says why LiveAttempt.heartbeat_available is
@@ -6449,6 +6816,20 @@ InstanceReport is what an instance reports.
 | `INSTANCE_REPORT_READY` | 1 | READY: its container is ready. |
 | `INSTANCE_REPORT_INVALID` | 2 | INVALID: its container says it can never run as it is configured. |
 | `INSTANCE_REPORT_HEALTHY` | 3 | HEALTHY: it has been healthy long enough to be relied on. |
+
+### InstanceState
+
+InstanceState is what one instance of a source is doing.
+
+| Value | Number | Description |
+|---|---|---|
+| `INSTANCE_STATE_UNSPECIFIED` | 0 |  |
+| `INSTANCE_STATE_STARTING` | 1 |  |
+| `INSTANCE_STATE_ACTIVE` | 2 |  |
+| `INSTANCE_STATE_WAITING` | 3 |  |
+| `INSTANCE_STATE_INVALID` | 4 |  |
+| `INSTANCE_STATE_UNREACHABLE` | 5 |  |
+| `INSTANCE_STATE_STOPPING` | 6 |  |
 
 ### InterfaceChange
 
@@ -6759,6 +7140,21 @@ ProfileKind is the closed set of profile kinds compiled into the Orker
 | `PROFILE_KIND_DEVICES` | 1 | Uncounted, shared character devices of an allow-listed class. |
 | `PROFILE_KIND_GPU` | 2 | Counted, exclusive GPU units, each one CDI device. |
 
+### ReceiptOutcome
+
+ReceiptOutcome is what was decided about one message delivery.
+
+| Value | Number | Description |
+|---|---|---|
+| `RECEIPT_OUTCOME_UNSPECIFIED` | 0 |  |
+| `RECEIPT_OUTCOME_ACCEPTED` | 1 |  |
+| `RECEIPT_OUTCOME_DUPLICATE` | 2 |  |
+| `RECEIPT_OUTCOME_FILTERED` | 3 |  |
+| `RECEIPT_OUTCOME_REJECTED` | 4 |  |
+| `RECEIPT_OUTCOME_RELEASED` | 5 |  |
+| `RECEIPT_OUTCOME_DEAD_LETTERED` | 6 |  |
+| `RECEIPT_OUTCOME_DROPPED` | 7 | DROPPED is a message an at-most-once source had in hand and could not accept: it is gone. |
+
 ### RecordedReadStop
 
 RecordedReadStop is why a page is not complete.
@@ -6845,6 +7241,7 @@ ReleaseBlockerKind names why a release may not take new runs right now.
 | `RELEASE_BLOCKER_KIND_UNVERSIONED_RUNS` | 4 | UNVERSIONED_RUNS: no release is current yet and runs started before any was are still executing; making this release take new runs would move them onto it mid-run. |
 | `RELEASE_BLOCKER_KIND_UNVERIFIED` | 5 | UNVERIFIED: part of the evidence could not be read, so the release cannot be shown to pass. Never treated as passing. |
 | `RELEASE_BLOCKER_KIND_CAPABILITY_MISSING` | 6 | CAPABILITY_MISSING: an engine process of the release lacks a capability that runs still open need, such as concurrency limits while a run with a limit is open, so sending new runs to it could leave those limits held by no one. |
+| `RELEASE_BLOCKER_KIND_SOURCES_NOT_HOSTED` | 7 | SOURCES_NOT_HOSTED: a pool that hosts an event source has no source host on the target release, so its sources would have nowhere to run. |
 
 ### ReleaseDrainState
 
@@ -7031,6 +7428,16 @@ audit fact, so no request field carries a kind.
 | `RUN_ORIGIN_KIND_PARENT_RUN` | 4 | PARENT_RUN: a child run started by a composing parent. id is the PARENT run's id. Defined here so composed-orkflows adds no Run field of its own; nothing produces it until that proposal lands. |
 | `RUN_ORIGIN_KIND_RUN_AGAIN` | 5 | RUN_AGAIN: `orkctl run again` or the run page's Run again. id is the SOURCE run's id, which the server confirmed exists in this namespace. |
 | `RUN_ORIGIN_KIND_EVENT_SOURCE` | 6 | EVENT_SOURCE: a message an event source accepted. id is the source's id (evs-…). Only the engine stamps it; no request can. |
+
+### ScheduleFireKind
+
+ScheduleFireKind is what explains a schedule's fire.
+
+| Value | Number | Description |
+|---|---|---|
+| `SCHEDULE_FIRE_KIND_UNSPECIFIED` | 0 |  |
+| `SCHEDULE_FIRE_KIND_SCHEDULED` | 1 | SCHEDULED: one of the schedule's matching times explains the fire: on time, late (catch-up) or by backfill. |
+| `SCHEDULE_FIRE_KIND_BY_HAND` | 2 | BY_HAND: no matching time explains it: `orkctl schedule fire` or the UI. |
 
 ### ScopeKind
 

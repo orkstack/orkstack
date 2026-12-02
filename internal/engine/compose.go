@@ -322,6 +322,11 @@ func (s *runState) renderRequest(label, prefix string, templates any, readable m
 		Inputs:     encodedInputs,
 		MaxBytes:   s.plan.Limits.Proto().GetValuesMaxBytes(),
 	}
+	if dsl.ReadsRunRoot(templates) {
+		if req.Run, err = s.runTemplateJSON(); err != nil {
+			return ComposeRenderRequest{}, err
+		}
+	}
 	for _, id := range ids {
 		if readable != nil && !readable[id] {
 			continue
@@ -1020,6 +1025,8 @@ type ComposeRenderRequest struct {
 	Inputs     stablejson.RawJSON `json:"inputs"`
 	Upstream   []ComposeUpstream  `json:"upstream"`
 	MaxBytes   int64              `json:"max_bytes"`
+	// Run is .run (runTemplateJSON), set only when the templates read it.
+	Run stablejson.RawJSON `json:"run,omitzero"`
 }
 
 // ComposeUpstream is one upstream values.json a render reads.
@@ -1123,7 +1130,18 @@ func (a *ComposeActivities) RenderComposedValues(ctx context.Context, req Compos
 			fmt.Sprintf("%s: the run input is not JSON: %v", req.Label, err))
 	}
 	inputs, _ := inputValue.(map[string]any)
-	rendered, err := dsl.RenderValues(req.Label, templates, inputs, outputs)
+	var run map[string]any
+	if len(req.Run) > 0 {
+		runValue, err := decodeJSONNumbers(req.Run)
+		object, ok := runValue.(map[string]any)
+		if err != nil || !ok {
+			return nil, composeActivityError(prefix+"_RENDER_FAILED",
+				orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION,
+				fmt.Sprintf("%s: the run's template view is not a JSON object (%T, %v)", req.Label, runValue, err))
+		}
+		run = dsl.RunTemplateView(object)
+	}
+	rendered, err := dsl.RenderValuesWithRun(req.Label, templates, inputs, outputs, run)
 	if err != nil {
 		return nil, composeActivityError(prefix+"_RENDER_FAILED",
 			orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, err.Error())

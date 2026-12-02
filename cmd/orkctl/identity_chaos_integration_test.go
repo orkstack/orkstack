@@ -44,13 +44,105 @@ type recordFaults struct {
 	bucket  bool
 	refused map[string]int
 	last    map[string]time.Time
+	// refusedAt is when each refused read of a run's records was.
+	refusedAt map[string][]time.Time
 	// landed is called when a run's approval is on record, before whoever
 	// wrote it hears.
 	landed map[string]func()
+	// storms are the runs whose records a party with an Orker's credential
+	// reads in a storm: once a stormed run's approval is on record, the
+	// store throttles the engine's reads of its records until the test ends
+	// its storm.
+	storms       map[string]*storm
+	stormArmed   map[string]bool
+	stormRefused map[string]bool
+	// hide is how long a record the engine wrote stays out of sight of each
+	// read episode of the engine's: a store that makes a new key visible late.
+	// A key's episode starts at its first read, and again at a read after
+	// hideQuiet without one, so each reader that reads it in turn misses it
+	// first. created are the keys written; hidden counts each run's record's
+	// episodes that missed.
+	hide      time.Duration
+	hideQuiet time.Duration
+	created   map[string]bool
+	episode   map[string]time.Time
+	lastRead  map[string]time.Time
+	hiddenEps map[string]map[string]int
+	// foundEps counts each run's record's episodes in which a read the
+	// store answered came after the first ask it hid.
+	foundEps map[string]map[string]int
+	answered map[string]time.Time
+	// hideRules, where set, decide hide by run ("*" for every run) and the
+	// start of the record's name, so one reader's record is hidden longer.
+	hideRules map[string]map[string]time.Duration
+}
+
+// hideOf is how long run's record stays out of sight. mu is held.
+func (f *recordFaults) hideOf(run, record string) time.Duration {
+	for _, r := range []string{run, "*"} {
+		for prefix, d := range f.hideRules[r] {
+			if strings.HasPrefix(record, prefix) {
+				return d
+			}
+		}
+	}
+	return f.hide
+}
+
+// hidden answers a read of key the store keeps out of sight, and counts its
+// episode. mu is held.
+func (f *recordFaults) hidden(r s3scope.Request, run, record string) bool {
+	hide := f.hideOf(run, record)
+	if hide <= 0 || !f.created[r.Key] || (r.Verb != s3scope.Get && r.Verb != s3scope.Head) {
+		return false
+	}
+	now := time.Now()
+	last, read := f.lastRead[r.Key]
+	f.lastRead[r.Key] = now
+	start, ok := f.episode[r.Key]
+	if !ok || (read && now.Sub(last) > f.hideQuiet && now.Sub(start) >= hide) {
+		start, f.episode[r.Key] = now, now
+		count(f.hiddenEps, run, record)
+	}
+	if now.Sub(start) < hide {
+		return true
+	}
+	// The first read this episode lets through: the store answered what it
+	// had hidden.
+	if f.answered[r.Key].Before(start) {
+		f.answered[r.Key] = now
+		count(f.foundEps, run, record)
+	}
+	return false
+}
+
+func count(m map[string]map[string]int, run, record string) {
+	if m[run] == nil {
+		m[run] = map[string]int{}
+	}
+	m[run][record]++
+}
+
+// episodes is how many read episodes of run's records whose name has prefix
+// missed their first ask, and how many of them then read the record.
+func (f *recordFaults) episodes(run, prefix string) (missed, found int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for record, eps := range f.hiddenEps[run] {
+		if strings.HasPrefix(record, prefix) {
+			missed += eps
+			found += f.foundEps[run][record]
+		}
+	}
+	return missed, found
 }
 
 func newRecordFaults(store *s3scope.Proxy) *recordFaults {
-	f := &recordFaults{armed: map[string]bool{}, down: map[string]bool{}, refused: map[string]int{}, last: map[string]time.Time{}, landed: map[string]func(){}}
+	f := &recordFaults{armed: map[string]bool{}, down: map[string]bool{}, refused: map[string]int{}, last: map[string]time.Time{}, landed: map[string]func(){},
+		refusedAt: map[string][]time.Time{},
+		storms:    map[string]*storm{}, stormArmed: map[string]bool{}, stormRefused: map[string]bool{},
+		created: map[string]bool{}, episode: map[string]time.Time{}, lastRead: map[string]time.Time{}, hiddenEps: map[string]map[string]int{},
+		foundEps: map[string]map[string]int{}, answered: map[string]time.Time{}, hideRules: map[string]map[string]time.Duration{}}
 	store.Script(func(r s3scope.Request) *s3scope.Answer {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -58,21 +150,34 @@ func newRecordFaults(store *s3scope.Proxy) *recordFaults {
 		if f.bucket {
 			return &s3scope.Answer{Status: http.StatusServiceUnavailable, Code: "SlowDown"}
 		}
-		if record == "" || !((f.down[run] && r.Verb != s3scope.Put) || (f.suffix != "" && strings.HasSuffix(record, f.suffix))) {
+		if record != "" && f.hidden(r, run, record) {
+			return &s3scope.Answer{Status: http.StatusNotFound, Code: "NoSuchKey"}
+		}
+		stormed := f.stormRefused[run] && r.Verb != s3scope.Put && f.storms[run] != nil && f.storms[run].live()
+		if record == "" || !((f.down[run] && r.Verb != s3scope.Put) || stormed || (f.suffix != "" && strings.HasSuffix(record, f.suffix))) {
 			return nil
 		}
 		f.refused[run]++
 		f.last[run] = time.Now()
+		f.refusedAt[run] = append(f.refusedAt[run], f.last[run])
 		return &s3scope.Answer{Status: http.StatusServiceUnavailable, Code: "SlowDown"}
 	})
 	store.After(func(r s3scope.Request) {
 		run, record := recordOf(r.Key)
+		if record != "" && r.Verb == s3scope.Put && r.Status < 300 {
+			f.mu.Lock()
+			f.created[r.Key] = true
+			f.mu.Unlock()
+		}
 		if r.Verb != s3scope.Put || record != "approval/resolution.json" || r.Status >= 300 {
 			return
 		}
 		f.mu.Lock()
 		if f.armed[run] {
 			f.down[run] = true
+		}
+		if f.stormArmed[run] {
+			f.stormRefused[run] = true
 		}
 		landed := f.landed[run]
 		f.mu.Unlock()
@@ -106,6 +211,26 @@ func (f *recordFaults) refusedReads(run string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.refused[run]
+}
+
+// refusalEpisodes is how many bursts of refused reads of run's records came
+// after since: a read the engine makes and retries is one burst, and two are
+// apart by more than gap.
+func (f *recordFaults) refusalEpisodes(run string, since time.Time, gap time.Duration) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	var last time.Time
+	for _, at := range f.refusedAt[run] {
+		if at.Before(since) {
+			continue
+		}
+		if last.IsZero() || at.Sub(last) > gap {
+			n++
+		}
+		last = at
+	}
+	return n
 }
 
 // quietPast says run's records were asked for more than n times, and not in the
@@ -230,10 +355,26 @@ func TestIntegration_IdentityRecordsDeadlines(t *testing.T) {
 	untold, late := s.awaiting("soon"), s.awaiting("soon")
 	deadline := taskOf(t, s.get("default", late), "approval").GetAwait().GetDeadline().AsTime()
 	faults.set(func() { faults.armed[unread], faults.armed[untold], faults.armed[late] = true, true, true })
+	// Two runs whose records a party holding the Orker's credential reads
+	// in a storm, which the store throttles the engine's reads behind: one
+	// storm ends after its deadline's first read, one goes on through both.
+	stormed, stormedThrough := s.awaiting("soon"), s.awaiting("soon")
+	client := newStormClient(t, s)
+	storms := map[string]*storm{stormed: startStorm(s, client, stormed), stormedThrough: startStorm(s, client, stormedThrough)}
+	t.Cleanup(func() {
+		for _, st := range storms {
+			st.end()
+		}
+	})
+	faults.set(func() {
+		for id, st := range storms {
+			faults.storms[id], faults.stormArmed[id] = st, true
+		}
+	})
 	// Each run is told, makes its own read and gives it up, all before any
 	// deadline.
 	doors := map[string]int{}
-	for id, who := range map[string]string{unread: "unread", untold: "untold", late: "late"} {
+	for id, who := range map[string]string{unread: "unread", untold: "untold", late: "late", stormed: "stormed", stormedThrough: "through"} {
 		s.approve(id, who)
 		doors[id] = faults.refusedReads(id)
 	}
@@ -244,7 +385,7 @@ func TestIntegration_IdentityRecordsDeadlines(t *testing.T) {
 		t.Fatalf("the deadlines began to pass at %s, before the runs told had given their reads up: this host is too slow for what the test proves", first)
 	}
 	faults.lift(untold)
-	refusedLate := faults.refusedReads(late)
+	refusedLate, refusedStormed := faults.refusedReads(late), faults.refusedReads(stormed)
 
 	t.Run("the records unreadable when the run is told", func(t *testing.T) {
 		s.t = t
@@ -294,12 +435,65 @@ func TestIntegration_IdentityRecordsDeadlines(t *testing.T) {
 		t.Fatalf("past a deadline whose record could not be read, the approval is %v", got)
 	}
 	faults.lift(late)
+	// The stormed run's deadline is a few seconds after late's: its first
+	// read there is refused behind the storm, which then ends.
+	stormDeadline := taskOf(t, s.get("default", stormed), "approval").GetAwait().GetDeadline().AsTime()
+	s.await("the stormed run's first read at its deadline to go unanswered", func() (bool, string) {
+		quiet, saw := faults.quietPast(stormed, refusedStormed)
+		return quiet && time.Now().After(stormDeadline), saw
+	})
+	// The positive control first: the deadline's first read was refused.
+	if n := faults.refusalEpisodes(stormed, stormDeadline, 30*time.Second); n < 1 {
+		t.Fatal("no read of the stormed run's record was refused past its deadline: the storm covered nothing")
+	}
+	if got := taskOf(t, s.get("default", stormed), "approval").GetStatus(); got != orkstackv1.Status_STATUS_AWAITING {
+		t.Fatalf("past a deadline whose record the storm kept unread, the approval is %v", got)
+	}
+	storms[stormed].end()
 
 	t.Run("the records unreadable at the deadline, and readable at its second read", func(t *testing.T) {
 		s.t = t
 		s.approvedBy(late, "late")
 		s.onlyTimers(late, 150*time.Second, 300*time.Second)
 		s.onlyTimers(untold, 150*time.Second)
+	})
+
+	t.Run("a read storm by an Orker's credential at the deadline, over by its second read", func(t *testing.T) {
+		s.t = t
+		s.approvedBy(stormed, "stormed")
+		s.onlyTimers(stormed, 150*time.Second, 300*time.Second)
+		if n := storms[stormed].served(); n == 0 {
+			t.Fatal("the store answered none of the storm's reads: the party read nothing")
+		}
+	})
+
+	t.Run("a read storm through both of the deadline's reads gains only a failed run", func(t *testing.T) {
+		s.t = t
+		// The storm is held until the run has ended: through its deadline's
+		// first read and its second, a time later.
+		throughDeadline := taskOf(t, s.get("default", stormedThrough), "approval").GetAwait().GetDeadline().AsTime()
+		run := s.ended(stormedThrough)
+		storms[stormedThrough].end()
+		// The positive control first: both of the deadline's reads refused.
+		if n := faults.refusalEpisodes(stormedThrough, throughDeadline, 30*time.Second); n < 2 {
+			t.Fatalf("%d of the deadline's reads of the stormed run's record were refused; the storm must cover both", n)
+		}
+		if got := taskOf(t, run, "approval").GetError().GetCode(); run.GetStatus() != orkstackv1.Status_STATUS_FAILED || got != engine.ResolutionRecordUnavailableCode {
+			t.Fatalf("the run ended %v, its approval %q", run.GetStatus(), got)
+		}
+		if n := faults.refusedReads(stormedThrough); n == 0 {
+			t.Fatal("the store throttled none of the engine's reads: the storm proved nothing")
+		}
+		if n := storms[stormedThrough].served(); n == 0 {
+			t.Fatal("the store answered none of the storm's reads: the party read nothing")
+		}
+		if events := s.events(stormedThrough); strings.Contains(events, "AWAIT_TIMED_OUT") || strings.Contains(events, "NOT_RECORDED") {
+			t.Fatal("a record the storm kept unread was reported as a timeout or as missing")
+		}
+		// The answer is still on record, recorded in time and not applied.
+		if out, _, _ := s.try("-n", "default", "run", "records", stormedThrough); !strings.Contains(out, "recorded, not applied") {
+			t.Fatalf("the record is not listed as recorded, not applied:\n%s", out)
+		}
 	})
 
 	t.Run("the records unreadable past the deadline", func(t *testing.T) {

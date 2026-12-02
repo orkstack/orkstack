@@ -933,7 +933,7 @@ func TestIntegration_ContinuationChaosC7_ComposedChildHoldsTheSwitch(t *testing.
 		"  - id: release\n    uses: orkflow:release-block@2.1.0\n    needs: []\n    with: {image: fixed}\n" +
 		guardChain("c", 30, "") +
 		"  - id: post\n    uses: shell\n    needs: [release, c29]\n    with: {op: exec}\n"
-	prepare := func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	prepare := func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		parent, err := dsl.Compile([]byte(parentDoc))
 		if err != nil {
 			return nil, err

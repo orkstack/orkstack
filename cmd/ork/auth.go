@@ -404,6 +404,7 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 		if err != nil {
 			return accessSetup{}, fmt.Errorf("auth.issuers: %w", err)
 		}
+		cache.Logger = logger
 		keys[name] = cache
 	}
 	documents, err := artifacts.NewS3AccessStore(ctx, storeCfg)

@@ -80,6 +80,22 @@ func linesDeclaration(planned *orkstackv1.Orkflow, plan *engine.RunPlan) (*orkst
 	return found, err
 }
 
+// runRootsDeclaration is the first run of the tree whose definition reads
+// .run in a template the engine renders, or nil.
+func runRootsDeclaration(planned *orkstackv1.Orkflow, plan *engine.RunPlan) (*orkstackv1.Orkflow, error) {
+	if dsl.RunRootsUsed(planned).Engine {
+		return planned, nil
+	}
+	var found *orkstackv1.Orkflow
+	err := engine.ForEachChild(planned, plan, func(_ string, _ *engine.ChildRunPlan, def *orkstackv1.Orkflow) error {
+		if found == nil && dsl.RunRootsUsed(def).Engine {
+			found = def
+		}
+		return nil
+	})
+	return found, err
+}
+
 // fleetCheck refuses a run tree whose runs need a capability some engine
 // process that could decide them lacks. It runs after planChildren, so every
 // child definition is known, and before anything is minted, so a refusal
@@ -111,6 +127,21 @@ func (s *Service) fleetCheck(ctx context.Context, planned *orkstackv1.Orkflow, p
 			wf:         lines,
 			what:       fmt.Sprintf("orkflow %s@%s declares a fan-out over an artifact's lines", lines.GetName(), lines.GetVersion()),
 			ability:    "expand a fan-out over an artifact's lines",
+		}); err != nil {
+			return err
+		}
+	}
+	reads, err := runRootsDeclaration(planned, plan)
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, fmt.Errorf("read the planned child runs: %w", err))
+	}
+	if reads != nil {
+		if err := s.requireCapability(ctx, capabilityNeed{
+			capability: engine.CapabilityRunTemplateRoots,
+			wf:         reads,
+			what: fmt.Sprintf("orkflow %s@%s reads .run in a condition, a composed task's with: or its outputs:",
+				reads.GetName(), reads.GetVersion()),
+			ability: "render the run's context in a template the engine renders",
 		}); err != nil {
 			return err
 		}

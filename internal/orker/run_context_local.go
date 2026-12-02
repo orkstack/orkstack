@@ -46,7 +46,7 @@ func LineageOfRun(run *orkstackv1.Run) (RunLineage, bool) {
 	root := recordedOrigin(origin.GetRootOrigin())
 	if run.GetOrkflowNamespace() != "" || origin.GetParentOrkflow().GetNamespace() != "" ||
 		origin.GetId() != origin.GetRootRunId() {
-		root = artifacts.RunContextOrigin{Kind: root.Kind, ID: root.ID, Description: root.Description}
+		root = artifacts.RunContextOrigin{Kind: root.Kind, ID: root.ID, Description: root.Description, Schedule: root.Schedule}
 	}
 	return RunLineage{
 		Origin:    artifacts.RunContextOrigin{Kind: origin.GetKind().String(), ID: origin.GetId()},
@@ -64,7 +64,8 @@ func recordedOrigin(o *orkstackv1.RunOrigin) artifacts.RunContextOrigin {
 		return artifacts.RunContextOrigin{}
 	}
 	return artifacts.RunContextOrigin{Kind: o.GetKind().String(), ID: o.GetId(), Reference: o.GetReference(),
-		Description: o.GetDescription(), Principal: o.GetPrincipal(), PrincipalVerified: o.GetPrincipalVerified()}
+		Description: o.GetDescription(), Principal: o.GetPrincipal(), PrincipalVerified: o.GetPrincipalVerified(),
+		Schedule: artifacts.RunContextScheduleFireOf(o.GetSchedule())}
 }
 
 func recordedOrkflow(o *orkstackv1.OrkflowRef) artifacts.RunContextOrkflow {

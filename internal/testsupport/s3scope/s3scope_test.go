@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestPolicy_Allows(t *testing.T) {
@@ -271,5 +272,49 @@ func TestPolicy_SeaweedActions(t *testing.T) {
 	}
 	if got := (Policy{}).SeaweedActions("x"); len(got) != 0 {
 		t.Errorf("an empty policy grants %v", got)
+	}
+}
+
+// TestProxy_Dates: an answer's Date is what Dates makes of the store's, or
+// none, on the forwarding path and on an open proxy's After path alike; with
+// no function the store's Date passes.
+func TestProxy_Dates(t *testing.T) {
+	u := newUpstream(t)
+	get := func(p *Proxy) []string {
+		t.Helper()
+		resp, err := http.Get(p.URL + "/b/metadata/attested/default/ork-1/known")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.Header.Values("Date")
+	}
+	ahead := func(at time.Time) (time.Time, bool) { return at.Add(3 * time.Minute), true }
+	none := func(time.Time) (time.Time, bool) { return time.Time{}, false }
+	for name, p := range map[string]*Proxy{"scoped": New(t, u.server.URL, "b", OrkerPolicy()), "open": Open(t, u.server.URL, "b")} {
+		t.Run(name, func(t *testing.T) {
+			if name == "open" {
+				p.After(func(Request) {})
+			}
+			if got := get(p); len(got) != 1 {
+				t.Fatalf("with no rewrite: Date %v", got)
+			}
+			p.Dates(ahead)
+			got := get(p)
+			if len(got) != 1 {
+				t.Fatalf("shifted: Date %v", got)
+			}
+			if at, err := http.ParseTime(got[0]); err != nil || time.Until(at) < 2*time.Minute {
+				t.Fatalf("shifted: Date %v (%v)", got, err)
+			}
+			p.Dates(none)
+			if got := get(p); len(got) != 0 {
+				t.Fatalf("stripped: Date %v", got)
+			}
+			p.Dates(nil)
+			if got := get(p); len(got) != 1 {
+				t.Fatalf("restored: Date %v", got)
+			}
+		})
 	}
 }

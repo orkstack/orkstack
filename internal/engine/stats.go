@@ -886,6 +886,21 @@ func releaseRunsQuery(indexedVersion string) string {
 		RunWorkflowType, task.SearchAttrDeploymentVersion, indexedVersion)
 }
 
+// ReleaseEventSources counts the open workflows of event sources pinned to
+// one release, from the cluster's index, as a release's runs are counted.
+func (r *TemporalRunReader) ReleaseEventSources(ctx context.Context, deployment, buildID string) (int64, error) {
+	indexed, err := task.IndexedVersion(deployment, buildID)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.countAll(ctx, fmt.Sprintf("WorkflowType = %q AND %s = %q AND %s", SourceWorkflowType,
+		task.SearchAttrDeploymentVersion, indexed, openExecutionsPredicate()))
+	if err != nil {
+		return 0, fmt.Errorf("engine: count the event sources on release %s: %w", buildID, err)
+	}
+	return n, nil
+}
+
 // ReleaseResumableRuns counts the failed runs pinned to one release that the
 // cluster still holds, child runs among them: no more than these could be
 // resumed, and stopping it ends that. It is one count, less the failures a

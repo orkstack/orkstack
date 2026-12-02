@@ -195,6 +195,7 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	row.Reserved = described.GetReserved()
 	row.MaxRequest = described.GetMaxRequest()
 	row.MetadataProbes = described.GetMetadataProbes()
+	row.ServiceHost = described.GetServiceHost()
 	for _, profile := range described.GetProfiles() {
 		listed := project(profile, orkerProfilePublic)
 		for i, c := range listed.GetContracts() {

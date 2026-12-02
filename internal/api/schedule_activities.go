@@ -1,12 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/proto"
@@ -25,18 +27,26 @@ type IndexAnswerer interface {
 	IndexAnswers() (namespaceIndexed, originIndexed bool)
 }
 
+// ScheduleMatcher lists a schedule's matching times as the cluster evaluates
+// its spec: engine.ScheduleMatchingTimes.
+type ScheduleMatcher interface {
+	MatchingTimes(ctx context.Context, namespace, name string, start, end time.Time) ([]time.Time, error)
+}
+
 // ScheduleActivities is the one engine activity a fire runs. It lives in
 // internal/api because it IS the submit preparation, and internal/engine
 // cannot import internal/api.
 type ScheduleActivities struct {
-	svc     *Service
-	indexes IndexAnswerer
+	svc      *Service
+	indexes  IndexAnswerer
+	matching ScheduleMatcher
 }
 
 // NewScheduleActivities returns the fire's activities over svc, stamping the
-// starter's boot answers onto every preparation.
-func NewScheduleActivities(svc *Service, indexes IndexAnswerer) *ScheduleActivities {
-	return &ScheduleActivities{svc: svc, indexes: indexes}
+// starter's boot answers onto every preparation and reading each fire's
+// matching times from matching.
+func NewScheduleActivities(svc *Service, indexes IndexAnswerer, matching ScheduleMatcher) *ScheduleActivities {
+	return &ScheduleActivities{svc: svc, indexes: indexes, matching: matching}
 }
 
 // PrepareScheduledRun runs the ordinary submit preparation for one fire and
@@ -48,8 +58,9 @@ func (a *ScheduleActivities) PrepareScheduledRun(
 	ctx context.Context,
 	rec *orkstackv1.ScheduleRecord,
 	scheduledAt time.Time,
+	firedAt time.Time,
 ) (*orkstackv1.ScheduledRunPreparation, error) {
-	prep, reason, err := a.prepareScheduledRun(ctx, rec, scheduledAt)
+	prep, reason, err := a.prepareScheduledRun(ctx, rec, scheduledAt, firedAt)
 	// Each try is counted: a preparation the local activity retries is
 	// counted at least once, never less.
 	outcome := telemetry.ScheduleFireStarted
@@ -75,7 +86,16 @@ func (a *ScheduleActivities) prepareScheduledRun(
 	ctx context.Context,
 	rec *orkstackv1.ScheduleRecord,
 	scheduledAt time.Time,
+	firedAt time.Time,
 ) (*orkstackv1.ScheduledRunPreparation, string, error) {
+	// What the fire tells its run (docs/ORKFLOW_SCHEDULES.md, "What a fire
+	// tells its run"), from the cluster's matching times. A lookup that
+	// fails is retried by the local activity's policy within its budget,
+	// and the fire is then refused, saying it could not read them.
+	fire, err := a.scheduleFire(ctx, rec, scheduledAt, firedAt)
+	if err != nil {
+		return nil, "", err
+	}
 	// The SCHEDULE origin (docs/UI_CLI_PARITY.md "Run origin"), with its open
 	// cell decided: the
 	// reference is the nominal fire time in RFC 3339 UTC, so a backfilled run
@@ -85,6 +105,7 @@ func (a *ScheduleActivities) prepareScheduledRun(
 		Id:          rec.GetScheduleId(),
 		Reference:   scheduledAt.UTC().Format(time.RFC3339),
 		Description: boundOriginAssertion(rec.GetName()),
+		Schedule:    fire,
 	}
 	sub, err := a.svc.prepare(ctx, &orkstackv1.SubmitRunRequest{
 		OrkflowName:    rec.GetOrkflowName(),
@@ -218,6 +239,42 @@ func (a *ScheduleActivities) fireError(err error) (string, error) {
 		}
 	}
 	return "", err
+}
+
+// scheduleFire is what the fire tells its run: its kind and data interval,
+// read from the schedule's spec and the cluster's matching times.
+func (a *ScheduleActivities) scheduleFire(ctx context.Context, rec *orkstackv1.ScheduleRecord, scheduledAt, firedAt time.Time) (*orkstackv1.RunScheduleFire, error) {
+	if a.matching == nil {
+		return nil, refusedFire("this engine cannot read a schedule's matching times")
+	}
+	spec := rec.GetSpec()
+	facts := fireFacts{
+		Nominal:  scheduledAt.UTC(),
+		FiredAt:  firedAt.UTC(),
+		Jitter:   spec.GetJitter().AsDuration(),
+		Interval: spec.GetInterval().AsDuration(),
+		TimeZone: spec.GetTimezone(),
+	}
+	if spec.GetStartAt() != nil {
+		facts.StartAt = spec.GetStartAt().AsTime()
+	}
+	if _, err := time.LoadLocation(cmp.Or(facts.TimeZone, "UTC")); err != nil {
+		return nil, refusedFire(fmt.Sprintf("the schedule's time zone %q cannot be loaded: %v", facts.TimeZone, err))
+	}
+	// The cluster's schedule id is made from the record's own namespace, as
+	// stored (engine.TemporalScheduler.Create).
+	namespace, name := rec.GetNamespace(), rec.GetName()
+	fire, err := deriveScheduleFire(ctx, facts, func(ctx context.Context, start, end time.Time) ([]time.Time, error) {
+		return a.matching.MatchingTimes(ctx, namespace, name, start, end)
+	})
+	// A schedule the cluster no longer has, or a request it calls invalid,
+	// is no better on a retry: the fire is refused at once.
+	var notFound *serviceerror.NotFound
+	var invalid *serviceerror.InvalidArgument
+	if errors.As(err, &notFound) || errors.As(err, &invalid) {
+		return nil, refusedFire(err.Error())
+	}
+	return fire, err
 }
 
 // fireExecution is the starter of a run a fire prepares: the fire's own

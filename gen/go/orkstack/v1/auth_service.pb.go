@@ -280,9 +280,24 @@ type GetSigninResponse struct {
 	// Orker judges its own probe image by it, and the policy is the deployment's
 	// whatever the scope. Unset says that the policy was not read, and set and
 	// empty that the deployment has none.
-	ImagePolicy   *ImagePolicySelection `protobuf:"bytes,13,opt,name=image_policy,json=imagePolicy,proto3" json:"image_policy,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ImagePolicy *ImagePolicySelection `protobuf:"bytes,13,opt,name=image_policy,json=imagePolicy,proto3" json:"image_policy,omitempty"`
+	// attestor is `kubernetes` or `spiffe` when the caller's credential is an
+	// attestor's own token, from a trusted issuer marked `attests:`; empty
+	// otherwise. Not set by this release; set once Orker attestation ships.
+	Attestor string `protobuf:"bytes,14,opt,name=attestor,proto3" json:"attestor,omitempty"`
+	// orker_refusals are the engine's refusals of this caller as an Orker: a
+	// pool at which a binding grants it an Orker's permission that the pool's
+	// attestation rule refuses, or one row with no pool when the caller is
+	// disabled. The engine's decision, never the Orker's. Not set by this
+	// release; set once Orker attestation ships.
+	OrkerRefusals []*OrkerRefusal `protobuf:"bytes,15,rep,name=orker_refusals,json=orkerRefusals,proto3" json:"orker_refusals,omitempty"`
+	// policy_unavailable is true when this answer was built from configuration
+	// and the last set of disabled principals, because the access document
+	// could not be read within its stale limit: it may miss a binding or a
+	// disable written meanwhile. Not set by this release; set once Orker attestation ships.
+	PolicyUnavailable bool `protobuf:"varint,16,opt,name=policy_unavailable,json=policyUnavailable,proto3" json:"policy_unavailable,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetSigninResponse) Reset() {
@@ -404,6 +419,27 @@ func (x *GetSigninResponse) GetImagePolicy() *ImagePolicySelection {
 		return x.ImagePolicy
 	}
 	return nil
+}
+
+func (x *GetSigninResponse) GetAttestor() string {
+	if x != nil {
+		return x.Attestor
+	}
+	return ""
+}
+
+func (x *GetSigninResponse) GetOrkerRefusals() []*OrkerRefusal {
+	if x != nil {
+		return x.OrkerRefusals
+	}
+	return nil
+}
+
+func (x *GetSigninResponse) GetPolicyUnavailable() bool {
+	if x != nil {
+		return x.PolicyUnavailable
+	}
+	return false
 }
 
 type RefreshSigninRequest struct {
@@ -584,6 +620,61 @@ func (x *SignOutResponse) GetEndSessionUrl() string {
 	return ""
 }
 
+// OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
+type OrkerRefusal struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// pool is the pool refused; empty means every pool.
+	Pool string `protobuf:"bytes,1,opt,name=pool,proto3" json:"pool,omitempty"`
+	// reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrkerRefusal) Reset() {
+	*x = OrkerRefusal{}
+	mi := &file_orkstack_v1_auth_service_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrkerRefusal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrkerRefusal) ProtoMessage() {}
+
+func (x *OrkerRefusal) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_auth_service_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrkerRefusal.ProtoReflect.Descriptor instead.
+func (*OrkerRefusal) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_auth_service_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *OrkerRefusal) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
+}
+
+func (x *OrkerRefusal) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_orkstack_v1_auth_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_auth_service_proto_rawDesc = "" +
@@ -603,7 +694,7 @@ const file_orkstack_v1_auth_service_proto_rawDesc = "" +
 	"\x06scopes\x18\x05 \x03(\tR\x06scopes\x12\x1f\n" +
 	"\vdevice_flow\x18\x06 \x01(\bR\n" +
 	"deviceFlow\"\x12\n" +
-	"\x10GetSigninRequest\"\xff\x03\n" +
+	"\x10GetSigninRequest\"\x8c\x05\n" +
 	"\x11GetSigninResponse\x12!\n" +
 	"\fprincipal_id\x18\x01 \x01(\tR\vprincipalId\x12\x18\n" +
 	"\adisplay\x18\x02 \x01(\tR\adisplay\x12\x16\n" +
@@ -619,7 +710,10 @@ const file_orkstack_v1_auth_service_proto_rawDesc = "" +
 	" \x01(\tR\tcsrfToken\x12'\n" +
 	"\x0faccess_revision\x18\v \x01(\x03R\x0eaccessRevision\x12\x19\n" +
 	"\borker_id\x18\f \x01(\tR\aorkerId\x12D\n" +
-	"\fimage_policy\x18\r \x01(\v2!.orkstack.v1.ImagePolicySelectionR\vimagePolicy\"\x16\n" +
+	"\fimage_policy\x18\r \x01(\v2!.orkstack.v1.ImagePolicySelectionR\vimagePolicy\x12\x1a\n" +
+	"\battestor\x18\x0e \x01(\tR\battestor\x12@\n" +
+	"\x0eorker_refusals\x18\x0f \x03(\v2\x19.orkstack.v1.OrkerRefusalR\rorkerRefusals\x12-\n" +
+	"\x12policy_unavailable\x18\x10 \x01(\bR\x11policyUnavailable\"\x16\n" +
 	"\x14RefreshSigninRequest\"\xdb\x01\n" +
 	"\x15RefreshSigninResponse\x12C\n" +
 	"\x0fvalidated_until\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0evalidatedUntil\x12B\n" +
@@ -628,7 +722,10 @@ const file_orkstack_v1_auth_service_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x10\n" +
 	"\x0eSignOutRequest\"9\n" +
 	"\x0fSignOutResponse\x12&\n" +
-	"\x0fend_session_url\x18\x01 \x01(\tR\rendSessionUrl2\xcf\x02\n" +
+	"\x0fend_session_url\x18\x01 \x01(\tR\rendSessionUrl\":\n" +
+	"\fOrkerRefusal\x12\x12\n" +
+	"\x04pool\x18\x01 \x01(\tR\x04pool\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason2\xcf\x02\n" +
 	"\vAuthService\x12V\n" +
 	"\rGetAuthConfig\x12!.orkstack.v1.GetAuthConfigRequest\x1a\".orkstack.v1.GetAuthConfigResponse\x12J\n" +
 	"\tGetSignin\x12\x1d.orkstack.v1.GetSigninRequest\x1a\x1e.orkstack.v1.GetSigninResponse\x12V\n" +
@@ -648,7 +745,7 @@ func file_orkstack_v1_auth_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_auth_service_proto_rawDescData
 }
 
-var file_orkstack_v1_auth_service_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_orkstack_v1_auth_service_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_orkstack_v1_auth_service_proto_goTypes = []any{
 	(*GetAuthConfigRequest)(nil),  // 0: orkstack.v1.GetAuthConfigRequest
 	(*GetAuthConfigResponse)(nil), // 1: orkstack.v1.GetAuthConfigResponse
@@ -659,34 +756,36 @@ var file_orkstack_v1_auth_service_proto_goTypes = []any{
 	(*RefreshSigninResponse)(nil), // 6: orkstack.v1.RefreshSigninResponse
 	(*SignOutRequest)(nil),        // 7: orkstack.v1.SignOutRequest
 	(*SignOutResponse)(nil),       // 8: orkstack.v1.SignOutResponse
-	(*ExplainedBinding)(nil),      // 9: orkstack.v1.ExplainedBinding
-	(*ScopedPermissions)(nil),     // 10: orkstack.v1.ScopedPermissions
-	(*Signin)(nil),                // 11: orkstack.v1.Signin
-	(*ImagePolicySelection)(nil),  // 12: orkstack.v1.ImagePolicySelection
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(*OrkerRefusal)(nil),          // 9: orkstack.v1.OrkerRefusal
+	(*ExplainedBinding)(nil),      // 10: orkstack.v1.ExplainedBinding
+	(*ScopedPermissions)(nil),     // 11: orkstack.v1.ScopedPermissions
+	(*Signin)(nil),                // 12: orkstack.v1.Signin
+	(*ImagePolicySelection)(nil),  // 13: orkstack.v1.ImagePolicySelection
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
 var file_orkstack_v1_auth_service_proto_depIdxs = []int32{
 	2,  // 0: orkstack.v1.GetAuthConfigResponse.issuers:type_name -> orkstack.v1.SigninIssuer
-	9,  // 1: orkstack.v1.GetSigninResponse.bindings:type_name -> orkstack.v1.ExplainedBinding
-	10, // 2: orkstack.v1.GetSigninResponse.permissions:type_name -> orkstack.v1.ScopedPermissions
-	11, // 3: orkstack.v1.GetSigninResponse.signin:type_name -> orkstack.v1.Signin
-	12, // 4: orkstack.v1.GetSigninResponse.image_policy:type_name -> orkstack.v1.ImagePolicySelection
-	13, // 5: orkstack.v1.RefreshSigninResponse.validated_until:type_name -> google.protobuf.Timestamp
-	13, // 6: orkstack.v1.RefreshSigninResponse.idle_expires_at:type_name -> google.protobuf.Timestamp
-	13, // 7: orkstack.v1.RefreshSigninResponse.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 8: orkstack.v1.AuthService.GetAuthConfig:input_type -> orkstack.v1.GetAuthConfigRequest
-	3,  // 9: orkstack.v1.AuthService.GetSignin:input_type -> orkstack.v1.GetSigninRequest
-	5,  // 10: orkstack.v1.AuthService.RefreshSignin:input_type -> orkstack.v1.RefreshSigninRequest
-	7,  // 11: orkstack.v1.AuthService.SignOut:input_type -> orkstack.v1.SignOutRequest
-	1,  // 12: orkstack.v1.AuthService.GetAuthConfig:output_type -> orkstack.v1.GetAuthConfigResponse
-	4,  // 13: orkstack.v1.AuthService.GetSignin:output_type -> orkstack.v1.GetSigninResponse
-	6,  // 14: orkstack.v1.AuthService.RefreshSignin:output_type -> orkstack.v1.RefreshSigninResponse
-	8,  // 15: orkstack.v1.AuthService.SignOut:output_type -> orkstack.v1.SignOutResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 1: orkstack.v1.GetSigninResponse.bindings:type_name -> orkstack.v1.ExplainedBinding
+	11, // 2: orkstack.v1.GetSigninResponse.permissions:type_name -> orkstack.v1.ScopedPermissions
+	12, // 3: orkstack.v1.GetSigninResponse.signin:type_name -> orkstack.v1.Signin
+	13, // 4: orkstack.v1.GetSigninResponse.image_policy:type_name -> orkstack.v1.ImagePolicySelection
+	9,  // 5: orkstack.v1.GetSigninResponse.orker_refusals:type_name -> orkstack.v1.OrkerRefusal
+	14, // 6: orkstack.v1.RefreshSigninResponse.validated_until:type_name -> google.protobuf.Timestamp
+	14, // 7: orkstack.v1.RefreshSigninResponse.idle_expires_at:type_name -> google.protobuf.Timestamp
+	14, // 8: orkstack.v1.RefreshSigninResponse.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 9: orkstack.v1.AuthService.GetAuthConfig:input_type -> orkstack.v1.GetAuthConfigRequest
+	3,  // 10: orkstack.v1.AuthService.GetSignin:input_type -> orkstack.v1.GetSigninRequest
+	5,  // 11: orkstack.v1.AuthService.RefreshSignin:input_type -> orkstack.v1.RefreshSigninRequest
+	7,  // 12: orkstack.v1.AuthService.SignOut:input_type -> orkstack.v1.SignOutRequest
+	1,  // 13: orkstack.v1.AuthService.GetAuthConfig:output_type -> orkstack.v1.GetAuthConfigResponse
+	4,  // 14: orkstack.v1.AuthService.GetSignin:output_type -> orkstack.v1.GetSigninResponse
+	6,  // 15: orkstack.v1.AuthService.RefreshSignin:output_type -> orkstack.v1.RefreshSigninResponse
+	8,  // 16: orkstack.v1.AuthService.SignOut:output_type -> orkstack.v1.SignOutResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_auth_service_proto_init() }
@@ -702,7 +801,7 @@ func file_orkstack_v1_auth_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_auth_service_proto_rawDesc), len(file_orkstack_v1_auth_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

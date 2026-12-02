@@ -844,3 +844,5 @@ func TestRelease_NamesWhatStoppingItEnds(t *testing.T) {
 		t.Fatalf("release wait does not say what stopping it ends:\n%s", out)
 	}
 }
+
+func (*scriptedReleases) ReleaseEventSources(context.Context, string) (int64, error) { return 0, nil }

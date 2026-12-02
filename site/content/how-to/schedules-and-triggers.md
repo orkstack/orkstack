@@ -25,7 +25,7 @@ Give at least one `--cron` or one `--interval`.
 | `--cron EXPR` | A cron expression, such as `0 2 * * *`, `@daily` or `@every 15m`. Repeat it to fire at each time. |
 | `--interval DUR` | Fire every duration. Intervals align to the Unix epoch, so `15m` fires at :00, :15, :30 and :45. |
 | `--timezone TZ` | The IANA time zone the cron expressions use. Default `UTC`. |
-| `--jitter DUR` | Delay each fire by a random amount up to this duration. |
+| `--jitter DUR` | Delay each fire by a random amount up to this duration. A schedule with jitter gives its runs no data interval. |
 | `--start-at`, `--end-at` | RFC 3339 instants. No fire before the first, and none after the second. |
 | `--catchup-window DUR` | How late a fire missed during an outage may still start. At least `10s`. |
 
@@ -53,6 +53,15 @@ orkctl schedule resume poll-exports
 ```
 
 `pause` stops fires until `resume`. The reason shows on every read.
+
+### Read the fire in a task
+
+Each task of a scheduled run reads its fire in `task.json`, under `run.origin.schedule`: the nominal time, whether it was scheduled or fired by hand, and its data interval, `[previous fire, this fire)`. A backfill of a past night reads that night's interval. The interval needs `--jitter 0`, the default.
+
+```json
+"schedule": {"nominalTime": "2026-11-11T05:00:00Z", "kind": "SCHEDULED", "timeZone": "America/New_York",
+  "dataInterval": {"startDate": "2026-11-10", "endDate": "2026-11-11", "…": "…"}}
+```
 
 ### Check what started
 
@@ -152,7 +161,7 @@ A new description or new times bind nobody.
 
 ## Event sources
 
-An event source starts a run for each message a broker delivers. In this release a source can be created, read and evaluated against a sample message, and none consumes anything yet:
+An event source starts a run for each message a broker delivers. Its instances run on the deployment's source hosts; a source can also be evaluated against a sample message before it runs:
 
 ```bash
 orkctl event-source create orders --orkflow handle-order --uses ghcr.io/acme/source-orders:2 --with stream=ORDERS

@@ -216,8 +216,7 @@ subscription — an update never changes a secret — and the plan says so.
 
 An event source binds one Orkflow to one source image: each message the
 image receives from its broker starts one run
-([EVENT_SOURCES.md](EVENT_SOURCES.md)). In this release no source consumes
-anything; a source is stored, read and evaluated.
+([EVENT_SOURCES.md](EVENT_SOURCES.md)), on the deployment's source hosts.
 
 | Key | Value | Absent means |
 | --- | --- | --- |

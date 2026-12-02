@@ -31,9 +31,14 @@ Temporal Schedule  ──fires──>  ScheduleFireWorkflow (engine, ork-tasks)
 - **Fire** — one occasion on which the schedule acted: on time, late within
   the catch-up window, by backfill, or by hand (`orkctl schedule fire`). The
   word *trigger* is never used for it: a trigger is the inbound HTTP starter.
-- **Nominal fire time** — the instant the spec named (jitter included), as
-  opposed to when the fire happened. A backfilled fire's nominal time is in
-  the past. It is the started run's `origin.reference`.
+- **Nominal fire time** — the instant the spec named, jitter not included,
+  as opposed to when the fire happened. A backfilled fire's nominal time is in
+  the past. It is the started run's `origin.reference` and
+  `origin.schedule.nominal_time`. A fire listed by `orkctl schedule get` shows
+  when it was due, jitter included.
+- **Data interval** — `[previous fire time, this fire time)`: the interval
+  that closed when the fire came due, which a task reads from `task.json`
+  ("What a fire tells its run" below).
 - **Overlap policy** — what happens when a fire is due while the previous run
   of the schedule is still executing: `skip`, `buffer-one`, `buffer-all`,
   `cancel-other`, `allow-all`. Each is Temporal's `ScheduleOverlapPolicy` of
@@ -129,7 +134,8 @@ Every fire runs `ScheduleFireWorkflow`, which:
    `{SCHEDULE, <schedule id>, <nominal time, RFC 3339 UTC>, <schedule name>, ""}`
    (a schedule fires on its own behalf, so there is no principal; who changed
    the schedule is the audit trail's record);
-3. records the run id (or the refusal) in its own memo;
+3. records the run id (or the refusal) in its own memo, and, in the run's
+   origin, what the fire tells its run (below);
 4. starts the run as its child with an ordinary `ork-…` id,
    `ParentClosePolicy ABANDON` and `WaitForCancellation`, and waits for it.
 
@@ -162,6 +168,57 @@ first one's run still executes, are one fire: the second starts no run and is
 counted nowhere. Every fire submits with `allow_empty_pool = false`: a pool
 with no live Orker refuses the fire loudly rather than starting a run that
 never leaves `PENDING`.
+
+## What a fire tells its run
+
+When a fire is prepared, OrkStack asks the cluster for the schedule's
+matching times (the cluster's `ListScheduleMatchingTimes`; OrkStack computes
+no fire time itself) and records what it finds in the run's origin,
+`origin.schedule`, where every task reads it as `run.origin.schedule` in
+`task.json` ([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md#32-inputtaskjson),
+"§3.2"). It is decided once, pinned with the run, and the same on every retry
+and attempt:
+
+| Key | Meaning |
+|---|---|
+| `nominalTime`, `nominalTimeLocal` | the nominal fire time, in UTC and in the schedule's time zone (RFC 3339 with its offset) |
+| `firedAt` | when the fire started: the nominal time plus its jitter and any lateness |
+| `kind` | `SCHEDULED` when one of the schedule's matching times explains the fire (on time, late or by backfill), `BY_HAND` otherwise |
+| `timeZone` | the spec's IANA zone; `UTC` when it names none |
+| `dataInterval` | `start`, `end` (in the zone), `startUtc`, `endUtc`, `startDate`, `endDate` (local `YYYY-MM-DD`) |
+| `dataIntervalAbsent` | why there is no `dataInterval`: `FIRST_FIRE_TIME`, `SEARCH_EXHAUSTED` or `JITTERED` ([REASONS.md](REASONS.md#data-interval-absences)) |
+
+The data interval is `[previous fire time, this fire time)`: the interval
+that just closed when the fire came due, so a backfill of a past night reads
+that night's data, never the future. A fire by hand reads the latest interval
+that has closed. In Airflow's terms, `nominalTime` is the interval's **end**
+(Airflow's `logical_date` is its start); the equivalent of `ds` is
+`dataInterval.startDate`.
+
+- **A data interval needs `jitter: 0`.** The cluster lists a jittered
+  schedule's times with their jitter, so no interval would have clean bounds:
+  every run of a schedule with jitter gets `dataIntervalAbsent: JITTERED`. Its
+  fire is still classified: `SCHEDULED` when a matching time lies within its
+  jitter after the nominal time.
+- **Time zones and DST** follow the spec's literal clock matching: on
+  fall-back night a daily 00:00 interval in `America/New_York` is 25 hours; a
+  02:30 schedule has no fire on spring-forward day, so the next interval is
+  48 hours; and the day with two 01:30s fires twice, the second with a
+  one-hour interval.
+- **Several specs** (crons and an interval) are one union: the previous fire
+  time is the previous element of it. A fire skipped by overlap, missed
+  outside the catch-up window or held by a pause does not widen the next
+  interval; the spec as it stood at the fire decides.
+- **No previous fire time.** The first fire after `start_at` has
+  `FIRST_FIRE_TIME`. A lookup finds the previous fire time up to five years
+  back within a fixed number of calls; past that the run gets
+  `SEARCH_EXHAUSTED`.
+- **A fire by hand within a scheduled second.** A fire by hand that the
+  cluster handles in the very second of a fire time (or, with jitter, within
+  the jitter after one) reads `SCHEDULED`: the spec explains it.
+- **The lookup fails.** A fire whose matching times cannot be read is retried
+  within the preparation's budget, and then refused, saying it could not read
+  the schedule's matching times; `pause_on_failure` counts it.
 
 ## A refused fire is a record, not a gap
 

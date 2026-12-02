@@ -17,6 +17,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
 	import ListFilter from '#lib/components/ListFilter.svelte';
+	import ReleaseHandovers from '#lib/components/ReleaseHandovers.svelte';
 	import ScopeNote from '#lib/components/ScopeNote.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import { listHref } from '#lib/browsing.ts';
@@ -31,14 +32,17 @@
 		canRollBack,
 		hasHolds,
 		holdsSummary,
+		identityRunsNote,
 		noCurrentSentence,
 		promoteResult,
 		rampResult,
+		refusedForIdentityRuns,
 		releaseCommand,
 		releaseRowCommands,
 		roleLabel,
 		runsLabel,
 		stateLabel,
+		unversionedIdentityLine,
 		validRampPercent,
 		versioningOffSentence
 	} from '#lib/releases.ts';
@@ -62,6 +66,7 @@
 	const busy = $derived(refreshing || navigatingHere);
 
 	const resp = $derived(data.releases);
+	const identityLine = $derived(resp ? unversionedIdentityLine(resp) : '');
 	const current = $derived(resp?.releases.find((r) => r.role === ReleaseRole.CURRENT));
 	// Filters select release ROWS (ListFilter); every other field of the answer
 	// is the deployment's. So "no release is current" is only said of an
@@ -311,7 +316,10 @@
 						<td
 							class="figure text-right text-ink"
 							data-testid="release-runs-{build}"
-							data-tip={release.runsUnavailableReason || undefined}>{runsLabel(release)}</td
+							data-tip={release.runsUnavailableReason || undefined}>{runsLabel(release)}{#if release.eventSources > 0 || release.eventSourceInstances > 0n}<span
+									class="block text-xs text-ink-3"
+									data-testid="release-sources-{build}">{release.eventSources} {release.eventSources === 1 ? 'source' : 'sources'}, {release.eventSourceInstances} {release.eventSourceInstances === 1n ? 'instance' : 'instances'}</span
+								>{/if}</td
 						>
 						<td class="text-ink-secondary" data-testid="release-state-{build}"
 							>{stateLabel(release)}</td
@@ -337,7 +345,7 @@
 							</div>
 						</td>
 					</tr>
-					{#if (release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT) || hasHolds(release) || release.runsUnavailableReason}
+					{#if (release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT) || hasHolds(release) || release.runsUnavailableReason || identityRunsNote(release)}
 						<tr>
 							<td colspan="8" class="pt-0 pb-3">
 								{#if release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT}
@@ -361,6 +369,9 @@
 									<p class="mt-1 text-xs text-ink-muted" data-testid="release-runs-unknown-{build}">
 										Runs in flight could not be counted: {release.runsUnavailableReason}
 									</p>
+								{/if}
+								{#if identityRunsNote(release)}
+									<p class="mt-1 text-xs text-ink-muted" data-testid="release-identity-runs-{build}">{identityRunsNote(release)}</p>
 								{/if}
 								{#if hasHolds(release)}
 									<button
@@ -442,6 +453,8 @@
 		</p>
 	{/if}
 
+	<ReleaseHandovers />
+
 	{#if resp.unattributedOrkers.length > 0}
 		<section class="region mt-8 pt-3" data-testid="releases-unattributed">
 			<h2 class="mb-2 text-md font-semibold text-ink">Orkers that belong to no release</h2>
@@ -461,6 +474,11 @@
 			</ul>
 		</section>
 	{/if}
+{/if}
+
+<!-- Said on a deployment that is not versioned too, where every such run is on no release. -->
+{#if identityLine && !data.releasesError}
+	<p class="mt-3 max-w-prose text-sm text-ink-secondary" data-testid="releases-unversioned-identity-runs">{identityLine}</p>
 {/if}
 
 {#if dialog}
@@ -520,6 +538,13 @@
 					<div class="mt-3 flex items-center gap-2 text-xs text-ink-muted">
 						<span>CLI equivalent</span>
 						<CliEquivalent {command} testid="release-dialog-cli" />
+					</div>
+				{/if}
+				{#if (dialog.kind === 'promote' || dialog.kind === 'rollback') && refusedForIdentityRuns(dialogError)}
+					<!-- The override stays a command a person types: it strands the runs it lets through. -->
+					<div class="mt-3 text-xs text-ink-muted" data-testid="release-dialog-abandon">
+						<p class="mb-1">Those runs stop until an engine with task identity returns, or are ended from the cluster (docs/UPGRADING.md). To go ahead anyway:</p>
+						<CliEquivalent command={releaseCommand(dialog.kind, dialog.build, undefined, true)} testid="release-dialog-abandon-cli" />
 					</div>
 				{/if}
 			{/if}

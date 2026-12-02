@@ -1,0 +1,6 @@
+# spiffe-helper, the SPIRE workload that writes a JWT-SVID and the JWT bundle
+# to files and keeps them fresh (internal/testsupport/spiretest), as an
+# Orker's token_file reads them. Pinned by the registry's multi-arch OCI index
+# for the tag, read from ghcr.io on 2026-12-02 (docker manifest inspect: four
+# platforms). A test image only.
+ghcr.io/spiffe/spiffe-helper:0.12.1@sha256:49a7b1aca5b497bb4c1ca1ed1f15397bdf9c9cafb8036df4b963b566bd234f7f

@@ -26,6 +26,8 @@ var auditReadRPCs = map[string]bool{
 	orkstackv1connect.EventSourceServiceListEventSourcesProcedure:           true,
 	orkstackv1connect.EventSourceServiceEvaluateEventSourceMessageProcedure: true,
 	orkstackv1connect.EventSourceServiceInspectSourceImageProcedure:         true,
+	orkstackv1connect.EventSourceServiceListReceiptsProcedure:               true,
+	orkstackv1connect.EventSourceServiceListEventSourceHandoversProcedure:   true,
 	orkstackv1connect.IdentityServiceGetIssuerProcedure:                     true,
 	orkstackv1connect.IdentityServiceListIssuedTokensProcedure:              true,
 	orkstackv1connect.IdentityServiceListSigningKeysProcedure:               true,
@@ -102,9 +104,10 @@ var auditReadRPCs = map[string]bool{
 // only, so a streaming WRITE would go unrecorded; this list is what makes
 // adding one a failing test rather than a silent gap.
 var auditStreamingReads = map[string]bool{
-	orkstackv1connect.RunServiceStreamEventsProcedure:   true,
-	orkstackv1connect.RunServiceStreamTaskLogsProcedure: true,
-	orkstackv1connect.RunServiceReadArtifactProcedure:   true,
+	orkstackv1connect.RunServiceStreamEventsProcedure:                  true,
+	orkstackv1connect.RunServiceStreamTaskLogsProcedure:                true,
+	orkstackv1connect.EventSourceServiceStreamEventSourceLogsProcedure: true,
+	orkstackv1connect.RunServiceReadArtifactProcedure:                  true,
 	// ExportRunEvidence assembles a bundle from objects that already exist
 	// and writes nothing (docs/RUN_EVIDENCE.md).
 	orkstackv1connect.RunServiceExportRunEvidenceProcedure: true,

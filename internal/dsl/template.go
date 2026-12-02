@@ -58,6 +58,9 @@ type templateChecker struct {
 	// engineWhat names what the rendered template becomes, for the sentences.
 	engine     bool
 	engineWhat string
+	// condition is set while checking a task's condition: (rule 25 and the
+	// run context's rule): .run is read only through ConditionRunView's keys.
+	condition bool
 	// outputRef, when set, is called for every literal read of
 	// .tasks.<id>.output.<key> (OutputReferences), in either spelling.
 	outputRef func(taskID, key string)
@@ -446,6 +449,8 @@ func (c *templateChecker) checkField(path string, ident []string) error {
 			key = ident[1]
 		}
 		return c.checkEachRoot(path, key)
+	case "run", "task":
+		return c.checkRunRoot(path, ident[0], ident[1:])
 	default:
 		return c.refuse(fmt.Errorf("task %q: %s: unknown template root %q", c.taskID, path, ident[0]))
 	}
@@ -595,9 +600,18 @@ func (c *templateChecker) checkIndex(path string, cmd *parse.CommandNode, reboun
 		}
 		root = rootKey.Text
 		keyArg = 3
-		if root != "inputs" && root != "tasks" && root != "each" {
+		if root != "inputs" && root != "tasks" && root != "each" && !isRunRoot(root) {
 			return c.refuse(fmt.Errorf("task %q: %s: unknown template root %q", c.taskID, path, root))
 		}
+	}
+
+	if isRunRoot(root) {
+		// The run context's keys, index spelling: the literal keys are
+		// checked, and a dynamic key reads within the root's view.
+		if err := c.checkRunRoot(path, root, literalKeys(cmd.Args[keyArg:])); err != nil {
+			return err
+		}
+		return c.walkIndexArgs(path, cmd.Args[keyArg:], rebound)
 	}
 
 	if root == "each" {

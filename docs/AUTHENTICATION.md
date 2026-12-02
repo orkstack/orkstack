@@ -63,6 +63,17 @@ refused is refused (`401`), never passed on to another method.
   `dedicated: true`. The engine checks the signature against the issuer's
   published keys, the audience, the expiry and the issuer's maximum
   lifetime, with `auth.clock_skew` (1 minute) of leeway.
+  An issuer's keys come from its discovery document, a pinned `jwks_uri`,
+  or a `jwks_file` the engine reads, a regular file holding at least one key
+  that verifies a token (the engine refuses to start otherwise). It is
+  looked at again at most once a minute, on a request: when its bytes have
+  changed it is parsed again, whatever its size and modification time say,
+  so a rotated key set needs no restart. A file that cannot be read within
+  10 seconds, does not parse or holds no such key keeps the last good set
+  for the issuer's `max_stale`, logged as a warning naming the file; a token
+  whose key that set lacks is refused as unavailable meanwhile, and once
+  `max_stale` has passed every token of the issuer is, until the file reads
+  as a key set again.
 - **A service account's assertion.** A service account of the access
   document (docs/ACCESS.md) holds up to four public keys and no secret. Its
   caller signs, for each request, a JWT whose `iss` and `sub` are

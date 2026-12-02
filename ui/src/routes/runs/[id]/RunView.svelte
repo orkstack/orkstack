@@ -3,6 +3,7 @@
 	import { copyText, MANUAL_COPY_MESSAGE, selectByTestid } from '#lib/clipboard.ts';
 	import { pollWhileVisible } from '#lib/visibility.ts';
 	import { rememberRecent } from '#lib/palette/recent.ts';
+	import { eventSourceClient } from '#lib/clients/eventSources.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto, invalidateAll, replaceState } from '$app/navigation';
 	import { navigating, page } from '$app/state';
@@ -126,6 +127,7 @@
 		UNRECORDED,
 		UNRECORDED_CAPTION,
 		originKindSlug,
+		originEventSource,
 		originLinkPath,
 		originParentTask,
 		originRoot,
@@ -294,6 +296,30 @@
 		return path ? withNamespace(path, data.namespace) : null;
 	});
 	const originReference = $derived(originReferenceURL(origin));
+	const originSource = $derived(originEventSource(origin));
+	// The source's name links only while it still holds the source that started
+	// this run: a name may since hold another. Any doubt (not found, not allowed,
+	// no answer) leaves the name as text.
+	// Keyed by strings, so a refresh that hands back the same origin asks nothing again.
+	const originSourceKey = $derived(originSource && origin?.description && origin.id ? JSON.stringify([data.namespace, origin.description, origin.id]) : '');
+	let originSourceLinked = $state(false);
+	let originSourceAsked = 0;
+	$effect(() => {
+		const key = originSourceKey;
+		const mine = ++originSourceAsked;
+		originSourceLinked = false;
+		if (!key) return;
+		const [namespace, name, id] = JSON.parse(key) as [string, string, string];
+		eventSourceClient(fetch)
+			.getEventSource({ namespace, name })
+			.then(
+				(got) => {
+					if (mine === originSourceAsked) originSourceLinked = got.eventSource?.id === id;
+				},
+				// Not found, not allowed or no answer: the name stays text; the run page says nothing more.
+				() => undefined
+			);
+	});
 
 	// runError is the STRUCTURED terminal error from the GetRun snapshot — the
 	// only source that carries a §8.1 category. It is $derived rather than
@@ -2562,7 +2588,12 @@
 {:else if run}
 	{#snippet startedBy()}
 		<span data-testid="run-origin" class="inline-flex flex-wrap items-center gap-x-1.5">
-			{#if originSlug}
+			{#if originSource}
+				<!-- A run a message started: the source by its name, and the message's identity, which a publisher chose, as text. -->
+				<span data-testid="run-origin-kind">Event source</span>
+				{#if originHref && originSourceLinked}<a href={originHref} data-testid="run-origin-link" class="font-mono text-sm font-semibold">{originSource.name}</a>{:else}<b data-testid="run-origin-id" class="font-mono text-sm font-semibold">{originSource.name}</b>{/if}
+				{#if originSource.message}<span data-testid="run-origin-message">message <span class="font-mono text-sm break-all text-ink-2">{originSource.message}</span></span>{/if}
+			{:else if originSlug}
 				<span data-testid="run-origin-kind" class={originSlug === 'submit' ? 'sr' : ''}>{originSlug === 'run-again' ? 'Run again' : originSlug === 'parent-run' ? 'Parent run' : originSlug[0].toUpperCase() + originSlug.slice(1)}</span>
 				{#if origin?.id}
 					{#if originHref}

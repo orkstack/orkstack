@@ -4,8 +4,8 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp, Value } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration, Timestamp, Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { CredentialRef, IdentityRef, ResourceRequest, SecretRef } from "./activity_pb";
 import { file_orkstack_v1_activity } from "./activity_pb";
 import type { FieldSchema } from "./activity_service_pb";
@@ -18,7 +18,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/event_source.proto.
  */
 export const file_orkstack_v1_event_source: GenFile = /*@__PURE__*/
-  fileDesc("Ch5vcmtzdGFjay92MS9ldmVudF9zb3VyY2UucHJvdG8SC29ya3N0YWNrLnYxIvIMCgtFdmVudFNvdXJjZRIKCgJpZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSDAoEbmFtZRgDIAEoCRIUCgxvcmtmbG93X25hbWUYBCABKAkSFwoPb3JrZmxvd192ZXJzaW9uGAUgASgJEhMKC2Rlc2NyaXB0aW9uGAYgASgJEgwKBHVzZXMYDSABKAkSDQoFaW1hZ2UYDiABKAkSJQoEd2l0aBgPIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSDAoEcG9vbBgQIAEoCRIRCglpbnN0YW5jZXMYESABKAUSLwoJcmVzb3VyY2VzGBIgASgLMhwub3Jrc3RhY2sudjEuUmVzb3VyY2VSZXF1ZXN0EiwKCGRlbGl2ZXJ5GBMgASgOMhoub3Jrc3RhY2sudjEuRGVsaXZlcnlDbGFzcxITCgtjb25jdXJyZW5jeRgUIAEoBRIqCgZmb3JtYXQYFSABKA4yGi5vcmtzdGFjay52MS5NZXNzYWdlRm9ybWF0EhEKCW1heF9ieXRlcxgWIAEoAxIlCgVtYXRjaBgXIAMoCzIWLm9ya3N0YWNrLnYxLk1hdGNoUnVsZRIjCgVpbnB1dBgYIAEoCzIULm9ya3N0YWNrLnYxLlBheWxvYWQSLgoDbWFwGBkgAygLMiEub3Jrc3RhY2sudjEuRXZlbnRTb3VyY2UuTWFwRW50cnkSOgoJYXJ0aWZhY3RzGBogAygLMicub3Jrc3RhY2sudjEuRXZlbnRTb3VyY2UuQXJ0aWZhY3RzRW50cnkSDAoEcmF0ZRgbIAEoBRIbCg5yZWplY3RfYnJlYWtlchgcIAEoBUgAiAEBEg4KBnBhdXNlZBgdIAEoCBIsCgVwYXVzZRgeIAEoCzIdLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlUGF1c2USLgoKY3JlYXRlZF9hdBgfIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBggIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxghIAEoCRISCgpjcmVhdGVkX2J5GCIgASgJEhIKCnVwZGF0ZWRfYnkYIyABKAkSEAoIYm91bmRfYnkYJCABKAkSGQoRYm91bmRfYnlfdmVyaWZpZWQYJSABKAgSFQoNY29uc2VudF9zdGFsZRgnIAEoCBImCghhc2tzX2ZvchgoIAEoCzIULm9ya3N0YWNrLnYxLkFza3NGb3ISKwoJY29uc2VudGVkGCkgASgLMhgub3Jrc3RhY2sudjEuQ29uc2VudFZpZXcSJwoHc2VjcmV0cxgqIAMoCzIWLm9ya3N0YWNrLnYxLlNlY3JldFJlZhIsCgppZGVudGl0aWVzGCsgAygLMhgub3Jrc3RhY2sudjEuSWRlbnRpdHlSZWYSLwoLY3JlZGVudGlhbHMYLCADKAsyGi5vcmtzdGFjay52MS5DcmVkZW50aWFsUmVmEi4KA2VudhgtIAMoCzIhLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlLkVudkVudHJ5EhgKEHNlcnZpY2VfcmV2aXNpb24YLiABKAMSGAoQanVkZ2luZ19yZXZpc2lvbhgvIAEoAxIyCg5kZWxldGluZ19zaW5jZRgwIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKcmVzdW1lX3NlcRg2IAEoAxISCgp0cmlhbF9jb2RlGDcgASgJEhkKEWluX3BsYWNlX3JldmlzaW9uGDggASgDEhYKDnNlcnZpY2VfZGlnZXN0GDkgASgJEhgKEHJlc3RhcnRfcmV2aXNpb24YOiABKAMaQAoITWFwRW50cnkSCwoDa2V5GAEgASgJEiMKBXZhbHVlGAIgASgLMhQub3Jrc3RhY2sudjEuTWFwUnVsZToCOAEaSgoOQXJ0aWZhY3RzRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgOMhgub3Jrc3RhY2sudjEuTWVzc2FnZVBhcnQ6AjgBGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEQoPX3JlamVjdF9icmVha2VySgQIBxAISgQICBAJSgQICRAKSgQIChALSgQICxAMSgQIDBANSgQIJhAnIsUBCglNYXRjaFJ1bGUSEQoJYXR0cmlidXRlGAEgASgJEg8KB3BvaW50ZXIYAiABKAkSKAoFZmllbGQYAyABKA4yGS5vcmtzdGFjay52MS5NZXNzYWdlRmllbGQSJgoGZXF1YWxzGAQgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiIKAmluGAUgAygLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEhMKBmV4aXN0cxgGIAEoCEgAiAEBQgkKB19leGlzdHMiVwoHTWFwUnVsZRIPCgdwb2ludGVyGAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCRIoCgVmaWVsZBgDIAEoDjIZLm9ya3N0YWNrLnYxLk1lc3NhZ2VGaWVsZCLIAQoQRXZlbnRTb3VyY2VQYXVzZRImCgVjYXVzZRgBIAEoDjIXLm9ya3N0YWNrLnYxLlBhdXNlQ2F1c2USDAoEY29kZRgCIAEoCRIUCgxyZWZ1c2FsX2NvZGUYAyABKAkSDgoGcmVhc29uGAQgASgJEikKBXNpbmNlGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwcmluY2lwYWwYBiABKAkSGgoScmVxdWVzdGVkX2J5X29ya2VyGAcgASgJIqgBChFFdmVudFNvdXJjZVN0YXR1cxIsCgVzdGF0ZRgBIAEoDjIdLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlU3RhdGUSDgoGcmVhc29uGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEAoId2FybmluZ3MYBCADKAkSLAoIZGVsaXZlcnkYECABKA4yGi5vcmtzdGFjay52MS5EZWxpdmVyeUNsYXNzSgQIBRAQIoICCg9NZXNzYWdlTWV0YWRhdGESCgoCaWQYASABKAkSDwoHc3ViamVjdBgCIAEoCRIwCgxwdWJsaXNoZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWdyb3VwGAQgASgJEkAKCmF0dHJpYnV0ZXMYBSADKAsyLC5vcmtzdGFjay52MS5NZXNzYWdlTWV0YWRhdGEuQXR0cmlidXRlc0VudHJ5Gk8KD0F0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSKwoFdmFsdWUYAiABKAsyHC5vcmtzdGFjay52MS5BdHRyaWJ1dGVWYWx1ZXM6AjgBIiEKD0F0dHJpYnV0ZVZhbHVlcxIOCgZ2YWx1ZXMYASADKAkiTgoLTWF0Y2hSZXN1bHQSDQoFaW5kZXgYASABKAUSEAoIc2VsZWN0b3IYAiABKAkSDAoEaGVsZBgDIAEoCBIQCghzZWxlY3RlZBgEIAEoCSL0AQoQU2VydmljZUludGVyZmFjZRIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoBRIPCgdwcm9maWxlGAIgASgJEjUKBHdpdGgYAyADKAsyJy5vcmtzdGFjay52MS5TZXJ2aWNlSW50ZXJmYWNlLldpdGhFbnRyeRI5CgxldmVudF9zb3VyY2UYBCABKAsyIy5vcmtzdGFjay52MS5FdmVudFNvdXJjZURlY2xhcmF0aW9uGkUKCVdpdGhFbnRyeRILCgNrZXkYASABKAkSJwoFdmFsdWUYAiABKAsyGC5vcmtzdGFjay52MS5GaWVsZFNjaGVtYToCOAEiywEKFkV2ZW50U291cmNlRGVjbGFyYXRpb24SLAoIZGVsaXZlcnkYASABKA4yGi5vcmtzdGFjay52MS5EZWxpdmVyeUNsYXNzEhcKD21heF9jb25jdXJyZW5jeRgCIAEoBRIQCghvcmRlcmluZxgDIAEoCBIYCgtkZWFkX2xldHRlchgEIAEoCEgAiAEBEhsKDmV4dGVuZHNfbGVhc2VzGAUgASgISAGIAQFCDgoMX2RlYWRfbGV0dGVyQhEKD19leHRlbmRzX2xlYXNlcyK9AQoLU291cmNlSW1hZ2USDAoEbmFtZRgBIAEoCRIRCglyZWZlcmVuY2UYAiABKAkSDQoFaW1hZ2UYAyABKAkSGQoRY29udHJhY3RfdmVyc2lvbnMYBCADKAUSGAoQcHJvZmlsZV92ZXJzaW9ucxgFIAMoBRIwCglpbnRlcmZhY2UYBiABKAsyHS5vcmtzdGFjay52MS5TZXJ2aWNlSW50ZXJmYWNlEhcKD2ludGVyZmFjZV9lcnJvchgHIAEoCSKOBQoHUmVjZWlwdBIKCgJpZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSFwoPZXZlbnRfc291cmNlX2lkGAMgASgJEhkKEWV2ZW50X3NvdXJjZV9uYW1lGAQgASgJEhAKCHByb3ZpZGVyGAUgASgJEhIKCm1lc3NhZ2VfaWQYBiABKAkSFgoOZGVsaXZlcnlfY291bnQYByABKAUSFgoObWF4X2RlbGl2ZXJpZXMYCCABKAUSEwoLYm9keV9zaGEyNTYYCSABKAkSEgoKYm9keV9ieXRlcxgKIAEoAxIsCgdvdXRjb21lGAsgASgOMhsub3Jrc3RhY2sudjEuUmVjZWlwdE91dGNvbWUSDgoGcmVhc29uGAwgASgJEg8KB21lc3NhZ2UYDSABKAkSDgoGcnVuX2lkGA4gASgJEi8KC3JlY2VpdmVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWNpZGVkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgZicm9rZXIYESADKAsyIC5vcmtzdGFjay52MS5SZWNlaXB0LkJyb2tlckVudHJ5Eg0KBWNhdXNlGBIgASgJEjQKEGxpbWl0X2NoZWNrZWRfYXQYEyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnN1cGVyc2VkZWQYFCABKAgSEAoIaW5zdGFuY2UYFSABKAUSEAoIb3JrZXJfaWQYFiABKAkSEwoLcmV0aXJlZF9ydW4YFyABKAgaLQoLQnJva2VyRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASK6AQoLSW5zdGFuY2VSZWYSEQoJbmFtZXNwYWNlGAEgASgJEgwKBG5hbWUYAiABKAkSFwoPZXZlbnRfc291cmNlX2lkGAMgASgJEg0KBWluZGV4GAQgASgFEg0KBWVwb2NoGAUgASgDEg8KB2F0dGVtcHQYBiABKAUSFgoOc2VydmljZV9kaWdlc3QYByABKAkSGAoQanVkZ2luZ19yZXZpc2lvbhgIIAEoAxIQCghvcmtlcl9pZBgJIAEoCSpyCg1EZWxpdmVyeUNsYXNzEh4KGkRFTElWRVJZX0NMQVNTX1VOU1BFQ0lGSUVEEAASIAocREVMSVZFUllfQ0xBU1NfQVRfTEVBU1RfT05DRRABEh8KG0RFTElWRVJZX0NMQVNTX0FUX01PU1RfT05DRRACKmIKDU1lc3NhZ2VGb3JtYXQSHgoaTUVTU0FHRV9GT1JNQVRfVU5TUEVDSUZJRUQQABIYChRNRVNTQUdFX0ZPUk1BVF9CWVRFUxABEhcKE01FU1NBR0VfRk9STUFUX0pTT04QAipdCgtNZXNzYWdlUGFydBIcChhNRVNTQUdFX1BBUlRfVU5TUEVDSUZJRUQQABIVChFNRVNTQUdFX1BBUlRfQk9EWRABEhkKFU1FU1NBR0VfUEFSVF9NRVRBREFUQRACKpcBCgxNZXNzYWdlRmllbGQSHQoZTUVTU0FHRV9GSUVMRF9VTlNQRUNJRklFRBAAEhkKFU1FU1NBR0VfRklFTERfU1VCSkVDVBABEhQKEE1FU1NBR0VfRklFTERfSUQQAhIeChpNRVNTQUdFX0ZJRUxEX1BVQkxJU0hFRF9BVBADEhcKE01FU1NBR0VfRklFTERfR1JPVVAQBCpbCgpQYXVzZUNhdXNlEhsKF1BBVVNFX0NBVVNFX1VOU1BFQ0lGSUVEEAASGAoUUEFVU0VfQ0FVU0VfT1BFUkFUT1IQARIWChJQQVVTRV9DQVVTRV9FTkdJTkUQAirYAgoQRXZlbnRTb3VyY2VTdGF0ZRIiCh5FVkVOVF9TT1VSQ0VfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlFVkVOVF9TT1VSQ0VfU1RBVEVfQUNUSVZFEAESHwobRVZFTlRfU09VUkNFX1NUQVRFX1NUQVJUSU5HEAISHgoaRVZFTlRfU09VUkNFX1NUQVRFX1dBSVRJTkcQAxIdChlFVkVOVF9TT1VSQ0VfU1RBVEVfUEFVU0VEEAQSGwoXRVZFTlRfU09VUkNFX1NUQVRFX0hFTEQQBRIeChpFVkVOVF9TT1VSQ0VfU1RBVEVfSU5WQUxJRBAGEiIKHkVWRU5UX1NPVVJDRV9TVEFURV9VTlJFQUNIQUJMRRAHEh8KG0VWRU5UX1NPVVJDRV9TVEFURV9ESVNBQkxFRBAIEh8KG0VWRU5UX1NPVVJDRV9TVEFURV9ERUxFVElORxAJKogCCg5SZWNlaXB0T3V0Y29tZRIfChtSRUNFSVBUX09VVENPTUVfVU5TUEVDSUZJRUQQABIcChhSRUNFSVBUX09VVENPTUVfQUNDRVBURUQQARIdChlSRUNFSVBUX09VVENPTUVfRFVQTElDQVRFEAISHAoYUkVDRUlQVF9PVVRDT01FX0ZJTFRFUkVEEAMSHAoYUkVDRUlQVF9PVVRDT01FX1JFSkVDVEVEEAQSHAoYUkVDRUlQVF9PVVRDT01FX1JFTEVBU0VEEAUSIQodUkVDRUlQVF9PVVRDT01FX0RFQURfTEVUVEVSRUQQBhIbChdSRUNFSVBUX09VVENPTUVfRFJPUFBFRBAHQqwBCg9jb20ub3Jrc3RhY2sudjFCEEV2ZW50U291cmNlUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_orkstack_v1_activity, file_orkstack_v1_activity_service, file_orkstack_v1_common]);
+  fileDesc("Ch5vcmtzdGFjay92MS9ldmVudF9zb3VyY2UucHJvdG8SC29ya3N0YWNrLnYxIvIMCgtFdmVudFNvdXJjZRIKCgJpZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSDAoEbmFtZRgDIAEoCRIUCgxvcmtmbG93X25hbWUYBCABKAkSFwoPb3JrZmxvd192ZXJzaW9uGAUgASgJEhMKC2Rlc2NyaXB0aW9uGAYgASgJEgwKBHVzZXMYDSABKAkSDQoFaW1hZ2UYDiABKAkSJQoEd2l0aBgPIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSDAoEcG9vbBgQIAEoCRIRCglpbnN0YW5jZXMYESABKAUSLwoJcmVzb3VyY2VzGBIgASgLMhwub3Jrc3RhY2sudjEuUmVzb3VyY2VSZXF1ZXN0EiwKCGRlbGl2ZXJ5GBMgASgOMhoub3Jrc3RhY2sudjEuRGVsaXZlcnlDbGFzcxITCgtjb25jdXJyZW5jeRgUIAEoBRIqCgZmb3JtYXQYFSABKA4yGi5vcmtzdGFjay52MS5NZXNzYWdlRm9ybWF0EhEKCW1heF9ieXRlcxgWIAEoAxIlCgVtYXRjaBgXIAMoCzIWLm9ya3N0YWNrLnYxLk1hdGNoUnVsZRIjCgVpbnB1dBgYIAEoCzIULm9ya3N0YWNrLnYxLlBheWxvYWQSLgoDbWFwGBkgAygLMiEub3Jrc3RhY2sudjEuRXZlbnRTb3VyY2UuTWFwRW50cnkSOgoJYXJ0aWZhY3RzGBogAygLMicub3Jrc3RhY2sudjEuRXZlbnRTb3VyY2UuQXJ0aWZhY3RzRW50cnkSDAoEcmF0ZRgbIAEoBRIbCg5yZWplY3RfYnJlYWtlchgcIAEoBUgAiAEBEg4KBnBhdXNlZBgdIAEoCBIsCgVwYXVzZRgeIAEoCzIdLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlUGF1c2USLgoKY3JlYXRlZF9hdBgfIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBggIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxghIAEoCRISCgpjcmVhdGVkX2J5GCIgASgJEhIKCnVwZGF0ZWRfYnkYIyABKAkSEAoIYm91bmRfYnkYJCABKAkSGQoRYm91bmRfYnlfdmVyaWZpZWQYJSABKAgSFQoNY29uc2VudF9zdGFsZRgnIAEoCBImCghhc2tzX2ZvchgoIAEoCzIULm9ya3N0YWNrLnYxLkFza3NGb3ISKwoJY29uc2VudGVkGCkgASgLMhgub3Jrc3RhY2sudjEuQ29uc2VudFZpZXcSJwoHc2VjcmV0cxgqIAMoCzIWLm9ya3N0YWNrLnYxLlNlY3JldFJlZhIsCgppZGVudGl0aWVzGCsgAygLMhgub3Jrc3RhY2sudjEuSWRlbnRpdHlSZWYSLwoLY3JlZGVudGlhbHMYLCADKAsyGi5vcmtzdGFjay52MS5DcmVkZW50aWFsUmVmEi4KA2VudhgtIAMoCzIhLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlLkVudkVudHJ5EhgKEHNlcnZpY2VfcmV2aXNpb24YLiABKAMSGAoQanVkZ2luZ19yZXZpc2lvbhgvIAEoAxIyCg5kZWxldGluZ19zaW5jZRgwIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKcmVzdW1lX3NlcRg2IAEoAxISCgp0cmlhbF9jb2RlGDcgASgJEhkKEWluX3BsYWNlX3JldmlzaW9uGDggASgDEhYKDnNlcnZpY2VfZGlnZXN0GDkgASgJEhgKEHJlc3RhcnRfcmV2aXNpb24YOiABKAMaQAoITWFwRW50cnkSCwoDa2V5GAEgASgJEiMKBXZhbHVlGAIgASgLMhQub3Jrc3RhY2sudjEuTWFwUnVsZToCOAEaSgoOQXJ0aWZhY3RzRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgOMhgub3Jrc3RhY2sudjEuTWVzc2FnZVBhcnQ6AjgBGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEQoPX3JlamVjdF9icmVha2VySgQIBxAISgQICBAJSgQICRAKSgQIChALSgQICxAMSgQIDBANSgQIJhAnIsUBCglNYXRjaFJ1bGUSEQoJYXR0cmlidXRlGAEgASgJEg8KB3BvaW50ZXIYAiABKAkSKAoFZmllbGQYAyABKA4yGS5vcmtzdGFjay52MS5NZXNzYWdlRmllbGQSJgoGZXF1YWxzGAQgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiIKAmluGAUgAygLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEhMKBmV4aXN0cxgGIAEoCEgAiAEBQgkKB19leGlzdHMiVwoHTWFwUnVsZRIPCgdwb2ludGVyGAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCRIoCgVmaWVsZBgDIAEoDjIZLm9ya3N0YWNrLnYxLk1lc3NhZ2VGaWVsZCLIAQoQRXZlbnRTb3VyY2VQYXVzZRImCgVjYXVzZRgBIAEoDjIXLm9ya3N0YWNrLnYxLlBhdXNlQ2F1c2USDAoEY29kZRgCIAEoCRIUCgxyZWZ1c2FsX2NvZGUYAyABKAkSDgoGcmVhc29uGAQgASgJEikKBXNpbmNlGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwcmluY2lwYWwYBiABKAkSGgoScmVxdWVzdGVkX2J5X29ya2VyGAcgASgJIpQGChFFdmVudFNvdXJjZVN0YXR1cxIsCgVzdGF0ZRgBIAEoDjIdLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlU3RhdGUSDgoGcmVhc29uGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEAoId2FybmluZ3MYBCADKAkSDwoHcGVuZGluZxgFIAEoAxIWCg51bmFja25vd2xlZGdlZBgGIAEoAxITCgtyZWRlbGl2ZXJlZBgHIAEoAxIZChF3YWl0aW5nX2NvbnN1bWVycxgIIAEoAxIsCglyZXRlbnRpb24YCSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SKAoFbGVhc2UYCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2RlbGl2ZXJpZXMYCyABKAUSEwoLZGVhZF9sZXR0ZXIYDCABKAkSGQoRZGVhZF9sZXR0ZXJfZGVwdGgYDSABKAMSLgoKY2hlY2tlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoScHVibGlzaGVyX3BhdXNhYmxlGA8gASgIEiwKCGRlbGl2ZXJ5GBAgASgOMhoub3Jrc3RhY2sudjEuRGVsaXZlcnlDbGFzcxIzCglpbnN0YW5jZXMYESADKAsyIC5vcmtzdGFjay52MS5FdmVudFNvdXJjZUluc3RhbmNlEhgKEGFwcGxpZWRfcmV2aXNpb24YEiABKAMSDwoHZHJvcHBlZBgTIAEoAxI1Cg9mYWlsZWRfcmV2aXNpb24YFCABKAsyHC5vcmtzdGFjay52MS5SZXZpc2lvbkZhaWx1cmUSFwoPaW5zdGFuY2VzX3JlYWR5GBUgASgFEjYKEHdhaXRpbmdfcmV2aXNpb24YFiABKAsyHC5vcmtzdGFjay52MS5SZXZpc2lvbldhaXRpbmcSDwoHcmVsZWFzZRgXIAEoCRIyCghoYW5kb3ZlchgYIAEoCzIgLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlSGFuZG92ZXIi3gMKE0V2ZW50U291cmNlSW5zdGFuY2USDQoFaW5kZXgYASABKAUSKQoFc3RhdGUYAiABKA4yGi5vcmtzdGFjay52MS5JbnN0YW5jZVN0YXRlEg4KBnJlYXNvbhgDIAEoCRIPCgdhdHRlbXB0GAQgASgFEhAKCG9ya2VyX2lkGAUgASgJEi4KCnN0YXJ0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3JlcG9ydGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxsYXN0X2ZhaWx1cmUYCCABKAkSEAoIcmV2aXNpb24YCSABKAMSMAoNcmVzdGFydF9kZWxheRgKIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIxCg1uZXh0X3N0YXJ0X2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVzX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRoZWxkGA0gASgJEi4KCmhlbGRfc2luY2UYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlsKD1JldmlzaW9uRmFpbHVyZRIQCghyZXZpc2lvbhgBIAEoAxIOCgZyZWFzb24YAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqcBCg9SZXZpc2lvbldhaXRpbmcSEAoIcmV2aXNpb24YASABKAMSDgoGcmVhc29uGAIgASgJEhQKDGxhc3RfZmFpbHVyZRgDIAEoCRIxCg1uZXh0X3N0YXJ0X2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgVzaW5jZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAitwIKE0V2ZW50U291cmNlSGFuZG92ZXISKQoFc3RhdGUYASABKA4yGi5vcmtzdGFjay52MS5IYW5kb3ZlclN0YXRlEikKBWJsb2NrGAIgASgOMhoub3Jrc3RhY2sudjEuSGFuZG92ZXJCbG9jaxIOCgZkZXRhaWwYAyABKAkSKQoFc2luY2UYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDHNsb3RzX25lZWRlZBgFIAEoBRIXCg9wb29sX3Nsb3RzX2ZyZWUYBiABKAUSFAoMY2FycnlfanVkZ2VkGAcgASgIEhkKEW9uX3JvdXRlZF9yZWxlYXNlGAggASgIEhQKDGNhbm5vdF9jYXJyeRgJIAEoCBIZChFhZG1pc3Npb25fcmVmdXNhbBgKIAEoCSKhAgoWRXZlbnRTb3VyY2VIYW5kb3ZlclJvdxIRCgluYW1lc3BhY2UYASABKAkSDAoEbmFtZRgCIAEoCRIKCgJpZBgDIAEoCRIMCgRwb29sGAQgASgJEhEKCWluc3RhbmNlcxgFIAEoBRIsCghkZWxpdmVyeRgGIAEoDjIaLm9ya3N0YWNrLnYxLkRlbGl2ZXJ5Q2xhc3MSDwoHcmVsZWFzZRgHIAEoCRIyCghoYW5kb3ZlchgIIAEoCzIgLm9ya3N0YWNrLnYxLkV2ZW50U291cmNlSGFuZG92ZXISEAoIZGVsZXRpbmcYCSABKAgSGAoQZG9jdW1lbnRfbWlzc2luZxgKIAEoCBIaChJkb2N1bWVudF9ub3Rfa25vd24YCyABKAgigwEKE0V2ZW50U291cmNlUG9vbFJvb20SDAoEcG9vbBgBIAEoCRINCgVzbG90cxgCIAEoBRISCgpzcG9rZW5fZm9yGAMgASgFEhUKDXdhaXRpbmdfbmVlZHMYBCABKAUSFQoNYmxvY2tlZF9uZWVkcxgFIAEoBRINCgVrbm93bhgGIAEoCCKCAgoPTWVzc2FnZU1ldGFkYXRhEgoKAmlkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSMAoMcHVibGlzaGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVncm91cBgEIAEoCRJACgphdHRyaWJ1dGVzGAUgAygLMiwub3Jrc3RhY2sudjEuTWVzc2FnZU1ldGFkYXRhLkF0dHJpYnV0ZXNFbnRyeRpPCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEisKBXZhbHVlGAIgASgLMhwub3Jrc3RhY2sudjEuQXR0cmlidXRlVmFsdWVzOgI4ASIhCg9BdHRyaWJ1dGVWYWx1ZXMSDgoGdmFsdWVzGAEgAygJIk4KC01hdGNoUmVzdWx0Eg0KBWluZGV4GAEgASgFEhAKCHNlbGVjdG9yGAIgASgJEgwKBGhlbGQYAyABKAgSEAoIc2VsZWN0ZWQYBCABKAki9AEKEFNlcnZpY2VJbnRlcmZhY2USFgoOc2NoZW1hX3ZlcnNpb24YASABKAUSDwoHcHJvZmlsZRgCIAEoCRI1CgR3aXRoGAMgAygLMicub3Jrc3RhY2sudjEuU2VydmljZUludGVyZmFjZS5XaXRoRW50cnkSOQoMZXZlbnRfc291cmNlGAQgASgLMiMub3Jrc3RhY2sudjEuRXZlbnRTb3VyY2VEZWNsYXJhdGlvbhpFCglXaXRoRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgLMhgub3Jrc3RhY2sudjEuRmllbGRTY2hlbWE6AjgBIssBChZFdmVudFNvdXJjZURlY2xhcmF0aW9uEiwKCGRlbGl2ZXJ5GAEgASgOMhoub3Jrc3RhY2sudjEuRGVsaXZlcnlDbGFzcxIXCg9tYXhfY29uY3VycmVuY3kYAiABKAUSEAoIb3JkZXJpbmcYAyABKAgSGAoLZGVhZF9sZXR0ZXIYBCABKAhIAIgBARIbCg5leHRlbmRzX2xlYXNlcxgFIAEoCEgBiAEBQg4KDF9kZWFkX2xldHRlckIRCg9fZXh0ZW5kc19sZWFzZXMivQEKC1NvdXJjZUltYWdlEgwKBG5hbWUYASABKAkSEQoJcmVmZXJlbmNlGAIgASgJEg0KBWltYWdlGAMgASgJEhkKEWNvbnRyYWN0X3ZlcnNpb25zGAQgAygFEhgKEHByb2ZpbGVfdmVyc2lvbnMYBSADKAUSMAoJaW50ZXJmYWNlGAYgASgLMh0ub3Jrc3RhY2sudjEuU2VydmljZUludGVyZmFjZRIXCg9pbnRlcmZhY2VfZXJyb3IYByABKAkijgUKB1JlY2VpcHQSCgoCaWQYASABKAkSEQoJbmFtZXNwYWNlGAIgASgJEhcKD2V2ZW50X3NvdXJjZV9pZBgDIAEoCRIZChFldmVudF9zb3VyY2VfbmFtZRgEIAEoCRIQCghwcm92aWRlchgFIAEoCRISCgptZXNzYWdlX2lkGAYgASgJEhYKDmRlbGl2ZXJ5X2NvdW50GAcgASgFEhYKDm1heF9kZWxpdmVyaWVzGAggASgFEhMKC2JvZHlfc2hhMjU2GAkgASgJEhIKCmJvZHlfYnl0ZXMYCiABKAMSLAoHb3V0Y29tZRgLIAEoDjIbLm9ya3N0YWNrLnYxLlJlY2VpcHRPdXRjb21lEg4KBnJlYXNvbhgMIAEoCRIPCgdtZXNzYWdlGA0gASgJEg4KBnJ1bl9pZBgOIAEoCRIvCgtyZWNlaXZlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZGVjaWRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoGYnJva2VyGBEgAygLMiAub3Jrc3RhY2sudjEuUmVjZWlwdC5Ccm9rZXJFbnRyeRINCgVjYXVzZRgSIAEoCRI0ChBsaW1pdF9jaGVja2VkX2F0GBMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzdXBlcnNlZGVkGBQgASgIEhAKCGluc3RhbmNlGBUgASgFEhAKCG9ya2VyX2lkGBYgASgJEhMKC3JldGlyZWRfcnVuGBcgASgIGi0KC0Jyb2tlckVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiugEKC0luc3RhbmNlUmVmEhEKCW5hbWVzcGFjZRgBIAEoCRIMCgRuYW1lGAIgASgJEhcKD2V2ZW50X3NvdXJjZV9pZBgDIAEoCRINCgVpbmRleBgEIAEoBRINCgVlcG9jaBgFIAEoAxIPCgdhdHRlbXB0GAYgASgFEhYKDnNlcnZpY2VfZGlnZXN0GAcgASgJEhgKEGp1ZGdpbmdfcmV2aXNpb24YCCABKAMSEAoIb3JrZXJfaWQYCSABKAkqcgoNRGVsaXZlcnlDbGFzcxIeChpERUxJVkVSWV9DTEFTU19VTlNQRUNJRklFRBAAEiAKHERFTElWRVJZX0NMQVNTX0FUX0xFQVNUX09OQ0UQARIfChtERUxJVkVSWV9DTEFTU19BVF9NT1NUX09OQ0UQAipiCg1NZXNzYWdlRm9ybWF0Eh4KGk1FU1NBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASGAoUTUVTU0FHRV9GT1JNQVRfQllURVMQARIXChNNRVNTQUdFX0ZPUk1BVF9KU09OEAIqXQoLTWVzc2FnZVBhcnQSHAoYTUVTU0FHRV9QQVJUX1VOU1BFQ0lGSUVEEAASFQoRTUVTU0FHRV9QQVJUX0JPRFkQARIZChVNRVNTQUdFX1BBUlRfTUVUQURBVEEQAiqXAQoMTWVzc2FnZUZpZWxkEh0KGU1FU1NBR0VfRklFTERfVU5TUEVDSUZJRUQQABIZChVNRVNTQUdFX0ZJRUxEX1NVQkpFQ1QQARIUChBNRVNTQUdFX0ZJRUxEX0lEEAISHgoaTUVTU0FHRV9GSUVMRF9QVUJMSVNIRURfQVQQAxIXChNNRVNTQUdFX0ZJRUxEX0dST1VQEAQqWwoKUGF1c2VDYXVzZRIbChdQQVVTRV9DQVVTRV9VTlNQRUNJRklFRBAAEhgKFFBBVVNFX0NBVVNFX09QRVJBVE9SEAESFgoSUEFVU0VfQ0FVU0VfRU5HSU5FEAIq2AIKEEV2ZW50U291cmNlU3RhdGUSIgoeRVZFTlRfU09VUkNFX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZRVZFTlRfU09VUkNFX1NUQVRFX0FDVElWRRABEh8KG0VWRU5UX1NPVVJDRV9TVEFURV9TVEFSVElORxACEh4KGkVWRU5UX1NPVVJDRV9TVEFURV9XQUlUSU5HEAMSHQoZRVZFTlRfU09VUkNFX1NUQVRFX1BBVVNFRBAEEhsKF0VWRU5UX1NPVVJDRV9TVEFURV9IRUxEEAUSHgoaRVZFTlRfU09VUkNFX1NUQVRFX0lOVkFMSUQQBhIiCh5FVkVOVF9TT1VSQ0VfU1RBVEVfVU5SRUFDSEFCTEUQBxIfChtFVkVOVF9TT1VSQ0VfU1RBVEVfRElTQUJMRUQQCBIfChtFVkVOVF9TT1VSQ0VfU1RBVEVfREVMRVRJTkcQCSrcAQoNSW5zdGFuY2VTdGF0ZRIeChpJTlNUQU5DRV9TVEFURV9VTlNQRUNJRklFRBAAEhsKF0lOU1RBTkNFX1NUQVRFX1NUQVJUSU5HEAESGQoVSU5TVEFOQ0VfU1RBVEVfQUNUSVZFEAISGgoWSU5TVEFOQ0VfU1RBVEVfV0FJVElORxADEhoKFklOU1RBTkNFX1NUQVRFX0lOVkFMSUQQBBIeChpJTlNUQU5DRV9TVEFURV9VTlJFQUNIQUJMRRAFEhsKF0lOU1RBTkNFX1NUQVRFX1NUT1BQSU5HEAYqgAEKDUhhbmRvdmVyU3RhdGUSHgoaSEFORE9WRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZIQU5ET1ZFUl9TVEFURV9XQUlUSU5HEAESFwoTSEFORE9WRVJfU1RBVEVfSEVMRBACEhoKFkhBTkRPVkVSX1NUQVRFX0JMT0NLRUQQAyqoAQoNSGFuZG92ZXJCbG9jaxIeChpIQU5ET1ZFUl9CTE9DS19VTlNQRUNJRklFRBAAEhcKE0hBTkRPVkVSX0JMT0NLX1JBTVAQARIfChtIQU5ET1ZFUl9CTE9DS19DQU5OT1RfQ0FSUlkQAhIfChtIQU5ET1ZFUl9CTE9DS19UQVNLX0ZBSUxJTkcQAxIcChhIQU5ET1ZFUl9CTE9DS19OT19FTkdJTkUQBCqIAgoOUmVjZWlwdE91dGNvbWUSHwobUkVDRUlQVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHAoYUkVDRUlQVF9PVVRDT01FX0FDQ0VQVEVEEAESHQoZUkVDRUlQVF9PVVRDT01FX0RVUExJQ0FURRACEhwKGFJFQ0VJUFRfT1VUQ09NRV9GSUxURVJFRBADEhwKGFJFQ0VJUFRfT1VUQ09NRV9SRUpFQ1RFRBAEEhwKGFJFQ0VJUFRfT1VUQ09NRV9SRUxFQVNFRBAFEiEKHVJFQ0VJUFRfT1VUQ09NRV9ERUFEX0xFVFRFUkVEEAYSGwoXUkVDRUlQVF9PVVRDT01FX0RST1BQRUQQB0KsAQoPY29tLm9ya3N0YWNrLnYxQhBFdmVudFNvdXJjZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_struct, file_google_protobuf_timestamp, file_orkstack_v1_activity, file_orkstack_v1_activity_service, file_orkstack_v1_common]);
 
 /**
  * EventSource is a namespace's object that binds one Orkflow to one source
@@ -587,11 +587,139 @@ export type EventSourceStatus = Message<"orkstack.v1.EventSourceStatus"> & {
   warnings: string[];
 
   /**
+   * pending to dead_letter_depth are the broker's facts, as the source
+   * image last reported them, at checked_at; -1 means the image did not
+   * say. OrkStack invents none of them.
+   *
+   * @generated from field: int64 pending = 5;
+   */
+  pending: bigint;
+
+  /**
+   * @generated from field: int64 unacknowledged = 6;
+   */
+  unacknowledged: bigint;
+
+  /**
+   * @generated from field: int64 redelivered = 7;
+   */
+  redelivered: bigint;
+
+  /**
+   * @generated from field: int64 waiting_consumers = 8;
+   */
+  waitingConsumers: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Duration retention = 9;
+   */
+  retention?: Duration | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Duration lease = 10;
+   */
+  lease?: Duration | undefined;
+
+  /**
+   * @generated from field: int32 max_deliveries = 11;
+   */
+  maxDeliveries: number;
+
+  /**
+   * @generated from field: string dead_letter = 12;
+   */
+  deadLetter: string;
+
+  /**
+   * @generated from field: int64 dead_letter_depth = 13;
+   */
+  deadLetterDepth: bigint;
+
+  /**
+   * checked_at is when the image last reported the broker's facts.
+   *
+   * @generated from field: google.protobuf.Timestamp checked_at = 14;
+   */
+  checkedAt?: Timestamp | undefined;
+
+  /**
+   * publisher_pausable: enough rejected messages in a row pause the source.
+   *
+   * @generated from field: bool publisher_pausable = 15;
+   */
+  publisherPausable: boolean;
+
+  /**
    * delivery is the source's delivery class.
    *
    * @generated from field: orkstack.v1.DeliveryClass delivery = 16;
    */
   delivery: DeliveryClass;
+
+  /**
+   * instances are the source's instances, one per index.
+   *
+   * @generated from field: repeated orkstack.v1.EventSourceInstance instances = 17;
+   */
+  instances: EventSourceInstance[];
+
+  /**
+   * applied_revision is the service revision the instances run.
+   *
+   * @generated from field: int64 applied_revision = 18;
+   */
+  appliedRevision: bigint;
+
+  /**
+   * dropped is an at-most-once image's own count of the messages it never
+   * handed over.
+   *
+   * @generated from field: int64 dropped = 19;
+   */
+  dropped: bigint;
+
+  /**
+   * failed_revision is the last service revision that was tried and did not
+   * work, if any; the one before it is still running.
+   *
+   * @generated from field: orkstack.v1.RevisionFailure failed_revision = 20;
+   */
+  failedRevision?: RevisionFailure | undefined;
+
+  /**
+   * instances_ready is how many instances are consuming.
+   *
+   * @generated from field: int32 instances_ready = 21;
+   */
+  instancesReady: number;
+
+  /**
+   * waiting_revision is a service revision whose roll has not finished, if
+   * any: it waits for room, for a source host, or for its new instance to
+   * be started again. A wait, never a failure.
+   *
+   * @generated from field: orkstack.v1.RevisionWaiting waiting_revision = 22;
+   */
+  waitingRevision?: RevisionWaiting | undefined;
+
+  /**
+   * release is the build id of the release the source runs on; empty while
+   * it has never been started. While it is being started again, after a
+   * hand-over or after an operator ended it, this is still the release it
+   * last ran on, handover is unset, and the state is STARTING with
+   * EVENT_SOURCE_NOT_CONVERGED.
+   *
+   * @generated from field: string release = 23;
+   */
+  release: string;
+
+  /**
+   * handover is set only while the source runs on a release the deployment
+   * no longer routes to, or nothing can be applied to it.
+   *
+   * @generated from field: orkstack.v1.EventSourceHandover handover = 24;
+   */
+  handover?: EventSourceHandover | undefined;
 };
 
 /**
@@ -600,6 +728,440 @@ export type EventSourceStatus = Message<"orkstack.v1.EventSourceStatus"> & {
  */
 export const EventSourceStatusSchema: GenMessage<EventSourceStatus> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_event_source, 4);
+
+/**
+ * EventSourceInstance is one instance of a source: one container on one
+ * source host. Nothing it says of itself is shown until the engine has its
+ * own record that this attempt confirmed.
+ *
+ * @generated from message orkstack.v1.EventSourceInstance
+ */
+export type EventSourceInstance = Message<"orkstack.v1.EventSourceInstance"> & {
+  /**
+   * @generated from field: int32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: orkstack.v1.InstanceState state = 2;
+   */
+  state: InstanceState;
+
+  /**
+   * reason is a reason code when the state is not ACTIVE.
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * attempt is how many times it has been started since it was last
+   * scheduled afresh.
+   *
+   * @generated from field: int32 attempt = 4;
+   */
+  attempt: number;
+
+  /**
+   * orker_id is the Orker that runs it; empty while it waits for a source
+   * host.
+   *
+   * @generated from field: string orker_id = 5;
+   */
+  orkerId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 6;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * reported_at is when this attempt last reported its state; unset until
+   * it has.
+   *
+   * @generated from field: google.protobuf.Timestamp reported_at = 7;
+   */
+  reportedAt?: Timestamp | undefined;
+
+  /**
+   * last_failure is the reason its previous attempt ended with, if it
+   * failed.
+   *
+   * @generated from field: string last_failure = 8;
+   */
+  lastFailure: string;
+
+  /**
+   * revision is the service revision it runs.
+   *
+   * @generated from field: int64 revision = 9;
+   */
+  revision: bigint;
+
+  /**
+   * restart_delay is how long a restart of it would wait now.
+   *
+   * @generated from field: google.protobuf.Duration restart_delay = 10;
+   */
+  restartDelay?: Duration | undefined;
+
+  /**
+   * next_start_at is when it is to be started again, while it waits to be.
+   *
+   * @generated from field: google.protobuf.Timestamp next_start_at = 11;
+   */
+  nextStartAt?: Timestamp | undefined;
+
+  /**
+   * rotates_at is set only for an instance past its maximum age whose
+   * replacement waits for room: when it is stopped if nothing changes.
+   *
+   * @generated from field: google.protobuf.Timestamp rotates_at = 12;
+   */
+  rotatesAt?: Timestamp | undefined;
+
+  /**
+   * held is why identity's answer was a wait, "" otherwise.
+   *
+   * @generated from field: string held = 13;
+   */
+  held: string;
+
+  /**
+   * held_since is when that wait began; unset with held empty.
+   *
+   * @generated from field: google.protobuf.Timestamp held_since = 14;
+   */
+  heldSince?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.EventSourceInstance.
+ * Use `create(EventSourceInstanceSchema)` to create a new message.
+ */
+export const EventSourceInstanceSchema: GenMessage<EventSourceInstance> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 5);
+
+/**
+ * RevisionFailure is a service revision that could not be applied.
+ *
+ * @generated from message orkstack.v1.RevisionFailure
+ */
+export type RevisionFailure = Message<"orkstack.v1.RevisionFailure"> & {
+  /**
+   * @generated from field: int64 revision = 1;
+   */
+  revision: bigint;
+
+  /**
+   * reason is why: the new container's check, a failure that is not
+   * retried, or an admission refusal with its cause.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 3;
+   */
+  at?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.RevisionFailure.
+ * Use `create(RevisionFailureSchema)` to create a new message.
+ */
+export const RevisionFailureSchema: GenMessage<RevisionFailure> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 6);
+
+/**
+ * RevisionWaiting is a service revision whose roll has not finished.
+ *
+ * @generated from message orkstack.v1.RevisionWaiting
+ */
+export type RevisionWaiting = Message<"orkstack.v1.RevisionWaiting"> & {
+  /**
+   * @generated from field: int64 revision = 1;
+   */
+  revision: bigint;
+
+  /**
+   * reason is SOURCE_HOST_FULL, SOURCE_HOST_UNAVAILABLE, or
+   * SOURCE_RESTARTING with the new instance's last failure and next start.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string last_failure = 3;
+   */
+  lastFailure: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp next_start_at = 4;
+   */
+  nextStartAt?: Timestamp | undefined;
+
+  /**
+   * since is when it began to wait.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 5;
+   */
+  since?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.RevisionWaiting.
+ * Use `create(RevisionWaitingSchema)` to create a new message.
+ */
+export const RevisionWaitingSchema: GenMessage<RevisionWaiting> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 7);
+
+/**
+ * EventSourceHandover says why a source is still on a release the
+ * deployment no longer routes to, or why nothing can be applied to it. It
+ * does not say whether a source is next: that needs every source of the
+ * pool, of every namespace.
+ *
+ * @generated from message orkstack.v1.EventSourceHandover
+ */
+export type EventSourceHandover = Message<"orkstack.v1.EventSourceHandover"> & {
+  /**
+   * @generated from field: orkstack.v1.HandoverState state = 1;
+   */
+  state: HandoverState;
+
+  /**
+   * @generated from field: orkstack.v1.HandoverBlock block = 2;
+   */
+  block: HandoverBlock;
+
+  /**
+   * detail is OrkStack's sentence: which record; for BLOCKED, the last
+   * failure and the name of the operator's guide. At most 1 KiB.
+   *
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+
+  /**
+   * since is, for TASK_FAILING only, since when it has been failing.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 4;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * slots_needed is, for WAITING and BLOCKED, the instances it asks for; 0
+   * for a source being deleted.
+   *
+   * @generated from field: int32 slots_needed = 5;
+   */
+  slotsNeeded: number;
+
+  /**
+   * pool_slots_free is the instance slots free now on the current
+   * release's source hosts of its pool, all namespaces together; -1 means
+   * not known. It is what is unoccupied, not what a hand-over may spend.
+   *
+   * @generated from field: int32 pool_slots_free = 6;
+   */
+  poolSlotsFree: number;
+
+  /**
+   * carry_judged is false when the engine that answered is not of the
+   * current release: only that release's engines can say whether it can
+   * carry a source.
+   *
+   * @generated from field: bool carry_judged = 7;
+   */
+  carryJudged: boolean;
+
+  /**
+   * on_routed_release is, for BLOCKED, that the release it runs on is one
+   * the deployment routes to. It must then not be ended by hand: roll that
+   * release back or deploy one that fixes it.
+   *
+   * @generated from field: bool on_routed_release = 8;
+   */
+  onRoutedRelease: boolean;
+
+  /**
+   * cannot_carry is, for BLOCKED where carry_judged, that the current
+   * release could not carry it; detail says why. It must then not be ended
+   * by hand either.
+   *
+   * @generated from field: bool cannot_carry = 9;
+   */
+  cannotCarry: boolean;
+
+  /**
+   * admission_refusal is, where the source's last roll failed for an
+   * admission refusal, its code and cause; "" otherwise.
+   *
+   * @generated from field: string admission_refusal = 10;
+   */
+  admissionRefusal: string;
+};
+
+/**
+ * Describes the message orkstack.v1.EventSourceHandover.
+ * Use `create(EventSourceHandoverSchema)` to create a new message.
+ */
+export const EventSourceHandoverSchema: GenMessage<EventSourceHandover> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 8);
+
+/**
+ * EventSourceHandoverRow is one source: the release it runs on, and its
+ * hand-over if any.
+ *
+ * @generated from message orkstack.v1.EventSourceHandoverRow
+ */
+export type EventSourceHandoverRow = Message<"orkstack.v1.EventSourceHandoverRow"> & {
+  /**
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string id = 3;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string pool = 4;
+   */
+  pool: string;
+
+  /**
+   * instances is what it asks for.
+   *
+   * @generated from field: int32 instances = 5;
+   */
+  instances: number;
+
+  /**
+   * @generated from field: orkstack.v1.DeliveryClass delivery = 6;
+   */
+  delivery: DeliveryClass;
+
+  /**
+   * release is as EventSourceStatus.release.
+   *
+   * @generated from field: string release = 7;
+   */
+  release: string;
+
+  /**
+   * handover is unset for a source on a routed release that is not blocked.
+   *
+   * @generated from field: orkstack.v1.EventSourceHandover handover = 8;
+   */
+  handover?: EventSourceHandover | undefined;
+
+  /**
+   * deleting: a delete has marked it; it is listed until it is gone.
+   *
+   * @generated from field: bool deleting = 9;
+   */
+  deleting: boolean;
+
+  /**
+   * document_missing: a source that still runs on this release and has no
+   * document of its id, and was not deleted (EVENT_SOURCE_DOCUMENT_MISSING).
+   * Its document was removed from the store by something other than
+   * OrkStack. Set only where the engine that answered reads this source's
+   * own store and finds no document of this id at two reads. namespace,
+   * name, pool and instances are from its saved record; delivery is unset.
+   * OrkStack does nothing about it by itself.
+   *
+   * @generated from field: bool document_missing = 10;
+   */
+  documentMissing: boolean;
+
+  /**
+   * document_not_known: a source that still runs and of which the engine
+   * that answered cannot say whether it has a document. Never set with
+   * document_missing. Nothing may be ended on such a row: ask again.
+   *
+   * @generated from field: bool document_not_known = 11;
+   */
+  documentNotKnown: boolean;
+};
+
+/**
+ * Describes the message orkstack.v1.EventSourceHandoverRow.
+ * Use `create(EventSourceHandoverRowSchema)` to create a new message.
+ */
+export const EventSourceHandoverRowSchema: GenMessage<EventSourceHandoverRow> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 9);
+
+/**
+ * EventSourcePoolRoom is one pool's room, as a hand-over counts it. Only an
+ * unscoped request returns it, since the count needs every source of the
+ * pool.
+ *
+ * @generated from message orkstack.v1.EventSourcePoolRoom
+ */
+export type EventSourcePoolRoom = Message<"orkstack.v1.EventSourcePoolRoom"> & {
+  /**
+   * @generated from field: string pool = 1;
+   */
+  pool: string;
+
+  /**
+   * slots is the instance slots of the current release's usable source
+   * hosts; -1 when the Orker inventory could not be read.
+   *
+   * @generated from field: int32 slots = 2;
+   */
+  slots: number;
+
+  /**
+   * spoken_for is what those slots are spoken for, by the hand-over's own
+   * count, which includes what sources that have no document ask for.
+   *
+   * @generated from field: int32 spoken_for = 3;
+   */
+  spokenFor: number;
+
+  /**
+   * waiting_needs is what the sources waiting to be handed over need.
+   *
+   * @generated from field: int32 waiting_needs = 4;
+   */
+  waitingNeeds: number;
+
+  /**
+   * blocked_needs is what the sources blocked on releases no longer routed
+   * to need.
+   *
+   * @generated from field: int32 blocked_needs = 5;
+   */
+  blockedNeeds: number;
+
+  /**
+   * known is false when the count could not be made; no source is handed
+   * over then, nothing may be ended by it, and spoken_for, waiting_needs
+   * and blocked_needs are -1.
+   *
+   * @generated from field: bool known = 6;
+   */
+  known: boolean;
+};
+
+/**
+ * Describes the message orkstack.v1.EventSourcePoolRoom.
+ * Use `create(EventSourcePoolRoomSchema)` to create a new message.
+ */
+export const EventSourcePoolRoomSchema: GenMessage<EventSourcePoolRoom> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_event_source, 10);
 
 /**
  * MessageMetadata is what a broker says about a message, for an evaluation.
@@ -647,7 +1209,7 @@ export type MessageMetadata = Message<"orkstack.v1.MessageMetadata"> & {
  * Use `create(MessageMetadataSchema)` to create a new message.
  */
 export const MessageMetadataSchema: GenMessage<MessageMetadata> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 5);
+  messageDesc(file_orkstack_v1_event_source, 11);
 
 /**
  * AttributeValues is one attribute's values, in order; a selector reads the
@@ -667,7 +1229,7 @@ export type AttributeValues = Message<"orkstack.v1.AttributeValues"> & {
  * Use `create(AttributeValuesSchema)` to create a new message.
  */
 export const AttributeValuesSchema: GenMessage<AttributeValues> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 6);
+  messageDesc(file_orkstack_v1_event_source, 12);
 
 /**
  * MatchResult is one test of a source's filter, as an evaluation answered
@@ -712,7 +1274,7 @@ export type MatchResult = Message<"orkstack.v1.MatchResult"> & {
  * Use `create(MatchResultSchema)` to create a new message.
  */
 export const MatchResultSchema: GenMessage<MatchResult> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 7);
+  messageDesc(file_orkstack_v1_event_source, 13);
 
 /**
  * ServiceInterface is what a service image declares: the profile it
@@ -758,7 +1320,7 @@ export type ServiceInterface = Message<"orkstack.v1.ServiceInterface"> & {
  * Use `create(ServiceInterfaceSchema)` to create a new message.
  */
 export const ServiceInterfaceSchema: GenMessage<ServiceInterface> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 8);
+  messageDesc(file_orkstack_v1_event_source, 14);
 
 /**
  * EventSourceDeclaration is what a source image declares about how it
@@ -811,7 +1373,7 @@ export type EventSourceDeclaration = Message<"orkstack.v1.EventSourceDeclaration
  * Use `create(EventSourceDeclarationSchema)` to create a new message.
  */
 export const EventSourceDeclarationSchema: GenMessage<EventSourceDeclaration> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 9);
+  messageDesc(file_orkstack_v1_event_source, 15);
 
 /**
  * SourceImage is one image a source may name, as InspectSourceImage reads
@@ -876,7 +1438,7 @@ export type SourceImage = Message<"orkstack.v1.SourceImage"> & {
  * Use `create(SourceImageSchema)` to create a new message.
  */
 export const SourceImageSchema: GenMessage<SourceImage> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 10);
+  messageDesc(file_orkstack_v1_event_source, 16);
 
 /**
  * Receipt is the record of one settled message delivery, written by the
@@ -1049,7 +1611,7 @@ export type Receipt = Message<"orkstack.v1.Receipt"> & {
  * Use `create(ReceiptSchema)` to create a new message.
  */
 export const ReceiptSchema: GenMessage<Receipt> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 11);
+  messageDesc(file_orkstack_v1_event_source, 17);
 
 /**
  * InstanceRef names one attempt of one instance of an event source, as an
@@ -1125,7 +1687,7 @@ export type InstanceRef = Message<"orkstack.v1.InstanceRef"> & {
  * Use `create(InstanceRefSchema)` to create a new message.
  */
 export const InstanceRefSchema: GenMessage<InstanceRef> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_event_source, 12);
+  messageDesc(file_orkstack_v1_event_source, 18);
 
 /**
  * DeliveryClass is what a source's image promises about a message that
@@ -1358,6 +1920,142 @@ export const EventSourceStateSchema: GenEnum<EventSourceState> = /*@__PURE__*/
   enumDesc(file_orkstack_v1_event_source, 5);
 
 /**
+ * InstanceState is what one instance of a source is doing.
+ *
+ * @generated from enum orkstack.v1.InstanceState
+ */
+export enum InstanceState {
+  /**
+   * @generated from enum value: INSTANCE_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_STARTING = 1;
+   */
+  STARTING = 1,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_ACTIVE = 2;
+   */
+  ACTIVE = 2,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_WAITING = 3;
+   */
+  WAITING = 3,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_INVALID = 4;
+   */
+  INVALID = 4,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_UNREACHABLE = 5;
+   */
+  UNREACHABLE = 5,
+
+  /**
+   * @generated from enum value: INSTANCE_STATE_STOPPING = 6;
+   */
+  STOPPING = 6,
+}
+
+/**
+ * Describes the enum orkstack.v1.InstanceState.
+ */
+export const InstanceStateSchema: GenEnum<InstanceState> = /*@__PURE__*/
+  enumDesc(file_orkstack_v1_event_source, 6);
+
+/**
+ * HandoverState is why a source is still on a release the deployment no
+ * longer routes to.
+ *
+ * @generated from enum orkstack.v1.HandoverState
+ */
+export enum HandoverState {
+  /**
+   * @generated from enum value: HANDOVER_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * WAITING: it is handed over as its pool on the current release has room
+   * and its turn comes.
+   *
+   * @generated from enum value: HANDOVER_STATE_WAITING = 1;
+   */
+  WAITING = 1,
+
+  /**
+   * HELD: it cannot be handed over as things stand; block says why.
+   *
+   * @generated from enum value: HANDOVER_STATE_HELD = 2;
+   */
+  HELD = 2,
+
+  /**
+   * BLOCKED: nothing can be applied to it; block says which cause.
+   *
+   * @generated from enum value: HANDOVER_STATE_BLOCKED = 3;
+   */
+  BLOCKED = 3,
+}
+
+/**
+ * Describes the enum orkstack.v1.HandoverState.
+ */
+export const HandoverStateSchema: GenEnum<HandoverState> = /*@__PURE__*/
+  enumDesc(file_orkstack_v1_event_source, 7);
+
+/**
+ * HandoverBlock is what holds or blocks a hand-over.
+ *
+ * @generated from enum orkstack.v1.HandoverBlock
+ */
+export enum HandoverBlock {
+  /**
+   * @generated from enum value: HANDOVER_BLOCK_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * RAMP: a ramp stands.
+   *
+   * @generated from enum value: HANDOVER_BLOCK_RAMP = 1;
+   */
+  RAMP = 1,
+
+  /**
+   * CANNOT_CARRY: the current release cannot read its saved record or host
+   * its image; detail says which.
+   *
+   * @generated from enum value: HANDOVER_BLOCK_CANNOT_CARRY = 2;
+   */
+  CANNOT_CARRY = 2,
+
+  /**
+   * TASK_FAILING: its release keeps failing to run it.
+   *
+   * @generated from enum value: HANDOVER_BLOCK_TASK_FAILING = 3;
+   */
+  TASK_FAILING = 3,
+
+  /**
+   * NO_ENGINE: no engine of its release is left to run it.
+   *
+   * @generated from enum value: HANDOVER_BLOCK_NO_ENGINE = 4;
+   */
+  NO_ENGINE = 4,
+}
+
+/**
+ * Describes the enum orkstack.v1.HandoverBlock.
+ */
+export const HandoverBlockSchema: GenEnum<HandoverBlock> = /*@__PURE__*/
+  enumDesc(file_orkstack_v1_event_source, 8);
+
+/**
  * ReceiptOutcome is what was decided about one message delivery.
  *
  * @generated from enum orkstack.v1.ReceiptOutcome
@@ -1411,5 +2109,5 @@ export enum ReceiptOutcome {
  * Describes the enum orkstack.v1.ReceiptOutcome.
  */
 export const ReceiptOutcomeSchema: GenEnum<ReceiptOutcome> = /*@__PURE__*/
-  enumDesc(file_orkstack_v1_event_source, 6);
+  enumDesc(file_orkstack_v1_event_source, 9);
 

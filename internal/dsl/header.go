@@ -28,6 +28,10 @@ const (
 	// packed into the image's org.orkstack.service.interface label and never
 	// applied (docs/ORKER_SERVICE_CONTRACT.md, "A service image").
 	KindServiceInterface = "ServiceInterface"
+	// KindAccess is the deployment's access document, authored: its roles,
+	// bindings, service accounts and disabled principals, applied with
+	// orkctl access apply (docs/ACCESS.md, "The access document as YAML").
+	KindAccess = "Access"
 )
 
 // OrkflowHeader is the canonical header, exactly as OrkStack writes it.

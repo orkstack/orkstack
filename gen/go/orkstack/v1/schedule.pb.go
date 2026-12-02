@@ -537,8 +537,9 @@ func (x *Schedule) GetAsksFor() *AsksFor {
 // case a client renders "unavailable", never a blank that reads as success.
 type ScheduleFire struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// scheduled_at is the nominal fire time, jitter included. It is also the
-	// started run's origin.reference, in RFC 3339 UTC.
+	// scheduled_at is when the fire was due, jitter included: the nominal fire
+	// time plus its jitter. The started run's origin.reference and
+	// origin.schedule.nominal_time are the nominal fire time, without jitter.
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	// actual_at is when the cluster took the action.
 	ActualAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=actual_at,json=actualAt,proto3" json:"actual_at,omitempty"`

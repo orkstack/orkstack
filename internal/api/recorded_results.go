@@ -381,7 +381,6 @@ func (r *recordedRun) read(ctx context.Context, rows []recordedCandidate, away, 
 	return out, len(rows), unread
 }
 
-// readsOf is how many objects a record's read takes at most.
 // What reading one row costs, in reads of the store. Exported for the tests
 // that must exceed RecordedRunReads.
 const (
@@ -395,6 +394,7 @@ const (
 	RecordedComposedReads = 2
 )
 
+// readsOf is how many objects a record's read takes at most.
 func readsOf(n artifacts.RecordName) int {
 	switch n.Kind {
 	case artifacts.RecordResolution:

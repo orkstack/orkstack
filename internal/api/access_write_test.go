@@ -7,9 +7,11 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -342,5 +344,132 @@ func TestGetAccess_AConfiguredBindingOfASharedCredential(t *testing.T) {
 	}
 	if len(got) != 2 || !got["serviceaccount:orker-shared"] || got["serviceaccount:orker-own"] {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestAccessWrite_FirstWritersRace: where no document is stored, the etag a
+// reader is answered names that absence, and a write carrying it is a
+// create: of two first writers that both read nothing, one writes and the
+// other is refused (aborted), never merged into what the first wrote. The
+// sequential case (the second reads before the first writes) and two
+// writers sent at once are both held to it.
+func TestAccessWrite_FirstWritersRace(t *testing.T) {
+	empty := func(t *testing.T) accessHandler {
+		t.Helper()
+		admins, err := authz.CompileConfiguration(authz.Configuration{Admins: []string{"user:corp:alice"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
+			AuditStore: artifacts.NewMemoryAuditStore(), Namespaces: knownNamespaces{"payments"}})
+		s.access = &AccessControl{Mode: authn.ModeEnforce, Configured: admins,
+			Policies: NewPolicyCache(artifacts.NewAccessStoreOn(artifacts.NewMemoryCAS()), PolicyCacheOptions{Configured: admins})}
+		return accessHandler{svc: s}
+	}
+	ctx := asAlice(authn.ModeEnforce)
+	create := func(h accessHandler, name, etag string) error {
+		_, err := h.CreateRole(ctx, connect.NewRequest(&orkstackv1.CreateRoleRequest{
+			Role: &orkstackv1.Role{Name: name, Permissions: []string{"run.read"}}, Etag: etag}))
+		return err
+	}
+
+	t.Run("one after the other", func(t *testing.T) {
+		h := empty(t)
+		absent, _ := etagOf(t, h)
+		if absent == "" {
+			t.Fatal("an absent document is answered with no etag: a write carrying it would be unconditional")
+		}
+		if err := create(h, "first", absent); err != nil {
+			t.Fatalf("the first writer: %v", err)
+		}
+		if err := create(h, "second", absent); connect.CodeOf(err) != connect.CodeAborted {
+			t.Fatalf("the second writer, which read the document absent = %v; want aborted", err)
+		}
+		if roles := storedRoleNames(t, h); fmt.Sprint(roles) != "[first]" {
+			t.Fatalf("stored roles %v; want only the first writer's", roles)
+		}
+	})
+
+	t.Run("at once", func(t *testing.T) {
+		for range 20 {
+			h := empty(t)
+			absent, _ := etagOf(t, h)
+			var wg sync.WaitGroup
+			errs := make([]error, 2)
+			start := make(chan struct{})
+			for i := range errs {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					<-start
+					errs[i] = create(h, fmt.Sprintf("writer-%d", i), absent)
+				}()
+			}
+			close(start)
+			wg.Wait()
+			ok, aborted := 0, 0
+			for _, err := range errs {
+				switch {
+				case err == nil:
+					ok++
+				case connect.CodeOf(err) == connect.CodeAborted:
+					aborted++
+				default:
+					t.Fatalf("a writer failed otherwise: %v", err)
+				}
+			}
+			if ok != 1 || aborted != 1 || len(storedRoleNames(t, h)) != 1 {
+				t.Fatalf("%d written, %d aborted, stored %v; want one of each and one role", ok, aborted, storedRoleNames(t, h))
+			}
+		}
+	})
+}
+
+func storedRoleNames(t *testing.T, h accessHandler) []string {
+	t.Helper()
+	resp, err := h.GetAccess(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.GetAccessRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range resp.Msg.GetDocument().GetRoles() {
+		if !r.GetBuiltIn() {
+			names = append(names, r.GetName())
+		}
+	}
+	return names
+}
+
+// unreadableNamespaces is a registry that cannot be read: every name fails
+// with the store's own error, never not-found.
+type unreadableNamespaces struct{ knownNamespaces }
+
+var errNamespacesDown = errors.New("the namespace registry did not answer")
+
+func (unreadableNamespaces) Get(context.Context, string) (*orkstackv1.Namespace, error) {
+	return nil, errNamespacesDown
+}
+
+// TestAccessWrite_AnUnreadableNamespaceIsUnavailable: a binding at a
+// namespace, written or planned while the namespace registry cannot be
+// read, is answered unavailable naming that, never invalid_argument saying
+// the namespace does not exist.
+func TestAccessWrite_AnUnreadableNamespaceIsUnavailable(t *testing.T) {
+	base, _ := accessWriter(t)
+	s := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
+		AuditStore: artifacts.NewMemoryAuditStore(), Namespaces: unreadableNamespaces{}})
+	s.access = base.access
+	h := accessHandler{svc: s}
+	ctx := asAlice(authn.ModeEnforce)
+	etag, _ := etagOf(t, h)
+	b := &orkstackv1.Binding{Name: "readers", Role: authz.RoleViewer, Scope: "namespace:payments", Subjects: []string{"user:corp:bob"}}
+	_, err := h.CreateBinding(ctx, connect.NewRequest(&orkstackv1.CreateBindingRequest{Binding: b, Etag: etag}))
+	if connect.CodeOf(err) != connect.CodeUnavailable || strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("CreateBinding = %v; want unavailable, naming that the namespace could not be read", err)
+	}
+	_, err = h.PlanAccess(ctx, connect.NewRequest(&orkstackv1.PlanAccessRequest{Yaml: "apiVersion: orkstack/v1\nkind: Access\n" +
+		"bindings:\n  - name: readers\n    role: viewer\n    scope: namespace:payments\n    subjects:\n      - user:corp:bob\n"}))
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("PlanAccess = %v; want unavailable", err)
 	}
 }

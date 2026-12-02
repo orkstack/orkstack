@@ -625,8 +625,9 @@ func TestIntegration_ScheduleFromApplyFiresWithScheduleOrigin(t *testing.T) {
 	s.cli(t, s.b, exitOK, "schedule", "fire", "nightly")
 	ids := s.awaitListed(t, s.b, func(ids []string) bool { return len(ids) == 1 }, "--filter", "origin.kind=SCHEDULE", "--filter", "origin.id="+scheduleID)
 	origin := originOf(t, s.cli(t, s.a, exitOK, "--json", "run", "get", ids[0]))
-	if origin["kind"] != "SCHEDULE" || origin["id"] != scheduleID {
-		t.Fatalf("origin = %v, want SCHEDULE %s", origin, scheduleID)
+	if origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE || origin.GetId() != scheduleID ||
+		origin.GetSchedule().GetKind() != orkstackv1.ScheduleFireKind_SCHEDULE_FIRE_KIND_BY_HAND {
+		t.Fatalf("origin = %v, want SCHEDULE %s fired by hand", origin, scheduleID)
 	}
 	proof.Write(t, "orkctl", "automation-schedule-origin.txt", []byte(s.transcript.String()))
 }

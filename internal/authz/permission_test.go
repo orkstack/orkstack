@@ -246,6 +246,31 @@ func TestAuthorize_PinnedBindingMatchesItsIncarnation(t *testing.T) {
 	}
 }
 
+// TestAuthorize_PinnedOrkflowBindingMatchesItsIncarnation: a binding at an
+// Orkflow, pinned to one incarnation of it, grants for that incarnation alone:
+// not for the Orkflow made again under its name, not for an Orkflow whose id
+// was not read, and not for another Orkflow of the namespace.
+func TestAuthorize_PinnedOrkflowBindingMatchesItsIncarnation(t *testing.T) {
+	b := bind("pinned", authz.RoleViewer, "orkflow:payments/deploy", "user:corp:a")
+	b.ScopeId = "of-1"
+	policy := mustCompile(t, doc(nil, b), authz.Configuration{})
+	for _, tc := range []struct {
+		orkflow, id string
+		allowed     bool
+	}{
+		{"deploy", "of-1", true},
+		{"deploy", "of-2", false},
+		{"deploy", "", false},
+		{"report", "of-1", false},
+	} {
+		_, err := authz.Authorize(authz.Request{Action: authz.Action(authz.PermRunRead), Subject: user("corp", "a"),
+			Resource: authz.Resource{Namespace: "payments", Orkflow: tc.orkflow, OrkflowID: tc.id}, Policy: policy})
+		if (err == nil) != tc.allowed {
+			t.Errorf("orkflow %q, id %q: err = %v; want allowed=%v", tc.orkflow, tc.id, err, tc.allowed)
+		}
+	}
+}
+
 // TestPolicy_PinsWithin: only a pinned binding inside a namespace (at it or
 // at one of its Orkflows) makes its ids worth reading.
 func TestPolicy_PinsWithin(t *testing.T) {
@@ -412,7 +437,7 @@ func TestValidate(t *testing.T) {
 		}
 		return authz.IssuerFacts{}, name == "corp"
 	}
-	exists := func(ns string) bool { return ns == "payments" }
+	exists := func(ns string) (bool, error) { return ns == "payments", nil }
 	admins := bind("admins", authz.RoleAdmin, "deployment", "group:corp:sre")
 	opts := authz.ValidateOptions{Issuer: issuers, NamespaceExists: exists}
 
@@ -584,5 +609,23 @@ func TestPolicy_ServiceAccount(t *testing.T) {
 	}
 	if _, ok := p.ConfigurationOnly().ServiceAccount("gpu-1"); ok {
 		t.Error("a configuration-only policy found a document's account")
+	}
+}
+
+// TestValidate_AnUnreadableNamespaceIsNotAMissingOne: when whether a
+// namespace exists cannot be read, Validate says so (ErrFactUnreadable, the
+// cause wrapped), and never refuses the document as naming a namespace that
+// does not exist.
+func TestValidate_AnUnreadableNamespaceIsNotAMissingOne(t *testing.T) {
+	down := errors.New("the namespace store did not answer")
+	opts := authz.ValidateOptions{AdminsConfigured: true,
+		NamespaceExists: func(string) (bool, error) { return false, down }}
+	for _, scope := range []string{"namespace:payments", "orkflow:payments/deploy"} {
+		doc := &orkstackv1.AccessDocument{SchemaVersion: authz.AccessSchemaVersion, Bindings: []*orkstackv1.Binding{
+			{Name: "b", Role: authz.RoleViewer, Scope: scope, Subjects: []string{"user:corp:a"}}}}
+		_, err := authz.Validate(doc, opts)
+		if !errors.Is(err, authz.ErrFactUnreadable) || !errors.Is(err, down) || errors.Is(err, authz.ErrInvalidDocument) {
+			t.Errorf("%s: Validate = %v; want ErrFactUnreadable wrapping the cause, and not an invalid document", scope, err)
+		}
 	}
 }

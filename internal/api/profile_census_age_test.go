@@ -158,7 +158,7 @@ func TestPrepareScheduledRun_ProfiledCensusAgeGuard(t *testing.T) {
 				Now:   clock.Now,
 			})
 			applyYAML(t, svc, profiledYAML)
-			prep, err := api.NewScheduleActivities(svc, fixedIndexes{}).PrepareScheduledRun(context.Background(), rec, clock.Now())
+			prep, err := api.NewScheduleActivities(svc, fixedIndexes{}, hourlyMatcher{}).PrepareScheduledRun(context.Background(), rec, clock.Now(), clock.Now())
 			if !tc.stale {
 				if err != nil || prep.GetRun().GetId() == "" {
 					t.Fatalf("fire = %v, %v; want it prepared", prep, err)

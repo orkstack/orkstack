@@ -95,11 +95,13 @@ var errNotStartedBySchedule = errors.New("not started by a schedule")
 // activity's recorded result.
 func ScheduleFireWorkflow(ctx workflow.Context, rec *orkstackv1.ScheduleRecord) error {
 	fireScope := runScope(ctx)
-	// 1. The nominal fire time, jitter included, stamped by the cluster.
+	// 1. The nominal fire time, stamped by the cluster: the spec's slot,
+	// jitter not included (E86 PR-0). The fire started at firedAt.
 	scheduledAt, ok := workflow.GetTypedSearchAttributes(ctx).GetTime(task.SearchKeyTemporalScheduledStartTime)
 	if !ok {
 		return refuseFire(ctx, errNotStartedBySchedule.Error(), errNotStartedBySchedule)
 	}
+	firedAt := workflow.GetInfo(ctx).WorkflowStartTime
 
 	// 2. Prepare, as a LOCAL activity: the run worker is
 	// LocalActivityWorkerOnly, and ork-tasks is polled for activities by
@@ -118,7 +120,7 @@ func ScheduleFireWorkflow(ctx workflow.Context, rec *orkstackv1.ScheduleRecord) 
 	var unavailableSince time.Time
 	backoff := fireUnavailableBackoffMin
 	for {
-		err := getLocal(localCtx, fireScope, workflow.ExecuteLocalActivity(localCtx, ActivityPrepareScheduledRun, rec, scheduledAt), &prep)
+		err := getLocal(localCtx, fireScope, workflow.ExecuteLocalActivity(localCtx, ActivityPrepareScheduledRun, rec, scheduledAt, firedAt), &prep)
 		if err == nil {
 			break
 		}

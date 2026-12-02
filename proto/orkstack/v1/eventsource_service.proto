@@ -17,8 +17,7 @@ option go_package = "github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1"
 // event_sources.allow_asserted, and every write is refused
 // EVENT_SOURCES_DISABLED while event sources are off and
 // EVENT_SOURCES_REQUIRE_VERSIONING on a deployment that is not run as a
-// release. In this release no source consumes anything yet: a source can be
-// written, read and evaluated.
+// release.
 //
 // A request carries a source as a message and has no namespace of its own:
 // a create, an update and the evaluation of a candidate act in the
@@ -41,6 +40,12 @@ service EventSourceService {
   // ResumeEventSource clears a source's pause, after the checks a create
   // makes other than its quotas. It neither rebinds nor consents.
   rpc ResumeEventSource(ResumeEventSourceRequest) returns (ResumeEventSourceResponse);
+  // RestartEventSource replaces a source's instances one at a time, each
+  // beside the one it replaces, without changing the source: for a rotated
+  // secret, or, with refresh_image, to resolve a reference in uses again.
+  // On a pool with no room for one more instance it waits for room, unless
+  // in_place.
+  rpc RestartEventSource(RestartEventSourceRequest) returns (RestartEventSourceResponse);
   // DeleteEventSource deletes a source, named by its name and, from every
   // OrkStack client, its id.
   rpc DeleteEventSource(DeleteEventSourceRequest) returns (DeleteEventSourceResponse);
@@ -48,9 +53,20 @@ service EventSourceService {
   // parse, filter and mapping over a message given in the request, and
   // says what would happen. It starts nothing and writes nothing.
   rpc EvaluateEventSourceMessage(EvaluateEventSourceMessageRequest) returns (EvaluateEventSourceMessageResponse);
+  // ListReceipts returns one source's receipts, newest first: what was
+  // decided about each message delivery.
+  rpc ListReceipts(ListReceiptsRequest) returns (ListReceiptsResponse);
+  // StreamEventSourceLogs streams one instance's stdout or stderr, of one
+  // start, from what was stored, following it when asked.
+  rpc StreamEventSourceLogs(StreamEventSourceLogsRequest) returns (stream StreamEventSourceLogsResponse);
   // InspectSourceImage reads what one image declares, or lists the
   // first-party source images this release ships.
   rpc InspectSourceImage(InspectSourceImageRequest) returns (InspectSourceImageResponse);
+  // ListEventSourceHandovers returns which release each source runs on and,
+  // for one on a release the deployment no longer routes to, or one nothing
+  // can be applied to, what it waits for. Asked for every namespace and
+  // every release, it also returns each pool's room.
+  rpc ListEventSourceHandovers(ListEventSourceHandoversRequest) returns (ListEventSourceHandoversResponse);
 }
 
 message CreateEventSourceRequest {
@@ -148,6 +164,12 @@ message UpdateEventSourceRequest {
   // rebind makes the caller the source's binder without changing what it
   // submits.
   bool rebind = 3;
+  // in_place applies a change to what the container is on a pool with no
+  // room for one more instance: each instance is stopped before its
+  // replacement starts, and the slot it frees is not reserved. Refused
+  // EVENT_SOURCE_IN_PLACE_REFUSED while another source's instance waits for
+  // a host on that pool.
+  bool in_place = 4;
 }
 
 message UpdateEventSourceResponse {
@@ -193,6 +215,105 @@ message DeleteEventSourceRequest {
 }
 
 message DeleteEventSourceResponse {}
+
+message RestartEventSourceRequest {
+  string namespace = 1;
+  string name = 2;
+  // in_place is as UpdateEventSourceRequest.in_place.
+  bool in_place = 3;
+  // refresh_image resolves a registry reference in uses to its digest again.
+  bool refresh_image = 4;
+}
+
+message RestartEventSourceResponse {
+  EventSource event_source = 1;
+  // warnings say what the restart loses, such as the messages an
+  // at-most-once source's broker delivers while an instance is stopped in
+  // place.
+  repeated string warnings = 2;
+}
+
+message ListReceiptsRequest {
+  option (orkstack.v1.filterable) = {
+    resource: "orkstack.v1.Receipt"
+    fields: [
+      {
+        path: "outcome"
+        label: "Outcome"
+        operators: [FILTER_OPERATOR_EQUALS, FILTER_OPERATOR_NOT_EQUALS, FILTER_OPERATOR_IN]
+      },
+      {
+        path: "message_id"
+        label: "Message"
+        operators: [FILTER_OPERATOR_EQUALS]
+      },
+      {
+        path: "received_at"
+        label: "Received"
+        operators: [FILTER_OPERATOR_AT_OR_AFTER, FILTER_OPERATOR_BEFORE]
+      }
+    ]
+  };
+  string namespace = 1;
+  string name = 2;
+  repeated FieldFilter filters = 3;
+  // page_size is at most 100; 0 means 50.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListReceiptsResponse {
+  // receipts are newest first. A DEAD_LETTERED receipt is marked superseded
+  // when a later ACCEPTED or DUPLICATE of the same message is among them.
+  repeated Receipt receipts = 1;
+  string next_page_token = 2;
+}
+
+message StreamEventSourceLogsRequest {
+  string namespace = 1;
+  string name = 2;
+  // instance is the instance's index.
+  int32 instance = 3;
+  // start is which start of that instance, from 1; 0 means the latest.
+  int32 start = 4;
+  // stderr streams stderr instead of stdout.
+  bool stderr = 5;
+  // follow keeps the stream open while the instance runs.
+  bool follow = 6;
+  // from_seq resumes after a chunk already read.
+  int64 from_seq = 7;
+}
+
+message StreamEventSourceLogsResponse {
+  bytes data = 1;
+  int64 seq = 2;
+  // dropped_bytes is what the rolling window dropped before this chunk.
+  int64 dropped_bytes = 3;
+  // start is the start this chunk is of.
+  int32 start = 4;
+}
+
+message ListEventSourceHandoversRequest {
+  // namespace scopes the rows to one namespace; empty with all_namespaces
+  // asks for every namespace, which only a caller who may read every
+  // namespace's sources may, and only where authentication is enforced.
+  string namespace = 1;
+  bool all_namespaces = 2;
+  // release scopes the rows to the sources on one release, by build id.
+  string release = 3;
+  // page_size is at most 100; 0 means 100.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListEventSourceHandoversResponse {
+  repeated EventSourceHandoverRow rows = 1;
+  string next_page_token = 2;
+  // pool_room is on the first page of a request for every namespace and
+  // every release only, counted over every source of each pool, not over
+  // the page's rows.
+  repeated EventSourcePoolRoom pool_room = 3;
+}
 
 message EvaluateEventSourceMessageRequest {
   // source is the source to evaluate: a stored one by name, or a candidate

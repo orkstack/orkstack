@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -65,14 +66,10 @@ func TestIntegration_TriggerInvokeRecordsOriginEndToEnd(t *testing.T) {
 	runID := decodeSubmittedID(t, string(body))
 
 	onB := s.cli(t, s.b, exitOK, "--json", "run", "get", runID)
-	want := map[string]string{
-		"kind": "TRIGGER", "id": triggerID, "reference": ref, "description": "GitHub deploy hook", "principal": "ci-github",
-	}
 	origin := originOf(t, onB)
-	for key, value := range want {
-		if origin[key] != value {
-			t.Fatalf("replica B reads origin %v, want %v", origin, want)
-		}
+	if origin.GetKind() != orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER || origin.GetId() != triggerID || origin.GetReference() != ref ||
+		origin.GetDescription() != "GitHub deploy hook" || origin.GetPrincipal() != "ci-github" {
+		t.Fatalf("replica B reads origin %v, want TRIGGER %s %q GitHub deploy hook by ci-github", origin, triggerID, ref)
 	}
 	t.Logf("EVIDENCE run_get_json_on_B=%s", compactJSON(t, onB))
 

@@ -1,0 +1,6 @@
+# The etcd the test Kubernetes API server (deploy/kube-apiserver-image.txt,
+# internal/testsupport/kubeapitest) stores in, in memory. Pinned by the
+# registry's multi-arch manifest list for the tag, read from registry.k8s.io
+# on 2026-12-02 (docker manifest inspect: four platforms). A test image only.
+# A bump is a pull request that proves it with the kubeapitest smoke test.
+registry.k8s.io/etcd:3.6.17-0@sha256:f84fa13db51b1458a5a51d7eb3fa303c179dd28f5d337935418a5bae4a305e5f

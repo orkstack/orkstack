@@ -81,8 +81,10 @@ func (l Leaf) TLS(t testing.TB) tls.Certificate {
 
 // LeafOptions says what a leaf is for.
 type LeafOptions struct {
-	// Name is the subject's common name.
-	Name string
+	// Name is the subject's common name, and Organization its
+	// organizations (a Kubernetes client certificate's groups).
+	Name         string
+	Organization []string
 	// Hosts are its DNS names and IP addresses, for a server certificate.
 	Hosts []string
 	// Client makes it a client certificate; otherwise it is a server's.
@@ -101,7 +103,7 @@ func (ca *CA) Issue(t testing.TB, o LeafOptions) Leaf {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(serials.Add(1)),
-		Subject:      pkix.Name{CommonName: o.Name},
+		Subject:      pkix.Name{CommonName: o.Name, Organization: o.Organization},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     notAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature,

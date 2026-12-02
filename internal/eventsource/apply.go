@@ -391,7 +391,7 @@ func (m *Machine) awaited(now time.Time, i int32, a *activity, what string) bool
 // rollFailed ends the trial of the target: what was being tried is stopped,
 // and apply puts back what had been replaced.
 func (m *Machine) rollFailed(now time.Time, i int32, s *slot, a *activity, reason string) []Command {
-	m.failTarget(reason)
+	m.failTarget(now, reason)
 	m.InPlace = false
 	var out []Command
 	switch a {

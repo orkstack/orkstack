@@ -2126,6 +2126,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// The read of an await's record, of such a run.
 	runWorker.RegisterActivityWithOptions(engine.NewResolutionReadActivities(resolutionReader(issuedRecords)).ReadResolution,
 		activity.RegisterOptions{Name: engine.ActivityReadResolution})
+	// The engines' pass over event sources, and the hand-over listing, which
+	// reads by the same walk.
+	sourcePass := &engine.SourcePass{Starter: sourceStarter, Documents: eventSourceStore, Confirmed: eventSourceInstances.Confirmed,
+		Interval: eventSourceSettings.Reconcile, Readmit: eventSourceSettings.Readmit, Logger: logger,
+		Handover: &engine.SourceHandover{BuildID: cfg.deployment.BuildID, Releases: releases, Fleet: starter, Index: engine.SourceIndex(temporalClient, cfg.temporalNamespace),
+			Spec: eventSourceStore.ReadSpec, MaxSources: eventSourceSettings.Limits.MaxSources}}
 	svc := api.NewService(api.Config{
 		Minter:                 minter,
 		MintObserver:           identityMetrics,
@@ -2187,6 +2193,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		EventSourceSettings:      eventSourceSettings,
 		SourceWorkflows:          sourceStarter,
 		SourceRecords:            eventSourceInstances,
+		SourceStatus:             sourceStarter,
+		SourceConfirms:           eventSourceInstances.Confirmed,
+		SourceReceipts:           eventSourceRecords,
+		SourceHandovers:          sourcePass,
 		Schedules:                scheduler,
 		ScheduleBindings:         scheduleBindings,
 		Incarnations:             incarnations,
@@ -2267,7 +2277,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// between their construction and this point needs a started worker: each
 	// is a client-side object over temporalClient.
 	runWorker.RegisterActivityWithOptions(
-		api.NewScheduleActivities(svc, starter).PrepareScheduledRun,
+		api.NewScheduleActivities(svc, starter, engine.NewScheduleMatchingTimes(temporalClient, cfg.temporalNamespace)).PrepareScheduledRun,
 		activity.RegisterOptions{Name: engine.ActivityPrepareScheduledRun},
 	)
 	// Authentication, before any worker polls: the mode record first,
@@ -2318,10 +2328,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		"task_queue", q.run, "event_queue", q.events, "presence_queue", task.EnginesQueue,
 		"orker_queue", q.orker, "pool", cfg.pool)
 	// What a signal to a source's workflow missed is made good here.
-	go (&engine.SourcePass{Starter: sourceStarter, Documents: eventSourceStore, Confirmed: eventSourceInstances.Confirmed,
-		Interval: eventSourceSettings.Reconcile, Readmit: eventSourceSettings.Readmit, Logger: logger,
-		Handover: &engine.SourceHandover{BuildID: cfg.deployment.BuildID, Releases: releases, Fleet: starter, Index: engine.SourceIndex(temporalClient, cfg.temporalNamespace),
-			Spec: eventSourceStore.ReadSpec, MaxSources: eventSourceSettings.Limits.MaxSources}}).Run(ctx)
+	go sourcePass.Run(ctx)
 	// The versioning line is separate and always printed, because "which
 	// version am I" is the first question of any rollout. The Orker must
 	// report the same pair, or a pinned run's tasks fall through to the task

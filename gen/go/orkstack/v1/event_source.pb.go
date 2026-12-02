@@ -9,6 +9,7 @@ package orkstackv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
@@ -361,6 +362,187 @@ func (EventSourceState) EnumDescriptor() ([]byte, []int) {
 	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{5}
 }
 
+// InstanceState is what one instance of a source is doing.
+type InstanceState int32
+
+const (
+	InstanceState_INSTANCE_STATE_UNSPECIFIED InstanceState = 0
+	InstanceState_INSTANCE_STATE_STARTING    InstanceState = 1
+	InstanceState_INSTANCE_STATE_ACTIVE      InstanceState = 2
+	InstanceState_INSTANCE_STATE_WAITING     InstanceState = 3
+	InstanceState_INSTANCE_STATE_INVALID     InstanceState = 4
+	InstanceState_INSTANCE_STATE_UNREACHABLE InstanceState = 5
+	InstanceState_INSTANCE_STATE_STOPPING    InstanceState = 6
+)
+
+// Enum value maps for InstanceState.
+var (
+	InstanceState_name = map[int32]string{
+		0: "INSTANCE_STATE_UNSPECIFIED",
+		1: "INSTANCE_STATE_STARTING",
+		2: "INSTANCE_STATE_ACTIVE",
+		3: "INSTANCE_STATE_WAITING",
+		4: "INSTANCE_STATE_INVALID",
+		5: "INSTANCE_STATE_UNREACHABLE",
+		6: "INSTANCE_STATE_STOPPING",
+	}
+	InstanceState_value = map[string]int32{
+		"INSTANCE_STATE_UNSPECIFIED": 0,
+		"INSTANCE_STATE_STARTING":    1,
+		"INSTANCE_STATE_ACTIVE":      2,
+		"INSTANCE_STATE_WAITING":     3,
+		"INSTANCE_STATE_INVALID":     4,
+		"INSTANCE_STATE_UNREACHABLE": 5,
+		"INSTANCE_STATE_STOPPING":    6,
+	}
+)
+
+func (x InstanceState) Enum() *InstanceState {
+	p := new(InstanceState)
+	*p = x
+	return p
+}
+
+func (x InstanceState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InstanceState) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_event_source_proto_enumTypes[6].Descriptor()
+}
+
+func (InstanceState) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_event_source_proto_enumTypes[6]
+}
+
+func (x InstanceState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InstanceState.Descriptor instead.
+func (InstanceState) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{6}
+}
+
+// HandoverState is why a source is still on a release the deployment no
+// longer routes to.
+type HandoverState int32
+
+const (
+	HandoverState_HANDOVER_STATE_UNSPECIFIED HandoverState = 0
+	// WAITING: it is handed over as its pool on the current release has room
+	// and its turn comes.
+	HandoverState_HANDOVER_STATE_WAITING HandoverState = 1
+	// HELD: it cannot be handed over as things stand; block says why.
+	HandoverState_HANDOVER_STATE_HELD HandoverState = 2
+	// BLOCKED: nothing can be applied to it; block says which cause.
+	HandoverState_HANDOVER_STATE_BLOCKED HandoverState = 3
+)
+
+// Enum value maps for HandoverState.
+var (
+	HandoverState_name = map[int32]string{
+		0: "HANDOVER_STATE_UNSPECIFIED",
+		1: "HANDOVER_STATE_WAITING",
+		2: "HANDOVER_STATE_HELD",
+		3: "HANDOVER_STATE_BLOCKED",
+	}
+	HandoverState_value = map[string]int32{
+		"HANDOVER_STATE_UNSPECIFIED": 0,
+		"HANDOVER_STATE_WAITING":     1,
+		"HANDOVER_STATE_HELD":        2,
+		"HANDOVER_STATE_BLOCKED":     3,
+	}
+)
+
+func (x HandoverState) Enum() *HandoverState {
+	p := new(HandoverState)
+	*p = x
+	return p
+}
+
+func (x HandoverState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HandoverState) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_event_source_proto_enumTypes[7].Descriptor()
+}
+
+func (HandoverState) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_event_source_proto_enumTypes[7]
+}
+
+func (x HandoverState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HandoverState.Descriptor instead.
+func (HandoverState) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{7}
+}
+
+// HandoverBlock is what holds or blocks a hand-over.
+type HandoverBlock int32
+
+const (
+	HandoverBlock_HANDOVER_BLOCK_UNSPECIFIED HandoverBlock = 0
+	// RAMP: a ramp stands.
+	HandoverBlock_HANDOVER_BLOCK_RAMP HandoverBlock = 1
+	// CANNOT_CARRY: the current release cannot read its saved record or host
+	// its image; detail says which.
+	HandoverBlock_HANDOVER_BLOCK_CANNOT_CARRY HandoverBlock = 2
+	// TASK_FAILING: its release keeps failing to run it.
+	HandoverBlock_HANDOVER_BLOCK_TASK_FAILING HandoverBlock = 3
+	// NO_ENGINE: no engine of its release is left to run it.
+	HandoverBlock_HANDOVER_BLOCK_NO_ENGINE HandoverBlock = 4
+)
+
+// Enum value maps for HandoverBlock.
+var (
+	HandoverBlock_name = map[int32]string{
+		0: "HANDOVER_BLOCK_UNSPECIFIED",
+		1: "HANDOVER_BLOCK_RAMP",
+		2: "HANDOVER_BLOCK_CANNOT_CARRY",
+		3: "HANDOVER_BLOCK_TASK_FAILING",
+		4: "HANDOVER_BLOCK_NO_ENGINE",
+	}
+	HandoverBlock_value = map[string]int32{
+		"HANDOVER_BLOCK_UNSPECIFIED":  0,
+		"HANDOVER_BLOCK_RAMP":         1,
+		"HANDOVER_BLOCK_CANNOT_CARRY": 2,
+		"HANDOVER_BLOCK_TASK_FAILING": 3,
+		"HANDOVER_BLOCK_NO_ENGINE":    4,
+	}
+)
+
+func (x HandoverBlock) Enum() *HandoverBlock {
+	p := new(HandoverBlock)
+	*p = x
+	return p
+}
+
+func (x HandoverBlock) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HandoverBlock) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_event_source_proto_enumTypes[8].Descriptor()
+}
+
+func (HandoverBlock) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_event_source_proto_enumTypes[8]
+}
+
+func (x HandoverBlock) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HandoverBlock.Descriptor instead.
+func (HandoverBlock) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{8}
+}
+
 // ReceiptOutcome is what was decided about one message delivery.
 type ReceiptOutcome int32
 
@@ -412,11 +594,11 @@ func (x ReceiptOutcome) String() string {
 }
 
 func (ReceiptOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_orkstack_v1_event_source_proto_enumTypes[6].Descriptor()
+	return file_orkstack_v1_event_source_proto_enumTypes[9].Descriptor()
 }
 
 func (ReceiptOutcome) Type() protoreflect.EnumType {
-	return &file_orkstack_v1_event_source_proto_enumTypes[6]
+	return &file_orkstack_v1_event_source_proto_enumTypes[9]
 }
 
 func (x ReceiptOutcome) Number() protoreflect.EnumNumber {
@@ -425,7 +607,7 @@ func (x ReceiptOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReceiptOutcome.Descriptor instead.
 func (ReceiptOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{6}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{9}
 }
 
 // EventSource is a namespace's object that binds one Orkflow to one source
@@ -1193,8 +1375,49 @@ type EventSourceStatus struct {
 	Message string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	// warnings are reason codes that do not stop the source.
 	Warnings []string `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// pending to dead_letter_depth are the broker's facts, as the source
+	// image last reported them, at checked_at; -1 means the image did not
+	// say. OrkStack invents none of them.
+	Pending          int64                `protobuf:"varint,5,opt,name=pending,proto3" json:"pending,omitempty"`
+	Unacknowledged   int64                `protobuf:"varint,6,opt,name=unacknowledged,proto3" json:"unacknowledged,omitempty"`
+	Redelivered      int64                `protobuf:"varint,7,opt,name=redelivered,proto3" json:"redelivered,omitempty"`
+	WaitingConsumers int64                `protobuf:"varint,8,opt,name=waiting_consumers,json=waitingConsumers,proto3" json:"waiting_consumers,omitempty"`
+	Retention        *durationpb.Duration `protobuf:"bytes,9,opt,name=retention,proto3" json:"retention,omitempty"`
+	Lease            *durationpb.Duration `protobuf:"bytes,10,opt,name=lease,proto3" json:"lease,omitempty"`
+	MaxDeliveries    int32                `protobuf:"varint,11,opt,name=max_deliveries,json=maxDeliveries,proto3" json:"max_deliveries,omitempty"`
+	DeadLetter       string               `protobuf:"bytes,12,opt,name=dead_letter,json=deadLetter,proto3" json:"dead_letter,omitempty"`
+	DeadLetterDepth  int64                `protobuf:"varint,13,opt,name=dead_letter_depth,json=deadLetterDepth,proto3" json:"dead_letter_depth,omitempty"`
+	// checked_at is when the image last reported the broker's facts.
+	CheckedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	// publisher_pausable: enough rejected messages in a row pause the source.
+	PublisherPausable bool `protobuf:"varint,15,opt,name=publisher_pausable,json=publisherPausable,proto3" json:"publisher_pausable,omitempty"`
 	// delivery is the source's delivery class.
-	Delivery      DeliveryClass `protobuf:"varint,16,opt,name=delivery,proto3,enum=orkstack.v1.DeliveryClass" json:"delivery,omitempty"`
+	Delivery DeliveryClass `protobuf:"varint,16,opt,name=delivery,proto3,enum=orkstack.v1.DeliveryClass" json:"delivery,omitempty"`
+	// instances are the source's instances, one per index.
+	Instances []*EventSourceInstance `protobuf:"bytes,17,rep,name=instances,proto3" json:"instances,omitempty"`
+	// applied_revision is the service revision the instances run.
+	AppliedRevision int64 `protobuf:"varint,18,opt,name=applied_revision,json=appliedRevision,proto3" json:"applied_revision,omitempty"`
+	// dropped is an at-most-once image's own count of the messages it never
+	// handed over.
+	Dropped int64 `protobuf:"varint,19,opt,name=dropped,proto3" json:"dropped,omitempty"`
+	// failed_revision is the last service revision that was tried and did not
+	// work, if any; the one before it is still running.
+	FailedRevision *RevisionFailure `protobuf:"bytes,20,opt,name=failed_revision,json=failedRevision,proto3" json:"failed_revision,omitempty"`
+	// instances_ready is how many instances are consuming.
+	InstancesReady int32 `protobuf:"varint,21,opt,name=instances_ready,json=instancesReady,proto3" json:"instances_ready,omitempty"`
+	// waiting_revision is a service revision whose roll has not finished, if
+	// any: it waits for room, for a source host, or for its new instance to
+	// be started again. A wait, never a failure.
+	WaitingRevision *RevisionWaiting `protobuf:"bytes,22,opt,name=waiting_revision,json=waitingRevision,proto3" json:"waiting_revision,omitempty"`
+	// release is the build id of the release the source runs on; empty while
+	// it has never been started. While it is being started again, after a
+	// hand-over or after an operator ended it, this is still the release it
+	// last ran on, handover is unset, and the state is STARTING with
+	// EVENT_SOURCE_NOT_CONVERGED.
+	Release string `protobuf:"bytes,23,opt,name=release,proto3" json:"release,omitempty"`
+	// handover is set only while the source runs on a release the deployment
+	// no longer routes to, or nothing can be applied to it.
+	Handover      *EventSourceHandover `protobuf:"bytes,24,opt,name=handover,proto3" json:"handover,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1257,11 +1480,830 @@ func (x *EventSourceStatus) GetWarnings() []string {
 	return nil
 }
 
+func (x *EventSourceStatus) GetPending() int64 {
+	if x != nil {
+		return x.Pending
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetUnacknowledged() int64 {
+	if x != nil {
+		return x.Unacknowledged
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetRedelivered() int64 {
+	if x != nil {
+		return x.Redelivered
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetWaitingConsumers() int64 {
+	if x != nil {
+		return x.WaitingConsumers
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetRetention() *durationpb.Duration {
+	if x != nil {
+		return x.Retention
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetLease() *durationpb.Duration {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetMaxDeliveries() int32 {
+	if x != nil {
+		return x.MaxDeliveries
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetDeadLetter() string {
+	if x != nil {
+		return x.DeadLetter
+	}
+	return ""
+}
+
+func (x *EventSourceStatus) GetDeadLetterDepth() int64 {
+	if x != nil {
+		return x.DeadLetterDepth
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetCheckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CheckedAt
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetPublisherPausable() bool {
+	if x != nil {
+		return x.PublisherPausable
+	}
+	return false
+}
+
 func (x *EventSourceStatus) GetDelivery() DeliveryClass {
 	if x != nil {
 		return x.Delivery
 	}
 	return DeliveryClass_DELIVERY_CLASS_UNSPECIFIED
+}
+
+func (x *EventSourceStatus) GetInstances() []*EventSourceInstance {
+	if x != nil {
+		return x.Instances
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetAppliedRevision() int64 {
+	if x != nil {
+		return x.AppliedRevision
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetFailedRevision() *RevisionFailure {
+	if x != nil {
+		return x.FailedRevision
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetInstancesReady() int32 {
+	if x != nil {
+		return x.InstancesReady
+	}
+	return 0
+}
+
+func (x *EventSourceStatus) GetWaitingRevision() *RevisionWaiting {
+	if x != nil {
+		return x.WaitingRevision
+	}
+	return nil
+}
+
+func (x *EventSourceStatus) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
+func (x *EventSourceStatus) GetHandover() *EventSourceHandover {
+	if x != nil {
+		return x.Handover
+	}
+	return nil
+}
+
+// EventSourceInstance is one instance of a source: one container on one
+// source host. Nothing it says of itself is shown until the engine has its
+// own record that this attempt confirmed.
+type EventSourceInstance struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Index int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	State InstanceState          `protobuf:"varint,2,opt,name=state,proto3,enum=orkstack.v1.InstanceState" json:"state,omitempty"`
+	// reason is a reason code when the state is not ACTIVE.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// attempt is how many times it has been started since it was last
+	// scheduled afresh.
+	Attempt int32 `protobuf:"varint,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	// orker_id is the Orker that runs it; empty while it waits for a source
+	// host.
+	OrkerId   string                 `protobuf:"bytes,5,opt,name=orker_id,json=orkerId,proto3" json:"orker_id,omitempty"`
+	StartedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	// reported_at is when this attempt last reported its state; unset until
+	// it has.
+	ReportedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=reported_at,json=reportedAt,proto3" json:"reported_at,omitempty"`
+	// last_failure is the reason its previous attempt ended with, if it
+	// failed.
+	LastFailure string `protobuf:"bytes,8,opt,name=last_failure,json=lastFailure,proto3" json:"last_failure,omitempty"`
+	// revision is the service revision it runs.
+	Revision int64 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
+	// restart_delay is how long a restart of it would wait now.
+	RestartDelay *durationpb.Duration `protobuf:"bytes,10,opt,name=restart_delay,json=restartDelay,proto3" json:"restart_delay,omitempty"`
+	// next_start_at is when it is to be started again, while it waits to be.
+	NextStartAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=next_start_at,json=nextStartAt,proto3" json:"next_start_at,omitempty"`
+	// rotates_at is set only for an instance past its maximum age whose
+	// replacement waits for room: when it is stopped if nothing changes.
+	RotatesAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=rotates_at,json=rotatesAt,proto3" json:"rotates_at,omitempty"`
+	// held is why identity's answer was a wait, "" otherwise.
+	Held string `protobuf:"bytes,13,opt,name=held,proto3" json:"held,omitempty"`
+	// held_since is when that wait began; unset with held empty.
+	HeldSince     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=held_since,json=heldSince,proto3" json:"held_since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EventSourceInstance) Reset() {
+	*x = EventSourceInstance{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventSourceInstance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventSourceInstance) ProtoMessage() {}
+
+func (x *EventSourceInstance) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventSourceInstance.ProtoReflect.Descriptor instead.
+func (*EventSourceInstance) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EventSourceInstance) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *EventSourceInstance) GetState() InstanceState {
+	if x != nil {
+		return x.State
+	}
+	return InstanceState_INSTANCE_STATE_UNSPECIFIED
+}
+
+func (x *EventSourceInstance) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *EventSourceInstance) GetAttempt() int32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *EventSourceInstance) GetOrkerId() string {
+	if x != nil {
+		return x.OrkerId
+	}
+	return ""
+}
+
+func (x *EventSourceInstance) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *EventSourceInstance) GetReportedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReportedAt
+	}
+	return nil
+}
+
+func (x *EventSourceInstance) GetLastFailure() string {
+	if x != nil {
+		return x.LastFailure
+	}
+	return ""
+}
+
+func (x *EventSourceInstance) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *EventSourceInstance) GetRestartDelay() *durationpb.Duration {
+	if x != nil {
+		return x.RestartDelay
+	}
+	return nil
+}
+
+func (x *EventSourceInstance) GetNextStartAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextStartAt
+	}
+	return nil
+}
+
+func (x *EventSourceInstance) GetRotatesAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RotatesAt
+	}
+	return nil
+}
+
+func (x *EventSourceInstance) GetHeld() string {
+	if x != nil {
+		return x.Held
+	}
+	return ""
+}
+
+func (x *EventSourceInstance) GetHeldSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HeldSince
+	}
+	return nil
+}
+
+// RevisionFailure is a service revision that could not be applied.
+type RevisionFailure struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Revision int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	// reason is why: the new container's check, a failure that is not
+	// retried, or an admission refusal with its cause.
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevisionFailure) Reset() {
+	*x = RevisionFailure{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevisionFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevisionFailure) ProtoMessage() {}
+
+func (x *RevisionFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevisionFailure.ProtoReflect.Descriptor instead.
+func (*RevisionFailure) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RevisionFailure) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *RevisionFailure) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RevisionFailure) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+// RevisionWaiting is a service revision whose roll has not finished.
+type RevisionWaiting struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Revision int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	// reason is SOURCE_HOST_FULL, SOURCE_HOST_UNAVAILABLE, or
+	// SOURCE_RESTARTING with the new instance's last failure and next start.
+	Reason      string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	LastFailure string                 `protobuf:"bytes,3,opt,name=last_failure,json=lastFailure,proto3" json:"last_failure,omitempty"`
+	NextStartAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=next_start_at,json=nextStartAt,proto3" json:"next_start_at,omitempty"`
+	// since is when it began to wait.
+	Since         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=since,proto3" json:"since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevisionWaiting) Reset() {
+	*x = RevisionWaiting{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevisionWaiting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevisionWaiting) ProtoMessage() {}
+
+func (x *RevisionWaiting) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevisionWaiting.ProtoReflect.Descriptor instead.
+func (*RevisionWaiting) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RevisionWaiting) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *RevisionWaiting) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RevisionWaiting) GetLastFailure() string {
+	if x != nil {
+		return x.LastFailure
+	}
+	return ""
+}
+
+func (x *RevisionWaiting) GetNextStartAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextStartAt
+	}
+	return nil
+}
+
+func (x *RevisionWaiting) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+// EventSourceHandover says why a source is still on a release the
+// deployment no longer routes to, or why nothing can be applied to it. It
+// does not say whether a source is next: that needs every source of the
+// pool, of every namespace.
+type EventSourceHandover struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	State HandoverState          `protobuf:"varint,1,opt,name=state,proto3,enum=orkstack.v1.HandoverState" json:"state,omitempty"`
+	Block HandoverBlock          `protobuf:"varint,2,opt,name=block,proto3,enum=orkstack.v1.HandoverBlock" json:"block,omitempty"`
+	// detail is OrkStack's sentence: which record; for BLOCKED, the last
+	// failure and the name of the operator's guide. At most 1 KiB.
+	Detail string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	// since is, for TASK_FAILING only, since when it has been failing.
+	Since *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=since,proto3" json:"since,omitempty"`
+	// slots_needed is, for WAITING and BLOCKED, the instances it asks for; 0
+	// for a source being deleted.
+	SlotsNeeded int32 `protobuf:"varint,5,opt,name=slots_needed,json=slotsNeeded,proto3" json:"slots_needed,omitempty"`
+	// pool_slots_free is the instance slots free now on the current
+	// release's source hosts of its pool, all namespaces together; -1 means
+	// not known. It is what is unoccupied, not what a hand-over may spend.
+	PoolSlotsFree int32 `protobuf:"varint,6,opt,name=pool_slots_free,json=poolSlotsFree,proto3" json:"pool_slots_free,omitempty"`
+	// carry_judged is false when the engine that answered is not of the
+	// current release: only that release's engines can say whether it can
+	// carry a source.
+	CarryJudged bool `protobuf:"varint,7,opt,name=carry_judged,json=carryJudged,proto3" json:"carry_judged,omitempty"`
+	// on_routed_release is, for BLOCKED, that the release it runs on is one
+	// the deployment routes to. It must then not be ended by hand: roll that
+	// release back or deploy one that fixes it.
+	OnRoutedRelease bool `protobuf:"varint,8,opt,name=on_routed_release,json=onRoutedRelease,proto3" json:"on_routed_release,omitempty"`
+	// cannot_carry is, for BLOCKED where carry_judged, that the current
+	// release could not carry it; detail says why. It must then not be ended
+	// by hand either.
+	CannotCarry bool `protobuf:"varint,9,opt,name=cannot_carry,json=cannotCarry,proto3" json:"cannot_carry,omitempty"`
+	// admission_refusal is, where the source's last roll failed for an
+	// admission refusal, its code and cause; "" otherwise.
+	AdmissionRefusal string `protobuf:"bytes,10,opt,name=admission_refusal,json=admissionRefusal,proto3" json:"admission_refusal,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *EventSourceHandover) Reset() {
+	*x = EventSourceHandover{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventSourceHandover) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventSourceHandover) ProtoMessage() {}
+
+func (x *EventSourceHandover) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventSourceHandover.ProtoReflect.Descriptor instead.
+func (*EventSourceHandover) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *EventSourceHandover) GetState() HandoverState {
+	if x != nil {
+		return x.State
+	}
+	return HandoverState_HANDOVER_STATE_UNSPECIFIED
+}
+
+func (x *EventSourceHandover) GetBlock() HandoverBlock {
+	if x != nil {
+		return x.Block
+	}
+	return HandoverBlock_HANDOVER_BLOCK_UNSPECIFIED
+}
+
+func (x *EventSourceHandover) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *EventSourceHandover) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *EventSourceHandover) GetSlotsNeeded() int32 {
+	if x != nil {
+		return x.SlotsNeeded
+	}
+	return 0
+}
+
+func (x *EventSourceHandover) GetPoolSlotsFree() int32 {
+	if x != nil {
+		return x.PoolSlotsFree
+	}
+	return 0
+}
+
+func (x *EventSourceHandover) GetCarryJudged() bool {
+	if x != nil {
+		return x.CarryJudged
+	}
+	return false
+}
+
+func (x *EventSourceHandover) GetOnRoutedRelease() bool {
+	if x != nil {
+		return x.OnRoutedRelease
+	}
+	return false
+}
+
+func (x *EventSourceHandover) GetCannotCarry() bool {
+	if x != nil {
+		return x.CannotCarry
+	}
+	return false
+}
+
+func (x *EventSourceHandover) GetAdmissionRefusal() string {
+	if x != nil {
+		return x.AdmissionRefusal
+	}
+	return ""
+}
+
+// EventSourceHandoverRow is one source: the release it runs on, and its
+// hand-over if any.
+type EventSourceHandoverRow struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Id        string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	Pool      string                 `protobuf:"bytes,4,opt,name=pool,proto3" json:"pool,omitempty"`
+	// instances is what it asks for.
+	Instances int32         `protobuf:"varint,5,opt,name=instances,proto3" json:"instances,omitempty"`
+	Delivery  DeliveryClass `protobuf:"varint,6,opt,name=delivery,proto3,enum=orkstack.v1.DeliveryClass" json:"delivery,omitempty"`
+	// release is as EventSourceStatus.release.
+	Release string `protobuf:"bytes,7,opt,name=release,proto3" json:"release,omitempty"`
+	// handover is unset for a source on a routed release that is not blocked.
+	Handover *EventSourceHandover `protobuf:"bytes,8,opt,name=handover,proto3" json:"handover,omitempty"`
+	// deleting: a delete has marked it; it is listed until it is gone.
+	Deleting bool `protobuf:"varint,9,opt,name=deleting,proto3" json:"deleting,omitempty"`
+	// document_missing: a source that still runs on this release and has no
+	// document of its id, and was not deleted (EVENT_SOURCE_DOCUMENT_MISSING).
+	// Its document was removed from the store by something other than
+	// OrkStack. Set only where the engine that answered reads this source's
+	// own store and finds no document of this id at two reads. namespace,
+	// name, pool and instances are from its saved record; delivery is unset.
+	// OrkStack does nothing about it by itself.
+	DocumentMissing bool `protobuf:"varint,10,opt,name=document_missing,json=documentMissing,proto3" json:"document_missing,omitempty"`
+	// document_not_known: a source that still runs and of which the engine
+	// that answered cannot say whether it has a document. Never set with
+	// document_missing. Nothing may be ended on such a row: ask again.
+	DocumentNotKnown bool `protobuf:"varint,11,opt,name=document_not_known,json=documentNotKnown,proto3" json:"document_not_known,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *EventSourceHandoverRow) Reset() {
+	*x = EventSourceHandoverRow{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventSourceHandoverRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventSourceHandoverRow) ProtoMessage() {}
+
+func (x *EventSourceHandoverRow) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventSourceHandoverRow.ProtoReflect.Descriptor instead.
+func (*EventSourceHandoverRow) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *EventSourceHandoverRow) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *EventSourceHandoverRow) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *EventSourceHandoverRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *EventSourceHandoverRow) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
+}
+
+func (x *EventSourceHandoverRow) GetInstances() int32 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *EventSourceHandoverRow) GetDelivery() DeliveryClass {
+	if x != nil {
+		return x.Delivery
+	}
+	return DeliveryClass_DELIVERY_CLASS_UNSPECIFIED
+}
+
+func (x *EventSourceHandoverRow) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
+func (x *EventSourceHandoverRow) GetHandover() *EventSourceHandover {
+	if x != nil {
+		return x.Handover
+	}
+	return nil
+}
+
+func (x *EventSourceHandoverRow) GetDeleting() bool {
+	if x != nil {
+		return x.Deleting
+	}
+	return false
+}
+
+func (x *EventSourceHandoverRow) GetDocumentMissing() bool {
+	if x != nil {
+		return x.DocumentMissing
+	}
+	return false
+}
+
+func (x *EventSourceHandoverRow) GetDocumentNotKnown() bool {
+	if x != nil {
+		return x.DocumentNotKnown
+	}
+	return false
+}
+
+// EventSourcePoolRoom is one pool's room, as a hand-over counts it. Only an
+// unscoped request returns it, since the count needs every source of the
+// pool.
+type EventSourcePoolRoom struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Pool  string                 `protobuf:"bytes,1,opt,name=pool,proto3" json:"pool,omitempty"`
+	// slots is the instance slots of the current release's usable source
+	// hosts; -1 when the Orker inventory could not be read.
+	Slots int32 `protobuf:"varint,2,opt,name=slots,proto3" json:"slots,omitempty"`
+	// spoken_for is what those slots are spoken for, by the hand-over's own
+	// count, which includes what sources that have no document ask for.
+	SpokenFor int32 `protobuf:"varint,3,opt,name=spoken_for,json=spokenFor,proto3" json:"spoken_for,omitempty"`
+	// waiting_needs is what the sources waiting to be handed over need.
+	WaitingNeeds int32 `protobuf:"varint,4,opt,name=waiting_needs,json=waitingNeeds,proto3" json:"waiting_needs,omitempty"`
+	// blocked_needs is what the sources blocked on releases no longer routed
+	// to need.
+	BlockedNeeds int32 `protobuf:"varint,5,opt,name=blocked_needs,json=blockedNeeds,proto3" json:"blocked_needs,omitempty"`
+	// known is false when the count could not be made; no source is handed
+	// over then, nothing may be ended by it, and spoken_for, waiting_needs
+	// and blocked_needs are -1.
+	Known         bool `protobuf:"varint,6,opt,name=known,proto3" json:"known,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EventSourcePoolRoom) Reset() {
+	*x = EventSourcePoolRoom{}
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventSourcePoolRoom) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventSourcePoolRoom) ProtoMessage() {}
+
+func (x *EventSourcePoolRoom) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventSourcePoolRoom.ProtoReflect.Descriptor instead.
+func (*EventSourcePoolRoom) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *EventSourcePoolRoom) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
+}
+
+func (x *EventSourcePoolRoom) GetSlots() int32 {
+	if x != nil {
+		return x.Slots
+	}
+	return 0
+}
+
+func (x *EventSourcePoolRoom) GetSpokenFor() int32 {
+	if x != nil {
+		return x.SpokenFor
+	}
+	return 0
+}
+
+func (x *EventSourcePoolRoom) GetWaitingNeeds() int32 {
+	if x != nil {
+		return x.WaitingNeeds
+	}
+	return 0
+}
+
+func (x *EventSourcePoolRoom) GetBlockedNeeds() int32 {
+	if x != nil {
+		return x.BlockedNeeds
+	}
+	return 0
+}
+
+func (x *EventSourcePoolRoom) GetKnown() bool {
+	if x != nil {
+		return x.Known
+	}
+	return false
 }
 
 // MessageMetadata is what a broker says about a message, for an evaluation.
@@ -1283,7 +2325,7 @@ type MessageMetadata struct {
 
 func (x *MessageMetadata) Reset() {
 	*x = MessageMetadata{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[5]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1295,7 +2337,7 @@ func (x *MessageMetadata) String() string {
 func (*MessageMetadata) ProtoMessage() {}
 
 func (x *MessageMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[5]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1308,7 +2350,7 @@ func (x *MessageMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageMetadata.ProtoReflect.Descriptor instead.
 func (*MessageMetadata) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{5}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *MessageMetadata) GetId() string {
@@ -1357,7 +2399,7 @@ type AttributeValues struct {
 
 func (x *AttributeValues) Reset() {
 	*x = AttributeValues{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[6]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1369,7 +2411,7 @@ func (x *AttributeValues) String() string {
 func (*AttributeValues) ProtoMessage() {}
 
 func (x *AttributeValues) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[6]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1382,7 +2424,7 @@ func (x *AttributeValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttributeValues.ProtoReflect.Descriptor instead.
 func (*AttributeValues) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{6}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AttributeValues) GetValues() []string {
@@ -1412,7 +2454,7 @@ type MatchResult struct {
 
 func (x *MatchResult) Reset() {
 	*x = MatchResult{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[7]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1424,7 +2466,7 @@ func (x *MatchResult) String() string {
 func (*MatchResult) ProtoMessage() {}
 
 func (x *MatchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[7]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +2479,7 @@ func (x *MatchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchResult.ProtoReflect.Descriptor instead.
 func (*MatchResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{7}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MatchResult) GetIndex() int32 {
@@ -1489,7 +2531,7 @@ type ServiceInterface struct {
 
 func (x *ServiceInterface) Reset() {
 	*x = ServiceInterface{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[8]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1501,7 +2543,7 @@ func (x *ServiceInterface) String() string {
 func (*ServiceInterface) ProtoMessage() {}
 
 func (x *ServiceInterface) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[8]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1514,7 +2556,7 @@ func (x *ServiceInterface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceInterface.ProtoReflect.Descriptor instead.
 func (*ServiceInterface) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{8}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ServiceInterface) GetSchemaVersion() int32 {
@@ -1568,7 +2610,7 @@ type EventSourceDeclaration struct {
 
 func (x *EventSourceDeclaration) Reset() {
 	*x = EventSourceDeclaration{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[9]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1580,7 +2622,7 @@ func (x *EventSourceDeclaration) String() string {
 func (*EventSourceDeclaration) ProtoMessage() {}
 
 func (x *EventSourceDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[9]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1593,7 +2635,7 @@ func (x *EventSourceDeclaration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventSourceDeclaration.ProtoReflect.Descriptor instead.
 func (*EventSourceDeclaration) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{9}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *EventSourceDeclaration) GetDelivery() DeliveryClass {
@@ -1656,7 +2698,7 @@ type SourceImage struct {
 
 func (x *SourceImage) Reset() {
 	*x = SourceImage{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[10]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +2710,7 @@ func (x *SourceImage) String() string {
 func (*SourceImage) ProtoMessage() {}
 
 func (x *SourceImage) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[10]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +2723,7 @@ func (x *SourceImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceImage.ProtoReflect.Descriptor instead.
 func (*SourceImage) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{10}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SourceImage) GetName() string {
@@ -1792,7 +2834,7 @@ type Receipt struct {
 
 func (x *Receipt) Reset() {
 	*x = Receipt{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[11]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1804,7 +2846,7 @@ func (x *Receipt) String() string {
 func (*Receipt) ProtoMessage() {}
 
 func (x *Receipt) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[11]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1817,7 +2859,7 @@ func (x *Receipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receipt.ProtoReflect.Descriptor instead.
 func (*Receipt) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{11}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Receipt) GetId() string {
@@ -2009,7 +3051,7 @@ type InstanceRef struct {
 
 func (x *InstanceRef) Reset() {
 	*x = InstanceRef{}
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[12]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +3063,7 @@ func (x *InstanceRef) String() string {
 func (*InstanceRef) ProtoMessage() {}
 
 func (x *InstanceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_event_source_proto_msgTypes[12]
+	mi := &file_orkstack_v1_event_source_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +3076,7 @@ func (x *InstanceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstanceRef.ProtoReflect.Descriptor instead.
 func (*InstanceRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{12}
+	return file_orkstack_v1_event_source_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InstanceRef) GetNamespace() string {
@@ -2104,7 +3146,7 @@ var File_orkstack_v1_event_source_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_event_source_proto_rawDesc = "" +
 	"\n" +
-	"\x1eorkstack/v1/event_source.proto\x12\vorkstack.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/activity.proto\x1a\"orkstack/v1/activity_service.proto\x1a\x18orkstack/v1/common.proto\"\xfc\x10\n" +
+	"\x1eorkstack/v1/event_source.proto\x12\vorkstack.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/activity.proto\x1a\"orkstack/v1/activity_service.proto\x1a\x18orkstack/v1/common.proto\"\xfc\x10\n" +
 	"\vEventSource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x12\n" +
@@ -2191,13 +3233,98 @@ const file_orkstack_v1_event_source_proto_rawDesc = "" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x120\n" +
 	"\x05since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12\x1c\n" +
 	"\tprincipal\x18\x06 \x01(\tR\tprincipal\x12,\n" +
-	"\x12requested_by_orker\x18\a \x01(\tR\x10requestedByOrker\"\xd4\x01\n" +
+	"\x12requested_by_orker\x18\a \x01(\tR\x10requestedByOrker\"\xbd\b\n" +
 	"\x11EventSourceStatus\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.orkstack.v1.EventSourceStateR\x05state\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x1a\n" +
-	"\bwarnings\x18\x04 \x03(\tR\bwarnings\x126\n" +
-	"\bdelivery\x18\x10 \x01(\x0e2\x1a.orkstack.v1.DeliveryClassR\bdeliveryJ\x04\b\x05\x10\x10\"\xbb\x02\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\x12\x18\n" +
+	"\apending\x18\x05 \x01(\x03R\apending\x12&\n" +
+	"\x0eunacknowledged\x18\x06 \x01(\x03R\x0eunacknowledged\x12 \n" +
+	"\vredelivered\x18\a \x01(\x03R\vredelivered\x12+\n" +
+	"\x11waiting_consumers\x18\b \x01(\x03R\x10waitingConsumers\x127\n" +
+	"\tretention\x18\t \x01(\v2\x19.google.protobuf.DurationR\tretention\x12/\n" +
+	"\x05lease\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationR\x05lease\x12%\n" +
+	"\x0emax_deliveries\x18\v \x01(\x05R\rmaxDeliveries\x12\x1f\n" +
+	"\vdead_letter\x18\f \x01(\tR\n" +
+	"deadLetter\x12*\n" +
+	"\x11dead_letter_depth\x18\r \x01(\x03R\x0fdeadLetterDepth\x129\n" +
+	"\n" +
+	"checked_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12-\n" +
+	"\x12publisher_pausable\x18\x0f \x01(\bR\x11publisherPausable\x126\n" +
+	"\bdelivery\x18\x10 \x01(\x0e2\x1a.orkstack.v1.DeliveryClassR\bdelivery\x12>\n" +
+	"\tinstances\x18\x11 \x03(\v2 .orkstack.v1.EventSourceInstanceR\tinstances\x12)\n" +
+	"\x10applied_revision\x18\x12 \x01(\x03R\x0fappliedRevision\x12\x18\n" +
+	"\adropped\x18\x13 \x01(\x03R\adropped\x12E\n" +
+	"\x0ffailed_revision\x18\x14 \x01(\v2\x1c.orkstack.v1.RevisionFailureR\x0efailedRevision\x12'\n" +
+	"\x0finstances_ready\x18\x15 \x01(\x05R\x0einstancesReady\x12G\n" +
+	"\x10waiting_revision\x18\x16 \x01(\v2\x1c.orkstack.v1.RevisionWaitingR\x0fwaitingRevision\x12\x18\n" +
+	"\arelease\x18\x17 \x01(\tR\arelease\x12<\n" +
+	"\bhandover\x18\x18 \x01(\v2 .orkstack.v1.EventSourceHandoverR\bhandover\"\xeb\x04\n" +
+	"\x13EventSourceInstance\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x120\n" +
+	"\x05state\x18\x02 \x01(\x0e2\x1a.orkstack.v1.InstanceStateR\x05state\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\x05R\aattempt\x12\x19\n" +
+	"\borker_id\x18\x05 \x01(\tR\aorkerId\x129\n" +
+	"\n" +
+	"started_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vreported_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"reportedAt\x12!\n" +
+	"\flast_failure\x18\b \x01(\tR\vlastFailure\x12\x1a\n" +
+	"\brevision\x18\t \x01(\x03R\brevision\x12>\n" +
+	"\rrestart_delay\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationR\frestartDelay\x12>\n" +
+	"\rnext_start_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vnextStartAt\x129\n" +
+	"\n" +
+	"rotates_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\trotatesAt\x12\x12\n" +
+	"\x04held\x18\r \x01(\tR\x04held\x129\n" +
+	"\n" +
+	"held_since\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\theldSince\"q\n" +
+	"\x0fRevisionFailure\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12*\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xda\x01\n" +
+	"\x0fRevisionWaiting\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12!\n" +
+	"\flast_failure\x18\x03 \x01(\tR\vlastFailure\x12>\n" +
+	"\rnext_start_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vnextStartAt\x120\n" +
+	"\x05since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xad\x03\n" +
+	"\x13EventSourceHandover\x120\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x1a.orkstack.v1.HandoverStateR\x05state\x120\n" +
+	"\x05block\x18\x02 \x01(\x0e2\x1a.orkstack.v1.HandoverBlockR\x05block\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x120\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12!\n" +
+	"\fslots_needed\x18\x05 \x01(\x05R\vslotsNeeded\x12&\n" +
+	"\x0fpool_slots_free\x18\x06 \x01(\x05R\rpoolSlotsFree\x12!\n" +
+	"\fcarry_judged\x18\a \x01(\bR\vcarryJudged\x12*\n" +
+	"\x11on_routed_release\x18\b \x01(\bR\x0fonRoutedRelease\x12!\n" +
+	"\fcannot_carry\x18\t \x01(\bR\vcannotCarry\x12+\n" +
+	"\x11admission_refusal\x18\n" +
+	" \x01(\tR\x10admissionRefusal\"\x91\x03\n" +
+	"\x16EventSourceHandoverRow\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\x12\x12\n" +
+	"\x04pool\x18\x04 \x01(\tR\x04pool\x12\x1c\n" +
+	"\tinstances\x18\x05 \x01(\x05R\tinstances\x126\n" +
+	"\bdelivery\x18\x06 \x01(\x0e2\x1a.orkstack.v1.DeliveryClassR\bdelivery\x12\x18\n" +
+	"\arelease\x18\a \x01(\tR\arelease\x12<\n" +
+	"\bhandover\x18\b \x01(\v2 .orkstack.v1.EventSourceHandoverR\bhandover\x12\x1a\n" +
+	"\bdeleting\x18\t \x01(\bR\bdeleting\x12)\n" +
+	"\x10document_missing\x18\n" +
+	" \x01(\bR\x0fdocumentMissing\x12,\n" +
+	"\x12document_not_known\x18\v \x01(\bR\x10documentNotKnown\"\xbe\x01\n" +
+	"\x13EventSourcePoolRoom\x12\x12\n" +
+	"\x04pool\x18\x01 \x01(\tR\x04pool\x12\x14\n" +
+	"\x05slots\x18\x02 \x01(\x05R\x05slots\x12\x1d\n" +
+	"\n" +
+	"spoken_for\x18\x03 \x01(\x05R\tspokenFor\x12#\n" +
+	"\rwaiting_needs\x18\x04 \x01(\x05R\fwaitingNeeds\x12#\n" +
+	"\rblocked_needs\x18\x05 \x01(\x05R\fblockedNeeds\x12\x14\n" +
+	"\x05known\x18\x06 \x01(\bR\x05known\"\xbb\x02\n" +
 	"\x0fMessageMetadata\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\asubject\x18\x02 \x01(\tR\asubject\x12=\n" +
@@ -2320,7 +3447,26 @@ const file_orkstack_v1_event_source_proto_rawDesc = "" +
 	"\x1aEVENT_SOURCE_STATE_INVALID\x10\x06\x12\"\n" +
 	"\x1eEVENT_SOURCE_STATE_UNREACHABLE\x10\a\x12\x1f\n" +
 	"\x1bEVENT_SOURCE_STATE_DISABLED\x10\b\x12\x1f\n" +
-	"\x1bEVENT_SOURCE_STATE_DELETING\x10\t*\x88\x02\n" +
+	"\x1bEVENT_SOURCE_STATE_DELETING\x10\t*\xdc\x01\n" +
+	"\rInstanceState\x12\x1e\n" +
+	"\x1aINSTANCE_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17INSTANCE_STATE_STARTING\x10\x01\x12\x19\n" +
+	"\x15INSTANCE_STATE_ACTIVE\x10\x02\x12\x1a\n" +
+	"\x16INSTANCE_STATE_WAITING\x10\x03\x12\x1a\n" +
+	"\x16INSTANCE_STATE_INVALID\x10\x04\x12\x1e\n" +
+	"\x1aINSTANCE_STATE_UNREACHABLE\x10\x05\x12\x1b\n" +
+	"\x17INSTANCE_STATE_STOPPING\x10\x06*\x80\x01\n" +
+	"\rHandoverState\x12\x1e\n" +
+	"\x1aHANDOVER_STATE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16HANDOVER_STATE_WAITING\x10\x01\x12\x17\n" +
+	"\x13HANDOVER_STATE_HELD\x10\x02\x12\x1a\n" +
+	"\x16HANDOVER_STATE_BLOCKED\x10\x03*\xa8\x01\n" +
+	"\rHandoverBlock\x12\x1e\n" +
+	"\x1aHANDOVER_BLOCK_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13HANDOVER_BLOCK_RAMP\x10\x01\x12\x1f\n" +
+	"\x1bHANDOVER_BLOCK_CANNOT_CARRY\x10\x02\x12\x1f\n" +
+	"\x1bHANDOVER_BLOCK_TASK_FAILING\x10\x03\x12\x1c\n" +
+	"\x18HANDOVER_BLOCK_NO_ENGINE\x10\x04*\x88\x02\n" +
 	"\x0eReceiptOutcome\x12\x1f\n" +
 	"\x1bRECEIPT_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18RECEIPT_OUTCOME_ACCEPTED\x10\x01\x12\x1d\n" +
@@ -2344,8 +3490,8 @@ func file_orkstack_v1_event_source_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_event_source_proto_rawDescData
 }
 
-var file_orkstack_v1_event_source_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_orkstack_v1_event_source_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_orkstack_v1_event_source_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
+var file_orkstack_v1_event_source_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_orkstack_v1_event_source_proto_goTypes = []any{
 	(DeliveryClass)(0),             // 0: orkstack.v1.DeliveryClass
 	(MessageFormat)(0),             // 1: orkstack.v1.MessageFormat
@@ -2353,85 +3499,117 @@ var file_orkstack_v1_event_source_proto_goTypes = []any{
 	(MessageField)(0),              // 3: orkstack.v1.MessageField
 	(PauseCause)(0),                // 4: orkstack.v1.PauseCause
 	(EventSourceState)(0),          // 5: orkstack.v1.EventSourceState
-	(ReceiptOutcome)(0),            // 6: orkstack.v1.ReceiptOutcome
-	(*EventSource)(nil),            // 7: orkstack.v1.EventSource
-	(*MatchRule)(nil),              // 8: orkstack.v1.MatchRule
-	(*MapRule)(nil),                // 9: orkstack.v1.MapRule
-	(*EventSourcePause)(nil),       // 10: orkstack.v1.EventSourcePause
-	(*EventSourceStatus)(nil),      // 11: orkstack.v1.EventSourceStatus
-	(*MessageMetadata)(nil),        // 12: orkstack.v1.MessageMetadata
-	(*AttributeValues)(nil),        // 13: orkstack.v1.AttributeValues
-	(*MatchResult)(nil),            // 14: orkstack.v1.MatchResult
-	(*ServiceInterface)(nil),       // 15: orkstack.v1.ServiceInterface
-	(*EventSourceDeclaration)(nil), // 16: orkstack.v1.EventSourceDeclaration
-	(*SourceImage)(nil),            // 17: orkstack.v1.SourceImage
-	(*Receipt)(nil),                // 18: orkstack.v1.Receipt
-	(*InstanceRef)(nil),            // 19: orkstack.v1.InstanceRef
-	nil,                            // 20: orkstack.v1.EventSource.MapEntry
-	nil,                            // 21: orkstack.v1.EventSource.ArtifactsEntry
-	nil,                            // 22: orkstack.v1.EventSource.EnvEntry
-	nil,                            // 23: orkstack.v1.MessageMetadata.AttributesEntry
-	nil,                            // 24: orkstack.v1.ServiceInterface.WithEntry
-	nil,                            // 25: orkstack.v1.Receipt.BrokerEntry
-	(*structpb.Struct)(nil),        // 26: google.protobuf.Struct
-	(*ResourceRequest)(nil),        // 27: orkstack.v1.ResourceRequest
-	(*Payload)(nil),                // 28: orkstack.v1.Payload
-	(*timestamppb.Timestamp)(nil),  // 29: google.protobuf.Timestamp
-	(*AsksFor)(nil),                // 30: orkstack.v1.AsksFor
-	(*ConsentView)(nil),            // 31: orkstack.v1.ConsentView
-	(*SecretRef)(nil),              // 32: orkstack.v1.SecretRef
-	(*IdentityRef)(nil),            // 33: orkstack.v1.IdentityRef
-	(*CredentialRef)(nil),          // 34: orkstack.v1.CredentialRef
-	(*structpb.Value)(nil),         // 35: google.protobuf.Value
-	(*FieldSchema)(nil),            // 36: orkstack.v1.FieldSchema
+	(InstanceState)(0),             // 6: orkstack.v1.InstanceState
+	(HandoverState)(0),             // 7: orkstack.v1.HandoverState
+	(HandoverBlock)(0),             // 8: orkstack.v1.HandoverBlock
+	(ReceiptOutcome)(0),            // 9: orkstack.v1.ReceiptOutcome
+	(*EventSource)(nil),            // 10: orkstack.v1.EventSource
+	(*MatchRule)(nil),              // 11: orkstack.v1.MatchRule
+	(*MapRule)(nil),                // 12: orkstack.v1.MapRule
+	(*EventSourcePause)(nil),       // 13: orkstack.v1.EventSourcePause
+	(*EventSourceStatus)(nil),      // 14: orkstack.v1.EventSourceStatus
+	(*EventSourceInstance)(nil),    // 15: orkstack.v1.EventSourceInstance
+	(*RevisionFailure)(nil),        // 16: orkstack.v1.RevisionFailure
+	(*RevisionWaiting)(nil),        // 17: orkstack.v1.RevisionWaiting
+	(*EventSourceHandover)(nil),    // 18: orkstack.v1.EventSourceHandover
+	(*EventSourceHandoverRow)(nil), // 19: orkstack.v1.EventSourceHandoverRow
+	(*EventSourcePoolRoom)(nil),    // 20: orkstack.v1.EventSourcePoolRoom
+	(*MessageMetadata)(nil),        // 21: orkstack.v1.MessageMetadata
+	(*AttributeValues)(nil),        // 22: orkstack.v1.AttributeValues
+	(*MatchResult)(nil),            // 23: orkstack.v1.MatchResult
+	(*ServiceInterface)(nil),       // 24: orkstack.v1.ServiceInterface
+	(*EventSourceDeclaration)(nil), // 25: orkstack.v1.EventSourceDeclaration
+	(*SourceImage)(nil),            // 26: orkstack.v1.SourceImage
+	(*Receipt)(nil),                // 27: orkstack.v1.Receipt
+	(*InstanceRef)(nil),            // 28: orkstack.v1.InstanceRef
+	nil,                            // 29: orkstack.v1.EventSource.MapEntry
+	nil,                            // 30: orkstack.v1.EventSource.ArtifactsEntry
+	nil,                            // 31: orkstack.v1.EventSource.EnvEntry
+	nil,                            // 32: orkstack.v1.MessageMetadata.AttributesEntry
+	nil,                            // 33: orkstack.v1.ServiceInterface.WithEntry
+	nil,                            // 34: orkstack.v1.Receipt.BrokerEntry
+	(*structpb.Struct)(nil),        // 35: google.protobuf.Struct
+	(*ResourceRequest)(nil),        // 36: orkstack.v1.ResourceRequest
+	(*Payload)(nil),                // 37: orkstack.v1.Payload
+	(*timestamppb.Timestamp)(nil),  // 38: google.protobuf.Timestamp
+	(*AsksFor)(nil),                // 39: orkstack.v1.AsksFor
+	(*ConsentView)(nil),            // 40: orkstack.v1.ConsentView
+	(*SecretRef)(nil),              // 41: orkstack.v1.SecretRef
+	(*IdentityRef)(nil),            // 42: orkstack.v1.IdentityRef
+	(*CredentialRef)(nil),          // 43: orkstack.v1.CredentialRef
+	(*structpb.Value)(nil),         // 44: google.protobuf.Value
+	(*durationpb.Duration)(nil),    // 45: google.protobuf.Duration
+	(*FieldSchema)(nil),            // 46: orkstack.v1.FieldSchema
 }
 var file_orkstack_v1_event_source_proto_depIdxs = []int32{
-	26, // 0: orkstack.v1.EventSource.with:type_name -> google.protobuf.Struct
-	27, // 1: orkstack.v1.EventSource.resources:type_name -> orkstack.v1.ResourceRequest
+	35, // 0: orkstack.v1.EventSource.with:type_name -> google.protobuf.Struct
+	36, // 1: orkstack.v1.EventSource.resources:type_name -> orkstack.v1.ResourceRequest
 	0,  // 2: orkstack.v1.EventSource.delivery:type_name -> orkstack.v1.DeliveryClass
 	1,  // 3: orkstack.v1.EventSource.format:type_name -> orkstack.v1.MessageFormat
-	8,  // 4: orkstack.v1.EventSource.match:type_name -> orkstack.v1.MatchRule
-	28, // 5: orkstack.v1.EventSource.input:type_name -> orkstack.v1.Payload
-	20, // 6: orkstack.v1.EventSource.map:type_name -> orkstack.v1.EventSource.MapEntry
-	21, // 7: orkstack.v1.EventSource.artifacts:type_name -> orkstack.v1.EventSource.ArtifactsEntry
-	10, // 8: orkstack.v1.EventSource.pause:type_name -> orkstack.v1.EventSourcePause
-	29, // 9: orkstack.v1.EventSource.created_at:type_name -> google.protobuf.Timestamp
-	29, // 10: orkstack.v1.EventSource.updated_at:type_name -> google.protobuf.Timestamp
-	30, // 11: orkstack.v1.EventSource.asks_for:type_name -> orkstack.v1.AsksFor
-	31, // 12: orkstack.v1.EventSource.consented:type_name -> orkstack.v1.ConsentView
-	32, // 13: orkstack.v1.EventSource.secrets:type_name -> orkstack.v1.SecretRef
-	33, // 14: orkstack.v1.EventSource.identities:type_name -> orkstack.v1.IdentityRef
-	34, // 15: orkstack.v1.EventSource.credentials:type_name -> orkstack.v1.CredentialRef
-	22, // 16: orkstack.v1.EventSource.env:type_name -> orkstack.v1.EventSource.EnvEntry
-	29, // 17: orkstack.v1.EventSource.deleting_since:type_name -> google.protobuf.Timestamp
+	11, // 4: orkstack.v1.EventSource.match:type_name -> orkstack.v1.MatchRule
+	37, // 5: orkstack.v1.EventSource.input:type_name -> orkstack.v1.Payload
+	29, // 6: orkstack.v1.EventSource.map:type_name -> orkstack.v1.EventSource.MapEntry
+	30, // 7: orkstack.v1.EventSource.artifacts:type_name -> orkstack.v1.EventSource.ArtifactsEntry
+	13, // 8: orkstack.v1.EventSource.pause:type_name -> orkstack.v1.EventSourcePause
+	38, // 9: orkstack.v1.EventSource.created_at:type_name -> google.protobuf.Timestamp
+	38, // 10: orkstack.v1.EventSource.updated_at:type_name -> google.protobuf.Timestamp
+	39, // 11: orkstack.v1.EventSource.asks_for:type_name -> orkstack.v1.AsksFor
+	40, // 12: orkstack.v1.EventSource.consented:type_name -> orkstack.v1.ConsentView
+	41, // 13: orkstack.v1.EventSource.secrets:type_name -> orkstack.v1.SecretRef
+	42, // 14: orkstack.v1.EventSource.identities:type_name -> orkstack.v1.IdentityRef
+	43, // 15: orkstack.v1.EventSource.credentials:type_name -> orkstack.v1.CredentialRef
+	31, // 16: orkstack.v1.EventSource.env:type_name -> orkstack.v1.EventSource.EnvEntry
+	38, // 17: orkstack.v1.EventSource.deleting_since:type_name -> google.protobuf.Timestamp
 	3,  // 18: orkstack.v1.MatchRule.field:type_name -> orkstack.v1.MessageField
-	35, // 19: orkstack.v1.MatchRule.equals:type_name -> google.protobuf.Value
-	35, // 20: orkstack.v1.MatchRule.in:type_name -> google.protobuf.Value
+	44, // 19: orkstack.v1.MatchRule.equals:type_name -> google.protobuf.Value
+	44, // 20: orkstack.v1.MatchRule.in:type_name -> google.protobuf.Value
 	3,  // 21: orkstack.v1.MapRule.field:type_name -> orkstack.v1.MessageField
 	4,  // 22: orkstack.v1.EventSourcePause.cause:type_name -> orkstack.v1.PauseCause
-	29, // 23: orkstack.v1.EventSourcePause.since:type_name -> google.protobuf.Timestamp
+	38, // 23: orkstack.v1.EventSourcePause.since:type_name -> google.protobuf.Timestamp
 	5,  // 24: orkstack.v1.EventSourceStatus.state:type_name -> orkstack.v1.EventSourceState
-	0,  // 25: orkstack.v1.EventSourceStatus.delivery:type_name -> orkstack.v1.DeliveryClass
-	29, // 26: orkstack.v1.MessageMetadata.published_at:type_name -> google.protobuf.Timestamp
-	23, // 27: orkstack.v1.MessageMetadata.attributes:type_name -> orkstack.v1.MessageMetadata.AttributesEntry
-	24, // 28: orkstack.v1.ServiceInterface.with:type_name -> orkstack.v1.ServiceInterface.WithEntry
-	16, // 29: orkstack.v1.ServiceInterface.event_source:type_name -> orkstack.v1.EventSourceDeclaration
-	0,  // 30: orkstack.v1.EventSourceDeclaration.delivery:type_name -> orkstack.v1.DeliveryClass
-	15, // 31: orkstack.v1.SourceImage.interface:type_name -> orkstack.v1.ServiceInterface
-	6,  // 32: orkstack.v1.Receipt.outcome:type_name -> orkstack.v1.ReceiptOutcome
-	29, // 33: orkstack.v1.Receipt.received_at:type_name -> google.protobuf.Timestamp
-	29, // 34: orkstack.v1.Receipt.decided_at:type_name -> google.protobuf.Timestamp
-	25, // 35: orkstack.v1.Receipt.broker:type_name -> orkstack.v1.Receipt.BrokerEntry
-	29, // 36: orkstack.v1.Receipt.limit_checked_at:type_name -> google.protobuf.Timestamp
-	9,  // 37: orkstack.v1.EventSource.MapEntry.value:type_name -> orkstack.v1.MapRule
-	2,  // 38: orkstack.v1.EventSource.ArtifactsEntry.value:type_name -> orkstack.v1.MessagePart
-	13, // 39: orkstack.v1.MessageMetadata.AttributesEntry.value:type_name -> orkstack.v1.AttributeValues
-	36, // 40: orkstack.v1.ServiceInterface.WithEntry.value:type_name -> orkstack.v1.FieldSchema
-	41, // [41:41] is the sub-list for method output_type
-	41, // [41:41] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	45, // 25: orkstack.v1.EventSourceStatus.retention:type_name -> google.protobuf.Duration
+	45, // 26: orkstack.v1.EventSourceStatus.lease:type_name -> google.protobuf.Duration
+	38, // 27: orkstack.v1.EventSourceStatus.checked_at:type_name -> google.protobuf.Timestamp
+	0,  // 28: orkstack.v1.EventSourceStatus.delivery:type_name -> orkstack.v1.DeliveryClass
+	15, // 29: orkstack.v1.EventSourceStatus.instances:type_name -> orkstack.v1.EventSourceInstance
+	16, // 30: orkstack.v1.EventSourceStatus.failed_revision:type_name -> orkstack.v1.RevisionFailure
+	17, // 31: orkstack.v1.EventSourceStatus.waiting_revision:type_name -> orkstack.v1.RevisionWaiting
+	18, // 32: orkstack.v1.EventSourceStatus.handover:type_name -> orkstack.v1.EventSourceHandover
+	6,  // 33: orkstack.v1.EventSourceInstance.state:type_name -> orkstack.v1.InstanceState
+	38, // 34: orkstack.v1.EventSourceInstance.started_at:type_name -> google.protobuf.Timestamp
+	38, // 35: orkstack.v1.EventSourceInstance.reported_at:type_name -> google.protobuf.Timestamp
+	45, // 36: orkstack.v1.EventSourceInstance.restart_delay:type_name -> google.protobuf.Duration
+	38, // 37: orkstack.v1.EventSourceInstance.next_start_at:type_name -> google.protobuf.Timestamp
+	38, // 38: orkstack.v1.EventSourceInstance.rotates_at:type_name -> google.protobuf.Timestamp
+	38, // 39: orkstack.v1.EventSourceInstance.held_since:type_name -> google.protobuf.Timestamp
+	38, // 40: orkstack.v1.RevisionFailure.at:type_name -> google.protobuf.Timestamp
+	38, // 41: orkstack.v1.RevisionWaiting.next_start_at:type_name -> google.protobuf.Timestamp
+	38, // 42: orkstack.v1.RevisionWaiting.since:type_name -> google.protobuf.Timestamp
+	7,  // 43: orkstack.v1.EventSourceHandover.state:type_name -> orkstack.v1.HandoverState
+	8,  // 44: orkstack.v1.EventSourceHandover.block:type_name -> orkstack.v1.HandoverBlock
+	38, // 45: orkstack.v1.EventSourceHandover.since:type_name -> google.protobuf.Timestamp
+	0,  // 46: orkstack.v1.EventSourceHandoverRow.delivery:type_name -> orkstack.v1.DeliveryClass
+	18, // 47: orkstack.v1.EventSourceHandoverRow.handover:type_name -> orkstack.v1.EventSourceHandover
+	38, // 48: orkstack.v1.MessageMetadata.published_at:type_name -> google.protobuf.Timestamp
+	32, // 49: orkstack.v1.MessageMetadata.attributes:type_name -> orkstack.v1.MessageMetadata.AttributesEntry
+	33, // 50: orkstack.v1.ServiceInterface.with:type_name -> orkstack.v1.ServiceInterface.WithEntry
+	25, // 51: orkstack.v1.ServiceInterface.event_source:type_name -> orkstack.v1.EventSourceDeclaration
+	0,  // 52: orkstack.v1.EventSourceDeclaration.delivery:type_name -> orkstack.v1.DeliveryClass
+	24, // 53: orkstack.v1.SourceImage.interface:type_name -> orkstack.v1.ServiceInterface
+	9,  // 54: orkstack.v1.Receipt.outcome:type_name -> orkstack.v1.ReceiptOutcome
+	38, // 55: orkstack.v1.Receipt.received_at:type_name -> google.protobuf.Timestamp
+	38, // 56: orkstack.v1.Receipt.decided_at:type_name -> google.protobuf.Timestamp
+	34, // 57: orkstack.v1.Receipt.broker:type_name -> orkstack.v1.Receipt.BrokerEntry
+	38, // 58: orkstack.v1.Receipt.limit_checked_at:type_name -> google.protobuf.Timestamp
+	12, // 59: orkstack.v1.EventSource.MapEntry.value:type_name -> orkstack.v1.MapRule
+	2,  // 60: orkstack.v1.EventSource.ArtifactsEntry.value:type_name -> orkstack.v1.MessagePart
+	22, // 61: orkstack.v1.MessageMetadata.AttributesEntry.value:type_name -> orkstack.v1.AttributeValues
+	46, // 62: orkstack.v1.ServiceInterface.WithEntry.value:type_name -> orkstack.v1.FieldSchema
+	63, // [63:63] is the sub-list for method output_type
+	63, // [63:63] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_event_source_proto_init() }
@@ -2444,14 +3622,14 @@ func file_orkstack_v1_event_source_proto_init() {
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_event_source_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orkstack_v1_event_source_proto_msgTypes[1].OneofWrappers = []any{}
-	file_orkstack_v1_event_source_proto_msgTypes[9].OneofWrappers = []any{}
+	file_orkstack_v1_event_source_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_event_source_proto_rawDesc), len(file_orkstack_v1_event_source_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   19,
+			NumEnums:      10,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

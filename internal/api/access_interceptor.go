@@ -530,7 +530,8 @@ func (s *Service) filterRowsOf(ctx context.Context, adm *admission, req, resp pr
 	policy, _ := s.access.policy(ctx)
 	base := adm.checks[0]
 	hooks := map[string]authz.Resource{}
-	// A row whose incarnation cannot be read fails the list: a pinned
+	// A row whose incarnation, or whose delivery's webhook, cannot be read
+	// fails the list: a pinned
 	// binding is never decided against an unknown id, and a list that
 	// silently left rows out would mislead whoever reads it.
 	var idErr error
@@ -549,6 +550,11 @@ func (s *Service) filterRowsOf(ctx context.Context, adm *admission, req, resp pr
 			if !ok {
 				var err error
 				if r, err = s.webhookResource(ctx, id); err != nil {
+					// Its webhook unread, the row is undecided: the list
+					// fails, as for an id.
+					if idErr == nil {
+						idErr = err
+					}
 					return false
 				}
 				hooks[id] = r

@@ -1580,12 +1580,39 @@ could not be read is `unknown`, never 0. Release commands ignore
 `--namespace`. UI: **Admin → Releases** — the filter form over the release
 rows, one row per release with its role
 (current, ramping N%, previous, candidate), engines, Orkers, pools served,
-runs, and state (`serving`, `ready`, `not ready (N blockers)`, `draining`,
+runs (with its event sources and their instances), and state (`serving`, `ready`, `not ready (N blockers)`, `draining`,
 `drained`), every blocker verbatim, a holds disclosure listing the runs still
 executing and each open pin with its Orker; **Promote**, **Roll back**,
 **Ramp** and **Stop ramp** through a dialog that re-reads the release on
 open, keeps accept disabled while blockers remain, and sends that read's
-revision. Refresh is manual; nothing polls.
+revision. Refresh is manual; nothing polls. A row also says how many of its
+runs use task identity, and the page how many such runs are on no release,
+each in `release status`'s words; a count the cluster could not take is shown
+as its reason, never as 0. A promotion or rollback refused because it would
+strand such runs shows the refusal and the `--abandon-identity-runs` command;
+the override is CLI-only on purpose: the UI offers no button for it, because it strands the runs it lets through. Below the table,
+`ListEventSourceHandovers` over every namespace lists each event source not
+on the current release, with its release, pool, instances and why, and each
+pool's room for instances. Every namespace is asked at once only where the
+deployment enforces authentication; elsewhere the page asks namespace by
+namespace, says so, and counts no pool's room. A refusal, such as a second
+read within ten seconds, is shown there, and the rest of the page is
+unchanged.
+
+### Event sources
+
+`EventSourceService` reads and operates a namespace's event sources
+([EVENT_SOURCES.md](EVENT_SOURCES.md)). CLI: `orkctl event-source list`,
+`get`, `pause NAME --reason`, `resume`, `delete`. UI:
+**Operate → Event sources**, the list with the CLI's filters, and a source's
+page: its state and why, a failed or waiting revision, a hand-over, the
+broker's figures as reported, its instances with a live log pane per
+instance (`StreamEventSourceLogs`), and its receipts (`ListReceipts`) with
+their own filter and pages. A receipt's `superseded` is read, never set.
+Each action is offered only where its permission allows and shows its
+`orkctl` command. A run's origin names the event source, linked by name only while
+`GetEventSource` of that name answers the id the run recorded, and the
+message's identity as text, never a link.
 
 ### Namespace policy
 

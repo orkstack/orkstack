@@ -248,7 +248,7 @@ func TestRender_EachRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRenderer("convert", nil, nil, nil, nil, nil, each)
+	r := newRenderer("convert", nil, nil, nil, nil, nil, each, nil)
 	got, err := r.render(context.Background(), map[string]any{
 		"a": "{{ .each.part.uri }}",
 		"b": `{{ index .each "part" "uri" }}`,
@@ -264,7 +264,7 @@ func TestRender_EachRoot(t *testing.T) {
 		t.Fatalf("a missing key = %v, want an error naming it", err)
 	}
 	// A task that is not an item has no .each root at all.
-	plain := newRenderer("load", nil, nil, nil, nil, nil, nil)
+	plain := newRenderer("load", nil, nil, nil, nil, nil, nil, nil)
 	if _, err := plain.render(context.Background(), map[string]any{"a": "{{ .each.index }}"}); err == nil {
 		t.Fatal(".each rendered for a task that is not an item")
 	}

@@ -342,6 +342,15 @@ beside any keys already there, restart Docker, and check that
 `docker info` lists it under Registry Mirrors. It is optional, and the
 host's own choice: a pull by digest is verified either way.
 
+Some integration suites run real third-party servers in containers, each from
+an image a `deploy/*-image.txt` file pins by its multi-arch index digest, and
+pull it once when the host lacks it: Dex (`dex-image.txt`), Moto
+(`moto-image.txt`), Vault (`vault-image.txt`), a Kubernetes API server and its
+etcd (`kube-apiserver-image.txt`, `etcd-image.txt`; `internal/testsupport/kubeapitest`),
+and SPIRE's server, agent and spiffe-helper (`spire-server-image.txt`,
+`spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`).
+None needs privileges, and none ships in a release.
+
 ### The usb-serial test device
 
 The device-profile integration test passes a host character device into an

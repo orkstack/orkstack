@@ -61,7 +61,7 @@ func TestIntegration_ScheduleFireDuringVersionRollout(t *testing.T) {
 	// plain. Run ids are recorded in order.
 	var mu sync.Mutex
 	var runIDs []string
-	prepare := func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	prepare := func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		wf := plainOrkflow()

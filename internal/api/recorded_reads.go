@@ -19,8 +19,8 @@ const (
 	recordedPerCaller = 4
 	// RecordedRunReads is how many reads a minute one run's rows cost over
 	// every caller, and recordedReplicaReads how many a second this replica
-	// makes for these calls; what its cache answers costs neither.
-	// RecordedRunReads is exported for the tests that must exceed it.
+	// makes for these calls; what its cache answers costs neither. The
+	// first is exported for the tests that must exceed it.
 	RecordedRunReads     = 400
 	recordedReplicaReads = 50
 	maxRecordedRows      = 4096

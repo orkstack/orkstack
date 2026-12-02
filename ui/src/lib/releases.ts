@@ -121,9 +121,43 @@ export function canRamp(release: Release): boolean {
 export type ReleaseVerb = 'promote' | 'rollback' | 'ramp';
 
 /** The CLI equivalent, every value shell-quoted. */
-export function releaseCommand(verb: ReleaseVerb, build: string, percent?: number): string {
+export function releaseCommand(verb: ReleaseVerb, build: string, percent?: number, abandonIdentityRuns = false): string {
 	if (verb === 'ramp') return `orkctl release ramp ${shellQuote(build)} --percent ${percent ?? 0}`;
-	return `orkctl release ${verb} ${shellQuote(build)}`;
+	return `orkctl release ${verb} ${shellQuote(build)}${abandonIdentityRuns ? ' --abandon-identity-runs' : ''}`;
+}
+
+/**
+ * What a release row says of its runs that use task identity, in `orkctl
+ * release status`'s words, or "" when there is nothing to say. A count the
+ * index could not give is its reason, never 0; while the runs in flight could
+ * not be counted, that line already says so and this one is silent.
+ */
+export function identityRunsNote(release: Release): string {
+	if (release.runsUnavailableReason) return '';
+	if (release.identityRunsUnavailableReason) return `Runs that use task identity could not be counted: ${release.identityRunsUnavailableReason}`;
+	const n = release.openIdentityRuns;
+	if (n <= 0n) return '';
+	const one = n === 1n;
+	return `${n} ${one ? 'run uses' : 'runs use'} task identity: no release whose engines lack task identity may be promoted while ${one ? 'it is' : 'they are'} open`;
+}
+
+/** The status's line for runs that use task identity on no release, or "". */
+export function unversionedIdentityLine(resp: Pick<ListReleasesResponse, 'unversionedOpenIdentityRuns' | 'unversionedIdentityRunsUnavailableReason'>): string {
+	if (resp.unversionedIdentityRunsUnavailableReason) return `Runs that use task identity could not be counted: ${resp.unversionedIdentityRunsUnavailableReason}`;
+	const n = resp.unversionedOpenIdentityRuns;
+	if (n <= 0n) return '';
+	const one = n === 1n;
+	return `${n} ${one ? 'run uses' : 'runs use'} task identity on no release: an engine that lacks task identity must not replace this deployment's engines while ${one ? 'it is' : 'they are'} open (docs/UPGRADING.md)`;
+}
+
+/**
+ * Whether a promotion or rollback was refused for the runs that use task
+ * identity it would strand. The engine's refusal names the one flag that lets
+ * it through (internal/api/releases.go, refuseStrandedIdentityRuns), and that
+ * flag is said nowhere else; the page offers no override of its own.
+ */
+export function refusedForIdentityRuns(message: string): boolean {
+	return message.includes('--abandon-identity-runs');
 }
 
 /**

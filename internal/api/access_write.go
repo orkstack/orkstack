@@ -31,7 +31,10 @@ type accessEdit func(doc *orkstackv1.AccessDocument, current *authz.Policy) (str
 // writeAccess is every AccessService write: read the head, check the
 // caller's etag, change one thing, validate the whole, write the revision,
 // swap. A caller's etag the head has moved past is aborted; a caller that
-// named none is retried from a fresh read, three times, then aborted.
+// named none is retried from a fresh read, three times, then aborted. A
+// document not stored yet has the etag artifacts.AccessAbsentETag, and its
+// first revision is written create-only: a caller that read it absent and
+// meets one written since is aborted, never merged into it.
 func (h accessHandler) writeAccess(ctx context.Context, header http.Header, etag string, edit accessEdit) (*artifacts.AccessHead, error) {
 	a := h.svc.access
 	if a.Policies == nil {
@@ -49,7 +52,7 @@ func (h accessHandler) writeAccess(ctx context.Context, header http.Header, etag
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read the access document: %w", err))
 		}
 		var stored *orkstackv1.AccessDocument
-		current := ""
+		current := artifacts.AccessAbsentETag
 		if head != nil {
 			stored, current = head.Document, head.ETag
 		}
@@ -72,7 +75,7 @@ func (h accessHandler) writeAccess(ctx context.Context, header http.Header, etag
 			return head, nil
 		}
 		if _, err := authz.Validate(doc, h.validateOptions(ctx)); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			return nil, validateError(err)
 		}
 		who := authn.Recorded(ctx, header)
 		written, err := store.Write(ctx, doc, head, artifacts.AccessWrite{At: a.Policies.now(), By: who.ID, ByVerified: who.Verified, Change: change})
@@ -97,12 +100,21 @@ func (h accessHandler) writeAccess(ctx context.Context, header http.Header, etag
 func (h accessHandler) validateOptions(ctx context.Context) authz.ValidateOptions {
 	a := h.svc.access
 	opts := authz.ValidateOptions{
-		NamespaceExists: func(name string) bool {
+		NamespaceExists: func(name string) (bool, error) {
 			if name == artifacts.DefaultNamespace {
-				return true
+				return true, nil
 			}
 			_, err := h.svc.namespace(ctx, name)
-			return err == nil
+			if err == nil {
+				return true, nil
+			}
+			switch connect.CodeOf(err) {
+			case connect.CodeNotFound, connect.CodeInvalidArgument, connect.CodeFailedPrecondition:
+				// Not found, a name no store holds, or no namespace
+				// registry: the namespace does not exist here.
+				return false, nil
+			}
+			return false, err
 		},
 	}
 	for _, b := range a.Configured {
@@ -121,6 +133,15 @@ func (h accessHandler) validateOptions(ctx context.Context) authz.ValidateOption
 		}
 	}
 	return opts
+}
+
+// validateError is a Validate refusal as an RPC error: unavailable when a
+// fact it needs could not be read, invalid_argument otherwise.
+func validateError(err error) error {
+	if errors.Is(err, authz.ErrFactUnreadable) {
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewError(connect.CodeInvalidArgument, err)
 }
 
 // mayWrite is access.write at the deployment, decided against the document
@@ -167,7 +188,7 @@ func exists(kind, name string) error {
 
 func etagOfHead(head *artifacts.AccessHead) string {
 	if head == nil {
-		return ""
+		return artifacts.AccessAbsentETag
 	}
 	return head.ETag
 }

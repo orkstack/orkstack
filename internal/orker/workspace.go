@@ -1003,6 +1003,9 @@ type taskJSONRunOrigin struct {
 	// PrincipalVerified says OrkStack verified it (AGENTS.md §7, "Principal").
 	Principal         string `json:"principal,omitzero"`
 	PrincipalVerified bool   `json:"principalVerified,omitzero"`
+	// Schedule is what a schedule's fire told the run (run.origin.schedule),
+	// rendered once when the fire was prepared.
+	Schedule *artifacts.RunContextScheduleFire `json:"schedule,omitzero"`
 }
 
 // taskJSONRunParent is the run that started a child run, and its task.

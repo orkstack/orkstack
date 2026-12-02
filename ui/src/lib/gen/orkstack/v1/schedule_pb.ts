@@ -335,8 +335,9 @@ export const ScheduleSchema: GenMessage<Schedule> = /*@__PURE__*/
  */
 export type ScheduleFire = Message<"orkstack.v1.ScheduleFire"> & {
   /**
-   * scheduled_at is the nominal fire time, jitter included. It is also the
-   * started run's origin.reference, in RFC 3339 UTC.
+   * scheduled_at is when the fire was due, jitter included: the nominal fire
+   * time plus its jitter. The started run's origin.reference and
+   * origin.schedule.nominal_time are the nominal fire time, without jitter.
    *
    * @generated from field: google.protobuf.Timestamp scheduled_at = 1;
    */

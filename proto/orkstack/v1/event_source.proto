@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package orkstack.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/activity.proto";
@@ -273,11 +274,232 @@ message EventSourceStatus {
   string message = 3;
   // warnings are reason codes that do not stop the source.
   repeated string warnings = 4;
-  // Numbers 5 to 15, and those after 16, describe running instances and
-  // their broker's facts, which arrive once sources can run.
-  reserved 5 to 15;
+  // pending to dead_letter_depth are the broker's facts, as the source
+  // image last reported them, at checked_at; -1 means the image did not
+  // say. OrkStack invents none of them.
+  int64 pending = 5;
+  int64 unacknowledged = 6;
+  int64 redelivered = 7;
+  int64 waiting_consumers = 8;
+  google.protobuf.Duration retention = 9;
+  google.protobuf.Duration lease = 10;
+  int32 max_deliveries = 11;
+  string dead_letter = 12;
+  int64 dead_letter_depth = 13;
+  // checked_at is when the image last reported the broker's facts.
+  google.protobuf.Timestamp checked_at = 14;
+  // publisher_pausable: enough rejected messages in a row pause the source.
+  bool publisher_pausable = 15;
   // delivery is the source's delivery class.
   DeliveryClass delivery = 16;
+  // instances are the source's instances, one per index.
+  repeated EventSourceInstance instances = 17;
+  // applied_revision is the service revision the instances run.
+  int64 applied_revision = 18;
+  // dropped is an at-most-once image's own count of the messages it never
+  // handed over.
+  int64 dropped = 19;
+  // failed_revision is the last service revision that was tried and did not
+  // work, if any; the one before it is still running.
+  RevisionFailure failed_revision = 20;
+  // instances_ready is how many instances are consuming.
+  int32 instances_ready = 21;
+  // waiting_revision is a service revision whose roll has not finished, if
+  // any: it waits for room, for a source host, or for its new instance to
+  // be started again. A wait, never a failure.
+  RevisionWaiting waiting_revision = 22;
+  // release is the build id of the release the source runs on; empty while
+  // it has never been started. While it is being started again, after a
+  // hand-over or after an operator ended it, this is still the release it
+  // last ran on, handover is unset, and the state is STARTING with
+  // EVENT_SOURCE_NOT_CONVERGED.
+  string release = 23;
+  // handover is set only while the source runs on a release the deployment
+  // no longer routes to, or nothing can be applied to it.
+  EventSourceHandover handover = 24;
+}
+
+// InstanceState is what one instance of a source is doing.
+enum InstanceState {
+  INSTANCE_STATE_UNSPECIFIED = 0;
+  INSTANCE_STATE_STARTING = 1;
+  INSTANCE_STATE_ACTIVE = 2;
+  INSTANCE_STATE_WAITING = 3;
+  INSTANCE_STATE_INVALID = 4;
+  INSTANCE_STATE_UNREACHABLE = 5;
+  INSTANCE_STATE_STOPPING = 6;
+}
+
+// EventSourceInstance is one instance of a source: one container on one
+// source host. Nothing it says of itself is shown until the engine has its
+// own record that this attempt confirmed.
+message EventSourceInstance {
+  int32 index = 1;
+  InstanceState state = 2;
+  // reason is a reason code when the state is not ACTIVE.
+  string reason = 3;
+  // attempt is how many times it has been started since it was last
+  // scheduled afresh.
+  int32 attempt = 4;
+  // orker_id is the Orker that runs it; empty while it waits for a source
+  // host.
+  string orker_id = 5;
+  google.protobuf.Timestamp started_at = 6;
+  // reported_at is when this attempt last reported its state; unset until
+  // it has.
+  google.protobuf.Timestamp reported_at = 7;
+  // last_failure is the reason its previous attempt ended with, if it
+  // failed.
+  string last_failure = 8;
+  // revision is the service revision it runs.
+  int64 revision = 9;
+  // restart_delay is how long a restart of it would wait now.
+  google.protobuf.Duration restart_delay = 10;
+  // next_start_at is when it is to be started again, while it waits to be.
+  google.protobuf.Timestamp next_start_at = 11;
+  // rotates_at is set only for an instance past its maximum age whose
+  // replacement waits for room: when it is stopped if nothing changes.
+  google.protobuf.Timestamp rotates_at = 12;
+  // held is why identity's answer was a wait, "" otherwise.
+  string held = 13;
+  // held_since is when that wait began; unset with held empty.
+  google.protobuf.Timestamp held_since = 14;
+}
+
+// RevisionFailure is a service revision that could not be applied.
+message RevisionFailure {
+  int64 revision = 1;
+  // reason is why: the new container's check, a failure that is not
+  // retried, or an admission refusal with its cause.
+  string reason = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+// RevisionWaiting is a service revision whose roll has not finished.
+message RevisionWaiting {
+  int64 revision = 1;
+  // reason is SOURCE_HOST_FULL, SOURCE_HOST_UNAVAILABLE, or
+  // SOURCE_RESTARTING with the new instance's last failure and next start.
+  string reason = 2;
+  string last_failure = 3;
+  google.protobuf.Timestamp next_start_at = 4;
+  // since is when it began to wait.
+  google.protobuf.Timestamp since = 5;
+}
+
+// HandoverState is why a source is still on a release the deployment no
+// longer routes to.
+enum HandoverState {
+  HANDOVER_STATE_UNSPECIFIED = 0;
+  // WAITING: it is handed over as its pool on the current release has room
+  // and its turn comes.
+  HANDOVER_STATE_WAITING = 1;
+  // HELD: it cannot be handed over as things stand; block says why.
+  HANDOVER_STATE_HELD = 2;
+  // BLOCKED: nothing can be applied to it; block says which cause.
+  HANDOVER_STATE_BLOCKED = 3;
+}
+
+// HandoverBlock is what holds or blocks a hand-over.
+enum HandoverBlock {
+  HANDOVER_BLOCK_UNSPECIFIED = 0;
+  // RAMP: a ramp stands.
+  HANDOVER_BLOCK_RAMP = 1;
+  // CANNOT_CARRY: the current release cannot read its saved record or host
+  // its image; detail says which.
+  HANDOVER_BLOCK_CANNOT_CARRY = 2;
+  // TASK_FAILING: its release keeps failing to run it.
+  HANDOVER_BLOCK_TASK_FAILING = 3;
+  // NO_ENGINE: no engine of its release is left to run it.
+  HANDOVER_BLOCK_NO_ENGINE = 4;
+}
+
+// EventSourceHandover says why a source is still on a release the
+// deployment no longer routes to, or why nothing can be applied to it. It
+// does not say whether a source is next: that needs every source of the
+// pool, of every namespace.
+message EventSourceHandover {
+  HandoverState state = 1;
+  HandoverBlock block = 2;
+  // detail is OrkStack's sentence: which record; for BLOCKED, the last
+  // failure and the name of the operator's guide. At most 1 KiB.
+  string detail = 3;
+  // since is, for TASK_FAILING only, since when it has been failing.
+  google.protobuf.Timestamp since = 4;
+  // slots_needed is, for WAITING and BLOCKED, the instances it asks for; 0
+  // for a source being deleted.
+  int32 slots_needed = 5;
+  // pool_slots_free is the instance slots free now on the current
+  // release's source hosts of its pool, all namespaces together; -1 means
+  // not known. It is what is unoccupied, not what a hand-over may spend.
+  int32 pool_slots_free = 6;
+  // carry_judged is false when the engine that answered is not of the
+  // current release: only that release's engines can say whether it can
+  // carry a source.
+  bool carry_judged = 7;
+  // on_routed_release is, for BLOCKED, that the release it runs on is one
+  // the deployment routes to. It must then not be ended by hand: roll that
+  // release back or deploy one that fixes it.
+  bool on_routed_release = 8;
+  // cannot_carry is, for BLOCKED where carry_judged, that the current
+  // release could not carry it; detail says why. It must then not be ended
+  // by hand either.
+  bool cannot_carry = 9;
+  // admission_refusal is, where the source's last roll failed for an
+  // admission refusal, its code and cause; "" otherwise.
+  string admission_refusal = 10;
+}
+
+// EventSourceHandoverRow is one source: the release it runs on, and its
+// hand-over if any.
+message EventSourceHandoverRow {
+  string namespace = 1;
+  string name = 2;
+  string id = 3;
+  string pool = 4;
+  // instances is what it asks for.
+  int32 instances = 5;
+  DeliveryClass delivery = 6;
+  // release is as EventSourceStatus.release.
+  string release = 7;
+  // handover is unset for a source on a routed release that is not blocked.
+  EventSourceHandover handover = 8;
+  // deleting: a delete has marked it; it is listed until it is gone.
+  bool deleting = 9;
+  // document_missing: a source that still runs on this release and has no
+  // document of its id, and was not deleted (EVENT_SOURCE_DOCUMENT_MISSING).
+  // Its document was removed from the store by something other than
+  // OrkStack. Set only where the engine that answered reads this source's
+  // own store and finds no document of this id at two reads. namespace,
+  // name, pool and instances are from its saved record; delivery is unset.
+  // OrkStack does nothing about it by itself.
+  bool document_missing = 10;
+  // document_not_known: a source that still runs and of which the engine
+  // that answered cannot say whether it has a document. Never set with
+  // document_missing. Nothing may be ended on such a row: ask again.
+  bool document_not_known = 11;
+}
+
+// EventSourcePoolRoom is one pool's room, as a hand-over counts it. Only an
+// unscoped request returns it, since the count needs every source of the
+// pool.
+message EventSourcePoolRoom {
+  string pool = 1;
+  // slots is the instance slots of the current release's usable source
+  // hosts; -1 when the Orker inventory could not be read.
+  int32 slots = 2;
+  // spoken_for is what those slots are spoken for, by the hand-over's own
+  // count, which includes what sources that have no document ask for.
+  int32 spoken_for = 3;
+  // waiting_needs is what the sources waiting to be handed over need.
+  int32 waiting_needs = 4;
+  // blocked_needs is what the sources blocked on releases no longer routed
+  // to need.
+  int32 blocked_needs = 5;
+  // known is false when the count could not be made; no source is handed
+  // over then, nothing may be ended by it, and spoken_for, waiting_needs
+  // and blocked_needs are -1.
+  bool known = 6;
 }
 
 // MessageMetadata is what a broker says about a message, for an evaluation.

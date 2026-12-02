@@ -1,0 +1,5 @@
+# The SPIRE agent beside deploy/spire-server-image.txt
+# (internal/testsupport/spiretest), attested by a join token. Pinned by the
+# registry's multi-arch OCI index for the tag, read from ghcr.io on 2026-12-02
+# (docker manifest inspect: four platforms). A test image only.
+ghcr.io/spiffe/spire-agent:1.16.0@sha256:ab3a8ce70435374cc5d84c81eabf0278dc046ddbc0a736d59694ba9e5975b1b6

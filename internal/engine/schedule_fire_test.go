@@ -173,11 +173,15 @@ func TestScheduleFireWorkflow_StartsChildRunWithScheduleOrigin(t *testing.T) {
 	h := newFireHarness(t)
 	h.scheduled(t, nightly)
 	var gotRec *orkstackv1.ScheduleRecord
-	var gotAt time.Time
-	h.prepare(func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
-		gotRec, gotAt = rec, at
+	var gotAt, gotFiredAt time.Time
+	var startedAt time.Time
+	h.prepare(func(_ context.Context, rec *orkstackv1.ScheduleRecord, at, firedAt time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		gotRec, gotAt, gotFiredAt = rec, at, firedAt
 		return firePreparation(t, "ork-20260924-1"), nil
 	})
+	// When the fire started is what the run is told it fired at.
+	h.env.SetStartTime(nightly.Add(17 * time.Second))
+	startedAt = nightly.Add(17 * time.Second)
 	var childID string
 	var childWf *orkstackv1.Orkflow
 	var childPlan engine.RunPlan
@@ -191,8 +195,8 @@ func TestScheduleFireWorkflow_StartsChildRunWithScheduleOrigin(t *testing.T) {
 
 	h.env.ExecuteWorkflow(engine.ScheduleFireWorkflowType, fireRecord())
 	must.OKf(t, h.env.GetWorkflowError(), "fire failed")
-	if !proto.Equal(gotRec, fireRecord()) || !gotAt.Equal(nightly) {
-		t.Fatalf("prepare got %v at %v; want the record at %v", gotRec, gotAt, nightly)
+	if !proto.Equal(gotRec, fireRecord()) || !gotAt.Equal(nightly) || !gotFiredAt.Equal(startedAt) {
+		t.Fatalf("prepare got %v at %v fired %v; want the record at %v fired %v", gotRec, gotAt, gotFiredAt, nightly, startedAt)
 	}
 	if len(h.capture.childOpts) != 1 || h.capture.childType[0] != engine.RunWorkflowType {
 		t.Fatalf("children started: %v", h.capture.childType)
@@ -234,7 +238,7 @@ func TestScheduleFireWorkflow_StartsChildRunWithScheduleOrigin(t *testing.T) {
 func TestScheduleFireWorkflow_MissingScheduledStartTimeRefuses(t *testing.T) {
 	h := newFireHarness(t)
 	calls := 0
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		calls++
 		return firePreparation(t, "ork-1"), nil
 	})
@@ -256,7 +260,7 @@ func TestScheduleFireWorkflow_RefusalSetsMemoAndFailsNonRetryably(t *testing.T) 
 	h.scheduled(t, nightly)
 	const refusal = `orkflow "reconcile" version "3" in namespace "payments" not found`
 	calls := 0
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		calls++
 		return nil, temporal.NewNonRetryableApplicationError(refusal, engine.ScheduleFireRefusedType, nil)
 	})
@@ -281,7 +285,7 @@ func TestScheduleFireWorkflow_InfrastructureErrorRetriesThenFails(t *testing.T) 
 		h := newFireHarness(t)
 		h.scheduled(t, nightly)
 		calls := 0
-		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 			calls++
 			if calls <= 3 {
 				return nil, errors.New("object store unavailable")
@@ -301,7 +305,7 @@ func TestScheduleFireWorkflow_InfrastructureErrorRetriesThenFails(t *testing.T) 
 		h := newFireHarness(t)
 		h.scheduled(t, nightly)
 		calls := 0
-		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 			calls++
 			return nil, fmt.Errorf("object store unavailable (attempt %d)", calls)
 		})
@@ -326,7 +330,7 @@ func TestScheduleFireWorkflow_CancelPropagatesToChildAndWaits(t *testing.T) {
 	h := newFireHarness(t)
 	h.env.SetDetachedChildWait(false)
 	h.scheduled(t, nightly)
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return firePreparation(t, "ork-3"), nil
 	})
 	var sawCancel, cleanedUp bool
@@ -369,7 +373,7 @@ func TestScheduleFireWorkflow_ChildOutcomeIsTheFireOutcome(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newFireHarness(t)
 			h.scheduled(t, nightly)
-			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 				return firePreparation(t, "ork-4"), nil
 			})
 			h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {
@@ -414,7 +418,7 @@ func TestScheduleFireWorkflow_ChildStartFailureIsARefusal(t *testing.T) {
 	h := newFireHarness(t)
 	h.env.SetDetachedChildWait(false)
 	h.env.RegisterWorkflow(fireBesideRun)
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return firePreparation(t, "ork-dup"), nil
 	})
 	h.child(func(ctx workflow.Context, _ string, _ *orkstackv1.Orkflow, _ *orkstackv1.Payload, _ engine.RunPlan) error {
@@ -465,7 +469,7 @@ func TestScheduleFireWorkflow_AConcurrencyRefusalCompletesTheFire(t *testing.T) 
 			h := newFireHarness(t)
 			h.scheduled(t, nightly)
 			calls := 0
-			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 				calls++
 				return nil, engine.NewFireNotStarted(tc)
 			})
@@ -501,7 +505,7 @@ func TestScheduleFireWorkflow_AnUnavailableCheckAsksAgainThenCompletes(t *testin
 		h := newFireHarness(t)
 		h.scheduled(t, nightly)
 		calls := 0
-		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 			calls++
 			if calls < 3 {
 				return nil, engine.NewFireNotStarted(unavailable)
@@ -525,7 +529,7 @@ func TestScheduleFireWorkflow_AnUnavailableCheckAsksAgainThenCompletes(t *testin
 		h.scheduled(t, nightly)
 		calls := 0
 		var first, last time.Time
-		h.prepare(func(ctx context.Context, _ *orkstackv1.ScheduleRecord, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		h.prepare(func(ctx context.Context, _ *orkstackv1.ScheduleRecord, _ time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 			calls++
 			now := activity.GetInfo(ctx).StartedTime
 			if first.IsZero() {
@@ -582,7 +586,7 @@ func TestScheduleFireWorkflow_ConcurrencyEndingsOfTheRun(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newFireHarness(t)
 			h.scheduled(t, nightly)
-			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 				return firePreparationWith(t, "ork-6", tc.strategy), nil
 			})
 			h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {
@@ -610,7 +614,7 @@ func TestScheduleFireWorkflow_ConcurrencyEndingsOfTheRun(t *testing.T) {
 	// with its own reason, though the code is a limit's.
 	h := newFireHarness(t)
 	h.scheduled(t, nightly)
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return firePreparationWith(t, "ork-9", engine.ConcurrencyStrategyQueue), nil
 	})
 	h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {
@@ -626,7 +630,7 @@ func TestScheduleFireWorkflow_ConcurrencyEndingsOfTheRun(t *testing.T) {
 
 	h = newFireHarness(t)
 	h.scheduled(t, nightly)
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return firePreparationWith(t, "ork-7", engine.ConcurrencyStrategySkip), nil
 	})
 	h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {
@@ -648,7 +652,7 @@ func TestScheduleFireWorkflow_ASealedRunALimitKeptFromStarting(t *testing.T) {
 			fc := payloadcrypt.NewFailureConverter(payloadcrypt.NewConverter(engine.DataConverter(), s.keys), true)
 			h.env.SetFailureConverter(fc)
 			h.scheduled(t, nightly)
-			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 				return firePreparationWith(t, "ork-6", engine.ConcurrencyStrategyQueue), nil
 			})
 			h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {
@@ -696,7 +700,7 @@ func TestScheduleFireWorkflow_StartsARunWithAConcurrencyLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	prep.Plan = raw
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return prep, nil
 	})
 	var got engine.RunPlan

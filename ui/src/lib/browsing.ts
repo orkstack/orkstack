@@ -31,6 +31,8 @@ export type ListPath =
 	| '/admin/webhooks'
 	| '/admin/audit'
 	| '/admin/concurrency'
+	| '/admin/event-sources'
+	| `/admin/event-sources/${string}`
 	| '/admin/pools'
 	| '/admin/activities'
 	| '/admin/releases'

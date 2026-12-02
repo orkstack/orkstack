@@ -116,6 +116,9 @@ tables (`go run ./internal/schemas/cmd/genschemas`) and checked in under
   `kind: ServiceInterface`, a service image's interface (`service.ork.yaml`
   beside its Dockerfile), which `orkctl activity interface pack` packs into
   its `org.orkstack.service.interface` label;
+- [`access.v1.json`](schemas/access.v1.json) — `kind: Access`, the
+  deployment's access document (`docs/ACCESS.md`, "The access document as
+  YAML");
 - [`orkstack.v1.json`](schemas/orkstack.v1.json) — any of them: it selects the
   kind's schema by `apiVersion` and `kind`.
 
@@ -185,8 +188,8 @@ returns.
 
 The docs site will serve the schemas at `/schemas/orkflow/v1.json`,
 `/schemas/automation/v1.json`, `/schemas/activityinterface/v1.json`,
-`/schemas/eventsource/v1.json`, `/schemas/serviceinterface/v1.json` and
-`/schemas/orkstack/v1.json`; until it does, point at the files in a checkout.
+`/schemas/eventsource/v1.json`, `/schemas/serviceinterface/v1.json`,
+`/schemas/access/v1.json` and `/schemas/orkstack/v1.json`; until it does, point at the files in a checkout.
 
 ### `namespace`
 
@@ -2009,6 +2012,7 @@ name in the running namespace; for every other task the document is unchanged.
 | Not in the key | Why |
 |---|---|
 | run id, idempotency key, attempt, pool, trace | coordinates of *this* execution |
+| `task.json`'s run context (`run.createdAt`, `run.origin`, `task.ownAttempt`, …) | a cached task's `task.json` leaves the run's values out; one templated into `with:` is in `config` |
 | `orkflow_version`, definition digest | they cover every task: editing another task must not invalidate this one's memo |
 | the Orkflow name, under `namespace` scope | that is what namespace scope means |
 | `timeout_seconds`, `cancellation_grace_period_seconds`, `retry`, `needs`, `condition`, `pool`, `cache:` itself | they decide whether, where, how long and how often a task runs, not what it computes |
@@ -2097,6 +2101,8 @@ mapping, not a template — the quotes are YAML's, not JSON. The context:
   prefer the `artifact` helper.
 - `.each.<as>`, `.each.index`, `.each.count` — one fan-out item (see
   "Fan-out").
+- `.run.…` and `.task.…` — the run's origin, times and composed lineage, and
+  the task's own attempts (see "The run and the task").
 - Helper `artifact "<taskId>/<artifactName>"` — resolves to a **local path** the
   Orker has materialized before the task runs.
 - Helper `env "<NAME>"` — reads an environment variable of the **Orker**, only
@@ -2112,8 +2118,9 @@ other task is a compile-time error. Past a join, an ancestor may be absent
 supplied fails the task `RENDER_FAILED`; every rendered value is a string.
 
 A `condition:` is evaluated by the **engine**, once, before the task starts:
-it sees `.inputs` and `.tasks.<id>.output` only, and a condition that calls a
-helper fails when evaluated.
+it sees `.inputs`, `.tasks.<id>.output` and four parts of `.run` (see "The
+run and the task"), and a condition that calls a helper fails when
+evaluated.
 
 **Condition truthiness.** A `condition:` is false exactly when its rendered
 text, trimmed and lower-cased, is one of eleven spellings: the empty string,
@@ -2126,7 +2133,79 @@ true for `"No thanks"` and false for `"no"`.
 Two more kinds of template are rendered by the **engine** rather than an
 Orker: a composed task's `with:` and an Orkflow's `outputs:`. They get **no
 helpers** (`artifact`, `env` and `sh` are Orker-side), read
-`.tasks.<id>.output` only, and name every task they read literally (rule 28).
+`.tasks.<id>.output` only, name every task they read literally (rule 28), and
+read `.run` but never `.task`.
+
+### The run and the task
+
+A template reads its run as `.run` and, in a `with:` an Orker renders, its
+own attempt as `.task`. The keys are exactly those `task.json` writes under
+`run` and `task` ([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md) §3.2),
+a closed set: a key outside it is refused when the Orkflow is created
+(rule 67).
+
+| Key | Value |
+|---|---|
+| `.run.id`, `.run.namespace` | the run's id and namespace |
+| `.run.orkflow.name`, `.version`, `.definitionDigest` | the Orkflow the run runs |
+| `.run.createdAt`, `.run.startedAt` | when the run was accepted and started (RFC 3339, UTC) |
+| `.run.deadline` | the run's deadline, for an Orkflow that declares `timeout:` |
+| `.run.origin.kind`, `.id`, `.reference`, `.description`, `.principal`, `.principalVerified` | what started the run; a child run's is `PARENT_RUN` and the parent run's id |
+| `.run.origin.schedule.…` | a schedule's fire: `nominalTime`, `nominalTimeLocal`, `firedAt`, `kind`, `timeZone`, `dataIntervalAbsent` and `dataInterval.{start, end, startUtc, endUtc, startDate, endDate}` ([ORKFLOW_SCHEDULES.md](ORKFLOW_SCHEDULES.md)) |
+| `.run.parent.runId`, `.taskId`, `.orkflow.…` | a child run's parent and the composed task that started it |
+| `.run.root.runId`, `.orkflow.…`, `.origin.…` | the run at the top of the composed chain, itself for a top-level run |
+| `.task.id`, `.task.pool`, `.task.attempt` | the task, its pool and the attempt's ordinal |
+| `.task.ownAttempt`, `.task.maxAttempts` | the task's own attempt, interruptions excluded, and the attempts its `retry:` declares; the last attempt is `{{ eq .task.ownAttempt .task.maxAttempts }}` |
+| `.task.scheduledAt`, `.task.attemptStartedAt` | when the task became ready and when this attempt started |
+
+A key that does not apply to the run — `.run.parent` of a top-level run,
+`.run.origin.schedule` of a run no schedule started, `.run.deadline` without
+`timeout:` — is present and empty, so guard it:
+`{{ with .run.origin.schedule.dataInterval }}{{ .startDate }}{{ end }}`.
+Printing an empty key fails the render (`RENDER_FAILED` in a `with:`); in a
+`condition:` it reads as false, which is also how `orkctl run plan`, which
+has no run, evaluates a condition on `.run`. Inside an Orkflow
+another namespace shared, `.run.root.origin` holds no `principal`,
+`principalVerified` or `reference`.
+
+Where each part is read:
+
+| Template | Reads |
+|---|---|
+| a task's `with:` (the Orker) | all of `.run` and `.task` |
+| `condition:` (the engine) | only `.run.origin.kind`, `.run.origin.schedule.…`, `.run.createdAt` and `.run.startedAt` |
+| a composed task's `with:`, `outputs:` (the engine) | `.run`, never `.task` |
+
+A condition never reads what a caller chose, the run's ids or its lineage, so
+whoever starts a run — a trigger's caller included — cannot steer which of its
+tasks run. A composed task's `with:` may still pass such text to its child as
+an input, which the child's conditions read as any input: that is the
+author's choice, as passing on any input is. A run that reads `.run` in a
+template the engine renders is
+refused at submit while an engine process of an older release could decide it
+(`run-template-roots`, [DEPLOY.md](DEPLOY.md) §5).
+
+Creating the Orkflow warns, and never refuses, when:
+
+- a cached task's `with:` reads a value of one run or one attempt
+  (`.run.id`, `.run.createdAt`, `.run.startedAt`, `.run.deadline`,
+  `.run.origin.id` or `.reference`, `firedAt`, `nominalTime`, a parent's or
+  root's run id, `.task.attempt`, `.ownAttempt`, `.scheduledAt`,
+  `.attemptStartedAt`, or a whole map holding one): its key differs on
+  every run and it never hits;
+- in an Orkflow that reads its schedule fire anywhere, a cached task's
+  `with:` does not template `.run.origin.schedule.dataInterval`: a scheduled
+  run's hit would reuse another interval's result;
+- a task's `with:` prints a `reference`, `description` or `principal` without
+  `sh`: it is text whoever started the run chose (`{{ .run.origin.reference |
+  sh }}`).
+
+`task.json` carries the same values. A cached task's `task.json` leaves the
+run's values out, so a hit can never hand it another run's; a value it needs
+is templated into its `with:`, which puts it in the key. A cached task whose
+`with:` reads `.run` or `.task` reads the run's context before its memo
+lookup, so a context that cannot be read refuses it even where the memo
+would hit.
 
 Computing — formatting, arithmetic, a decision — is a task's job, never a
 template's: see `docs/ORKFLOW_PATTERNS.md`, "The rule: the platform moves data,
@@ -2533,8 +2612,8 @@ with the deployment and the namespace in hand.
    fits one Orker is Orker policy, checked at dispatch against that Orker's
    `orker.resources.max_gpu` (`RESOURCE_REQUEST_REFUSED`).
 7. A task `pool`, when present, is slug-formatted.
-8. Templates parse and only reference declared inputs and upstream tasks, and
-   `.each` under rule 25.
+8. Templates parse and only reference declared inputs and upstream tasks,
+   `.each` under rule 25, and `.run` and `.task` under rule 67.
 9. Every `pin:` names a key of `pins:`; each pin name is slug-formatted.
 10. Every task of one pin names the same pool, treating an absent pool and
     `main` as equal.
@@ -2602,8 +2681,9 @@ with the deployment and the namespace in hand.
     `run_as_orker_user`, `each`, `await`, `cache` — is refused by name.
 28. Engine-rendered templates — a composed task's `with:` and every
     `outputs:` value — stay values: the `artifact`, `env` and `sh` helpers
-    are refused, `.tasks.<id>` is followed only by `output`, `.each` is
-    refused, and a `.tasks` index names its task with a string literal.
+    are refused, `.tasks.<id>` is followed only by `output`, `.each` and
+    `.task` are refused, and a `.tasks` index names its task with a string
+    literal.
 29. `outputs:` is a flat map: each name matches `^[a-z][a-z0-9_]*$` and is at
     most 128 bytes; each value is a template under rule 28 that may read
     declared inputs and the output of any task but a fan-out.
@@ -2816,6 +2896,11 @@ with the deployment and the namespace in hand.
     and 27), a fan-out, a pin's member or a failure handler. Its `on_limit` is
     `queue`, it takes no `max_queued`, and its key as written is not the run's
     own.
+67. A template reads `.run` and `.task` only through their keys ("The run and
+    the task"), each named in the field spelling or as a string literal of an
+    `index`: a key outside the set, or a key below a value, is refused. A
+    `condition:` reads only `.run.origin.kind`, `.run.origin.schedule.…`,
+    `.run.createdAt` and `.run.startedAt`, and never `.task`.
 
 Decoding is strict: a key the schema above does not define is refused, never
 ignored, so a misspelled or unsupported key cannot surface later as a run that

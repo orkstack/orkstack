@@ -49,6 +49,9 @@ func newEventSourceCommand(g *globalFlags) *cobra.Command {
 		newEventSourceUpdateCommand(g),
 		newEventSourcePauseCommand(g),
 		newEventSourceResumeCommand(g),
+		newEventSourceRestartCommand(g),
+		newEventSourceReceiptsCommand(g),
+		newEventSourceLogsCommand(g),
 		newEventSourceDeleteCommand(g),
 		newEventSourceEvaluateCommand(g),
 		newEventSourceImagesCommand(g),
@@ -174,6 +177,7 @@ func (g *globalFlags) sourceFromFile(cmd *cobra.Command, path, name string) (*or
 func newEventSourceCreateCommand(g *globalFlags) *cobra.Command {
 	var flags sourceFlags
 	var consent string
+	var noWait bool
 	cmd := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create an event source",
@@ -210,18 +214,22 @@ func newEventSourceCreateCommand(g *globalFlags) *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), resp.Msg)
 			}
 			renderSourceSaved(cmd.OutOrStdout(), "Created", resp.Msg.GetEventSource(), resp.Msg.GetSaveWarnings())
+			if !noWait {
+				return waitApplied(cmd, g, resp.Msg.GetEventSource())
+			}
 			return nil
 		},
 	}
 	flags.register(cmd, true)
 	addConsentFlag(cmd, &consent, false)
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, noWaitHelp)
 	return cmd
 }
 
 func newEventSourceUpdateCommand(g *globalFlags) *cobra.Command {
 	var flags sourceFlags
 	var consent string
-	var rebind bool
+	var rebind, inPlace, yes, noWait bool
 	cmd := &cobra.Command{
 		Use:   "update <name>",
 		Short: "Change an event source",
@@ -267,7 +275,12 @@ func newEventSourceUpdateCommand(g *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := g.eventSourceClient().UpdateEventSource(ctx, connect.NewRequest(&orkstackv1.UpdateEventSourceRequest{EventSource: src, Consent: consent, Rebind: rebind}))
+			if inPlace {
+				if err := confirmInPlace(cmd, g, "update", stored, yes); err != nil {
+					return err
+				}
+			}
+			resp, err := g.eventSourceClient().UpdateEventSource(ctx, connect.NewRequest(&orkstackv1.UpdateEventSourceRequest{EventSource: src, Consent: consent, Rebind: rebind, InPlace: inPlace}))
 			if err != nil {
 				return rpcError("update event source", err)
 			}
@@ -275,12 +288,85 @@ func newEventSourceUpdateCommand(g *globalFlags) *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), resp.Msg)
 			}
 			renderSourceSaved(cmd.OutOrStdout(), "Updated", resp.Msg.GetEventSource(), resp.Msg.GetSaveWarnings())
+			if !noWait && resp.Msg.GetEventSource().GetServiceRevision() > stored.GetServiceRevision() {
+				return waitApplied(cmd, g, resp.Msg.GetEventSource())
+			}
 			return nil
 		},
 	}
 	flags.register(cmd, false)
 	addConsentFlag(cmd, &consent, true)
 	cmd.Flags().BoolVar(&rebind, "rebind", false, "make yourself the source's binder")
+	cmd.Flags().BoolVar(&inPlace, "in-place", false, inPlaceHelp)
+	addYesFlag(cmd, &yes)
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, noWaitHelp)
+	return cmd
+}
+
+// noWaitHelp is create's and update's --no-wait.
+const noWaitHelp = "return once the source is written, without waiting up to 90s for its revision to be applied"
+
+// inPlaceHelp is --in-place's help on every command that takes it.
+const inPlaceHelp = "on a pool with no room for one more instance, stop each instance before its replacement starts"
+
+// confirmInPlace says what an in-place change stops, for the source's
+// delivery class, and that the slot it frees is not reserved, and asks.
+func confirmInPlace(cmd *cobra.Command, g *globalFlags, verb string, src *orkstackv1.EventSource, yes bool) error {
+	loss := "messages wait at the broker meanwhile"
+	if src.GetDelivery() == orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_MOST_ONCE {
+		loss = "it is at-most-once: messages published meanwhile are lost"
+	}
+	return confirmDestructive(cmd, g, verb+" event source "+strconv.Quote(src.GetName())+" in place", fmt.Sprintf(
+		"Each instance of event source %s/%s will be stopped before its replacement starts; %s.\n"+
+			"The slot it frees is not reserved: if another instance of the pool takes it first, the source runs nothing until a slot is free.",
+		src.GetNamespace(), src.GetName(), loss), yes)
+}
+
+func newEventSourceRestartCommand(g *globalFlags) *cobra.Command {
+	var inPlace, refresh, yes bool
+	cmd := &cobra.Command{
+		Use:   "restart <name>",
+		Short: "Replace an event source's instances, one at a time",
+		Long: "restart replaces a source's instances without changing the source: each new\n" +
+			"instance starts beside the one it replaces, which stops once the new one is\n" +
+			"ready. On a pool with no room for one more it waits for room; --in-place\n" +
+			"stops each instance first instead.\n\n" +
+			"--refresh-image resolves a registry reference in uses to its digest again;\n" +
+			"without it the digest the source was written with stays.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, cancel := g.unaryContext(cmd)
+			defer cancel()
+			client := g.eventSourceClient()
+			if inPlace {
+				got, err := client.GetEventSource(ctx, connect.NewRequest(&orkstackv1.GetEventSourceRequest{Namespace: g.namespace, Name: args[0]}))
+				if err != nil {
+					return rpcError("read event source", err)
+				}
+				if err := confirmInPlace(cmd, g, "restart", got.Msg.GetEventSource(), yes); err != nil {
+					return err
+				}
+			}
+			resp, err := client.RestartEventSource(ctx, connect.NewRequest(&orkstackv1.RestartEventSourceRequest{Namespace: g.namespace, Name: args[0],
+				InPlace: inPlace, RefreshImage: refresh}))
+			if err != nil {
+				return rpcError("restart event source", err)
+			}
+			if g.json {
+				return writeJSON(cmd.OutOrStdout(), resp.Msg)
+			}
+			src := resp.Msg.GetEventSource()
+			fmt.Fprintf(cmd.OutOrStdout(), "Restarted event source %s/%s (%s), revision %d: its instances are replaced one at a time.\n",
+				src.GetNamespace(), src.GetName(), src.GetId(), src.GetServiceRevision())
+			for _, w := range resp.Msg.GetWarnings() {
+				fmt.Fprintf(cmd.OutOrStdout(), "warning: %s\n", terminalSafe(w))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&inPlace, "in-place", false, inPlaceHelp)
+	cmd.Flags().BoolVar(&refresh, "refresh-image", false, "resolve a registry reference in uses to its digest again")
+	addYesFlag(cmd, &yes)
 	return cmd
 }
 
@@ -290,7 +376,6 @@ func renderSourceSaved(out io.Writer, verb string, src *orkstackv1.EventSource, 
 	for _, w := range warnings {
 		fmt.Fprintf(out, "warning: %s\n", terminalSafe(w))
 	}
-	fmt.Fprintln(out, "No source consumes anything in this release: it is stored, and can be evaluated with orkctl event-source evaluate.")
 }
 
 func newEventSourceListCommand(g *globalFlags) *cobra.Command {
@@ -388,7 +473,7 @@ func renderSource(out io.Writer, src *orkstackv1.EventSource, st *orkstackv1.Eve
 	if e.GetDelivery() == orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_MOST_ONCE {
 		fmt.Fprintln(out, "At-most-once: a message this source does not accept is lost.")
 	}
-	return nil
+	return renderSourceStatus(out, st)
 }
 
 func verifiedNote(verified bool) string {
@@ -463,6 +548,7 @@ func newEventSourceResumeCommand(g *globalFlags) *cobra.Command {
 
 func newEventSourceDeleteCommand(g *globalFlags) *cobra.Command {
 	var id string
+	var noWait bool
 	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete an event source",
@@ -491,15 +577,63 @@ func newEventSourceDeleteCommand(g *globalFlags) *cobra.Command {
 			if err := deleteEventSourceByID(ctx, client, target); err != nil {
 				return err
 			}
+			if !noWait {
+				if err := waitSourceGone(cmd.Context(), client, target); err != nil {
+					return err
+				}
+			}
 			if g.json {
 				return writeJSON(cmd.OutOrStdout(), &orkstackv1.DeleteEventSourceResponse{})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Deleted event source %s/%s (%s).\n", target.Namespace, target.Name, target.ID)
+			if noWait {
+				fmt.Fprintf(cmd.OutOrStdout(), "Event source %s/%s (%s) is being deleted; its name is free once its instances have ended and what it kept is removed.\n",
+					target.Namespace, target.Name, target.ID)
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Deleted event source %s/%s (%s): it is gone.\n", target.Namespace, target.Name, target.ID)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "delete the source of this id without reading it first")
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return once the delete is written, without waiting for the source to be gone")
 	return cmd
+}
+
+// deleteWaitEvery is how often a delete reads whether its source is gone,
+// and deleteWaitBound how long it waits.
+var (
+	deleteWaitEvery = time.Second
+	deleteWaitBound = 5 * time.Minute
+)
+
+// waitSourceGone waits until the name holds no source of the id deleted:
+// none, or another source's. A source that is not gone by the bound is
+// reported with why, as its status says.
+func waitSourceGone(ctx context.Context, client orkstackv1connect.EventSourceServiceClient, d sourceDelete) error {
+	deadline := time.Now().Add(deleteWaitBound)
+	why := ""
+	for {
+		got, err := client.GetEventSource(ctx, connect.NewRequest(&orkstackv1.GetEventSourceRequest{Namespace: d.Namespace, Name: d.Name}))
+		switch {
+		case connect.CodeOf(err) == connect.CodeNotFound:
+			return nil
+		case err == nil && got.Msg.GetEventSource().GetId() != d.ID:
+			return nil
+		case err == nil:
+			why = got.Msg.GetStatus().GetMessage()
+		}
+		if time.Now().After(deadline) {
+			if why == "" && err != nil {
+				why = stepError(err)
+			}
+			return fmt.Errorf("event source %s/%s (%s) is being deleted and is not gone yet: %s", d.Namespace, d.Name, d.ID, terminalSafe(why))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(deleteWaitEvery):
+		}
+	}
 }
 
 // sourceDelete is the source a delete means: its id, and what a report of

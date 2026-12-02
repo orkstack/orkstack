@@ -108,7 +108,7 @@ func TestScheduleFire_PassesExactlyFourArguments(t *testing.T) {
 		&fireWorkerInterceptor{capture: h.capture}, &childStartArgsInterceptor{capture: capture},
 	}}))
 	h.scheduled(t, nightly)
-	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		return firePreparation(t, "ork-20260924-1"), nil
 	})
 	h.child(func(workflow.Context, string, *orkstackv1.Orkflow, *orkstackv1.Payload, engine.RunPlan) error {

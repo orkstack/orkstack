@@ -1,6 +1,6 @@
 // Package schemas generates the JSON Schemas of OrkStack's authored
 // documents (docs/schemas/): orkflow.v1.json, automation.v1.json,
-// activityinterface.v1.json, eventsource.v1.json, serviceinterface.v1.json, and the dispatcher orkstack.v1.json, which
+// activityinterface.v1.json, eventsource.v1.json, serviceinterface.v1.json, access.v1.json, and the dispatcher orkstack.v1.json, which
 // selects one by kind. They are generated,
 // never hand-written: `go run ./internal/schemas/cmd/genschemas` writes them,
 // and TestSchemas_AreGenerated refuses a stale one.
@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/accessdoc"
 	"github.com/orkstack/orkstack/internal/automation"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/stablejson"
@@ -41,6 +42,7 @@ const (
 	ActivityInterfaceFile = "activityinterface.v1.json"
 	EventSourceFile       = "eventsource.v1.json"
 	ServiceInterfaceFile  = "serviceinterface.v1.json"
+	AccessFile            = "access.v1.json"
 	DispatcherFile        = "orkstack.v1.json"
 )
 
@@ -180,7 +182,7 @@ func packAll(decl *dsl.ActivityDeclaration) ([]string, error) {
 	return []string{iface, icon, docs}, nil
 }
 
-// Trees are the three schemas as JSON trees, keyed by file name.
+// Trees are the schemas as JSON trees, keyed by file name.
 func Trees(repoRoot string) (map[string]map[string]any, error) {
 	firstParty, err := FirstPartyInterfaces(repoRoot)
 	if err != nil {
@@ -206,13 +208,18 @@ func Trees(repoRoot string) (map[string]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	access, err := accessdoc.Schema()
+	if err != nil {
+		return nil, err
+	}
 	return map[string]map[string]any{
 		OrkflowFile:           orkflow,
 		AutomationFile:        auto,
 		ActivityInterfaceFile: iface,
 		EventSourceFile:       source,
 		ServiceInterfaceFile:  service,
-		DispatcherFile:        dispatcher(orkflow, auto, iface, source, service),
+		AccessFile:            access,
+		DispatcherFile:        dispatcher(orkflow, auto, iface, source, service, access),
 	}, nil
 }
 
@@ -231,10 +238,10 @@ func body(schema map[string]any) map[string]any {
 
 // dispatcher holds every kind's definitions in one flat table and selects
 // the kind's root by kind, so one *.ork.yaml editor mapping serves them all.
-func dispatcher(orkflow, auto, iface, source, service map[string]any) map[string]any {
+func dispatcher(orkflow, auto, iface, source, service, access map[string]any) map[string]any {
 	definitions := map[string]any{"orkflow": body(orkflow), "automation": body(auto), "activityinterface": body(iface),
-		"eventsource": body(source), "serviceinterface": body(service)}
-	for _, schema := range []map[string]any{orkflow, auto, iface, source, service} {
+		"eventsource": body(source), "serviceinterface": body(service), "access": body(access)}
+	for _, schema := range []map[string]any{orkflow, auto, iface, source, service, access} {
 		for name, def := range schema["definitions"].(map[string]any) {
 			definitions[name] = def
 		}
@@ -251,17 +258,17 @@ func dispatcher(orkflow, auto, iface, source, service map[string]any) map[string
 		"title":    "OrkStack authored document (" + dsl.APIVersion + ")",
 		"description": "An Orkflow (kind: Orkflow, docs/DSL.md), an automation document (kind: Automation, docs/AUTOMATION.md), " +
 			"an activity interface (kind: ActivityInterface, docs/ACTIVITY_IMAGES.md), an event source " +
-			"(kind: EventSource, docs/EVENT_SOURCES.md) or a service interface (kind: ServiceInterface, " +
-			"docs/ORKER_SERVICE_CONTRACT.md); apiVersion and kind select the schema.",
+			"(kind: EventSource, docs/EVENT_SOURCES.md), a service interface (kind: ServiceInterface, " +
+			"docs/ORKER_SERVICE_CONTRACT.md) or an access document (kind: Access, docs/ACCESS.md); apiVersion and kind select the schema.",
 		"type":     "object",
 		"required": []any{"apiVersion", "kind"},
 		"properties": map[string]any{
 			"apiVersion": map[string]any{"const": dsl.APIVersion},
-			"kind":       map[string]any{"enum": []any{dsl.KindActivityInterface, dsl.KindAutomation, dsl.KindEventSource, dsl.KindOrkflow, dsl.KindServiceInterface}},
+			"kind":       map[string]any{"enum": []any{dsl.KindAccess, dsl.KindActivityInterface, dsl.KindAutomation, dsl.KindEventSource, dsl.KindOrkflow, dsl.KindServiceInterface}},
 		},
 		"allOf": []any{selects(dsl.KindOrkflow, "orkflow"), selects(dsl.KindAutomation, "automation"),
 			selects(dsl.KindActivityInterface, "activityinterface"), selects(dsl.KindEventSource, "eventsource"),
-			selects(dsl.KindServiceInterface, "serviceinterface")},
+			selects(dsl.KindServiceInterface, "serviceinterface"), selects(dsl.KindAccess, "access")},
 		"definitions": definitions,
 	}
 }

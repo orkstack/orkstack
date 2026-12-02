@@ -108,6 +108,7 @@ func newReleaseStatusCommand(g *globalFlags) *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), resp.Msg)
 			}
 			renderReleases(cmd.OutOrStdout(), resp.Msg, releaseClock.Now())
+			renderReleaseSources(cmd, g, cmd.OutOrStdout(), resp.Msg)
 			return nil
 		},
 	}
@@ -243,6 +244,15 @@ func releaseRuns(r *orkstackv1.Release) string {
 	}
 	if identity := r.GetOpenIdentityRuns(); identity > 0 && r.GetIdentityRunsUnavailableReason() == "" {
 		notes = append(notes, fmt.Sprintf("%d %s task identity", identity, pluralFor(identity, "uses", "use")))
+	}
+	if n := r.GetEventSources(); n < 0 {
+		notes = append(notes, "event sources not counted")
+	} else if n > 0 {
+		instances := "instances not counted"
+		if i := r.GetEventSourceInstances(); i >= 0 {
+			instances = orkerPlural(int(i), "instance", "instances")
+		}
+		notes = append(notes, fmt.Sprintf("%s, %s", orkerPlural(int(n), "event source", "event sources"), instances))
 	}
 	if len(notes) > 0 {
 		return fmt.Sprintf("%d (%s)", r.GetRunsInFlight(), strings.Join(notes, ", "))
@@ -564,6 +574,10 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 			// so it asks nothing.
 			if target.GetRole() != orkstackv1.ReleaseRole_RELEASE_ROLE_CURRENT {
 				action, prompt := releaseConfirmation(read, build, rollback)
+				if sourcesElsewhere(read, build) {
+					rows, scoped, rowsErr := handoverRows(cmd, g, "")
+					prompt += "\n" + sourcePreview(read, rows, build, rowsErr == nil) + scopedNote(g, scoped)
+				}
 				if err := confirmDestructive(cmd, g, action, prompt, yes); err != nil {
 					return err
 				}
@@ -660,6 +674,7 @@ func runsFinishPhrase(r *orkstackv1.Release, build string) string {
 
 func newReleaseRampCommand(g *globalFlags) *cobra.Command {
 	var percent int
+	var yes bool
 	cmd := &cobra.Command{
 		Use:   "ramp <build-id> --percent N",
 		Short: "Send a share of new runs to a release that is not current",
@@ -676,6 +691,17 @@ func newReleaseRampCommand(g *globalFlags) *cobra.Command {
 			read, err := g.readReleases(cmd)
 			if err != nil {
 				return rpcError("release ramp", err)
+			}
+			if percent > 0 {
+				if why := rampPreview(read, build, int32(percent), nil, false); why != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), why)
+				}
+			} else if r := findRelease(read, build); r.GetEventSources() != 0 {
+				rows, scoped, rowsErr := handoverRows(cmd, g, build)
+				preview := rampPreview(read, build, 0, rows, rowsErr == nil) + scopedNote(g, scoped)
+				if err := confirmDestructive(cmd, g, "stop the ramp of release "+build, preview, yes); err != nil {
+					return err
+				}
 			}
 			// Its own request, its own bound: see promote.
 			ctx, cancel := g.unaryContext(cmd)
@@ -694,6 +720,7 @@ func newReleaseRampCommand(g *globalFlags) *cobra.Command {
 	}
 	cmd.Flags().IntVar(&percent, "percent", 0, "share of new runs, 1–100; 0 stops the ramp (required)")
 	_ = cmd.MarkFlagRequired("percent")
+	addYesFlag(cmd, &yes)
 	return cmd
 }
 
@@ -995,6 +1022,11 @@ func (w *releaseWaiter) timedOut(now time.Time) error {
 	}
 	if more := int(r.GetRunsInFlight()) - len(r.GetRuns()); more > 0 {
 		w.say("  and %d more\n", more)
+	}
+	if r.GetEventSources() != 0 && !w.g.json {
+		// The sources still on it, and why: each is handed over by the
+		// engines as the current release has room.
+		renderReleaseSources(w.cmd, w.g, w.out, &orkstackv1.ListReleasesResponse{Releases: []*orkstackv1.Release{r}})
 	}
 	hosts := map[string]bool{}
 	for _, row := range r.GetOrkers() {

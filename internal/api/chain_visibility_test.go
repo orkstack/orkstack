@@ -179,3 +179,5 @@ func TestAdmission_PassesMaxRunningAsTheCeiling(t *testing.T) {
 		t.Fatalf("RunningCount ceilings = %v, want [7]: the namespace's max_running", f.reader.runningCeilings)
 	}
 }
+
+func (*chainReleases) ReleaseEventSources(context.Context, string) (int64, error) { return 0, nil }

@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/api/serviceerror"
 	workflowpb "go.temporal.io/api/workflow/v1"
 	"go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
 
 	"github.com/orkstack/orkstack/internal/held"
 )
@@ -22,10 +23,18 @@ import (
 type describeAnswer struct {
 	resp *workflowservice.DescribeWorkflowExecutionResponse
 	err  error
+	// bare is a description that carries no answer of the cluster's.
+	bare bool
 }
 
-func (d describeAnswer) DescribeWorkflowExecution(context.Context, string, string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
-	return d.resp, d.err
+func (d describeAnswer) DescribeWorkflow(context.Context, string, string) (*client.WorkflowExecutionDescription, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
+	if d.bare {
+		return &client.WorkflowExecutionDescription{}, nil
+	}
+	return &client.WorkflowExecutionDescription{RawResponse: d.resp}, nil
 }
 
 func jsonPayload(body string) *commonpb.Payload {
@@ -106,6 +115,11 @@ func TestSourceReads_AMemoThatIsNotThereOrNotReadable(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), field) {
 			t.Errorf("a %s that does not decode: %v", field, err)
 		}
+	}
+	// A description that carries no answer is no answer, never a workflow
+	// that is not open.
+	if _, err := (SourceReads{Client: describeAnswer{bare: true}}).Describe(context.Background(), "evs-0123456789abcdef"); err == nil {
+		t.Error("a description with nothing in it was read as an answer")
 	}
 	for _, failure := range []error{serviceerror.NewUnavailable("later"), context.DeadlineExceeded} {
 		if _, err := (SourceReads{Client: describeAnswer{err: failure}}).Describe(context.Background(), "evs-0123456789abcdef"); !errors.Is(err, failure) {

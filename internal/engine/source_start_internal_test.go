@@ -65,7 +65,15 @@ func (c *sourceCluster) call(kind string) error {
 	return c.fail[key]
 }
 
-func (c *sourceCluster) DescribeWorkflowExecution(_ context.Context, id, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+func (c *sourceCluster) DescribeWorkflow(ctx context.Context, id, run string) (*client.WorkflowExecutionDescription, error) {
+	resp, err := c.describe(ctx, id, run)
+	if err != nil {
+		return nil, err
+	}
+	return &client.WorkflowExecutionDescription{RawResponse: resp}, nil
+}
+
+func (c *sourceCluster) describe(_ context.Context, id, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.call("describe"); err != nil {

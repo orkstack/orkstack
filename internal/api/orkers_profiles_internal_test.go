@@ -101,3 +101,17 @@ func TestOrkerRow_DropsUnknownProfileFields(t *testing.T) {
 		t.Fatal("the inventory carries a field this engine never classified")
 	}
 }
+
+// An Orker's row carries what it says of the services it hosts: a drain waits
+// for its instances, and the fleet's readers see whether it is fit and why not.
+func TestOrkerRow_CarriesTheServiceHost(t *testing.T) {
+	host := &orkstackv1.ServiceHost{ContractVersions: []int32{1}, Fit: false, Unfit: []string{"its reach probe has not run"},
+		MaxInstances: 4, Instances: 2}
+	row := orkerRow(engine.OrkerPresence{Identity: "o1"}, &orkstackv1.DescribeOrkerResult{OrkerId: "o1", ServiceHost: host}, nil)
+	if !proto.Equal(row.GetServiceHost(), host) {
+		t.Fatalf("the row carries %v; want %v", row.GetServiceHost(), host)
+	}
+	if row := orkerRow(engine.OrkerPresence{Identity: "o1"}, &orkstackv1.DescribeOrkerResult{OrkerId: "o1"}, nil); row.GetServiceHost() != nil {
+		t.Fatalf("an Orker that says nothing of services has a service host in its row: %v", row.GetServiceHost())
+	}
+}

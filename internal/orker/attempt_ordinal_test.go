@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -655,6 +656,31 @@ func TestDescribeOrker_ReportsSecretMaskingSupported(t *testing.T) {
 		}
 		if result.GetMasksSecrets() == unmasked {
 			t.Errorf("LogUnmasked=%v: masks_secrets = %v", unmasked, result.GetMasksSecrets())
+		}
+	}
+}
+
+// TestDescribeOrker_ReportsTheNamespacesItServes: an Orker names the namespaces
+// it serves, sorted and once each, and none when it serves every namespace.
+func TestDescribeOrker_ReportsTheNamespacesItServes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		list []string
+		want []string
+	}{
+		"every namespace": {nil, nil},
+		"a list":          {[]string{"payments", "billing", "payments"}, []string{"billing", "payments"}},
+	} {
+		served, err := artifacts.ParseNamespaces(tc.list)
+		must.OK(t, err)
+		store, err := artifacts.NewLocalStore(t.TempDir())
+		must.OK(t, err)
+		t.Cleanup(func() { _ = store.Close() })
+		activities := NewActivitiesWithOptions(store, Options{Runtime: &reapRecorder{}, WorkRoot: t.TempDir(),
+			Namespaces: served, CommitRoot: "file://" + t.TempDir()})
+		result, err := activities.DescribeOrker(context.Background())
+		must.OKf(t, err, "DescribeOrker")
+		if got := result.GetNamespaces(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: namespaces = %q, want %q", name, got, tc.want)
 		}
 	}
 }

@@ -276,6 +276,32 @@ var auditedProcedures = map[string]auditExtractor{
 		}
 		return entry
 	},
+	// The mode record's Orker attestation is raised and lowered only by these
+	// commands (E63b): a raise that changes a recorded pool's subjects is a
+	// replacement, named as one.
+	orkstackv1connect.AccessServiceRaiseOrkerAttestationProcedure: func(req, resp proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.RaiseOrkerAttestationRequest)
+		entry := auditEntry{Action: "auth.orker_attestation.raised"}
+		if len(in.GetReplacePools()) > 0 {
+			entry.Action, entry.Detail = "auth.orker_attestation.replaced", "pools="+strings.Join(in.GetReplacePools(), ",")
+		}
+		if out, ok := resp.(*orkstackv1.RaiseOrkerAttestationResponse); ok && out != nil {
+			entry.Target = out.GetRung()
+			entry.Detail = strings.TrimSpace("from=" + out.GetPreviousRung() + " " + entry.Detail)
+		}
+		return entry
+	},
+	orkstackv1connect.AccessServiceLowerOrkerAttestationProcedure: func(req, resp proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.LowerOrkerAttestationRequest)
+		entry := auditEntry{Action: "auth.orker_attestation.lowered", Target: in.GetRung()}
+		if len(in.GetDropPools()) > 0 {
+			entry.Detail = "drop_pools=" + strings.Join(in.GetDropPools(), ",")
+		}
+		if out, ok := resp.(*orkstackv1.LowerOrkerAttestationResponse); ok && out != nil {
+			entry.Detail = strings.TrimSpace("from=" + out.GetPreviousRung() + " " + entry.Detail)
+		}
+		return entry
+	},
 	// A reset's record is of the call that started it, or was refused one: a
 	// dry run changes nothing, and a poll, which says no consequence, finds
 	// what it did. What the
@@ -615,6 +641,10 @@ var auditedProcedures = map[string]auditExtractor{
 	orkstackv1connect.EventSourceServiceResumeEventSourceProcedure: func(req, _ proto.Message) auditEntry {
 		in, _ := req.(*orkstackv1.ResumeEventSourceRequest)
 		return eventSourceAudit("eventsource.resume", in.GetNamespace(), in.GetName())
+	},
+	orkstackv1connect.EventSourceServiceRestartEventSourceProcedure: func(req, _ proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.RestartEventSourceRequest)
+		return eventSourceAudit("eventsource.restart", in.GetNamespace(), in.GetName())
 	},
 	orkstackv1connect.TriggerServiceCreateTriggerProcedure: func(req, resp proto.Message) auditEntry {
 		in, _ := req.(*orkstackv1.CreateTriggerRequest)

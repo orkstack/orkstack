@@ -177,6 +177,11 @@ func (s *runState) recordOutputs(ctx workflow.Context, returned []*orkstackv1.Na
 	}
 	req := RecordOutputsRequest{Namespace: artifacts.ResolveNamespace(s.wf.GetNamespace()), RunID: s.runID, AdmissionSHA256: s.plan.Identity.AdmissionSHA256,
 		RootScope: s.rootScope(), Input: input, MaxBytes: s.plan.Limits.Proto().GetValuesMaxBytes(), Spacings: s.plan.Identity.RecordBudget.Spacings()}
+	if dsl.ReadsRunRoot(s.wf.GetOutputs()) {
+		if req.Run, err = s.runTemplateJSON(); err != nil {
+			return nil, s.outputsFailure(OutputsRenderFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, err.Error()), nil
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(names)) {
 		if ref := s.results[id].GetValuesRef(); ref.GetSha256() != "" && s.taskRuns[id].GetStatus() == orkstackv1.Status_STATUS_SUCCEEDED {
 			req.Offered = append(req.Offered, ComposeUpstream{TaskID: id, URI: ref.GetUri(), SHA256: ref.GetSha256()})

@@ -368,7 +368,7 @@ func TestIntegration_ASealedSchedulesFires(t *testing.T) {
 	queue := s.runQueue + "-fires"
 	w := worker.New(s.temporal, queue, worker.Options{DisableRegistrationAliasing: true, LocalActivityWorkerOnly: true})
 	engine.RegisterWorkflows(w)
-	w.RegisterActivityWithOptions(func(_ context.Context, rec *orkstackv1.ScheduleRecord, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+	w.RegisterActivityWithOptions(func(_ context.Context, rec *orkstackv1.ScheduleRecord, _ time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		records = append(records, rec)

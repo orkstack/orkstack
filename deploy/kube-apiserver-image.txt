@@ -1,0 +1,9 @@
+# The Kubernetes API server the tests of attested Orker credentials (E63) and
+# of Vault's kubernetes secrets engine run (internal/testsupport/kubeapitest),
+# beside the etcd deploy/etcd-image.txt pins. Pinned by the registry's
+# multi-arch manifest list for the tag, read from registry.k8s.io on
+# 2026-12-02 (docker manifest inspect: four platforms). It issues the real
+# pod-bound service-account tokens those tests verify; no kubelet runs. A
+# test image only: no release ships or runs it. A bump is a pull request that
+# proves it with the kubeapitest smoke test and the suites that use it.
+registry.k8s.io/kube-apiserver:v1.37.3@sha256:1a00343a748fe98faed757d719c4836465dfc63c96a6d3d07f2fc20397971773

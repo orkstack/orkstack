@@ -1674,6 +1674,255 @@ func (x *LowerAuthModeResponse) GetMode() string {
 	return ""
 }
 
+// RaiseOrkerAttestationRequest raises the record to this replica's Orker
+// attestation.
+type RaiseOrkerAttestationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// record_etag is the AccessStatus.mode_record_etag the caller read.
+	RecordEtag string `protobuf:"bytes,1,opt,name=record_etag,json=recordEtag,proto3" json:"record_etag,omitempty"`
+	// replace_pools are recorded pools whose subjects this raise changes.
+	ReplacePools  []string `protobuf:"bytes,2,rep,name=replace_pools,json=replacePools,proto3" json:"replace_pools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RaiseOrkerAttestationRequest) Reset() {
+	*x = RaiseOrkerAttestationRequest{}
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RaiseOrkerAttestationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RaiseOrkerAttestationRequest) ProtoMessage() {}
+
+func (x *RaiseOrkerAttestationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RaiseOrkerAttestationRequest.ProtoReflect.Descriptor instead.
+func (*RaiseOrkerAttestationRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *RaiseOrkerAttestationRequest) GetRecordEtag() string {
+	if x != nil {
+		return x.RecordEtag
+	}
+	return ""
+}
+
+func (x *RaiseOrkerAttestationRequest) GetReplacePools() []string {
+	if x != nil {
+		return x.ReplacePools
+	}
+	return nil
+}
+
+// RaiseOrkerAttestationResponse is the record's Orker attestation before and
+// after the raise.
+type RaiseOrkerAttestationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// previous_rung and rung are `off`, `observe` or `enforce`.
+	PreviousRung string `protobuf:"bytes,1,opt,name=previous_rung,json=previousRung,proto3" json:"previous_rung,omitempty"`
+	Rung         string `protobuf:"bytes,2,opt,name=rung,proto3" json:"rung,omitempty"`
+	// pools are the pools the record now lists.
+	Pools         []string `protobuf:"bytes,3,rep,name=pools,proto3" json:"pools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RaiseOrkerAttestationResponse) Reset() {
+	*x = RaiseOrkerAttestationResponse{}
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RaiseOrkerAttestationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RaiseOrkerAttestationResponse) ProtoMessage() {}
+
+func (x *RaiseOrkerAttestationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RaiseOrkerAttestationResponse.ProtoReflect.Descriptor instead.
+func (*RaiseOrkerAttestationResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *RaiseOrkerAttestationResponse) GetPreviousRung() string {
+	if x != nil {
+		return x.PreviousRung
+	}
+	return ""
+}
+
+func (x *RaiseOrkerAttestationResponse) GetRung() string {
+	if x != nil {
+		return x.Rung
+	}
+	return ""
+}
+
+func (x *RaiseOrkerAttestationResponse) GetPools() []string {
+	if x != nil {
+		return x.Pools
+	}
+	return nil
+}
+
+// LowerOrkerAttestationRequest lowers the record's Orker attestation one step,
+// or drops pools from it.
+type LowerOrkerAttestationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// rung is `observe` or `off`, below the record's.
+	Rung string `protobuf:"bytes,1,opt,name=rung,proto3" json:"rung,omitempty"`
+	// drop_pools are recorded pools the record stops listing.
+	DropPools []string `protobuf:"bytes,2,rep,name=drop_pools,json=dropPools,proto3" json:"drop_pools,omitempty"`
+	// record_etag is the AccessStatus.mode_record_etag the caller read.
+	RecordEtag    string `protobuf:"bytes,3,opt,name=record_etag,json=recordEtag,proto3" json:"record_etag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LowerOrkerAttestationRequest) Reset() {
+	*x = LowerOrkerAttestationRequest{}
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LowerOrkerAttestationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LowerOrkerAttestationRequest) ProtoMessage() {}
+
+func (x *LowerOrkerAttestationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LowerOrkerAttestationRequest.ProtoReflect.Descriptor instead.
+func (*LowerOrkerAttestationRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *LowerOrkerAttestationRequest) GetRung() string {
+	if x != nil {
+		return x.Rung
+	}
+	return ""
+}
+
+func (x *LowerOrkerAttestationRequest) GetDropPools() []string {
+	if x != nil {
+		return x.DropPools
+	}
+	return nil
+}
+
+func (x *LowerOrkerAttestationRequest) GetRecordEtag() string {
+	if x != nil {
+		return x.RecordEtag
+	}
+	return ""
+}
+
+// LowerOrkerAttestationResponse is the record's Orker attestation before and
+// after the lowering.
+type LowerOrkerAttestationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// previous_rung and rung are `off`, `observe` or `enforce`.
+	PreviousRung string `protobuf:"bytes,1,opt,name=previous_rung,json=previousRung,proto3" json:"previous_rung,omitempty"`
+	Rung         string `protobuf:"bytes,2,opt,name=rung,proto3" json:"rung,omitempty"`
+	// pools are the pools the record still lists.
+	Pools         []string `protobuf:"bytes,3,rep,name=pools,proto3" json:"pools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LowerOrkerAttestationResponse) Reset() {
+	*x = LowerOrkerAttestationResponse{}
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LowerOrkerAttestationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LowerOrkerAttestationResponse) ProtoMessage() {}
+
+func (x *LowerOrkerAttestationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LowerOrkerAttestationResponse.ProtoReflect.Descriptor instead.
+func (*LowerOrkerAttestationResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *LowerOrkerAttestationResponse) GetPreviousRung() string {
+	if x != nil {
+		return x.PreviousRung
+	}
+	return ""
+}
+
+func (x *LowerOrkerAttestationResponse) GetRung() string {
+	if x != nil {
+		return x.Rung
+	}
+	return ""
+}
+
+func (x *LowerOrkerAttestationResponse) GetPools() []string {
+	if x != nil {
+		return x.Pools
+	}
+	return nil
+}
+
 type ExplainAccessRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PrincipalId string                 `protobuf:"bytes,1,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
@@ -1689,7 +1938,7 @@ type ExplainAccessRequest struct {
 
 func (x *ExplainAccessRequest) Reset() {
 	*x = ExplainAccessRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[32]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1701,7 +1950,7 @@ func (x *ExplainAccessRequest) String() string {
 func (*ExplainAccessRequest) ProtoMessage() {}
 
 func (x *ExplainAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[32]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1714,7 +1963,7 @@ func (x *ExplainAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainAccessRequest.ProtoReflect.Descriptor instead.
 func (*ExplainAccessRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{32}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ExplainAccessRequest) GetPrincipalId() string {
@@ -1774,7 +2023,7 @@ type ExplainAccessResponse struct {
 
 func (x *ExplainAccessResponse) Reset() {
 	*x = ExplainAccessResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[33]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1786,7 +2035,7 @@ func (x *ExplainAccessResponse) String() string {
 func (*ExplainAccessResponse) ProtoMessage() {}
 
 func (x *ExplainAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[33]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +2048,7 @@ func (x *ExplainAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainAccessResponse.ProtoReflect.Descriptor instead.
 func (*ExplainAccessResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{33}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ExplainAccessResponse) GetDecision() AccessDecision {
@@ -1859,7 +2108,7 @@ type PlanAccessRequest struct {
 
 func (x *PlanAccessRequest) Reset() {
 	*x = PlanAccessRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[34]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1871,7 +2120,7 @@ func (x *PlanAccessRequest) String() string {
 func (*PlanAccessRequest) ProtoMessage() {}
 
 func (x *PlanAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[34]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1884,7 +2133,7 @@ func (x *PlanAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanAccessRequest.ProtoReflect.Descriptor instead.
 func (*PlanAccessRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{34}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *PlanAccessRequest) GetYaml() string {
@@ -1932,7 +2181,7 @@ type PlanAccessResponse struct {
 
 func (x *PlanAccessResponse) Reset() {
 	*x = PlanAccessResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[35]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1944,7 +2193,7 @@ func (x *PlanAccessResponse) String() string {
 func (*PlanAccessResponse) ProtoMessage() {}
 
 func (x *PlanAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[35]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1957,7 +2206,7 @@ func (x *PlanAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanAccessResponse.ProtoReflect.Descriptor instead.
 func (*PlanAccessResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{35}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PlanAccessResponse) GetSteps() []*AccessStep {
@@ -2026,7 +2275,7 @@ type AccessStep struct {
 
 func (x *AccessStep) Reset() {
 	*x = AccessStep{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[36]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2287,7 @@ func (x *AccessStep) String() string {
 func (*AccessStep) ProtoMessage() {}
 
 func (x *AccessStep) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[36]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2300,7 @@ func (x *AccessStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStep.ProtoReflect.Descriptor instead.
 func (*AccessStep) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{36}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AccessStep) GetName() string {
@@ -2265,7 +2514,7 @@ type ExportAccessRequest struct {
 
 func (x *ExportAccessRequest) Reset() {
 	*x = ExportAccessRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[37]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2277,7 +2526,7 @@ func (x *ExportAccessRequest) String() string {
 func (*ExportAccessRequest) ProtoMessage() {}
 
 func (x *ExportAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[37]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2290,7 +2539,7 @@ func (x *ExportAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportAccessRequest.ProtoReflect.Descriptor instead.
 func (*ExportAccessRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{37}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{41}
 }
 
 type ExportAccessResponse struct {
@@ -2302,7 +2551,7 @@ type ExportAccessResponse struct {
 
 func (x *ExportAccessResponse) Reset() {
 	*x = ExportAccessResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[38]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2314,7 +2563,7 @@ func (x *ExportAccessResponse) String() string {
 func (*ExportAccessResponse) ProtoMessage() {}
 
 func (x *ExportAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[38]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2327,7 +2576,7 @@ func (x *ExportAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportAccessResponse.ProtoReflect.Descriptor instead.
 func (*ExportAccessResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{38}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ExportAccessResponse) GetYaml() string {
@@ -2348,7 +2597,7 @@ type ListAccessRevisionsRequest struct {
 
 func (x *ListAccessRevisionsRequest) Reset() {
 	*x = ListAccessRevisionsRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[39]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2360,7 +2609,7 @@ func (x *ListAccessRevisionsRequest) String() string {
 func (*ListAccessRevisionsRequest) ProtoMessage() {}
 
 func (x *ListAccessRevisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[39]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2373,7 +2622,7 @@ func (x *ListAccessRevisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRevisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccessRevisionsRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{39}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ListAccessRevisionsRequest) GetPageSize() int32 {
@@ -2402,7 +2651,7 @@ type ListAccessRevisionsResponse struct {
 
 func (x *ListAccessRevisionsResponse) Reset() {
 	*x = ListAccessRevisionsResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[40]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2414,7 +2663,7 @@ func (x *ListAccessRevisionsResponse) String() string {
 func (*ListAccessRevisionsResponse) ProtoMessage() {}
 
 func (x *ListAccessRevisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[40]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2427,7 +2676,7 @@ func (x *ListAccessRevisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRevisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccessRevisionsResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{40}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListAccessRevisionsResponse) GetRevisions() []*AccessRevision {
@@ -2453,7 +2702,7 @@ type GetAccessRevisionRequest struct {
 
 func (x *GetAccessRevisionRequest) Reset() {
 	*x = GetAccessRevisionRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[41]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2465,7 +2714,7 @@ func (x *GetAccessRevisionRequest) String() string {
 func (*GetAccessRevisionRequest) ProtoMessage() {}
 
 func (x *GetAccessRevisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[41]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2478,7 +2727,7 @@ func (x *GetAccessRevisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccessRevisionRequest.ProtoReflect.Descriptor instead.
 func (*GetAccessRevisionRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{41}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetAccessRevisionRequest) GetRevision() int64 {
@@ -2498,7 +2747,7 @@ type GetAccessRevisionResponse struct {
 
 func (x *GetAccessRevisionResponse) Reset() {
 	*x = GetAccessRevisionResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[42]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2510,7 +2759,7 @@ func (x *GetAccessRevisionResponse) String() string {
 func (*GetAccessRevisionResponse) ProtoMessage() {}
 
 func (x *GetAccessRevisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[42]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2523,7 +2772,7 @@ func (x *GetAccessRevisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccessRevisionResponse.ProtoReflect.Descriptor instead.
 func (*GetAccessRevisionResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{42}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetAccessRevisionResponse) GetRevision() *AccessRevision {
@@ -2556,7 +2805,7 @@ type AcknowledgeAccessRevisionRequest struct {
 
 func (x *AcknowledgeAccessRevisionRequest) Reset() {
 	*x = AcknowledgeAccessRevisionRequest{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[43]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2568,7 +2817,7 @@ func (x *AcknowledgeAccessRevisionRequest) String() string {
 func (*AcknowledgeAccessRevisionRequest) ProtoMessage() {}
 
 func (x *AcknowledgeAccessRevisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[43]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2581,7 +2830,7 @@ func (x *AcknowledgeAccessRevisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeAccessRevisionRequest.ProtoReflect.Descriptor instead.
 func (*AcknowledgeAccessRevisionRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{43}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *AcknowledgeAccessRevisionRequest) GetRevision() int64 {
@@ -2606,7 +2855,7 @@ type AcknowledgeAccessRevisionResponse struct {
 
 func (x *AcknowledgeAccessRevisionResponse) Reset() {
 	*x = AcknowledgeAccessRevisionResponse{}
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[44]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2618,7 +2867,7 @@ func (x *AcknowledgeAccessRevisionResponse) String() string {
 func (*AcknowledgeAccessRevisionResponse) ProtoMessage() {}
 
 func (x *AcknowledgeAccessRevisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_service_proto_msgTypes[44]
+	mi := &file_orkstack_v1_access_service_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2631,7 +2880,7 @@ func (x *AcknowledgeAccessRevisionResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AcknowledgeAccessRevisionResponse.ProtoReflect.Descriptor instead.
 func (*AcknowledgeAccessRevisionResponse) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{44}
+	return file_orkstack_v1_access_service_proto_rawDescGZIP(), []int{48}
 }
 
 var File_orkstack_v1_access_service_proto protoreflect.FileDescriptor
@@ -2739,7 +2988,25 @@ const file_orkstack_v1_access_service_proto_rawDesc = "" +
 	"\x18accept_duplicate_retries\x18\x02 \x01(\bR\x16acceptDuplicateRetries\"P\n" +
 	"\x15LowerAuthModeResponse\x12#\n" +
 	"\rprevious_mode\x18\x01 \x01(\tR\fpreviousMode\x12\x12\n" +
-	"\x04mode\x18\x02 \x01(\tR\x04mode\"\xa5\x01\n" +
+	"\x04mode\x18\x02 \x01(\tR\x04mode\"d\n" +
+	"\x1cRaiseOrkerAttestationRequest\x12\x1f\n" +
+	"\vrecord_etag\x18\x01 \x01(\tR\n" +
+	"recordEtag\x12#\n" +
+	"\rreplace_pools\x18\x02 \x03(\tR\freplacePools\"n\n" +
+	"\x1dRaiseOrkerAttestationResponse\x12#\n" +
+	"\rprevious_rung\x18\x01 \x01(\tR\fpreviousRung\x12\x12\n" +
+	"\x04rung\x18\x02 \x01(\tR\x04rung\x12\x14\n" +
+	"\x05pools\x18\x03 \x03(\tR\x05pools\"r\n" +
+	"\x1cLowerOrkerAttestationRequest\x12\x12\n" +
+	"\x04rung\x18\x01 \x01(\tR\x04rung\x12\x1d\n" +
+	"\n" +
+	"drop_pools\x18\x02 \x03(\tR\tdropPools\x12\x1f\n" +
+	"\vrecord_etag\x18\x03 \x01(\tR\n" +
+	"recordEtag\"n\n" +
+	"\x1dLowerOrkerAttestationResponse\x12#\n" +
+	"\rprevious_rung\x18\x01 \x01(\tR\fpreviousRung\x12\x12\n" +
+	"\x04rung\x18\x02 \x01(\tR\x04rung\x12\x14\n" +
+	"\x05pools\x18\x03 \x03(\tR\x05pools\"\xa5\x01\n" +
 	"\x14ExplainAccessRequest\x12!\n" +
 	"\fprincipal_id\x18\x01 \x01(\tR\vprincipalId\x12\x1e\n" +
 	"\n" +
@@ -2810,7 +3077,7 @@ const file_orkstack_v1_access_service_proto_rawDesc = "" +
 	" AcknowledgeAccessRevisionRequest\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\"#\n" +
-	"!AcknowledgeAccessRevisionResponse2\x85\x10\n" +
+	"!AcknowledgeAccessRevisionResponse2\xe5\x11\n" +
 	"\rAccessService\x12J\n" +
 	"\tGetAccess\x12\x1d.orkstack.v1.GetAccessRequest\x1a\x1e.orkstack.v1.GetAccessResponse\x12\\\n" +
 	"\x0fListPermissions\x12#.orkstack.v1.ListPermissionsRequest\x1a$.orkstack.v1.ListPermissionsResponse\x12M\n" +
@@ -2830,7 +3097,9 @@ const file_orkstack_v1_access_service_proto_rawDesc = "" +
 	"\x0eListPrincipals\x12\".orkstack.v1.ListPrincipalsRequest\x1a#.orkstack.v1.ListPrincipalsResponse\x12P\n" +
 	"\vListSignins\x12\x1f.orkstack.v1.ListSigninsRequest\x1a .orkstack.v1.ListSigninsResponse\x12V\n" +
 	"\rRevokeSignins\x12!.orkstack.v1.RevokeSigninsRequest\x1a\".orkstack.v1.RevokeSigninsResponse\x12V\n" +
-	"\rLowerAuthMode\x12!.orkstack.v1.LowerAuthModeRequest\x1a\".orkstack.v1.LowerAuthModeResponse\x12V\n" +
+	"\rLowerAuthMode\x12!.orkstack.v1.LowerAuthModeRequest\x1a\".orkstack.v1.LowerAuthModeResponse\x12n\n" +
+	"\x15RaiseOrkerAttestation\x12).orkstack.v1.RaiseOrkerAttestationRequest\x1a*.orkstack.v1.RaiseOrkerAttestationResponse\x12n\n" +
+	"\x15LowerOrkerAttestation\x12).orkstack.v1.LowerOrkerAttestationRequest\x1a*.orkstack.v1.LowerOrkerAttestationResponse\x12V\n" +
 	"\rExplainAccess\x12!.orkstack.v1.ExplainAccessRequest\x1a\".orkstack.v1.ExplainAccessResponse\x12M\n" +
 	"\n" +
 	"PlanAccess\x12\x1e.orkstack.v1.PlanAccessRequest\x1a\x1f.orkstack.v1.PlanAccessResponse\x12S\n" +
@@ -2852,7 +3121,7 @@ func file_orkstack_v1_access_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_access_service_proto_rawDescData
 }
 
-var file_orkstack_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_orkstack_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_orkstack_v1_access_service_proto_goTypes = []any{
 	(*GetAccessRequest)(nil),                  // 0: orkstack.v1.GetAccessRequest
 	(*GetAccessResponse)(nil),                 // 1: orkstack.v1.GetAccessResponse
@@ -2886,67 +3155,71 @@ var file_orkstack_v1_access_service_proto_goTypes = []any{
 	(*RevokeSigninsResponse)(nil),             // 29: orkstack.v1.RevokeSigninsResponse
 	(*LowerAuthModeRequest)(nil),              // 30: orkstack.v1.LowerAuthModeRequest
 	(*LowerAuthModeResponse)(nil),             // 31: orkstack.v1.LowerAuthModeResponse
-	(*ExplainAccessRequest)(nil),              // 32: orkstack.v1.ExplainAccessRequest
-	(*ExplainAccessResponse)(nil),             // 33: orkstack.v1.ExplainAccessResponse
-	(*PlanAccessRequest)(nil),                 // 34: orkstack.v1.PlanAccessRequest
-	(*PlanAccessResponse)(nil),                // 35: orkstack.v1.PlanAccessResponse
-	(*AccessStep)(nil),                        // 36: orkstack.v1.AccessStep
-	(*ExportAccessRequest)(nil),               // 37: orkstack.v1.ExportAccessRequest
-	(*ExportAccessResponse)(nil),              // 38: orkstack.v1.ExportAccessResponse
-	(*ListAccessRevisionsRequest)(nil),        // 39: orkstack.v1.ListAccessRevisionsRequest
-	(*ListAccessRevisionsResponse)(nil),       // 40: orkstack.v1.ListAccessRevisionsResponse
-	(*GetAccessRevisionRequest)(nil),          // 41: orkstack.v1.GetAccessRevisionRequest
-	(*GetAccessRevisionResponse)(nil),         // 42: orkstack.v1.GetAccessRevisionResponse
-	(*AcknowledgeAccessRevisionRequest)(nil),  // 43: orkstack.v1.AcknowledgeAccessRevisionRequest
-	(*AcknowledgeAccessRevisionResponse)(nil), // 44: orkstack.v1.AcknowledgeAccessRevisionResponse
-	(*AccessDocument)(nil),                    // 45: orkstack.v1.AccessDocument
-	(*AccessStatus)(nil),                      // 46: orkstack.v1.AccessStatus
-	(*Permission)(nil),                        // 47: orkstack.v1.Permission
-	(*Role)(nil),                              // 48: orkstack.v1.Role
-	(*Binding)(nil),                           // 49: orkstack.v1.Binding
-	(*ServiceAccount)(nil),                    // 50: orkstack.v1.ServiceAccount
-	(*durationpb.Duration)(nil),               // 51: google.protobuf.Duration
-	(*FieldFilter)(nil),                       // 52: orkstack.v1.FieldFilter
-	(*SeenPrincipal)(nil),                     // 53: orkstack.v1.SeenPrincipal
-	(*timestamppb.Timestamp)(nil),             // 54: google.protobuf.Timestamp
-	(*Signin)(nil),                            // 55: orkstack.v1.Signin
-	(AccessDecision)(0),                       // 56: orkstack.v1.AccessDecision
-	(*ExplainedBinding)(nil),                  // 57: orkstack.v1.ExplainedBinding
-	(*ValidationIssue)(nil),                   // 58: orkstack.v1.ValidationIssue
-	(AutomationAction)(0),                     // 59: orkstack.v1.AutomationAction
-	(AccessObjectKind)(0),                     // 60: orkstack.v1.AccessObjectKind
-	(*AutomationFieldChange)(nil),             // 61: orkstack.v1.AutomationFieldChange
-	(*AccessRevision)(nil),                    // 62: orkstack.v1.AccessRevision
+	(*RaiseOrkerAttestationRequest)(nil),      // 32: orkstack.v1.RaiseOrkerAttestationRequest
+	(*RaiseOrkerAttestationResponse)(nil),     // 33: orkstack.v1.RaiseOrkerAttestationResponse
+	(*LowerOrkerAttestationRequest)(nil),      // 34: orkstack.v1.LowerOrkerAttestationRequest
+	(*LowerOrkerAttestationResponse)(nil),     // 35: orkstack.v1.LowerOrkerAttestationResponse
+	(*ExplainAccessRequest)(nil),              // 36: orkstack.v1.ExplainAccessRequest
+	(*ExplainAccessResponse)(nil),             // 37: orkstack.v1.ExplainAccessResponse
+	(*PlanAccessRequest)(nil),                 // 38: orkstack.v1.PlanAccessRequest
+	(*PlanAccessResponse)(nil),                // 39: orkstack.v1.PlanAccessResponse
+	(*AccessStep)(nil),                        // 40: orkstack.v1.AccessStep
+	(*ExportAccessRequest)(nil),               // 41: orkstack.v1.ExportAccessRequest
+	(*ExportAccessResponse)(nil),              // 42: orkstack.v1.ExportAccessResponse
+	(*ListAccessRevisionsRequest)(nil),        // 43: orkstack.v1.ListAccessRevisionsRequest
+	(*ListAccessRevisionsResponse)(nil),       // 44: orkstack.v1.ListAccessRevisionsResponse
+	(*GetAccessRevisionRequest)(nil),          // 45: orkstack.v1.GetAccessRevisionRequest
+	(*GetAccessRevisionResponse)(nil),         // 46: orkstack.v1.GetAccessRevisionResponse
+	(*AcknowledgeAccessRevisionRequest)(nil),  // 47: orkstack.v1.AcknowledgeAccessRevisionRequest
+	(*AcknowledgeAccessRevisionResponse)(nil), // 48: orkstack.v1.AcknowledgeAccessRevisionResponse
+	(*AccessDocument)(nil),                    // 49: orkstack.v1.AccessDocument
+	(*AccessStatus)(nil),                      // 50: orkstack.v1.AccessStatus
+	(*Permission)(nil),                        // 51: orkstack.v1.Permission
+	(*Role)(nil),                              // 52: orkstack.v1.Role
+	(*Binding)(nil),                           // 53: orkstack.v1.Binding
+	(*ServiceAccount)(nil),                    // 54: orkstack.v1.ServiceAccount
+	(*durationpb.Duration)(nil),               // 55: google.protobuf.Duration
+	(*FieldFilter)(nil),                       // 56: orkstack.v1.FieldFilter
+	(*SeenPrincipal)(nil),                     // 57: orkstack.v1.SeenPrincipal
+	(*timestamppb.Timestamp)(nil),             // 58: google.protobuf.Timestamp
+	(*Signin)(nil),                            // 59: orkstack.v1.Signin
+	(AccessDecision)(0),                       // 60: orkstack.v1.AccessDecision
+	(*ExplainedBinding)(nil),                  // 61: orkstack.v1.ExplainedBinding
+	(*ValidationIssue)(nil),                   // 62: orkstack.v1.ValidationIssue
+	(AutomationAction)(0),                     // 63: orkstack.v1.AutomationAction
+	(AccessObjectKind)(0),                     // 64: orkstack.v1.AccessObjectKind
+	(*AutomationFieldChange)(nil),             // 65: orkstack.v1.AutomationFieldChange
+	(*AccessRevision)(nil),                    // 66: orkstack.v1.AccessRevision
 }
 var file_orkstack_v1_access_service_proto_depIdxs = []int32{
-	45, // 0: orkstack.v1.GetAccessResponse.document:type_name -> orkstack.v1.AccessDocument
-	46, // 1: orkstack.v1.GetAccessResponse.status:type_name -> orkstack.v1.AccessStatus
-	47, // 2: orkstack.v1.ListPermissionsResponse.permissions:type_name -> orkstack.v1.Permission
-	48, // 3: orkstack.v1.CreateRoleRequest.role:type_name -> orkstack.v1.Role
-	48, // 4: orkstack.v1.CreateRoleResponse.role:type_name -> orkstack.v1.Role
-	48, // 5: orkstack.v1.UpdateRoleRequest.role:type_name -> orkstack.v1.Role
-	48, // 6: orkstack.v1.UpdateRoleResponse.role:type_name -> orkstack.v1.Role
-	49, // 7: orkstack.v1.CreateBindingRequest.binding:type_name -> orkstack.v1.Binding
-	49, // 8: orkstack.v1.CreateBindingResponse.binding:type_name -> orkstack.v1.Binding
-	49, // 9: orkstack.v1.UpdateBindingRequest.binding:type_name -> orkstack.v1.Binding
-	49, // 10: orkstack.v1.UpdateBindingResponse.binding:type_name -> orkstack.v1.Binding
-	50, // 11: orkstack.v1.CreateServiceAccountRequest.service_account:type_name -> orkstack.v1.ServiceAccount
-	50, // 12: orkstack.v1.CreateServiceAccountResponse.service_account:type_name -> orkstack.v1.ServiceAccount
-	50, // 13: orkstack.v1.UpdateServiceAccountRequest.service_account:type_name -> orkstack.v1.ServiceAccount
-	50, // 14: orkstack.v1.UpdateServiceAccountResponse.service_account:type_name -> orkstack.v1.ServiceAccount
-	51, // 15: orkstack.v1.ListPrincipalsRequest.window:type_name -> google.protobuf.Duration
-	52, // 16: orkstack.v1.ListPrincipalsRequest.filters:type_name -> orkstack.v1.FieldFilter
-	53, // 17: orkstack.v1.ListPrincipalsResponse.principals:type_name -> orkstack.v1.SeenPrincipal
-	54, // 18: orkstack.v1.ListPrincipalsResponse.window_start:type_name -> google.protobuf.Timestamp
-	55, // 19: orkstack.v1.ListSigninsResponse.signins:type_name -> orkstack.v1.Signin
-	56, // 20: orkstack.v1.ExplainAccessResponse.decision:type_name -> orkstack.v1.AccessDecision
-	57, // 21: orkstack.v1.ExplainAccessResponse.granted_by:type_name -> orkstack.v1.ExplainedBinding
-	57, // 22: orkstack.v1.ExplainAccessResponse.considered:type_name -> orkstack.v1.ExplainedBinding
-	36, // 23: orkstack.v1.PlanAccessResponse.steps:type_name -> orkstack.v1.AccessStep
-	58, // 24: orkstack.v1.PlanAccessResponse.issues:type_name -> orkstack.v1.ValidationIssue
-	59, // 25: orkstack.v1.AccessStep.action:type_name -> orkstack.v1.AutomationAction
-	60, // 26: orkstack.v1.AccessStep.kind:type_name -> orkstack.v1.AccessObjectKind
-	61, // 27: orkstack.v1.AccessStep.changes:type_name -> orkstack.v1.AutomationFieldChange
+	49, // 0: orkstack.v1.GetAccessResponse.document:type_name -> orkstack.v1.AccessDocument
+	50, // 1: orkstack.v1.GetAccessResponse.status:type_name -> orkstack.v1.AccessStatus
+	51, // 2: orkstack.v1.ListPermissionsResponse.permissions:type_name -> orkstack.v1.Permission
+	52, // 3: orkstack.v1.CreateRoleRequest.role:type_name -> orkstack.v1.Role
+	52, // 4: orkstack.v1.CreateRoleResponse.role:type_name -> orkstack.v1.Role
+	52, // 5: orkstack.v1.UpdateRoleRequest.role:type_name -> orkstack.v1.Role
+	52, // 6: orkstack.v1.UpdateRoleResponse.role:type_name -> orkstack.v1.Role
+	53, // 7: orkstack.v1.CreateBindingRequest.binding:type_name -> orkstack.v1.Binding
+	53, // 8: orkstack.v1.CreateBindingResponse.binding:type_name -> orkstack.v1.Binding
+	53, // 9: orkstack.v1.UpdateBindingRequest.binding:type_name -> orkstack.v1.Binding
+	53, // 10: orkstack.v1.UpdateBindingResponse.binding:type_name -> orkstack.v1.Binding
+	54, // 11: orkstack.v1.CreateServiceAccountRequest.service_account:type_name -> orkstack.v1.ServiceAccount
+	54, // 12: orkstack.v1.CreateServiceAccountResponse.service_account:type_name -> orkstack.v1.ServiceAccount
+	54, // 13: orkstack.v1.UpdateServiceAccountRequest.service_account:type_name -> orkstack.v1.ServiceAccount
+	54, // 14: orkstack.v1.UpdateServiceAccountResponse.service_account:type_name -> orkstack.v1.ServiceAccount
+	55, // 15: orkstack.v1.ListPrincipalsRequest.window:type_name -> google.protobuf.Duration
+	56, // 16: orkstack.v1.ListPrincipalsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	57, // 17: orkstack.v1.ListPrincipalsResponse.principals:type_name -> orkstack.v1.SeenPrincipal
+	58, // 18: orkstack.v1.ListPrincipalsResponse.window_start:type_name -> google.protobuf.Timestamp
+	59, // 19: orkstack.v1.ListSigninsResponse.signins:type_name -> orkstack.v1.Signin
+	60, // 20: orkstack.v1.ExplainAccessResponse.decision:type_name -> orkstack.v1.AccessDecision
+	61, // 21: orkstack.v1.ExplainAccessResponse.granted_by:type_name -> orkstack.v1.ExplainedBinding
+	61, // 22: orkstack.v1.ExplainAccessResponse.considered:type_name -> orkstack.v1.ExplainedBinding
+	40, // 23: orkstack.v1.PlanAccessResponse.steps:type_name -> orkstack.v1.AccessStep
+	62, // 24: orkstack.v1.PlanAccessResponse.issues:type_name -> orkstack.v1.ValidationIssue
+	63, // 25: orkstack.v1.AccessStep.action:type_name -> orkstack.v1.AutomationAction
+	64, // 26: orkstack.v1.AccessStep.kind:type_name -> orkstack.v1.AccessObjectKind
+	65, // 27: orkstack.v1.AccessStep.changes:type_name -> orkstack.v1.AutomationFieldChange
 	4,  // 28: orkstack.v1.AccessStep.create_role:type_name -> orkstack.v1.CreateRoleRequest
 	6,  // 29: orkstack.v1.AccessStep.update_role:type_name -> orkstack.v1.UpdateRoleRequest
 	8,  // 30: orkstack.v1.AccessStep.delete_role:type_name -> orkstack.v1.DeleteRoleRequest
@@ -2957,9 +3230,9 @@ var file_orkstack_v1_access_service_proto_depIdxs = []int32{
 	18, // 35: orkstack.v1.AccessStep.update_service_account:type_name -> orkstack.v1.UpdateServiceAccountRequest
 	20, // 36: orkstack.v1.AccessStep.delete_service_account:type_name -> orkstack.v1.DeleteServiceAccountRequest
 	22, // 37: orkstack.v1.AccessStep.set_principal_disabled:type_name -> orkstack.v1.SetPrincipalDisabledRequest
-	62, // 38: orkstack.v1.ListAccessRevisionsResponse.revisions:type_name -> orkstack.v1.AccessRevision
-	62, // 39: orkstack.v1.GetAccessRevisionResponse.revision:type_name -> orkstack.v1.AccessRevision
-	45, // 40: orkstack.v1.GetAccessRevisionResponse.document:type_name -> orkstack.v1.AccessDocument
+	66, // 38: orkstack.v1.ListAccessRevisionsResponse.revisions:type_name -> orkstack.v1.AccessRevision
+	66, // 39: orkstack.v1.GetAccessRevisionResponse.revision:type_name -> orkstack.v1.AccessRevision
+	49, // 40: orkstack.v1.GetAccessRevisionResponse.document:type_name -> orkstack.v1.AccessDocument
 	0,  // 41: orkstack.v1.AccessService.GetAccess:input_type -> orkstack.v1.GetAccessRequest
 	2,  // 42: orkstack.v1.AccessService.ListPermissions:input_type -> orkstack.v1.ListPermissionsRequest
 	4,  // 43: orkstack.v1.AccessService.CreateRole:input_type -> orkstack.v1.CreateRoleRequest
@@ -2976,36 +3249,40 @@ var file_orkstack_v1_access_service_proto_depIdxs = []int32{
 	26, // 54: orkstack.v1.AccessService.ListSignins:input_type -> orkstack.v1.ListSigninsRequest
 	28, // 55: orkstack.v1.AccessService.RevokeSignins:input_type -> orkstack.v1.RevokeSigninsRequest
 	30, // 56: orkstack.v1.AccessService.LowerAuthMode:input_type -> orkstack.v1.LowerAuthModeRequest
-	32, // 57: orkstack.v1.AccessService.ExplainAccess:input_type -> orkstack.v1.ExplainAccessRequest
-	34, // 58: orkstack.v1.AccessService.PlanAccess:input_type -> orkstack.v1.PlanAccessRequest
-	37, // 59: orkstack.v1.AccessService.ExportAccess:input_type -> orkstack.v1.ExportAccessRequest
-	39, // 60: orkstack.v1.AccessService.ListAccessRevisions:input_type -> orkstack.v1.ListAccessRevisionsRequest
-	41, // 61: orkstack.v1.AccessService.GetAccessRevision:input_type -> orkstack.v1.GetAccessRevisionRequest
-	43, // 62: orkstack.v1.AccessService.AcknowledgeAccessRevision:input_type -> orkstack.v1.AcknowledgeAccessRevisionRequest
-	1,  // 63: orkstack.v1.AccessService.GetAccess:output_type -> orkstack.v1.GetAccessResponse
-	3,  // 64: orkstack.v1.AccessService.ListPermissions:output_type -> orkstack.v1.ListPermissionsResponse
-	5,  // 65: orkstack.v1.AccessService.CreateRole:output_type -> orkstack.v1.CreateRoleResponse
-	7,  // 66: orkstack.v1.AccessService.UpdateRole:output_type -> orkstack.v1.UpdateRoleResponse
-	9,  // 67: orkstack.v1.AccessService.DeleteRole:output_type -> orkstack.v1.DeleteRoleResponse
-	11, // 68: orkstack.v1.AccessService.CreateBinding:output_type -> orkstack.v1.CreateBindingResponse
-	13, // 69: orkstack.v1.AccessService.UpdateBinding:output_type -> orkstack.v1.UpdateBindingResponse
-	15, // 70: orkstack.v1.AccessService.DeleteBinding:output_type -> orkstack.v1.DeleteBindingResponse
-	17, // 71: orkstack.v1.AccessService.CreateServiceAccount:output_type -> orkstack.v1.CreateServiceAccountResponse
-	19, // 72: orkstack.v1.AccessService.UpdateServiceAccount:output_type -> orkstack.v1.UpdateServiceAccountResponse
-	21, // 73: orkstack.v1.AccessService.DeleteServiceAccount:output_type -> orkstack.v1.DeleteServiceAccountResponse
-	23, // 74: orkstack.v1.AccessService.SetPrincipalDisabled:output_type -> orkstack.v1.SetPrincipalDisabledResponse
-	25, // 75: orkstack.v1.AccessService.ListPrincipals:output_type -> orkstack.v1.ListPrincipalsResponse
-	27, // 76: orkstack.v1.AccessService.ListSignins:output_type -> orkstack.v1.ListSigninsResponse
-	29, // 77: orkstack.v1.AccessService.RevokeSignins:output_type -> orkstack.v1.RevokeSigninsResponse
-	31, // 78: orkstack.v1.AccessService.LowerAuthMode:output_type -> orkstack.v1.LowerAuthModeResponse
-	33, // 79: orkstack.v1.AccessService.ExplainAccess:output_type -> orkstack.v1.ExplainAccessResponse
-	35, // 80: orkstack.v1.AccessService.PlanAccess:output_type -> orkstack.v1.PlanAccessResponse
-	38, // 81: orkstack.v1.AccessService.ExportAccess:output_type -> orkstack.v1.ExportAccessResponse
-	40, // 82: orkstack.v1.AccessService.ListAccessRevisions:output_type -> orkstack.v1.ListAccessRevisionsResponse
-	42, // 83: orkstack.v1.AccessService.GetAccessRevision:output_type -> orkstack.v1.GetAccessRevisionResponse
-	44, // 84: orkstack.v1.AccessService.AcknowledgeAccessRevision:output_type -> orkstack.v1.AcknowledgeAccessRevisionResponse
-	63, // [63:85] is the sub-list for method output_type
-	41, // [41:63] is the sub-list for method input_type
+	32, // 57: orkstack.v1.AccessService.RaiseOrkerAttestation:input_type -> orkstack.v1.RaiseOrkerAttestationRequest
+	34, // 58: orkstack.v1.AccessService.LowerOrkerAttestation:input_type -> orkstack.v1.LowerOrkerAttestationRequest
+	36, // 59: orkstack.v1.AccessService.ExplainAccess:input_type -> orkstack.v1.ExplainAccessRequest
+	38, // 60: orkstack.v1.AccessService.PlanAccess:input_type -> orkstack.v1.PlanAccessRequest
+	41, // 61: orkstack.v1.AccessService.ExportAccess:input_type -> orkstack.v1.ExportAccessRequest
+	43, // 62: orkstack.v1.AccessService.ListAccessRevisions:input_type -> orkstack.v1.ListAccessRevisionsRequest
+	45, // 63: orkstack.v1.AccessService.GetAccessRevision:input_type -> orkstack.v1.GetAccessRevisionRequest
+	47, // 64: orkstack.v1.AccessService.AcknowledgeAccessRevision:input_type -> orkstack.v1.AcknowledgeAccessRevisionRequest
+	1,  // 65: orkstack.v1.AccessService.GetAccess:output_type -> orkstack.v1.GetAccessResponse
+	3,  // 66: orkstack.v1.AccessService.ListPermissions:output_type -> orkstack.v1.ListPermissionsResponse
+	5,  // 67: orkstack.v1.AccessService.CreateRole:output_type -> orkstack.v1.CreateRoleResponse
+	7,  // 68: orkstack.v1.AccessService.UpdateRole:output_type -> orkstack.v1.UpdateRoleResponse
+	9,  // 69: orkstack.v1.AccessService.DeleteRole:output_type -> orkstack.v1.DeleteRoleResponse
+	11, // 70: orkstack.v1.AccessService.CreateBinding:output_type -> orkstack.v1.CreateBindingResponse
+	13, // 71: orkstack.v1.AccessService.UpdateBinding:output_type -> orkstack.v1.UpdateBindingResponse
+	15, // 72: orkstack.v1.AccessService.DeleteBinding:output_type -> orkstack.v1.DeleteBindingResponse
+	17, // 73: orkstack.v1.AccessService.CreateServiceAccount:output_type -> orkstack.v1.CreateServiceAccountResponse
+	19, // 74: orkstack.v1.AccessService.UpdateServiceAccount:output_type -> orkstack.v1.UpdateServiceAccountResponse
+	21, // 75: orkstack.v1.AccessService.DeleteServiceAccount:output_type -> orkstack.v1.DeleteServiceAccountResponse
+	23, // 76: orkstack.v1.AccessService.SetPrincipalDisabled:output_type -> orkstack.v1.SetPrincipalDisabledResponse
+	25, // 77: orkstack.v1.AccessService.ListPrincipals:output_type -> orkstack.v1.ListPrincipalsResponse
+	27, // 78: orkstack.v1.AccessService.ListSignins:output_type -> orkstack.v1.ListSigninsResponse
+	29, // 79: orkstack.v1.AccessService.RevokeSignins:output_type -> orkstack.v1.RevokeSigninsResponse
+	31, // 80: orkstack.v1.AccessService.LowerAuthMode:output_type -> orkstack.v1.LowerAuthModeResponse
+	33, // 81: orkstack.v1.AccessService.RaiseOrkerAttestation:output_type -> orkstack.v1.RaiseOrkerAttestationResponse
+	35, // 82: orkstack.v1.AccessService.LowerOrkerAttestation:output_type -> orkstack.v1.LowerOrkerAttestationResponse
+	37, // 83: orkstack.v1.AccessService.ExplainAccess:output_type -> orkstack.v1.ExplainAccessResponse
+	39, // 84: orkstack.v1.AccessService.PlanAccess:output_type -> orkstack.v1.PlanAccessResponse
+	42, // 85: orkstack.v1.AccessService.ExportAccess:output_type -> orkstack.v1.ExportAccessResponse
+	44, // 86: orkstack.v1.AccessService.ListAccessRevisions:output_type -> orkstack.v1.ListAccessRevisionsResponse
+	46, // 87: orkstack.v1.AccessService.GetAccessRevision:output_type -> orkstack.v1.GetAccessRevisionResponse
+	48, // 88: orkstack.v1.AccessService.AcknowledgeAccessRevision:output_type -> orkstack.v1.AcknowledgeAccessRevisionResponse
+	65, // [65:89] is the sub-list for method output_type
+	41, // [41:65] is the sub-list for method input_type
 	41, // [41:41] is the sub-list for extension type_name
 	41, // [41:41] is the sub-list for extension extendee
 	0,  // [0:41] is the sub-list for field type_name
@@ -3020,7 +3297,7 @@ func file_orkstack_v1_access_service_proto_init() {
 	file_orkstack_v1_automation_proto_init()
 	file_orkstack_v1_filter_proto_init()
 	file_orkstack_v1_orkflow_service_proto_init()
-	file_orkstack_v1_access_service_proto_msgTypes[36].OneofWrappers = []any{
+	file_orkstack_v1_access_service_proto_msgTypes[40].OneofWrappers = []any{
 		(*AccessStep_CreateRole)(nil),
 		(*AccessStep_UpdateRole)(nil),
 		(*AccessStep_DeleteRole)(nil),
@@ -3038,7 +3315,7 @@ func file_orkstack_v1_access_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_access_service_proto_rawDesc), len(file_orkstack_v1_access_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   45,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

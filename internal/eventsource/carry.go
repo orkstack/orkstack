@@ -85,6 +85,8 @@ func (s Spec) same(o Spec) bool { return s.Revision == o.Revision && s.Digest ==
 type FailedSpec struct {
 	Spec   `json:",inline"`
 	Reason string `json:"reason"`
+	// At is when it failed, or was refused.
+	At time.Time `json:"at,omitzero"`
 	// Refused: it was never tried, because its spec was not admitted. Only
 	// such a one is tried again without a new target.
 	Refused bool `json:"refused,omitzero"`

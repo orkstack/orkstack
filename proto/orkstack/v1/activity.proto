@@ -1087,6 +1087,24 @@ message DescribeOrkerResult {
   // from it then says nothing.
   bool running_truncated = 48;
 
+  // namespaces are the namespaces this Orker serves (orker.namespaces), sorted;
+  // empty when it serves every namespace. A task or an event-source instance
+  // of another is refused NAMESPACE_NOT_SERVED.
+  repeated string namespaces = 49;
+  // engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine
+  // named for this Orker's credential at its latest check of it, empty when it
+  // named none. The Orker's own report: display only, never a decision.
+  // Not set by this release; set once Orker attestation ships.
+  string engine_attestor = 50;
+  // principal_id is the principal the engine named for this Orker's
+  // credential at that check. The Orker's own report: display only, never a
+  // decision. Not set by this release; set once Orker attestation ships.
+  string principal_id = 51;
+  // credential_refused is set while this Orker has cordoned itself because the
+  // engine refuses its credential (CredentialRefused); cordoned is true beside
+  // it. Not set by this release; set once Orker attestation ships.
+  CredentialRefused credential_refused = 52;
+
   // each_lines_supported is true when this Orker indexes the lines of an
   // artifact a fan-out reads, resolves such an item's span
   // and stages a batch's slice file. Submit refuses a fan-out over lines on a
@@ -1159,6 +1177,17 @@ message OpenPin {
   // expires_at is the shared directory's lease (lease.json). UNSET until the
   // first member arrives and writes it; a client renders "-", never a time.
   google.protobuf.Timestamp expires_at = 4;
+}
+
+// CredentialRefused is the cordon cause "credential refused": the engine
+// refused this Orker's credential, at its pool or at every pool, at three
+// checks in a row. It lifts after three checks the engine answers.
+message CredentialRefused {
+  // reason says in plain words what the engine answered, with its code:
+  // `unauthenticated`, `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`.
+  string reason = 1;
+  // since is when this Orker cordoned itself.
+  google.protobuf.Timestamp since = 2;
 }
 
 // StoreOutage says an Orker has cordoned itself because its object storage
@@ -1239,12 +1268,20 @@ message Orker {
   // cause, profile, reason and since.
   repeated ProfileCordon profile_cordons = 19;
 
-  // service_host is set from E90; unset until it lands (v0.4.0 proto batch).
+  // service_host is what the Orker hosts of services and whether it is fit
+  // to, as it answered; unset for an Orker that hosts none.
   ServiceHost service_host = 20;
 
   // metadata_probes is DescribeOrkerResult's: what this Orker's metadata
   // probe found at boot, empty when none ran.
   repeated MetadataProbe metadata_probes = 21;
+  // engine_attestor, principal_id and credential_refused are
+  // DescribeOrkerResult's, as this Orker reported them: the Orker's own
+  // report, display only, never a decision. The listing shows `unknown` for an
+  // unset attestor. Not set by this release; set once Orker attestation ships.
+  string engine_attestor = 22;
+  string principal_id = 23;
+  CredentialRefused credential_refused = 24;
 }
 
 // EachLineFormat is how a fan-out over an artifact's lines reads each line.

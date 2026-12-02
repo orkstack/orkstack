@@ -50,6 +50,7 @@ func newRenderer(
 	paths map[string]string,
 	allowlist map[string]struct{},
 	each map[string]any,
+	views *templateViews,
 ) *renderer {
 	tasks := make(map[string]any, len(upstreamArtifacts))
 	ids := make(map[string]struct{}, len(upstreamArtifacts)+len(upstreamValues))
@@ -81,6 +82,11 @@ func newRenderer(
 	// task that is not an item is a missing key, RENDER_FAILED.
 	if each != nil {
 		data["each"] = each
+	}
+	// .run and .task exist only for a with: that reads them: their views
+	// were built for this attempt (templateViewsOf).
+	if views != nil {
+		data["run"], data["task"] = views.run, views.task
 	}
 	return &renderer{
 		taskID:    taskID,

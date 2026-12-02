@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/auth_service.proto.
  */
 export const file_orkstack_v1_auth_service: GenFile = /*@__PURE__*/
-  fileDesc("Ch5vcmtzdGFjay92MS9hdXRoX3NlcnZpY2UucHJvdG8SC29ya3N0YWNrLnYxIhYKFEdldEF1dGhDb25maWdSZXF1ZXN0IlEKFUdldEF1dGhDb25maWdSZXNwb25zZRIMCgRtb2RlGAEgASgJEioKB2lzc3VlcnMYAiADKAsyGS5vcmtzdGFjay52MS5TaWduaW5Jc3N1ZXIigAEKDFNpZ25pbklzc3VlchIMCgRuYW1lGAEgASgJEhIKCmlzc3Vlcl91cmwYAiABKAkSEgoKbG9naW5fcGF0aBgDIAEoCRIVCg1jbGlfY2xpZW50X2lkGAQgASgJEg4KBnNjb3BlcxgFIAMoCRITCgtkZXZpY2VfZmxvdxgGIAEoCCISChBHZXRTaWduaW5SZXF1ZXN0IvsCChFHZXRTaWduaW5SZXNwb25zZRIUCgxwcmluY2lwYWxfaWQYASABKAkSDwoHZGlzcGxheRgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSDgoGbWV0aG9kGAQgASgJEgwKBGtpbmQYBSABKAkSDgoGZ3JvdXBzGAYgAygJEi8KCGJpbmRpbmdzGAcgAygLMh0ub3Jrc3RhY2sudjEuRXhwbGFpbmVkQmluZGluZxIzCgtwZXJtaXNzaW9ucxgIIAMoCzIeLm9ya3N0YWNrLnYxLlNjb3BlZFBlcm1pc3Npb25zEiMKBnNpZ25pbhgJIAEoCzITLm9ya3N0YWNrLnYxLlNpZ25pbhISCgpjc3JmX3Rva2VuGAogASgJEhcKD2FjY2Vzc19yZXZpc2lvbhgLIAEoAxIQCghvcmtlcl9pZBgMIAEoCRI3CgxpbWFnZV9wb2xpY3kYDSABKAsyIS5vcmtzdGFjay52MS5JbWFnZVBvbGljeVNlbGVjdGlvbiIWChRSZWZyZXNoU2lnbmluUmVxdWVzdCKxAQoVUmVmcmVzaFNpZ25pblJlc3BvbnNlEjMKD3ZhbGlkYXRlZF91bnRpbBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPaWRsZV9leHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIQCg5TaWduT3V0UmVxdWVzdCIqCg9TaWduT3V0UmVzcG9uc2USFwoPZW5kX3Nlc3Npb25fdXJsGAEgASgJMs8CCgtBdXRoU2VydmljZRJWCg1HZXRBdXRoQ29uZmlnEiEub3Jrc3RhY2sudjEuR2V0QXV0aENvbmZpZ1JlcXVlc3QaIi5vcmtzdGFjay52MS5HZXRBdXRoQ29uZmlnUmVzcG9uc2USSgoJR2V0U2lnbmluEh0ub3Jrc3RhY2sudjEuR2V0U2lnbmluUmVxdWVzdBoeLm9ya3N0YWNrLnYxLkdldFNpZ25pblJlc3BvbnNlElYKDVJlZnJlc2hTaWduaW4SIS5vcmtzdGFjay52MS5SZWZyZXNoU2lnbmluUmVxdWVzdBoiLm9ya3N0YWNrLnYxLlJlZnJlc2hTaWduaW5SZXNwb25zZRJECgdTaWduT3V0Ehsub3Jrc3RhY2sudjEuU2lnbk91dFJlcXVlc3QaHC5vcmtzdGFjay52MS5TaWduT3V0UmVzcG9uc2VCrAEKD2NvbS5vcmtzdGFjay52MUIQQXV0aFNlcnZpY2VQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_orkstack_v1_access, file_orkstack_v1_image_policy]);
+  fileDesc("Ch5vcmtzdGFjay92MS9hdXRoX3NlcnZpY2UucHJvdG8SC29ya3N0YWNrLnYxIhYKFEdldEF1dGhDb25maWdSZXF1ZXN0IlEKFUdldEF1dGhDb25maWdSZXNwb25zZRIMCgRtb2RlGAEgASgJEioKB2lzc3VlcnMYAiADKAsyGS5vcmtzdGFjay52MS5TaWduaW5Jc3N1ZXIigAEKDFNpZ25pbklzc3VlchIMCgRuYW1lGAEgASgJEhIKCmlzc3Vlcl91cmwYAiABKAkSEgoKbG9naW5fcGF0aBgDIAEoCRIVCg1jbGlfY2xpZW50X2lkGAQgASgJEg4KBnNjb3BlcxgFIAMoCRITCgtkZXZpY2VfZmxvdxgGIAEoCCISChBHZXRTaWduaW5SZXF1ZXN0ItwDChFHZXRTaWduaW5SZXNwb25zZRIUCgxwcmluY2lwYWxfaWQYASABKAkSDwoHZGlzcGxheRgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSDgoGbWV0aG9kGAQgASgJEgwKBGtpbmQYBSABKAkSDgoGZ3JvdXBzGAYgAygJEi8KCGJpbmRpbmdzGAcgAygLMh0ub3Jrc3RhY2sudjEuRXhwbGFpbmVkQmluZGluZxIzCgtwZXJtaXNzaW9ucxgIIAMoCzIeLm9ya3N0YWNrLnYxLlNjb3BlZFBlcm1pc3Npb25zEiMKBnNpZ25pbhgJIAEoCzITLm9ya3N0YWNrLnYxLlNpZ25pbhISCgpjc3JmX3Rva2VuGAogASgJEhcKD2FjY2Vzc19yZXZpc2lvbhgLIAEoAxIQCghvcmtlcl9pZBgMIAEoCRI3CgxpbWFnZV9wb2xpY3kYDSABKAsyIS5vcmtzdGFjay52MS5JbWFnZVBvbGljeVNlbGVjdGlvbhIQCghhdHRlc3RvchgOIAEoCRIxCg5vcmtlcl9yZWZ1c2FscxgPIAMoCzIZLm9ya3N0YWNrLnYxLk9ya2VyUmVmdXNhbBIaChJwb2xpY3lfdW5hdmFpbGFibGUYECABKAgiFgoUUmVmcmVzaFNpZ25pblJlcXVlc3QisQEKFVJlZnJlc2hTaWduaW5SZXNwb25zZRIzCg92YWxpZGF0ZWRfdW50aWwYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2lkbGVfZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEAoOU2lnbk91dFJlcXVlc3QiKgoPU2lnbk91dFJlc3BvbnNlEhcKD2VuZF9zZXNzaW9uX3VybBgBIAEoCSIsCgxPcmtlclJlZnVzYWwSDAoEcG9vbBgBIAEoCRIOCgZyZWFzb24YAiABKAkyzwIKC0F1dGhTZXJ2aWNlElYKDUdldEF1dGhDb25maWcSIS5vcmtzdGFjay52MS5HZXRBdXRoQ29uZmlnUmVxdWVzdBoiLm9ya3N0YWNrLnYxLkdldEF1dGhDb25maWdSZXNwb25zZRJKCglHZXRTaWduaW4SHS5vcmtzdGFjay52MS5HZXRTaWduaW5SZXF1ZXN0Gh4ub3Jrc3RhY2sudjEuR2V0U2lnbmluUmVzcG9uc2USVgoNUmVmcmVzaFNpZ25pbhIhLm9ya3N0YWNrLnYxLlJlZnJlc2hTaWduaW5SZXF1ZXN0GiIub3Jrc3RhY2sudjEuUmVmcmVzaFNpZ25pblJlc3BvbnNlEkQKB1NpZ25PdXQSGy5vcmtzdGFjay52MS5TaWduT3V0UmVxdWVzdBocLm9ya3N0YWNrLnYxLlNpZ25PdXRSZXNwb25zZUKsAQoPY29tLm9ya3N0YWNrLnYxQhBBdXRoU2VydmljZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_orkstack_v1_access, file_orkstack_v1_image_policy]);
 
 /**
  * @generated from message orkstack.v1.GetAuthConfigRequest
@@ -231,6 +231,36 @@ export type GetSigninResponse = Message<"orkstack.v1.GetSigninResponse"> & {
    * @generated from field: orkstack.v1.ImagePolicySelection image_policy = 13;
    */
   imagePolicy?: ImagePolicySelection | undefined;
+
+  /**
+   * attestor is `kubernetes` or `spiffe` when the caller's credential is an
+   * attestor's own token, from a trusted issuer marked `attests:`; empty
+   * otherwise. Not set by this release; set once Orker attestation ships.
+   *
+   * @generated from field: string attestor = 14;
+   */
+  attestor: string;
+
+  /**
+   * orker_refusals are the engine's refusals of this caller as an Orker: a
+   * pool at which a binding grants it an Orker's permission that the pool's
+   * attestation rule refuses, or one row with no pool when the caller is
+   * disabled. The engine's decision, never the Orker's. Not set by this
+   * release; set once Orker attestation ships.
+   *
+   * @generated from field: repeated orkstack.v1.OrkerRefusal orker_refusals = 15;
+   */
+  orkerRefusals: OrkerRefusal[];
+
+  /**
+   * policy_unavailable is true when this answer was built from configuration
+   * and the last set of disabled principals, because the access document
+   * could not be read within its stale limit: it may miss a binding or a
+   * disable written meanwhile. Not set by this release; set once Orker attestation ships.
+   *
+   * @generated from field: bool policy_unavailable = 16;
+   */
+  policyUnavailable: boolean;
 };
 
 /**
@@ -312,6 +342,34 @@ export type SignOutResponse = Message<"orkstack.v1.SignOutResponse"> & {
  */
 export const SignOutResponseSchema: GenMessage<SignOutResponse> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_auth_service, 8);
+
+/**
+ * OrkerRefusal is one refusal of a caller as an Orker (GetSigninResponse).
+ *
+ * @generated from message orkstack.v1.OrkerRefusal
+ */
+export type OrkerRefusal = Message<"orkstack.v1.OrkerRefusal"> & {
+  /**
+   * pool is the pool refused; empty means every pool.
+   *
+   * @generated from field: string pool = 1;
+   */
+  pool: string;
+
+  /**
+   * reason is a reason code: `ORKER_NOT_ATTESTED` or `PRINCIPAL_DISABLED`.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message orkstack.v1.OrkerRefusal.
+ * Use `create(OrkerRefusalSchema)` to create a new message.
+ */
+export const OrkerRefusalSchema: GenMessage<OrkerRefusal> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_auth_service, 9);
 
 /**
  * AuthService is sign-in and "who am I". It is

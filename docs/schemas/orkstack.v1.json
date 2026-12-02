@@ -76,9 +76,177 @@
       "then": {
         "$ref": "#/definitions/serviceinterface"
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Access"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/definitions/access"
+      }
     }
   ],
   "definitions": {
+    "access": {
+      "additionalProperties": false,
+      "description": "The deployment's roles, bindings, service accounts and disabled principals, declared by name (docs/ACCESS.md). `orkctl access apply --dry-run` plans it against the stored access document; a schema checks only its shape.",
+      "properties": {
+        "apiVersion": {
+          "const": "orkstack/v1",
+          "description": "always `orkstack/v1`"
+        },
+        "bindings": {
+          "description": "who holds which role, and where",
+          "items": {
+            "$ref": "#/definitions/accessBinding"
+          },
+          "type": "array"
+        },
+        "disabled": {
+          "description": "principals refused whatever they are bound to",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "Access",
+          "description": "always `Access`"
+        },
+        "roles": {
+          "description": "the deployment's own roles; a built-in role is never declared",
+          "items": {
+            "$ref": "#/definitions/accessRole"
+          },
+          "type": "array"
+        },
+        "service_accounts": {
+          "description": "callers that sign their own assertions",
+          "items": {
+            "$ref": "#/definitions/accessServiceAccount"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "kind"
+      ],
+      "title": "OrkStack access document (orkstack/v1)",
+      "type": "object"
+    },
+    "accessBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "the binding's name, unique among bindings",
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "orker_ids_any": {
+          "description": "a binding to the `orker` role for a credential a pool's Orkers share, which names no Orker",
+          "type": "boolean"
+        },
+        "role": {
+          "description": "the role it grants: a built-in role or one of roles",
+          "type": "string"
+        },
+        "scope": {
+          "description": "where it grants it: `deployment`, `namespace:NAME`, `orkflow:NAMESPACE/NAME` or `pool:NAME`",
+          "type": "string"
+        },
+        "subjects": {
+          "description": "the principals it grants it to, such as `user:ISSUER:SUBJECT` or `group:ISSUER:GROUP`",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "accessRole": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "what the role is for",
+          "type": "string"
+        },
+        "name": {
+          "description": "the role's name, unique among roles",
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "permissions": {
+          "description": "the permissions the role grants (docs/ACCESS.md)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "accessServiceAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "what the service account is for",
+          "type": "string"
+        },
+        "keys": {
+          "description": "the public keys its assertions are signed with, at most four",
+          "items": {
+            "$ref": "#/definitions/accessServiceAccountKey"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "the service account's name, unique among service accounts",
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "orker_id": {
+          "description": "the one Orker this account's credential names",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "accessServiceAccountKey": {
+      "additionalProperties": false,
+      "properties": {
+        "kid": {
+          "description": "the key's id, its RFC 7638 thumbprint; absent means computed from the key",
+          "type": "string"
+        },
+        "public_key_pem": {
+          "description": "the public key, PEM encoded",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "activityinterface": {
       "additionalProperties": false,
       "description": "An image's `with:` contract (kind: ActivityInterface, docs/ACTIVITY_IMAGES.md): `orkctl activity interface pack` packs it into the image's `org.orkstack.activity.interface` label, which the engine reads.",
@@ -3005,13 +3173,14 @@
       "type": "object"
     }
   },
-  "description": "An Orkflow (kind: Orkflow, docs/DSL.md), an automation document (kind: Automation, docs/AUTOMATION.md), an activity interface (kind: ActivityInterface, docs/ACTIVITY_IMAGES.md), an event source (kind: EventSource, docs/EVENT_SOURCES.md) or a service interface (kind: ServiceInterface, docs/ORKER_SERVICE_CONTRACT.md); apiVersion and kind select the schema.",
+  "description": "An Orkflow (kind: Orkflow, docs/DSL.md), an automation document (kind: Automation, docs/AUTOMATION.md), an activity interface (kind: ActivityInterface, docs/ACTIVITY_IMAGES.md), an event source (kind: EventSource, docs/EVENT_SOURCES.md), a service interface (kind: ServiceInterface, docs/ORKER_SERVICE_CONTRACT.md) or an access document (kind: Access, docs/ACCESS.md); apiVersion and kind select the schema.",
   "properties": {
     "apiVersion": {
       "const": "orkstack/v1"
     },
     "kind": {
       "enum": [
+        "Access",
         "ActivityInterface",
         "Automation",
         "EventSource",

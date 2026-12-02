@@ -183,6 +183,19 @@ func inNamespace(nsField string) resolver {
 	}}
 }
 
+// handoversScope is the namespace a hand-over listing names, or the
+// deployment when it asks for every namespace.
+var handoversScope = resolver{shallow: func(msg proto.Message) (authz.Resource, error) {
+	if in, ok := msg.(*orkstackv1.ListEventSourceHandoversRequest); ok && in.GetAllNamespaces() {
+		if in.GetNamespace() != "" {
+			return authz.Resource{}, connect.NewError(connect.CodeInvalidArgument, errors.New("a hand-over listing names a namespace or asks for every namespace, not both"))
+		}
+		return authz.Resource{}, nil
+	}
+	ns, err := namespaceOf(strField(msg, "namespace"))
+	return authz.Resource{Namespace: ns}, err
+}}
+
 // namespaceDocument is the namespace a request's document names
 // (CreateNamespace, UpdateNamespace).
 var namespaceDocument = resolver{shallow: func(msg proto.Message) (authz.Resource, error) {
@@ -773,12 +786,19 @@ var accessRows = map[string]accessRow{
 	// (a stored source), at the Orkflow the source binds.
 	orkstackv1connect.EventSourceServiceListEventSourcesProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermEventSourceRead),
 		list: listOf("event_sources", rowOwnNamespace("namespace", "orkflow_name"))},
-	orkstackv1connect.EventSourceServiceGetEventSourceProcedure:    {res: eventSourceNamed, checks: perms(authz.PermEventSourceRead)},
-	orkstackv1connect.EventSourceServiceCreateEventSourceProcedure: {res: eventSourceDocument, checks: perms(authz.PermEventSourceWrite, authz.PermRunSubmit)},
-	orkstackv1connect.EventSourceServiceUpdateEventSourceProcedure: {res: eventSourceDocument, checks: perms(authz.PermEventSourceWrite, authz.PermRunSubmit)},
-	orkstackv1connect.EventSourceServiceDeleteEventSourceProcedure: {res: eventSourceNamed, checks: perms(authz.PermEventSourceWrite)},
-	orkstackv1connect.EventSourceServicePauseEventSourceProcedure:  {res: eventSourceNamed, checks: perms(authz.PermEventSourceOperate)},
-	orkstackv1connect.EventSourceServiceResumeEventSourceProcedure: {res: eventSourceNamed, checks: perms(authz.PermEventSourceOperate, authz.PermRunSubmit)},
+	orkstackv1connect.EventSourceServiceGetEventSourceProcedure:        {res: eventSourceNamed, checks: perms(authz.PermEventSourceRead)},
+	orkstackv1connect.EventSourceServiceCreateEventSourceProcedure:     {res: eventSourceDocument, checks: perms(authz.PermEventSourceWrite, authz.PermRunSubmit)},
+	orkstackv1connect.EventSourceServiceUpdateEventSourceProcedure:     {res: eventSourceDocument, checks: perms(authz.PermEventSourceWrite, authz.PermRunSubmit)},
+	orkstackv1connect.EventSourceServiceDeleteEventSourceProcedure:     {res: eventSourceNamed, checks: perms(authz.PermEventSourceWrite)},
+	orkstackv1connect.EventSourceServicePauseEventSourceProcedure:      {res: eventSourceNamed, checks: perms(authz.PermEventSourceOperate)},
+	orkstackv1connect.EventSourceServiceResumeEventSourceProcedure:     {res: eventSourceNamed, checks: perms(authz.PermEventSourceOperate, authz.PermRunSubmit)},
+	orkstackv1connect.EventSourceServiceRestartEventSourceProcedure:    {res: eventSourceNamed, checks: perms(authz.PermEventSourceOperate)},
+	orkstackv1connect.EventSourceServiceListReceiptsProcedure:          {res: eventSourceNamed, checks: perms(authz.PermEventSourceRead)},
+	orkstackv1connect.EventSourceServiceStreamEventSourceLogsProcedure: {res: eventSourceNamed, checks: perms(authz.PermEventSourceLogsRead)},
+	// A request for every namespace is decided at the deployment: it needs
+	// eventsource.read in every namespace, and is never answered with the
+	// rows one namespace's caller may read.
+	orkstackv1connect.EventSourceServiceListEventSourceHandoversProcedure: {res: handoversScope, checks: perms(authz.PermEventSourceRead)},
 	// A candidate's evaluation reads its Orkflow's declared inputs, so it
 	// also needs orkflow.read there; an inspect makes the engine fetch from
 	// a registry with its own credentials, an authoring act.
@@ -920,6 +940,8 @@ var accessRows = map[string]accessRow{
 	orkstackv1connect.AccessServiceSetPrincipalDisabledProcedure:      {res: deployment, checks: perms(authz.PermAccessWrite)},
 	orkstackv1connect.AccessServiceRevokeSigninsProcedure:             {res: deployment, checks: perms(authz.PermAccessWrite)},
 	orkstackv1connect.AccessServiceLowerAuthModeProcedure:             {res: deployment, checks: perms(authz.PermAccessWrite)},
+	orkstackv1connect.AccessServiceRaiseOrkerAttestationProcedure:     {res: deployment, checks: perms(authz.PermAccessWrite)},
+	orkstackv1connect.AccessServiceLowerOrkerAttestationProcedure:     {res: deployment, checks: perms(authz.PermAccessWrite)},
 	orkstackv1connect.AccessServiceAcknowledgeAccessRevisionProcedure: {res: deployment, checks: perms(authz.PermAccessWrite)},
 
 	// AuthService: the caller itself. GetAuthConfig is public and is never

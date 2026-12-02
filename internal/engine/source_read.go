@@ -8,6 +8,7 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 
 	"github.com/orkstack/orkstack/internal/held"
@@ -26,7 +27,20 @@ const (
 
 // workflowDescriber is the one call SourceReads makes.
 type workflowDescriber interface {
-	DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error)
+	DescribeWorkflow(ctx context.Context, workflowID, runID string) (*client.WorkflowExecutionDescription, error)
+}
+
+// describeSource is one describe of the workflow of that id: the cluster's
+// answer, or an error, never a description with nothing in it.
+func describeSource(ctx context.Context, c workflowDescriber, sourceID string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	described, err := c.DescribeWorkflow(ctx, sourceID, "")
+	if err != nil {
+		return nil, err
+	}
+	if described == nil || described.RawResponse == nil {
+		return nil, fmt.Errorf("the cluster described %s with nothing", sourceID)
+	}
+	return described.RawResponse, nil
 }
 
 // SourceReads reads event sources' workflows.
@@ -41,7 +55,7 @@ type SourceReads struct {
 // kind's, is one that is not open; a memo that cannot be decoded is an error,
 // never a workflow with no slots.
 func (r SourceReads) Describe(ctx context.Context, sourceID string) (held.Workflow, error) {
-	resp, err := r.Client.DescribeWorkflowExecution(ctx, sourceID, "")
+	resp, err := describeSource(ctx, r.Client, sourceID)
 	if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 		return held.Workflow{}, nil
 	}
