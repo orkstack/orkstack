@@ -47,14 +47,18 @@ func (vs *vaultStack) logins() (refused, answered int) {
 	return refused, answered
 }
 
-// shortLogins are the role's keys under which a login cannot be extended
-// past a minute, so a refresh logs in again, with a fresh token, rather than
-// extending the login it holds.
-var shortLogins = map[string]any{"token_ttl": "60s", "token_max_ttl": "60s"}
+// shortLogins are the role's keys under which a login cannot be extended,
+// so a refresh logs in again, with a fresh token, rather than extending the
+// login it holds. Three minutes, not less: the first refused login comes at
+// a third of it and is believed 30 s later, while a lease read through the
+// old login is cut to what that login has left, and is refused as a bundle
+// once that is under 30 s; at three minutes the refusal is believed with
+// some 90 s to spare.
+var shortLogins = map[string]any{"token_ttl": "3m", "token_max_ttl": "3m"}
 
 // leased is an Orkflow whose task holds kv/app, leased for two minutes, so
 // it is refreshed while it runs, and runs for sleep seconds; it may make
-// three attempts. The role's logins last a minute.
+// three attempts. The role's logins last three minutes.
 func (vs *vaultStack) leased(name string, sleep int) {
 	vs.t.Helper()
 	vs.role("app", shortLogins)

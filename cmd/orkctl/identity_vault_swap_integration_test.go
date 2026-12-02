@@ -83,7 +83,7 @@ func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("no new generation of the credential within three minutes; it holds %v", first)
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 	must.OK(t, vs.orker.Kill())
 

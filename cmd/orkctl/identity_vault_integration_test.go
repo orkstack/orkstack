@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/hex"
@@ -121,7 +122,7 @@ func engineSigningPublicKey(t *testing.T, dir string) string {
 		key, err = x509.ParseECPrivateKey(block.Bytes)
 	}
 	must.OKf(t, err, "parse the engines' signing key")
-	signer, ok := key.(interface{ Public() any })
+	signer, ok := key.(crypto.Signer)
 	if !ok {
 		t.Fatalf("the engines' signing key is a %T", key)
 	}
