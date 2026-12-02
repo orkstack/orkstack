@@ -27,7 +27,9 @@
 	let error = $state('');
 	let conflict = $state(false);
 	let saved = $state('');
-	const problems = $derived(edit ? policyProblems(edit) : []);
+	// The deployment's bound on the allowance, answered with the policy.
+	const attemptsMax = $derived(policy ? policy.attemptsExtraMax : undefined);
+	const problems = $derived(edit ? policyProblems(edit, attemptsMax) : []);
 
 	function openEdit() {
 		edit = policyEdit(policy);
@@ -98,7 +100,7 @@
 			<div class="fact">
 				<dt class="caps text-ink-muted">Extra attempts</dt>
 				<dd data-testid="ns-identity-attempts-{name}">
-					{#if policy?.attemptsExtra !== undefined}<span class="tabular-nums">{policy.attemptsExtra}</span> past a task’s own retries may hold its identity{:else}The deployment’s default (<code>identity.attempts.extra</code>){/if}
+					{#if policy?.attemptsExtra !== undefined}<span class="tabular-nums">{policy.attemptsExtra}</span> past a task’s own retries may hold its identity{:else}The deployment’s default (<code>identity.attempts.extra</code>){/if}{#if attemptsMax !== undefined}<span class="block text-sm text-ink-3" data-testid="ns-identity-attempts-max-{name}">The deployment allows at most <span class="tabular-nums">{attemptsMax}</span>.</span>{/if}
 				</dd>
 			</div>
 		</dl>
@@ -166,7 +168,7 @@
 			<label class="flex max-w-xs flex-col gap-1">
 				<span class="text-sm font-semibold text-ink-2">Extra attempts</span>
 				<input class="field tabular-nums" inputmode="numeric" bind:value={edit.attemptsExtra} placeholder="the deployment’s default" data-testid="ns-identity-form-attempts" aria-describedby="ns-att-hint" />
-				<span id="ns-att-hint" class="text-sm text-ink-3">Attempts past a task’s own retries that may hold its identity, within the deployment’s <code>identity.attempts.max_extra</code>.</span>
+				<span id="ns-att-hint" class="text-sm text-ink-3">Attempts past a task’s own retries that may hold its identity{#if attemptsMax !== undefined}: at most <span class="tabular-nums">{attemptsMax}</span>, the deployment’s bound{:else}, within the deployment’s <code>identity.attempts.max_extra</code>{/if}.</span>
 			</label>
 			{#if problems.length}
 				<ul class="alert alert-fail" role="alert" data-testid="ns-identity-form-problems">{#each problems as p (p)}<li>{p}</li>{/each}</ul>

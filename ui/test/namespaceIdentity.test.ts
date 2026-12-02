@@ -49,6 +49,15 @@ test('policyProblems names each field the server would refuse, and nothing for a
 	expect(p).toContain('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
 });
 
+test('policyProblems holds the allowance to the deployment’s bound when the answer gives one', () => {
+	const e = { ...policyEdit(stored), attemptsExtra: '5' };
+	expect(policyProblems(e, 4)).toContain('Extra attempts is at most 4, the deployment’s bound.');
+	expect(policyProblems(e, 5)).toEqual([]);
+	expect(policyProblems({ ...e, attemptsExtra: '1' }, 0)).toContain('Extra attempts is at most 0, the deployment’s bound.');
+	expect(policyProblems({ ...e, attemptsExtra: '' }, 0)).toEqual([]);
+	expect(policyProblems(e)).toEqual([]);
+});
+
 test('grantWords says which Orkflows, which starts and which versions a grant serves', () => {
 	const w = grantWords(stored.grants.deployer);
 	expect(w.orkflows).toBe('release, acme/ship');

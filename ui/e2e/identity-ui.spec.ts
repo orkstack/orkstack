@@ -279,6 +279,7 @@ test('an auditor sees the keys with Retire disabled, and the permission it needs
 
 test('Namespace → Identity edits audiences and a grant with the policy’s own etag', async ({ page }) => {
 	await signIn(page, '/admin/namespaces/default', 'admin@example.test');
+	await expect(page.getByTestId('ns-identity-attempts-max-default')).toContainText('The deployment allows at most');
 	await page.getByTestId('ns-identity-edit-default').click();
 	await page.getByTestId('ns-identity-form-audiences').fill(AUDIENCE);
 	await page.getByTestId('ns-identity-form-add-grant').click();
@@ -300,6 +301,7 @@ test('a run’s task shows its identity, what its attempt was issued, and the to
 	const { run } = await call<{ run: { id: string } }>('RunService/SubmitRun', { namespace: 'default', orkflowName: 'whoami' });
 	await waitRun(run.id, 'STATUS_SUCCEEDED');
 	await signIn(page, `/runs/${run.id}`, 'admin@example.test');
+	await expect(page.getByTestId('run-results-recorded')).toContainText('recorded by the engine');
 	await selectTask(page, 'mint');
 	await expect(page.getByTestId('task-mint-holding-identity-aws')).toContainText(`a token for ${AUDIENCE}, 15 min`);
 	await expect(page.getByTestId('task-mint-identity-recorded-aws')).toContainText('1 token');

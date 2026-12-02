@@ -72,8 +72,8 @@ export function policyFrom(e: PolicyEdit, etag: string): NamespaceIdentity {
 
 const GRANT_NAME = /^[a-z][a-z0-9-]*$/;
 
-/** policyProblems names what the server would surely refuse; empty when nothing. */
-export function policyProblems(e: PolicyEdit): string[] {
+/** policyProblems names each field the server would refuse; max is the deployment's bound on the allowance, where the answer gave one. */
+export function policyProblems(e: PolicyEdit, max?: number): string[] {
 	const out: string[] = [];
 	const seen = new Set<string>();
 	for (const g of e.grants) {
@@ -85,6 +85,7 @@ export function policyProblems(e: PolicyEdit): string[] {
 	}
 	const extra = e.attemptsExtra.trim();
 	if (extra !== '' && !/^\d{1,9}$/.test(extra)) out.push('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
+	else if (extra !== '' && max !== undefined && Number(extra) > max) out.push(`Extra attempts is at most ${max}, the deployment’s bound.`);
 	return out;
 }
 

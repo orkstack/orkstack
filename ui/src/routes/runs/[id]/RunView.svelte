@@ -2762,6 +2762,7 @@
 			<Plate key="run" value={run.id} short={shortRunId(run.id)} copyLabel="Copy run id" testid="run-id" />
 			<a class="plate-open" data-testid="run-version-link" href={withNamespace(`/orkflows/${encodeURIComponent(run.orkflowName)}?version=${encodeURIComponent(run.orkflowVersion)}`, orkflowOwner(run, data.namespace))} aria-label="Version {shortVersion(run.orkflowVersion)}{versionTip(run.orkflowVersion) ? ` (${run.orkflowVersion})` : ''} of {run.orkflowName}" data-tip="Open this version"><Plate key="version" value={run.orkflowVersion} testid="run-version" inLink /></a>
 			{#if run.orkflowNamespace}<Plate key="shared from" value={run.orkflowNamespace} tip="This child run ran an Orkflow of namespace {run.orkflowNamespace}, shared with this one through composition" testid="run-orkflow-namespace" />{/if}
+			{#if run.resultsRecorded}<Plate key="results" value="recorded by the engine" tip="This run, or a run of its tree, holds a task identity: the engine, not an Orker, records each task's result, and a task starts only once the results it follows are on record" testid="run-results-recorded" />{/if}
 		</div>
 		<div class="rh-facts">
 			<FactsStrip
