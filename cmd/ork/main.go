@@ -1636,40 +1636,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	runWorker := worker.New(temporalClient, q.run, runWorkerOptions(cfg))
 	engine.RegisterWorkflows(runWorker)
 	snapshotActivities := engine.NewSnapshotActivities(snapshots).WithBaseCache(snapshotBases)
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
-	)
-	// A large run's non-terminal snapshot: an overlay on its last full one
-	// when it can be (engine.snapshot_overlays).
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteSnapshotOrOverlay,
-		activity.RegisterOptions{Name: engine.ActivityWriteSnapshotOrOverlay},
-	)
-	// The terminal snapshot of a run that cannot carry on from its saved
-	// state (engine.RunWorkflow's restore refusals).
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteFailedRunSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteFailedRunSnapshot},
-	)
-	// A switch's three writes and a bootstrap's chunk read: the run's
-	// continuation into a fresh history (internal/engine/continuation.go).
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteEventSegment,
-		activity.RegisterOptions{Name: engine.ActivityWriteEventSegment})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteSwitchSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteSwitchSnapshot})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteCheckpoint,
-		activity.RegisterOptions{Name: engine.ActivityWriteCheckpoint})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.ReadContinuationChunk,
-		activity.RegisterOptions{Name: engine.ActivityReadContinuationChunk})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteResumeEnding,
-		activity.RegisterOptions{Name: engine.ActivityWriteResumeEnding})
-	// The local activity that counts a fan-out's task-sourced array, over the
-	// same store internal/api reads artifacts with.
-	runWorker.RegisterActivityWithOptions(
-		engine.NewEachActivities(artifactStore).CountEachItems,
-		activity.RegisterOptions{Name: engine.ActivityCountEachItems},
-	)
+	// The run's own local activities are registered together, once every
+	// part exists (engine.RegisterRunActivities, below): its snapshots and
+	// continuation objects; a fan-out's count, over the same store
+	// internal/api reads artifacts with; a resumed run's reads; a composed
+	// task's values; the claims a run tree writes; and the records of a run
+	// whose results the engine records.
 	// The two local activities of a resumed run (E85): the plan a reset run
 	// loads at R, and the read-back of its kept results. Both read what the
 	// Orkers committed and ResumeRun recorded; neither writes.
@@ -1680,20 +1652,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	resume := engine.NewResumeActivities(commitStore, artifactStore).
 		WithHistory(temporalClient.WorkflowService(), cfg.temporalNamespace, resumeRecords).
 		WithRecordReads(resumeRecords)
-	runWorker.RegisterActivityWithOptions(resume.ReadResetFacts,
-		activity.RegisterOptions{Name: engine.ActivityReadResetFacts})
-	runWorker.RegisterActivityWithOptions(resume.LoadResumePlan,
-		activity.RegisterOptions{Name: engine.ActivityLoadResumePlan})
-	runWorker.RegisterActivityWithOptions(resume.AdoptRecorded,
-		activity.RegisterOptions{Name: engine.ActivityAdoptRecorded})
 	// The two local activities a composed task and declared outputs use:
 	// render engine-side templates over upstream values.json, and store a
 	// composed task's values.
 	compose := engine.NewComposeActivities(artifactStore)
-	runWorker.RegisterActivityWithOptions(compose.RenderComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityRenderComposedValues})
-	runWorker.RegisterActivityWithOptions(compose.StoreComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityStoreComposedValues})
 	// The claims a run tree writes for artifacts its runs pass each other:
 	// stat'd in the artifact store, held as markers in the run archive.
 	claimer, ok := archiveStore.(engine.ObjectClaimer)
@@ -1702,12 +1664,6 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			"artifact no marker holds", archiveStore)
 	}
 	claims := engine.NewArtifactClaimActivities(artifactStore, claimer)
-	runWorker.RegisterActivityWithOptions(claims.StatAndClaimChildInputs,
-		activity.RegisterOptions{Name: engine.ActivityStatAndClaimChildInputs})
-	runWorker.RegisterActivityWithOptions(claims.ClaimReceivedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReceivedArtifacts})
-	runWorker.RegisterActivityWithOptions(claims.ClaimReturnedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReturnedArtifacts})
 	// The concurrency gates' reads of the cluster, and the census's pass, as
 	// local activities of the worker that runs their workflow tasks (E88
 	// §5.1.8). The census reports nowhere until the telemetry gauges read it.
@@ -2126,14 +2082,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// The two local activities that record a child run's outputs and a
 	// composed task's values, of a run whose results the engine records.
 	valuesRecorder := newValuesRecorder(minter, issuedRecords, orkflows.Get, compose, engineBuild(cfg.deployment.BuildID))
-	valueRecords := engine.NewValueRecordActivities(valuesRecorder)
-	runWorker.RegisterActivityWithOptions(valueRecords.RecordOutputs,
-		activity.RegisterOptions{Name: engine.ActivityRecordOutputs})
-	runWorker.RegisterActivityWithOptions(valueRecords.RecordComposed,
-		activity.RegisterOptions{Name: engine.ActivityRecordComposed})
-	// The read of an await's record, of such a run.
-	runWorker.RegisterActivityWithOptions(engine.NewResolutionReadActivities(resolutionReader(issuedRecords)).ReadResolution,
-		activity.RegisterOptions{Name: engine.ActivityReadResolution})
+	if err := engine.RegisterRunActivities(runWorker, engine.RunActivities{
+		Snapshots: snapshotActivities, Each: engine.NewEachActivities(artifactStore), Resume: resume,
+		Compose: compose, Claims: claims, ValueRecords: engine.NewValueRecordActivities(valuesRecorder),
+		// The read of an await's record, of such a run.
+		Resolutions: engine.NewResolutionReadActivities(resolutionReader(issuedRecords)),
+	}); err != nil {
+		return err
+	}
 	// The engines' pass over event sources, and the hand-over listing, which
 	// reads by the same walk.
 	sourcePass := &engine.SourcePass{Starter: sourceStarter, Documents: eventSourceStore, Confirmed: eventSourceInstances.Confirmed,
