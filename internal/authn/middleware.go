@@ -557,7 +557,14 @@ func Middleware(next http.Handler, opts MiddlewareOptions) http.Handler {
 				return
 			}
 			// The caller is told the refusal's class, never the verifier's
-			// detail (which key, which claim).
+			// detail (which key, which claim); the debug log names the rule,
+			// never the credential.
+			if logger.Enabled(ctx, slog.LevelDebug) {
+				lines.Do("refused "+method, func(dropped int) {
+					logger.Debug("authentication: a credential was refused",
+						"method", method, "path", LogText(r.URL.Path, LogTextMax), "error", logError(err), "more_not_logged", dropped)
+				})
+			}
 			refuse(w, http.StatusUnauthorized, "unauthenticated", refusalMessage(err))
 			return
 		default:

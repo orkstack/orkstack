@@ -1,8 +1,13 @@
 package authn
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +128,79 @@ func TestKeyCache_AttestingFetchedSetAge(t *testing.T) {
 			_, _, _ = k.Key(ctx, kidOf(a))
 			if f.fetches.Load() != 2 {
 				t.Fatalf("not refetched at %s: %d fetches", tc.refetch, f.fetches.Load())
+			}
+		})
+	}
+}
+
+// unreachableKeys is a key source whose keys cannot be had now, as a fetch
+// that fails past max_stale answers.
+type unreachableKeys struct{}
+
+func (unreachableKeys) Key(context.Context, string) (jwt.PublicKey, bool, error) {
+	return jwt.PublicKey{}, false, jwt.Unavailable("issuer \"cluster\"'s keys could not be refreshed", errors.New("keys unreachable"))
+}
+
+// TestAuthenticate_NeverLogsBearer: every line the authenticator writes for an
+// attested request, accepted, refused or unavailable, holds no part of the
+// token; a refused attestation is logged at debug naming its rule (§3.3).
+func TestAuthenticate_NeverLogsBearer(t *testing.T) {
+	doc := strings.Replace(k8sAttesting, "      - RS256", "      - ES256", 1)
+	set, err := ParseIssuers([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := newSigner(t)
+	keys, _ := jwt.StaticByThumbprint(signer.Public())
+	const sa = "system:serviceaccount:orkstack-gpu:orker"
+	token := func(ns string) string {
+		tok, err := signer.Sign("JWT", map[string]any{"iss": "https://oidc.prod-east.acme.dev", "sub": sa,
+			"aud": "https://ork.acme.dev/orker", "iat": now0.Unix(), "exp": now0.Add(5 * time.Minute).Unix(),
+			"kubernetes.io": pod(ns, "orker-0", "6f1c")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	for _, tc := range []struct {
+		name   string
+		ns     string
+		keys   jwt.KeySource
+		status int
+		logged string
+	}{
+		{"accepted", "orkstack-gpu", keys, http.StatusOK, ""},
+		{"refused", "default", keys, http.StatusUnauthorized, "pod_namespaces"},
+		{"unavailable", "orkstack-gpu", unreachableKeys{}, http.StatusServiceUnavailable, "unavailable"},
+		{"malformed", "", keys, http.StatusUnauthorized, "refused"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			auth := &Authenticator{Issuers: set, Keys: map[string]jwt.KeySource{"cluster": tc.keys}, Leeway: time.Minute,
+				Now: func() time.Time { return now0 }}
+			mux := http.NewServeMux()
+			mux.Handle("/api/{x}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+			h := Middleware(mux, MiddlewareOptions{Mode: ModeEnforce, Mux: mux, Authenticator: auth, Logger: logger})
+			tok := token(tc.ns)
+			if tc.ns == "" {
+				tok = "eyJhbGciOiJFUzI1NiJ9.bm90IGpzb24gYXQgYWxs.c2lnbmF0dXJlLW9mLW5vdGhpbmc"
+			}
+			req := httptest.NewRequest(http.MethodGet, "/api/x", nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status %d; want %d", rec.Code, tc.status)
+			}
+			out := buf.String() + rec.Body.String()
+			for i, part := range strings.Split(tok, ".") {
+				if len(part) >= 8 && strings.Contains(out, part[:8]) {
+					t.Fatalf("part %d of the token reached a log line or the answer:\n%s", i, out)
+				}
+			}
+			if tc.logged != "" && !strings.Contains(buf.String(), tc.logged) {
+				t.Fatalf("the log does not name %q:\n%s", tc.logged, buf.String())
 			}
 		})
 	}
