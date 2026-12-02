@@ -295,3 +295,55 @@ func TestNamespaceIdentity_AnswersTheDeploymentsBound(t *testing.T) {
 		})
 	}
 }
+
+// TestPolicyChange_AnEchoedIdentityIsNoChange: a document read with
+// GetNamespace and sent back to UpdateNamespace needs namespace.update only:
+// the output-only parts of its identity (attempts_extra_max, revision, etag,
+// namespace_id) are no change of policy, whether the namespace holds a policy
+// or none; a changed policy still is.
+func TestPolicyChange_AnEchoedIdentityIsNoChange(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := policyService(t)
+	echo := func() *orkstackv1.UpdateNamespaceRequest {
+		return &orkstackv1.UpdateNamespaceRequest{Namespace: getNS(t, s, "payments")}
+	}
+	if s.policyChange(ctx, echo()) {
+		t.Fatal("an echoed namespace with no policy reads as a policy change")
+	}
+	set := withPolicy(getNS(t, s, "payments"), deployerPolicy)
+	if !s.policyChange(ctx, &orkstackv1.UpdateNamespaceRequest{Namespace: set}) {
+		t.Fatal("a changed policy does not read as one")
+	}
+	if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: set})); err != nil {
+		t.Fatal(err)
+	}
+	if s.policyChange(ctx, echo()) {
+		t.Fatal("an echoed namespace holding a policy reads as a policy change")
+	}
+}
+
+// TestNamespaceIdentity_OnlyAnswersThatCarryItSayTheBound: identity is
+// answered by GetNamespace and by an update of the policy; a list and an
+// update of the document alone carry none, and so no bound.
+func TestNamespaceIdentity_OnlyAnswersThatCarryItSayTheBound(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := policyService(t)
+	next := getNS(t, s, "payments")
+	next.Description = "payments team"
+	got, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id := got.Msg.GetNamespace().GetIdentity(); id.GetAttemptsExtraMax() != 0 {
+		t.Errorf("a document-only update answered attempts_extra_max %d; identity is not part of its answer", id.GetAttemptsExtraMax())
+	}
+	list, err := s.ListNamespaces(ctx, connect.NewRequest(&orkstackv1.ListNamespacesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ns := range list.Msg.GetNamespaces() {
+		if ns.GetIdentity() != nil {
+			t.Errorf("ListNamespaces carries identity for %q", ns.GetName())
+		}
+	}
+}

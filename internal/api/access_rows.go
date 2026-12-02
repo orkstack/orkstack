@@ -599,7 +599,7 @@ func whenTrue(names ...string) func(proto.Message) bool {
 // namespacePolicyFields are UpdateNamespace's fields that change what a
 // namespace may reach (docs/ACCESS.md, "Namespace fields").
 var namespacePolicyFields = []string{"allowed_pools", "allowed_secrets", "require_signed_by", "max_running",
-	"budget", "fair_share_weight", "identity"}
+	"budget", "fair_share_weight"}
 
 // policyChange reports whether an UpdateNamespace changes a policy field of
 // the stored document; a namespace that cannot be read is treated as one
@@ -613,12 +613,24 @@ func (s *Service) policyChange(ctx context.Context, msg proto.Message) bool {
 	if err != nil {
 		return true
 	}
-	return namespacePolicyDiffers(next, stored)
+	if namespacePolicyDiffers(next, stored) {
+		return true
+	}
+	// The identity field is compared as the policy it would store: what
+	// GetNamespace adds to it (the bound, the revision, the etag, the id) is
+	// output only and no change.
+	current, err := s.namespacePolicy(ctx, stored)
+	if err != nil {
+		return true
+	}
+	return !samePolicy(policyOf(next.GetIdentity()), current)
 }
 
 // namespacePolicyDiffers reports whether next changes a policy field of
 // stored. The interceptor asks it of the namespace it reads; the handler,
-// which decides, asks it of the exact document its write replaces.
+// which decides, asks it of the exact document its write replaces. It reads
+// the document's own fields: the identity policy lives in its own record and
+// is compared by the caller (policyChange, updateNamespacePolicy).
 func namespacePolicyDiffers(next, stored *orkstackv1.Namespace) bool {
 	// The namespace's id is output only: a document read and sent back
 	// carries it, and that is no change of policy.
