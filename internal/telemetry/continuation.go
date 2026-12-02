@@ -132,7 +132,21 @@ type ArchiveSweepPass struct {
 	IntervalTooLong bool
 	// At is when the pass ended.
 	At time.Time
+	// RetentionOutcome is the pass's check of the cluster's retention
+	// (confirmed, short or failed), empty when none is wired.
+	RetentionOutcome string
+	// RetentionShortSeconds is how much shorter the cluster's retention is
+	// than what OrkStack needs, 0 unless the outcome is short.
+	RetentionShortSeconds float64
 }
+
+// The retention check's instruments: one pass's outcome, and how far short
+// the cluster's retention is (docs/DEPLOY.md, "A cluster OrkStack does not
+// administer").
+const (
+	RetentionCheckMetric = "ork.temporal.retention_check"
+	RetentionShortMetric = "ork.temporal.retention_short"
+)
 
 // RecordArchiveSweep records one pass of the archive sweep. Every gauge is
 // recorded on every pass, so none keeps a stale value, and every outcome is
@@ -156,6 +170,10 @@ func (o *EngineObserver) RecordArchiveSweep(ctx context.Context, pass ArchiveSwe
 	inst.ArchiveSweepIntervalTooLong.Record(ctx, boolGauge(pass.IntervalTooLong))
 	if !pass.ListFailed && !pass.StoreFailed {
 		inst.ArchiveSweepLastSuccess.Record(ctx, pass.At.Unix())
+	}
+	if pass.RetentionOutcome != "" {
+		inst.RetentionCheck.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrOutcome, pass.RetentionOutcome)))
+		inst.RetentionShort.Record(ctx, pass.RetentionShortSeconds)
 	}
 }
 

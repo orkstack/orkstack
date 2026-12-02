@@ -70,8 +70,8 @@ type config struct {
 	// manageNamespace is temporal.manage_namespace: off, the engine registers
 	// nothing on the cluster and checks what it finds instead.
 	manageNamespace bool
-	httpAddr          string
-	allowedOrigins    []string
+	httpAddr        string
+	allowedOrigins  []string
 	// ui is engine.ui.* (uiFromEnv): whether, and from where, the API
 	// listener serves the web UI. uiErr is a refused pair, reported at boot.
 	ui    uiConfig
@@ -1775,7 +1775,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	}
 	newestEndings := archivecleanup.NewNewestEndings(endings, reader, cfg.temporalNamespace)
 	sweeper := archivecleanup.NewSweeper(cfg.cleanup, reader, archiveStore, historyArchiver,
-		reader, archiveSweepObserver, logger).WithEndings(endings, newestEndings)
+		reader, archiveSweepObserver, logger).WithEndings(endings, newestEndings).
+		WithRetentionCheck(func(ctx context.Context) (time.Duration, error) {
+			policy, err := retention.Policy(ctx)
+			if err != nil {
+				return 0, err
+			}
+			return retention.Enforced(policy.GetMaxRunRetention().AsDuration()), nil
+		})
 	// Not before the deployment's mode is known: an archive is written once,
 	// and a force cancel's unsigned record is judged by it.
 	go func() {
@@ -2223,8 +2230,15 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		// (NamespaceService). RetentionEnforced mirrors whether the cleanup
 		// worker above was actually started: without it, a namespace's own
 		// value has no effect yet, and GetRetentionPolicy says so.
-		Retention:                     retention,
-		RetentionEnforced:             cfg.cleanup.Enabled,
+		Retention:         retention,
+		RetentionEnforced: cfg.cleanup.Enabled,
+		RetentionWarning: func() string {
+			check, ok := sweeper.LastRetentionCheck()
+			if !ok {
+				return ""
+			}
+			return check.Warning()
+		},
 		ArtifactReclaim:               artifactReclaim,
 		RestoreReconciler:             restoreReconciler,
 		AcceptedRuns:                  acceptedRuns,

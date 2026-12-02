@@ -604,6 +604,13 @@ type Config struct {
 	// "Temporal" never reaches a user through this seam (AGENTS.md §7).
 	Retention *archive.RetentionController
 
+	// RetentionWarning, when set, is the archive sweep's latest word on the
+	// cluster's retention (archive.RetentionCheck.Warning): GetRetentionPolicy
+	// carries it while it is not empty. It is one of the two places the
+	// cluster's retention reaches a client, because an operator must act on
+	// it.
+	RetentionWarning func() string
+
 	// RetentionEnforced reports whether this deployment runs the cleanup
 	// worker that retires runs at their namespace's own retention
 	// (ORK_CLEANUP_ENABLED). It only ever WIDENS what GetRetentionPolicy
@@ -902,6 +909,7 @@ type Service struct {
 	// Unimplemented.
 	retention         *archive.RetentionController
 	retentionEnforced bool
+	retentionWarning  func() string
 	artifactReclaim   ArtifactReclaimer
 	restoreReconciler RestoreReconciler
 	acceptedRuns      AcceptedRunNoter
@@ -1017,6 +1025,7 @@ func NewService(cfg Config) *Service {
 		memos:                    cfg.Memos,
 		retention:                cfg.Retention,
 		retentionEnforced:        cfg.RetentionEnforced,
+		retentionWarning:         cfg.RetentionWarning,
 		artifactReclaim:          cfg.ArtifactReclaim,
 		restoreReconciler:        cfg.RestoreReconciler,
 		acceptedRuns:             cfg.AcceptedRuns,

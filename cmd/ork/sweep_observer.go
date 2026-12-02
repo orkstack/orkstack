@@ -25,17 +25,27 @@ func (s sweepObserver) ObserveSweep(ctx context.Context, r archivecleanup.SweepR
 	if r.Unconfirmed > 0 && !r.EarliestExpiry.IsZero() {
 		seconds = r.EarliestExpiry.Sub(now).Seconds()
 	}
+	var outcome string
+	var short float64
+	if c := r.RetentionCheck; c != nil {
+		outcome = c.Outcome
+		if c.Outcome == archivecleanup.RetentionShort {
+			short = (c.Needed - c.Found).Seconds()
+		}
+	}
 	s.o.RecordArchiveSweep(ctx, telemetry.ArchiveSweepPass{
-		Archived:        int64(r.Archived),
-		Unverified:      int64(r.Unverified),
-		Failed:          int64(r.Failed),
-		Expired:         int64(r.Expired),
-		Unconfirmed:     int64(r.Unconfirmed),
-		SecondsToExpiry: seconds,
-		ListFailed:      r.ListFailed,
-		StoreFailed:     r.StoreFailed,
-		IntervalTooLong: r.IntervalTooLong,
-		At:              now,
+		RetentionOutcome:      outcome,
+		RetentionShortSeconds: short,
+		Archived:              int64(r.Archived),
+		Unverified:            int64(r.Unverified),
+		Failed:                int64(r.Failed),
+		Expired:               int64(r.Expired),
+		Unconfirmed:           int64(r.Unconfirmed),
+		SecondsToExpiry:       seconds,
+		ListFailed:            r.ListFailed,
+		StoreFailed:           r.StoreFailed,
+		IntervalTooLong:       r.IntervalTooLong,
+		At:                    now,
 	})
 }
 

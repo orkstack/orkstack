@@ -147,6 +147,14 @@
 		The engine returned no retention policy.
 	</p>
 {:else}
+	{#if data.retention.clusterRetentionWarning}
+		<!-- The archive sweep's check of the cluster's retention: short of
+		     what the maximum needs, or not confirmed for three passes. An
+		     operator must act on it, so it leads the page. -->
+		<div class="alert alert-fail mb-6 max-w-prose" role="alert" data-testid="retention-cluster-warning">
+			{data.retention.clusterRetentionWarning}
+		</div>
+	{/if}
 	<section class="mb-10" data-testid="retention-info">
 		<!-- The policy in the title block's anatomy: caps label over value. -->
 		<dl class="grid border-t-(length:--rule-frame) border-b border-ink sm:grid-cols-[minmax(14rem,1fr)_3fr]">

@@ -64,6 +64,13 @@ type Sweeper struct {
 	// (WithEndings); nil asks every run the same.
 	resumed ResumedRunLister
 	newest  *NewestEndings
+
+	// need, when set, is what the cluster's retention must hold, checked on
+	// every pass (WithRetentionCheck). check and hasCheck, guarded by mu,
+	// are the latest pass's answer.
+	need     RetentionNeed
+	check    RetentionCheck
+	hasCheck bool
 }
 
 // LastCompletedSweep reports this replica's latest pass that ran to its end.
@@ -153,6 +160,9 @@ type SweepResult struct {
 	// a run can close, wait out the interval a pass leaves it alone for and the
 	// pass after that, and be gone before the sweep ever looks at it.
 	IntervalTooLong bool
+	// RetentionCheck is the pass's check of the cluster's retention, nil
+	// when none is wired.
+	RetentionCheck *RetentionCheck
 }
 
 const (
@@ -298,7 +308,8 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 			}
 		}
 	}
-	retention := s.clusterRetention(ctx)
+	retention, retentionErr := s.clusterRetention(ctx)
+	var oldest time.Time
 	s.mu.Lock()
 	if retention > 0 {
 		s.retention = retention
@@ -323,6 +334,9 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 				return err
 			}
 			result.Examined++
+			if oldest.IsZero() || closedAt.Before(oldest) {
+				oldest = closedAt
+			}
 			if storeErr != nil {
 				risk(runID, closedAt)
 				return nil
@@ -359,6 +373,10 @@ func (s *Sweeper) RunOnce(ctx context.Context) (SweepResult, error) {
 		note(fmt.Errorf("archive sweep: list finished runs: %w", walkErr))
 	}
 	s.reportRisk(&result, atRisk, retention)
+	if s.need != nil {
+		check := s.checkRetention(ctx, retention, retentionErr, result.Examined, oldest)
+		result.RetentionCheck = &check
+	}
 	if ctx.Err() == nil {
 		s.mu.Lock()
 		s.last = SweepPass{
@@ -482,18 +500,18 @@ func (s *Sweeper) finalPass(closedAt time.Time, retention time.Duration) bool {
 	return retention > 0 && !s.now().Before(closedAt.Add(max(retention-sweepFinalPass*s.config.Interval, retention/2)))
 }
 
-// clusterRetention reads the cluster's retention now, zero when it cannot. It
-// only dates the risk and checks the interval against it, so a failure is
-// logged and the pass goes on.
-func (s *Sweeper) clusterRetention(ctx context.Context) time.Duration {
+// clusterRetention reads the cluster's retention now, zero and the error when
+// it cannot. It dates the risk, checks the interval and is what the retention
+// check compares, so a failure is logged and the pass goes on.
+func (s *Sweeper) clusterRetention(ctx context.Context) (time.Duration, error) {
 	askCtx, cancel := context.WithTimeout(ctx, s.questionBudget)
 	defer cancel()
 	retention, err := s.cluster.NamespaceRetention(askCtx, s.config.TemporalNamespace)
 	if err != nil {
 		s.logger.Warn("archive sweep could not read the cluster's retention, so it cannot date the risk or check its interval", "error", err)
-		return 0
+		return 0, err
 	}
-	return retention
+	return retention, nil
 }
 
 // reportRisk dates the pass's unconfirmed runs and says so: the error line an

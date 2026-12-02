@@ -368,6 +368,11 @@ type EngineInstruments struct {
 	// ArchiveSweepLastSuccess is the unix time of the last pass that saw
 	// everything: the index listed to its end and object storage answered.
 	ArchiveSweepLastSuccess metric.Int64Gauge
+	// RetentionCheck counts each sweep pass's check of the cluster's
+	// retention by outcome; RetentionShort is how many seconds short of what
+	// OrkStack needs it was, 0 unless short.
+	RetentionCheck metric.Int64Counter
+	RetentionShort metric.Float64Gauge
 	// pause is the run-pause counter and histogram (pause_metrics.go).
 	pause *pauseInstruments
 	// resume is the run-resume instruments (resume.go).
@@ -511,6 +516,18 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 	if err != nil {
 		return nil, err
 	}
+	retentionCheck, err := meter.Int64Counter(RetentionCheckMetric,
+		metric.WithDescription("The archive sweep's check of the cluster's retention against what OrkStack needs, one a pass, by outcome: confirmed, short or failed."),
+		metric.WithUnit("{check}"))
+	if err != nil {
+		return nil, err
+	}
+	retentionShort, err := meter.Float64Gauge(RetentionShortMetric,
+		metric.WithDescription("Seconds the cluster's retention is short of what OrkStack needs, at the last check; 0 when it is not."),
+		metric.WithUnit("s"))
+	if err != nil {
+		return nil, err
+	}
 	sweepLastSuccess, err := meter.Int64Gauge("ork.archive.sweep.last_success",
 		metric.WithDescription("Unix time of the last archive sweep that listed every finished run and had object storage answer."),
 		metric.WithUnit("s"))
@@ -531,6 +548,8 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 		ArchiveSweepListFailed:      sweepListFailed,
 		ArchiveSweepIntervalTooLong: sweepIntervalTooLong,
 		ArchiveSweepLastSuccess:     sweepLastSuccess,
+		RetentionCheck:              retentionCheck,
+		RetentionShort:              retentionShort,
 		ArchiveSweepRuns:            sweepRuns,
 		ArchiveSweepUnconfirmed:     sweepUnconfirmed,
 		ArchiveSweepEarliestExpiry:  sweepExpiry,

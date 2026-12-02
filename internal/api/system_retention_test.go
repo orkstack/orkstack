@@ -389,3 +389,22 @@ func TestUpdateRetentionPolicy_UnmanagedRefusesAMaximumTheClusterCannotHold(t *t
 		t.Fatalf("wrote %v to the cluster, want nothing", admin.writeRequests)
 	}
 }
+
+// GetRetentionPolicy carries the archive sweep's warning about the cluster's
+// retention while it holds, and none otherwise.
+func TestGetRetentionPolicy_CarriesTheClusterRetentionWarning(t *testing.T) {
+	admin := &fakeRetentionAdmin{}
+	admin.current = 96 * time.Hour
+	policies := &fakePolicyStore{policy: &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(72 * time.Hour)}}
+	ctrl := archive.NewRetentionController(policies, admin, "ork-main", 24*time.Hour, nil)
+	warning := "The cluster keeps finished runs for 48h, and OrkStack needs at least 96h"
+	for _, want := range []string{warning, ""} {
+		svc := api.NewService(api.Config{Reader: &fakeReader{}, Retention: ctrl,
+			RetentionWarning: func() string { return want }})
+		resp, err := svc.GetRetentionPolicy(context.Background(), connect.NewRequest(&orkstackv1.GetRetentionPolicyRequest{}))
+		must.OKf(t, err, "GetRetentionPolicy")
+		if got := resp.Msg.GetClusterRetentionWarning(); got != want {
+			t.Fatalf("warning = %q, want %q", got, want)
+		}
+	}
+}

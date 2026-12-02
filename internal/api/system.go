@@ -145,9 +145,14 @@ func (s *Service) GetRetentionPolicy(
 		}
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
+	var warning string
+	if s.retentionWarning != nil {
+		warning = s.retentionWarning()
+	}
 	return connect.NewResponse(&orkstackv1.GetRetentionPolicyResponse{
 		Policy:                     policy,
 		NamespaceRetentionEnforced: s.retentionEnforced,
+		ClusterRetentionWarning:    warning,
 	}), nil
 }
 
