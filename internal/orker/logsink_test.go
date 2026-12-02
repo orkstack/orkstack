@@ -1023,7 +1023,15 @@ func TestLogChunkSink_WriteStoredIsInTheStoreWhenItReturns(t *testing.T) {
 		t.Fatal("a line after Close was reported stored")
 	}
 	var none *logChunkSink
-	if err := none.WriteStored("x"); err != nil {
-		t.Fatalf("an attempt that stores no log: %v", err)
+	if err := none.WriteStored("x"); err == nil {
+		t.Fatal("an attempt with no log store reported a line stored")
+	}
+
+	// A line that Write itself flushes, into a store that refuses it, is not
+	// reported stored.
+	failing = &recordingLogStore{fail: func(int64) error { return errors.New("bucket unavailable") }}
+	sink = unpaced(newLogChunkSink(context.Background(), failing, testRef(), LogOptions{FlushBytes: 8, FlushInterval: time.Hour, MaxBytes: 1 << 20}))
+	if err := sink.WriteStored("[ork] a line longer than the flush bound"); err == nil {
+		t.Fatal("a line Write flushed into a refusing store was reported stored")
 	}
 }

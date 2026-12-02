@@ -137,7 +137,9 @@ func openStateMount(ctx context.Context, rt stateRuntime, o stateOpen) (_ *state
 	}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, m.Close(context.WithoutCancel(ctx)))
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*controlTimeout)
+			err = errors.Join(err, m.Close(cleanup))
+			cancel()
 		}
 	}()
 	id, err := rt.Create(ctx, holderSpec(m.volume, labels))

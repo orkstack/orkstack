@@ -286,14 +286,6 @@ func TestSession_WhatAnAnswerCanMean(t *testing.T) {
 				t.Fatalf("%v; want TRACE_UNSTORED", err)
 			}
 		}},
-		"an image the run's policy refuses": {func(r *fakeRunner) {
-			r.policy = errors.New("registry ghcr.io is not allowed")
-		}, func(t *testing.T, err error) {
-			var pe *provider.Error
-			if !errors.Is(err, provider.ErrContractViolation) || !errors.As(err, &pe) || pe.Code != "IMAGE_NOT_PERMITTED" {
-				t.Fatalf("%v; want IMAGE_NOT_PERMITTED, not retried", err)
-			}
-		}},
 		"a dead holder": {func(r *fakeRunner) {
 			r.dead = true
 		}, func(t *testing.T, err error) {
@@ -419,6 +411,37 @@ func TestSession_ACloseAnsweredAsASecretIsAViolation(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(r.trace, "\n"), `provider "gcp" close failed`) {
 		t.Fatalf("trace %q", r.trace)
+	}
+}
+
+// TestSession_TheRunsPolicyIsJudgedAtLoginAndAtEachOperation: an image the
+// run's pinned policy refuses is refused before it is pulled, at login, and
+// again at an operation should the policy refuse it later; neither is
+// retried (IMAGE_NOT_PERMITTED, a contract violation).
+func TestSession_TheRunsPolicyIsJudgedAtLoginAndAtEachOperation(t *testing.T) {
+	refused := func(t *testing.T, err error) {
+		t.Helper()
+		var pe *provider.Error
+		if !errors.Is(err, provider.ErrContractViolation) || !errors.As(err, &pe) || pe.Code != "IMAGE_NOT_PERMITTED" {
+			t.Fatalf("%v; want IMAGE_NOT_PERMITTED, not retried", err)
+		}
+	}
+	r := &fakeRunner{iface: Interface{Credentials: true}, policy: errors.New("registry r is not allowed")}
+	p := &Provider{name: "gcp", audience: "aud", image: "r/i@sha256:" + strings.Repeat("a", 64), network: NetworkNone, maxLifetime: time.Hour}
+	if err := p.Bind(r, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.Login(WithAttempt(context.Background(), r.log()), "app", provider.Attempt{Attempt: 1},
+		func(context.Context) (string, time.Duration, error) { return "t", time.Hour, nil })
+	refused(t, err)
+
+	r = &fakeRunner{iface: Interface{Credentials: true}}
+	s := newSession(t, r, time.Hour)
+	r.policy = errors.New("registry r is not allowed")
+	_, err = s.Credential(context.Background(), dbRef)
+	refused(t, err)
+	if len(r.ops) != 0 {
+		t.Fatal("a container ran for an image the run's policy refuses")
 	}
 }
 

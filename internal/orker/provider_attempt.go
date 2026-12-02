@@ -65,7 +65,8 @@ func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 		if ip, ok := p.(*image.Provider); ok {
 			// The image, by digest, and the provider profile's versions this
 			// Orker runs it under (docs/PROVIDER_CONTRACT.md, "Versioning").
-			info.ImageDigest = ip.Image()
+			// The digest alone: a registry's name is the operator's.
+			info.ImageDigest = imageDigest(ip.Image())
 			hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
 			info.Contracts = hosted
 		}
@@ -700,4 +701,13 @@ func (pa *providerAttempt) report() []*orkstackv1.AttemptCredential {
 		out = append(out, c)
 	}
 	return out
+}
+
+// imageDigest is the digest of a reference pinned by digest
+// ("sha256:<hex>"), or the reference as it is when it holds none.
+func imageDigest(ref string) string {
+	if _, digest, ok := strings.Cut(ref, "@"); ok {
+		return digest
+	}
+	return ref
 }

@@ -32,3 +32,21 @@ func TestProviderInterface_Labels(t *testing.T) {
 		}
 	}
 }
+
+// TestProviderSuite_NothingAskedIsNoPass: a run that asked the image
+// nothing (an image of secrets alone, with no --locator) is not reported OK.
+func TestProviderSuite_NothingAskedIsNoPass(t *testing.T) {
+	s := &providerSuite{image: "i"}
+	s.add("labels and interface", nil)
+	s.skip("secret answers", "no --locator to ask for")
+	s.skip("credential answers", "the interface does not declare credentials")
+	if r := s.report(); r.OK || r.Checks[len(r.Checks)-1].Name != "an operation answered" {
+		t.Fatalf("report %+v; want not OK, saying no operation ran", r)
+	}
+	s = &providerSuite{image: "i"}
+	s.add("labels and interface", nil)
+	s.add("credential answers", nil)
+	if r := s.report(); !r.OK {
+		t.Fatalf("report %+v; want OK", r)
+	}
+}

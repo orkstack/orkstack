@@ -42,6 +42,16 @@ func (a *AskDir) Close() error {
 // under a temporary name in name's directory, then renamed, so the
 // container never sees half a file (14 §4.2, rule 2).
 func (a *AskDir) Write(name string, body []byte) error {
+	return a.write(name, body, 0o644)
+}
+
+// WriteSensitive is Write for a step that is a secret (a token, a
+// ciphertext): readable by its owner alone, the uid the container runs as.
+func (a *AskDir) WriteSensitive(name string, body []byte) error {
+	return a.write(name, body, 0o600)
+}
+
+func (a *AskDir) write(name string, body []byte, mode os.FileMode) error {
 	if err := fixedName(name); err != nil {
 		return err
 	}
@@ -53,7 +63,7 @@ func (a *AskDir) Write(name string, body []byte) error {
 	}
 	tmp := path.Join(dir, ".tmp-"+strconv.Itoa(os.Getpid())+"-"+strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+
 		strconv.FormatUint(a.tmp.Add(1), 10)+"-"+path.Base(name))
-	f, err := a.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := a.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return fmt.Errorf("servicehost: write ask/%s: %w", name, err)
 	}

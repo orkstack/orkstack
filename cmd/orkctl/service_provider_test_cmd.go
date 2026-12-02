@@ -58,12 +58,24 @@ func (s *providerSuite) skip(name, why string) {
 	s.checks = append(s.checks, serviceCheck{Name: name, Result: "skipped", Details: why})
 }
 
+// operations are the checks that ask the image something.
+var operations = map[string]bool{"secret answers": true, "credential answers": true, "renew answers": true, "close answers": true}
+
 func (s *providerSuite) report() *serviceTestReport {
-	ok := true
+	ok, asked := true, false
 	for _, c := range s.checks {
 		if c.Result == "fail" {
 			ok = false
 		}
+		if operations[c.Name] && c.Result == "pass" {
+			asked = true
+		}
+	}
+	if ok && !asked {
+		// A run that asked the image nothing proved nothing of it.
+		s.checks = append(s.checks, serviceCheck{Name: "an operation answered", Result: "fail",
+			Details: "no operation ran: give --locator for a secret, or an image that declares credentials"})
+		ok = false
 	}
 	return &serviceTestReport{Image: s.image, Pinned: s.pinned, OK: ok, Checks: s.checks}
 }
@@ -121,8 +133,11 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 	if !s.add("session opens", err) {
 		return s.report(), nil
 	}
-	state := stateVolumes(ctx, host.OrkerID())
-	s.add("state mount made for the session", expect(len(state) == 1, "%d state volumes carry ork.orker=%s; want 1", len(state), host.OrkerID()))
+	state, err := stateVolumes(ctx, host.OrkerID())
+	if err == nil {
+		err = expect(len(state) == 1, "%d state volumes carry ork.orker=%s; want 1", len(state), host.OrkerID())
+	}
+	s.add("state mount made for the session", err)
 
 	var issued [][]byte
 	keep := func(b provider.Bundle) {
@@ -180,8 +195,11 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 	} else {
 		s.skip("close answers", "the interface does not declare close")
 	}
-	left := stateVolumes(ctx, host.OrkerID())
-	s.add("state mount gone after close", expect(len(left) == 0, "%d state volumes are left: %v", len(left), left))
+	left, err := stateVolumes(ctx, host.OrkerID())
+	if err == nil {
+		err = expect(len(left) == 0, "%d state volumes are left: %v", len(left), left)
+	}
+	s.add("state mount gone after close", err)
 	logsMu.Lock()
 	captured := strings.Join(logs, "\n")
 	logsMu.Unlock()
@@ -191,7 +209,11 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 			leaked++
 		}
 	}
-	s.add("no issued value in the helper's logs", expect(leaked == 0, "%d of %d values issued appear in what the image printed", leaked, len(issued)))
+	if len(issued) == 0 {
+		s.skip("no issued value in the helper's logs", "nothing was issued to look for")
+	} else {
+		s.add("no issued value in the helper's logs", expect(leaked == 0, "%d of %d values issued appear in what the image printed", leaked, len(issued)))
+	}
 	return s.report(), nil
 }
 
@@ -281,10 +303,10 @@ func (s *providerSuite) token() (provider.TokenSource, error) {
 }
 
 // stateVolumes are the state volumes carrying the run's Orker label.
-func stateVolumes(ctx context.Context, orkerID string) []string {
+func stateVolumes(ctx context.Context, orkerID string) ([]string, error) {
 	out, err := exec.CommandContext(ctx, dockerCLI(), "volume", "ls", "-q", "--filter", "label=ork.orker="+orkerID).Output()
 	if err != nil {
-		return []string{"(the runtime's volumes could not be listed: " + err.Error() + ")"}
+		return nil, fmt.Errorf("the runtime's volumes could not be listed: %w", err)
 	}
 	var names []string
 	for _, n := range strings.Fields(string(out)) {
@@ -292,7 +314,7 @@ func stateVolumes(ctx context.Context, orkerID string) []string {
 			names = append(names, n)
 		}
 	}
-	return names
+	return names, nil
 }
 
 // dockerCLI is the container CLI the runtime speaks through.

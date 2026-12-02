@@ -164,7 +164,7 @@ everything an image issues must end by itself within its stated lifetime.
 | `files[].plain` | this file holds nothing sensitive. **Every other file is masked** in the task's logs |
 | `files[].secret` | this file is a secret; a task that returns it in `values.json` fails |
 | `lifetimeSeconds` | required for `credential` and `renew`: above zero and at most `max_lifetime` (`0` only under `unbounded`) |
-| `handle` | optional, at most 256 bytes of printable ASCII: what an operator names to the provider to revoke the credential, never a secret |
+| `handle` | optional, at most 256 bytes of printable ASCII: what an operator names to the provider to revoke the credential, never a secret nor anything derived from one. A handle that is, or holds, one of the attempt's secret values or a value the same answer issues is a contract violation, and is withheld from the log |
 | `error.class` | `unavailable`, `refused`, `not_found` or `invalid`, mapped to a reason by the providers' one table |
 | `error.code` | the image's own code, `^[A-Za-z0-9_.-]{1,64}$`, masked before it is shown |
 

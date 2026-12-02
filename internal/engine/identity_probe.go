@@ -193,8 +193,12 @@ func lackingProvider(orkers []*orkstackv1.DescribeOrkerResult, needs map[Provide
 			if info.GetType() != need.Type {
 				return refuse("")
 			}
-			if need.Image == "" {
+			if need.Type != "image" {
 				continue
+			}
+			if need.Image == "" {
+				// Never asked as no image at all: that would pass any Orker.
+				return refuse("this engine names no image for it")
 			}
 			if why := imageProviderUnrunnable(o, info, need.Image); why != "" {
 				return refuse(why)

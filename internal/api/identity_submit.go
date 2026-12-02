@@ -77,7 +77,8 @@ func (s *Service) providerNeeds(used map[string]artifacts.GrantSelection) (map[s
 		}
 		need := engine.ProviderNeed{Name: p.Name(), Type: p.Type()}
 		if ip, ok := p.(*image.Provider); ok {
-			need.Image = ip.Image()
+			// Orkers name an image provider by its digest alone.
+			_, need.Image, _ = strings.Cut(ip.Image(), "@")
 		}
 		needs[grant] = need
 	}

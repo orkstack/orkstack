@@ -177,7 +177,7 @@ const maxRetries = 2
 
 // operationSlack is what one operation's container may take beyond its own
 // bound: the stop sequence, and the Orker's steps around it.
-const operationSlack = StopSeconds*time.Second + 20*time.Second
+const operationSlack = StopSeconds*time.Second + 2*time.Minute
 
 // CallTimeout is the engine's bound of one call to this provider: an
 // operation and the repeats an idempotent image may have (provider.CallBounder).
@@ -206,6 +206,13 @@ func (p *Provider) Login(ctx context.Context, principal string, who provider.Att
 	grant, err := json.Marshal(map[string]string{"principal": principal})
 	if err != nil {
 		return nil, err
+	}
+	if log.CheckImage != nil {
+		// Judged before the image is pulled, as at every operation after.
+		if err := log.CheckImage(ctx, p.image); err != nil {
+			return nil, &provider.Error{Class: provider.Unavailable, Op: "login", Code: "IMAGE_NOT_PERMITTED",
+				Err: fmt.Errorf("%w: %v", provider.ErrContractViolation, err)}
+		}
 	}
 	iface, err := p.runner.Interface(ctx, p)
 	if err != nil {
@@ -312,7 +319,11 @@ func (s *session) Close(ctx context.Context) error {
 	}
 	var closeErr error
 	if s.iface.Close {
-		_, _, closeErr = s.operateLocked(ctx, OpClose, provider.Ref{})
+		// The close is asked even when the attempt's context has ended: it
+		// is what revokes, under a bound of its own.
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.p.timeout+operationSlack)
+		_, _, closeErr = s.operateLocked(closeCtx, OpClose, provider.Ref{})
+		cancel()
 		line := fmt.Sprintf("[ork] provider %q closed", s.p.name)
 		if closeErr != nil {
 			line = fmt.Sprintf("[ork] provider %q close failed", s.p.name)
@@ -358,7 +369,9 @@ func (s *session) operateLocked(ctx context.Context, op string, ref provider.Ref
 			return res, files, err
 		}
 		if issues {
-			s.traceAfter(ctx, fmt.Sprintf("[ork] provider %q gave no answer for credential %q (operation %d): it may have issued one that is not recorded", s.p.name, ref.Name, n))
+			if terr := s.traceAfter(ctx, fmt.Sprintf("[ork] provider %q gave no answer for credential %q (operation %d): it may have issued one that is not recorded", s.p.name, ref.Name, n)); terr != nil {
+				err = errors.Join(err, terr)
+			}
 		}
 		// A secret issues nothing and is retried by the one retry rule; a
 		// credential or a renew that ended with no answer may have issued,
@@ -389,7 +402,7 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 	}
 	token, _, err := s.token(ctx)
 	if err != nil {
-		return Result{}, nil, false, err
+		return Result{}, nil, false, asProviderError(op, "TOKEN_UNAVAILABLE", err)
 	}
 	request, err := json.Marshal(struct {
 		SchemaVersion int               `json:"schemaVersion"`
@@ -486,8 +499,10 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 		if issues {
 			// It may have issued what is now not put in place: the handle, if
 			// it gave one, is what an operator revokes it by.
-			s.traceAfter(ctx, fmt.Sprintf("[ork] provider %q answered for credential %q (operation %d) with handle %q, which is not put in place: %s",
-				s.p.name, ref.Name, n, shown, code))
+			if terr := s.traceAfter(ctx, fmt.Sprintf("[ork] provider %q answered for credential %q (operation %d) with handle %q, which is not put in place: %s",
+				s.p.name, ref.Name, n, shown, code)); terr != nil {
+				cause = errors.Join(cause, terr)
+			}
 		}
 		return Result{}, nil, false, cause
 	}
@@ -502,6 +517,10 @@ func (s *session) once(ctx context.Context, op string, ref provider.Ref, n, retr
 		}
 		line := fmt.Sprintf("[ork] credential %q issued by provider %q, handle %q, expires %s", ref.Name, s.p.name, s.log.Mask(res.Handle), expires)
 		if err := s.log.Trace(ctx, line); err != nil {
+			// The credential was issued and will not be used: the Orker's own
+			// log is then the only record an operator revokes it by.
+			slog.Error("a provider image issued a credential whose record could not be stored; it is not used, revoke it by its handle",
+				"provider", s.p.name, "credential", ref.Name, "handle", s.log.Mask(res.Handle), "expires", expires, "error", err)
 			return Result{}, nil, false, fail(provider.Unavailable, "TRACE_UNSTORED", err)
 		}
 	}

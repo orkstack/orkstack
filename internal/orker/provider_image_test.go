@@ -36,6 +36,9 @@ type imageRecorder struct {
 	released   chan struct{}
 	failCreate string // "volume", "holder" or "container"
 	failStart  bool
+	waitErr    bool
+	// stdout is what the operation's container prints.
+	stdout string
 }
 
 func newImageRecorder(t *testing.T) *imageRecorder {
@@ -76,11 +79,12 @@ func (r *imageRecorder) Create(_ context.Context, spec ContainerSpec) (Container
 	return ContainerID(id), nil
 }
 
-func (r *imageRecorder) Start(_ context.Context, id ContainerID, _, _ io.Writer) error {
+func (r *imageRecorder) Start(_ context.Context, id ContainerID, stdout, _ io.Writer) error {
 	if id == "op" {
 		if r.failStart {
 			return errors.New("engine said no")
 		}
+		_, _ = io.WriteString(stdout, r.stdout)
 		if r.script != nil {
 			r.script(r.answerDir)
 		}
@@ -103,6 +107,9 @@ func (r *imageRecorder) ImageLabel(context.Context, string, string) (string, boo
 func (r *imageRecorder) ImageRunsAsRoot(context.Context, string) (bool, error) { return false, nil }
 
 func (r *imageRecorder) Wait(_ context.Context, _ ContainerID) (ExitStatus, error) {
+	if r.waitErr {
+		return ExitStatus{}, errors.New("the runtime did not answer")
+	}
 	if r.hang {
 		<-r.released
 		return ExitStatus{Code: 143}, nil
@@ -180,6 +187,8 @@ func runnerFor(t *testing.T, rt *imageRecorder) *imageRunner {
 	t.Helper()
 	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: t.TempDir(), OrkerID: "orker-7"})
 	a.services.setStorage(t.TempDir())
+	a.services.setAnswerFS(true)
+	a.services.setProbe(servicehost.ProbeResult{Ran: true, Fitness: servicehost.Fitness{Fit: true}}, time.Now())
 	r := newImageRunner(a, "prod-eu")
 	r.open = func(context.Context, stateRuntime, ContainerID) (*servicehost.AnswerDir, error) {
 		return servicehost.OpenAnswerDir(rt.answerDir)
@@ -226,7 +235,8 @@ func TestImageRunner_EveryPathLeavesNothing(t *testing.T) {
 		{name: "an answer", setup: func(r *imageRecorder) { r.script = ok }},
 		{name: "no answer", setup: func(*imageRecorder) {}, reason: "SERVICE_EXITED"},
 		{name: "a failure", setup: func(r *imageRecorder) { r.exitCode = 3 }, reason: "SERVICE_FAILED"},
-		{name: "a cancel", setup: func(r *imageRecorder) { r.hang = true }, cancel: true, reason: "SERVICE_UNRESPONSIVE"},
+		{name: "a cancel", setup: func(r *imageRecorder) { r.hang = true }, cancel: true, reason: "OPERATION_CANCELED"},
+		{name: "a wait the runtime cannot answer", setup: func(r *imageRecorder) { r.waitErr = true }, code: "CONTAINER_UNWATCHED"},
 		{name: "no answer volume", setup: func(r *imageRecorder) { r.failCreate = "volume" }, code: "ANSWER_HOLDER_UNMADE"},
 		{name: "no answer holder", setup: func(r *imageRecorder) { r.failCreate = "holder" }, code: "ANSWER_HOLDER_UNMADE"},
 		{name: "no container", setup: func(r *imageRecorder) { r.failCreate = "container" }, code: "CONTAINER_UNMADE"},
@@ -348,5 +358,79 @@ func TestDescribe_ImageProviders(t *testing.T) {
 	}
 	if err := a.BindImageProviders("prod-eu"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestImageRunner_AWaitErrorKillsTheContainer: a wait the runtime could
+// not answer leaves no container running: it is killed before Run returns.
+func TestImageRunner_AWaitErrorKillsTheContainer(t *testing.T) {
+	rt := newImageRecorder(t)
+	rt.waitErr = true
+	r := runnerFor(t, rt)
+	if _, err := r.Run(context.Background(), testOperation(testImageProvider(t, "none", 10*time.Minute)), func(image.Answer) error { return image.ErrNoFile }); err == nil {
+		t.Fatal("a wait the runtime could not answer passed")
+	}
+	if !slices.Contains(rt.ops, fmt.Sprint("signal ", SIGKILL)) {
+		t.Fatalf("ops %v; want the container killed", rt.ops)
+	}
+}
+
+// TestImageRunner_AnAnswerBeforeTheTimeoutStands: an image that wrote its
+// answer and then did not exit is stopped at its timeout, and its answer is
+// still its answer.
+func TestImageRunner_AnAnswerBeforeTheTimeoutStands(t *testing.T) {
+	rt := newImageRecorder(t)
+	rt.hang = true
+	rt.script = answerWrites(`{"schemaVersion":1,"seq":1,"ok":true}`, nil)
+	r := runnerFor(t, rt)
+	exit, err := r.Run(context.Background(), testOperation(testImageProvider(t, "none", time.Second)), func(a image.Answer) error {
+		_, rerr := a.Read("result.json", image.MaxResultBytes)
+		return rerr
+	})
+	if err != nil || exit.Reason != "" {
+		t.Fatalf("Run = %+v, %v; want the answer honoured", exit, err)
+	}
+}
+
+// TestImageRunner_AnUnfitHostRunsNothing: a host that became unfit after a
+// login starts no further container: the gate is asked at every operation.
+func TestImageRunner_AnUnfitHostRunsNothing(t *testing.T) {
+	rt := newImageRecorder(t)
+	r := runnerFor(t, rt)
+	r.a.services.setAnswerFS(false)
+	_, err := r.Run(context.Background(), testOperation(testImageProvider(t, "none", 10*time.Minute)), func(image.Answer) error { return image.ErrNoFile })
+	var pe *provider.Error
+	if !errors.As(err, &pe) || pe.Code != "SERVICE_HOST_UNFIT" {
+		t.Fatalf("Run = %v; want SERVICE_HOST_UNFIT", err)
+	}
+	if len(rt.left("")) != 0 || slices.Contains(rt.ops, "op") {
+		t.Fatalf("an unfit host made %v", rt.left(""))
+	}
+}
+
+// TestImageRunner_TheTokenNeverReachesTheOperatorLog: a helper that prints
+// its token, as `set -x` would, has it masked in what the Orker logs, which
+// the attempt's own masker does not hold; with no masker nothing is shown.
+func TestImageRunner_TheTokenNeverReachesTheOperatorLog(t *testing.T) {
+	rt := newImageRecorder(t)
+	rt.stdout = "+ curl -H 'Authorization: Bearer token'\n"
+	r := runnerFor(t, rt)
+	var seen []string
+	r.logs = func(stdout, stderr string) { seen = append(seen, stdout, stderr) }
+	op := testOperation(testImageProvider(t, "none", 10*time.Minute))
+	op.Mask = func(s string) string { return s }
+	if _, err := r.Run(context.Background(), op, func(image.Answer) error { return image.ErrNoFile }); err != nil {
+		t.Fatal(err)
+	}
+	if joined := strings.Join(seen, ""); strings.Contains(joined, "Bearer token") || !strings.Contains(joined, "Bearer ***") {
+		t.Fatalf("logged %q", joined)
+	}
+	seen = nil
+	op.Mask = nil
+	if _, err := r.Run(context.Background(), op, func(image.Answer) error { return image.ErrNoFile }); err != nil {
+		t.Fatal(err)
+	}
+	if joined := strings.Join(seen, ""); strings.Contains(joined, "curl") {
+		t.Fatalf("with no masker it logged %q", joined)
 	}
 }

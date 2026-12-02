@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,7 +118,7 @@ func stepFailure(code string, err error) error {
 // profile: its labels or its interface.
 func imageViolation(code string, err error) error {
 	return &provider.Error{Class: provider.Unavailable, Op: "login", Code: code,
-		Err: fmt.Errorf("%w: %v", provider.ErrContractViolation, err)}
+		Err: fmt.Errorf("%w: %w", provider.ErrContractViolation, err)}
 }
 
 func (r *imageRunner) runtime() (imageRuntime, error) {
@@ -130,7 +132,7 @@ func (r *imageRunner) runtime() (imageRuntime, error) {
 // Interface reads the image's labels by digest, once, and what its
 // interface declares. An Orker unfit to host services runs none.
 func (r *imageRunner) Interface(ctx context.Context, p *image.Provider) (image.Interface, error) {
-	if unfit := r.a.unfitForProviders(); len(unfit) > 0 {
+	if unfit := r.a.unfitForProviders(p.Network()); len(unfit) > 0 {
 		return image.Interface{}, stepFailure(eventsources.ReasonServiceHostUnfit, fmt.Errorf("this Orker hosts no provider image: %v", unfit))
 	}
 	r.mu.Lock()
@@ -165,7 +167,11 @@ func (r *imageRunner) Interface(ctx context.Context, p *image.Provider) (image.I
 		}
 		return image.Interface{}, imageViolation(code, err)
 	}
-	if v.HasInterface {
+	if !v.HasInterface {
+		return image.Interface{}, imageViolation(eventsources.ReasonServiceContractViolation,
+			errors.New("the image declares no interface, so it answers no operation"))
+	}
+	{
 		decl, err := eventsources.ParseServiceInterfaceLabel(v.Interface)
 		if err == nil && decl.GetProfile() != eventsources.ProfileProvider {
 			err = fmt.Errorf("the interface's profile is %q", decl.GetProfile())
@@ -178,19 +184,27 @@ func (r *imageRunner) Interface(ctx context.Context, p *image.Provider) (image.I
 			Renew: d.GetRenew(), Close: d.GetClose(), Idempotent: d.GetIdempotent(), Params: d.GetParams()}
 	}
 	asRoot, err := rt.ImageRunsAsRoot(ctx, p.Image())
-	if err != nil {
-		// It names an end a root image comes to, and decides nothing.
-		r.a.dispatcher.logger().Warn("whether a provider image declares root could not be read", "image", p.Image(), "error", err)
-	}
 	r.mu.Lock()
-	r.ifaces[p.Image()], r.root[p.Image()] = iface, asRoot
+	r.ifaces[p.Image()] = iface
+	if err == nil {
+		r.root[p.Image()] = asRoot
+	}
 	r.mu.Unlock()
+	if err != nil {
+		// It names an end a root image comes to, and decides nothing; it is
+		// read again at the next login rather than kept as false.
+		r.a.dispatcher.logger().Warn("whether a provider image declares root could not be read", "image", p.Image(), "error", err)
+		r.mu.Lock()
+		delete(r.ifaces, p.Image())
+		r.mu.Unlock()
+	}
 	return iface, nil
 }
 
-// unfitForProviders is why this Orker may not run a provider image: the
-// conditions of 14 §9 that are not an event source's own.
-func (a *Activities) unfitForProviders() (unfit []string) {
+// unfitForProviders is why this Orker may not run a provider image on
+// network: the conditions of 14 §9 that are not an event source's own. The
+// reach probe's answer is asked only of an image with a network.
+func (a *Activities) unfitForProviders(network string) (unfit []string) {
 	a.services.mu.Lock()
 	answerFS := a.services.answerFS
 	a.services.mu.Unlock()
@@ -200,7 +214,7 @@ func (a *Activities) unfitForProviders() (unfit []string) {
 	if a.services.storageDir() == "" {
 		unfit = append(unfit, unfitNoStorage)
 	}
-	if reach := a.services.reachVerdict(time.Now()); !reach.MayHost {
+	if reach := a.services.reachVerdict(time.Now()); network != image.NetworkNone && !reach.MayHost {
 		unfit = append(unfit, reach.Reasons...)
 	}
 	if a.cordon != nil && a.cordon.ServiceStuck() != nil {
@@ -248,20 +262,23 @@ func (r *imageRunner) Run(ctx context.Context, op image.Operation, read func(ima
 		return image.Exit{}, err
 	}
 	d, p := r.a.dispatcher, op.Provider
-	mask := op.Mask
-	if mask == nil {
-		mask = func(s string) string { return s }
+	// Checked again at every operation, not only at login: a host that has
+	// become unfit since runs no further container holding a token.
+	if unfit := r.a.unfitForProviders(p.Network()); len(unfit) > 0 {
+		return image.Exit{}, stepFailure(eventsources.ReasonServiceHostUnfit, fmt.Errorf("this Orker hosts no provider image now: %v", unfit))
 	}
 	labels := providerLabels(d.OrkerID, p.Name(), op.Context)
 	var undo []func(context.Context) error
 	defer func() {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
-		defer cancel()
 		for i := len(undo) - 1; i >= 0; i-- {
+			// Each step has its own bound: one that hangs leaves the rest
+			// their time.
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
 			if uerr := undo[i](cleanup); uerr != nil {
 				d.logger().Warn("what a provider image's operation made could not be removed; its removal is retried or left to the boot reap",
 					"provider", p.Name(), "error", uerr)
 			}
+			cancel()
 		}
 	}()
 
@@ -324,70 +341,123 @@ func (r *imageRunner) Run(ctx context.Context, op image.Operation, read func(ima
 	if err := rt.Start(ctx, id, stdout, stderr); err != nil {
 		return image.Exit{}, stepFailure("CONTAINER_UNSTARTED", err)
 	}
-	status, stopped, err := awaitOperation(ctx, rt, id, p.Timeout())
+	status, stop, err := awaitOperation(ctx, rt, id, p.Timeout(), d.logger())
 	if err != nil {
 		return image.Exit{}, stepFailure("CONTAINER_UNWATCHED", err)
 	}
-	answered := read(answerDir{dir}) == nil
+	// Only a missing result.json is no answer; anything else read() met was
+	// an answer it found wrong, which it has recorded.
+	answered := !errors.Is(read(answerDir{dir}), image.ErrNoFile)
+	logs := operatorLogs(op)
 	if r.logs != nil {
-		r.logs(stdout.String(), stderr.String())
+		r.logs(logs(stdout.String()), logs(stderr.String()))
 	}
 	r.mu.Lock()
 	asRoot := r.root[p.Image()]
 	r.mu.Unlock()
-	ending := servicehost.Meaning(servicehost.Exit{PerOperation: true, Answered: answered, Code: int(status.Code), AskedToStop: stopped,
+	ending := servicehost.Meaning(servicehost.Exit{PerOperation: true, Answered: answered, Code: int(status.Code), AskedToStop: stop != stopNone,
 		OOMKilled: status.OOMKilled, StoppedByRuntime: status.StoppedFromOutside, ImageUserRoot: asRoot})
 	reason := ending.Reason
-	if stopped {
-		reason = eventsources.ReasonServiceUnresponsive
-		ending.Detail = fmt.Sprintf("no answer within %s; stopped", p.Timeout())
+	switch {
+	case answered:
+		// An answer written before the stop is the image's answer.
+	case stop == stopTimeout:
+		reason, ending.Detail = eventsources.ReasonServiceUnresponsive, fmt.Sprintf("no answer within %s; stopped", p.Timeout())
+	case stop == stopCanceled:
+		reason, ending.Detail = codeCanceled, "the operation was cancelled before it answered; stopped: "+context.Cause(ctx).Error()
 	}
 	if reason != "" {
 		// D6: the operator's log, never the task's, masked by the attempt's
-		// own values.
+		// own values and the exchange's own token and ciphertext.
 		d.logger().Warn("a provider image's operation ended without an answer", "provider", p.Name(), "image", p.Image(),
-			"reason", reason, "stdout", mask(stdout.String()), "stderr", mask(stderr.String()))
+			"reason", reason, "stdout", logs(stdout.String()), "stderr", logs(stderr.String()))
 	}
 	return image.Exit{Reason: reason, Detail: ending.Detail}, nil
 }
 
+// codeCanceled is an operation its attempt stopped waiting for: never the
+// image's ending, and not one a repeat could change.
+const codeCanceled = "OPERATION_CANCELED"
+
+// operatorLogs masks a helper's output for the Orker's own log: the
+// attempt's values, and the exchange's token and ciphertext, which the
+// attempt's masker does not hold. With no masker nothing is shown.
+func operatorLogs(op image.Operation) func(string) string {
+	return func(s string) string {
+		if op.Mask == nil {
+			return "[withheld: no masker]"
+		}
+		for _, v := range [][]byte{op.Token, op.Ciphertext} {
+			if len(v) > 0 {
+				s = strings.ReplaceAll(s, string(v), "***")
+			}
+		}
+		return op.Mask(s)
+	}
+}
+
+// Why the Orker stopped an operation's container, if it did.
+type stopCause int
+
+const (
+	stopNone stopCause = iota
+	stopTimeout
+	stopCanceled
+)
+
 // awaitOperation waits for an operation's container to end within
 // timeout, and past it, or once ctx ends, stops it (14 §6.2: SIGTERM, the
-// stop bound, SIGKILL). stopped says the Orker stopped it.
-func awaitOperation(ctx context.Context, rt imageRuntime, id ContainerID, timeout time.Duration) (ExitStatus, bool, error) {
+// stop bound, SIGKILL). A wait the runtime could not answer kills the
+// container before it returns, so none is left running.
+func awaitOperation(ctx context.Context, rt imageRuntime, id ContainerID, timeout time.Duration, log *slog.Logger) (ExitStatus, stopCause, error) {
 	type waited struct {
 		status ExitStatus
 		err    error
 	}
+	// The wait is bounded by what this function may take, and ended with it.
+	waitCtx, cancelWait := context.WithTimeout(context.WithoutCancel(ctx), timeout+(image.StopSeconds+5)*time.Second+2*controlTimeout)
+	defer cancelWait()
 	done := make(chan waited, 1)
 	go func() {
-		s, err := rt.Wait(context.WithoutCancel(ctx), id)
+		s, err := rt.Wait(waitCtx, id)
 		done <- waited{s, err}
 	}()
+	signal := func(c context.Context, sig Signal) {
+		if err := rt.Signal(c, id, sig); err != nil {
+			log.Warn("a provider image's container could not be signalled", "container", string(id), "signal", sig, "error", err)
+		}
+	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	cause := stopTimeout
 	select {
 	case w := <-done:
-		return w.status, false, w.err
+		if w.err != nil {
+			kill, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
+			signal(kill, SIGKILL)
+			cancel()
+		}
+		return w.status, stopNone, w.err
 	case <-timer.C:
 	case <-ctx.Done():
+		cause = stopCanceled
 	}
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), (image.StopSeconds+5)*time.Second+controlTimeout)
 	defer cancel()
-	_ = rt.Signal(stopCtx, id, SIGTERM)
+	signal(stopCtx, SIGTERM)
 	grace := time.NewTimer(image.StopSeconds * time.Second)
 	defer grace.Stop()
 	select {
 	case w := <-done:
-		return w.status, true, w.err
+		return w.status, cause, w.err
 	case <-grace.C:
 	}
-	_ = rt.Signal(stopCtx, id, SIGKILL)
+	signal(stopCtx, SIGKILL)
 	select {
 	case w := <-done:
-		return w.status, true, w.err
+		return w.status, cause, w.err
 	case <-stopCtx.Done():
-		return ExitStatus{}, true, errors.New("the container could not be confirmed stopped")
+		return ExitStatus{}, cause, errors.New("the container could not be confirmed stopped")
 	}
 }
 
@@ -532,16 +602,21 @@ func (r *imageRunner) workspace(op image.Operation) (_ providerWorkspace, err er
 	}
 	defer ask.Close()
 	type step struct {
-		name string
-		body []byte
+		name      string
+		body      []byte
+		sensitive bool
 	}
-	steps := []step{{"lanes/0/token", op.Token}, {"lanes/0/grant.json", op.Grant}}
+	steps := []step{{"lanes/0/token", op.Token, true}, {"lanes/0/grant.json", op.Grant, false}}
 	if len(op.Ciphertext) > 0 {
-		steps = append(steps, step{"lanes/0/ciphertext", op.Ciphertext})
+		steps = append(steps, step{"lanes/0/ciphertext", op.Ciphertext, true})
 	}
-	steps = append(steps, step{"lanes/0/request.json", op.Request})
+	steps = append(steps, step{"lanes/0/request.json", op.Request, false})
 	for _, s := range steps {
-		if err := ask.Write(s.name, s.body); err != nil {
+		write := ask.Write
+		if s.sensitive {
+			write = ask.WriteSensitive
+		}
+		if err := write(s.name, s.body); err != nil {
 			return providerWorkspace{}, err
 		}
 	}

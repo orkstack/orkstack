@@ -343,11 +343,17 @@ func (s *logChunkSink) Write(line string) {
 // stored before the next step is taken (docs/PROVIDER_CONTRACT.md,
 // "result.json"), and one that could not be stops that step. A store that
 // is cooling down is tried all the same, as Close tries it. An attempt with
-// no log store (nil) stores nothing and has nothing to report.
+// no log store (nil) cannot store the line, and says so.
 func (s *logChunkSink) WriteStored(line string) error {
 	if s == nil {
-		return nil
+		return errors.New("this attempt has no log store, so the line cannot be stored")
 	}
+	// The count of what was dropped is taken before the write: Write may
+	// flush, and a chunk it drops is this line's loss too.
+	s.mu.Lock()
+	dropped := s.dropped
+	s.coolUntil = time.Time{}
+	s.mu.Unlock()
 	s.Write(line)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -357,7 +363,6 @@ func (s *logChunkSink) WriteStored(line string) error {
 	case s.truncated:
 		return errors.New("the attempt's log reached its cap; the line was not stored")
 	}
-	dropped := s.dropped
 	s.coolUntil = time.Time{}
 	s.flushLocked()
 	if s.dropped > dropped {

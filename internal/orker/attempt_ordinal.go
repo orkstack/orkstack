@@ -247,6 +247,8 @@ func (o *attemptOrdinal) WriteStored(line string) error {
 		return errors.New("the attempt's log is closed")
 	case n == 0:
 		return errors.New("the attempt has no ordinal yet, so no log to store the line in")
+	case sink == nil:
+		return errors.New("this attempt has no log store, so the line cannot be stored")
 	}
 	return sink.WriteStored(line)
 }

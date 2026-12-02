@@ -202,10 +202,11 @@ func TestCheckIdentitySupport_ProviderImage(t *testing.T) {
 		edit func(*orkstackv1.DescribeOrkerResult)
 		says string
 	}{
-		"another image":        {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].ImageDigest = "r.example/p@sha256:cdcd" }, `as image "r.example/p@sha256:cdcd"`},
-		"no version in common": {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].Contracts = []int32{2} }, "provider profile versions [2]"},
-		"no provider profile":  {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost.Profiles = nil }, "does not host the provider profile"},
-		"no service host":      {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost = nil }, "does not host the provider profile"},
+		"another image":            {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].ImageDigest = "r.example/p@sha256:cdcd" }, `as image "r.example/p@sha256:cdcd"`},
+		"no version in common":     {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].Contracts = []int32{2} }, "provider profile versions [2]"},
+		"no provider profile":      {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost.Profiles = nil }, "does not host the provider profile"},
+		"no service host":          {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost = nil }, "does not host the provider profile"},
+		"a type that is not image": {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].Type = "vault" }, `as type "vault"`},
 		"unfit": {func(o *orkstackv1.DescribeOrkerResult) {
 			o.ServiceHost.Fit, o.ServiceHost.Unfit = false, []string{"question 2: the admin listener answered"}
 		}, "not fit to host services: question 2"},
@@ -220,5 +221,24 @@ func TestCheckIdentitySupport_ProviderImage(t *testing.T) {
 				t.Errorf("message = %q; want it to say %q", msg, tc.says)
 			}
 		})
+	}
+}
+
+// TestCheckIdentitySupport_AnImageNeedWithNoImage: an image provider's need
+// that names no image is refused, never asked as no image at all, which any
+// Orker would pass.
+func TestCheckIdentitySupport_AnImageNeedWithNoImage(t *testing.T) {
+	planned := &orkstackv1.Orkflow{Name: "deploy", Tasks: []*orkstackv1.Task{
+		{Id: "push", Pool: "gpu", Credentials: []*orkstackv1.CredentialRef{{Name: "c", Grant: "deployer"}}},
+	}}
+	o := currentOrker("gpu-1", "gpu", 0)
+	o.IdentitySupported = true
+	o.Providers = []*orkstackv1.ProviderInfo{{Name: "gcp", Type: "image", ImageDigest: "sha256:abab", Contracts: []int32{1}}}
+	o.ServiceHost = &orkstackv1.ServiceHost{Fit: true, Profiles: []*orkstackv1.ServiceProfileVersions{{Name: "provider", Versions: []int32{1}}}}
+	err := cachePoolsResolver(fleetOf(o)).CheckIdentitySupport(context.Background(), &orkstackv1.Namespace{Name: "ml"}, planned,
+		map[string]engine.ProviderNeed{"deployer": {Name: "gcp", Type: "image"}})
+	var refused *engine.PoolNoProviderError
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "names no image") {
+		t.Fatalf("err = %v; want POOL_NO_PROVIDER naming no image", err)
 	}
 }
