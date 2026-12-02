@@ -440,3 +440,21 @@ func (s *session) kubernetesCreds(ctx context.Context, d detail, in map[string]s
 		Handle:   lease{id: a.LeaseID, renewable: a.Renewable, first: life, got: sent, life: life},
 	}, nil
 }
+
+// WriteMount is one mount of write_mounts as an operator is shown it: its
+// path and its kind's word (pki, ssh or kubernetes).
+type WriteMount struct {
+	Mount string
+	Kind  string
+}
+
+// WriteMounts are the provider's write mounts, sorted by mount. A caller
+// that holds a provider.Provider asks for them through
+// interface{ WriteMounts() []vault.WriteMount }.
+func (p *vaultProvider) WriteMounts() []WriteMount {
+	out := make([]WriteMount, 0, len(p.writeMounts))
+	for _, mount := range slices.Sorted(maps.Keys(p.writeMounts)) {
+		out = append(out, WriteMount{Mount: mount, Kind: string(p.writeMounts[mount])})
+	}
+	return out
+}

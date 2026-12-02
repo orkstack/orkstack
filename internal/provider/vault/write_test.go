@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +49,14 @@ func TestNew_ReadsWriteMounts(t *testing.T) {
 	if d.Fields["write_mounts"] != "k8s-prod=kubernetes, pki-int=pki, ssh-client=ssh" || d.Fields["max_issue_ttl"] != "12h0m0s" || d.Fields["revoke_issued"] != "true" {
 		t.Fatalf("described as %+v", d.Fields)
 	}
+	got := p.(interface{ WriteMounts() []WriteMount }).WriteMounts()
+	if want := []WriteMount{{"k8s-prod", "kubernetes"}, {"pki-int", "pki"}, {"ssh-client", "ssh"}}; !slices.Equal(got, want) {
+		t.Fatalf("WriteMounts = %v, want %v", got, want)
+	}
 	vp := testProvider(t).(*vaultProvider)
+	if got := vp.WriteMounts(); got == nil || len(got) != 0 {
+		t.Fatalf("no write mount = %#v; want an empty list", got)
+	}
 	if vp.maxIssueTTL != 24*time.Hour || vp.revokeIssued || len(vp.writeMounts) != 0 {
 		t.Fatalf("defaults: %s %v %v", vp.maxIssueTTL, vp.revokeIssued, vp.writeMounts)
 	}
