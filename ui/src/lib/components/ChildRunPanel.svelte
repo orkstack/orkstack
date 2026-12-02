@@ -14,6 +14,8 @@
 	// away closes the socket, and unmounting closes it (#lib/childFollower.ts):
 	// a run of twenty composed tasks opens sockets only for the cards a reader
 	// can see. At most one socket per card.
+	import { timestampNow } from '@bufbuild/protobuf/wkt';
+	import AwaitRecordLines from './AwaitRecordLines.svelte';
 	import { onDestroy } from 'svelte';
 	import { childFollower } from '#lib/childFollower.ts';
 	import ErrorPanel from './ErrorPanel.svelte';
@@ -211,4 +213,5 @@
 			/>
 		</div>
 	{/if}
+	<AwaitRecordLines {runId} {namespace} {taskId} {status} now={timestampNow()} />
 </div>
