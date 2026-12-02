@@ -546,6 +546,110 @@ reached by is not answered here, and the other way round.
   build that executed it — evidence of which build ran a task that is
   independent of what the server records.
 
+### Attested Orkers
+
+An Orker can authenticate with its attestor's own token instead of a
+credential OrkStack stores: its pod's projected service-account token, or a
+SPIRE JWT-SVID that spiffe-helper writes. The Orker reads it with
+`orker.engine.auth.method: token_file`, and the engine accepts it from an
+`auth.issuers` entry marked `attests:` ([AUTHENTICATION.md](./AUTHENTICATION.md),
+"Attested Orkers").
+
+- **One `jwks_file` per cluster, never merged.** kind, k3s and kubeadm
+  clusters sign with the same default issuers and the same `sub` values, so
+  two clusters' keys in one file would make a dev cluster's pod the
+  production Orker. Each attested cluster sets its own
+  `--service-account-issuer`, which the engine refuses to accept when it is a
+  cluster's default (`https://kubernetes.default.svc` and its spellings).
+- **Keeping a cluster's keys current.** A cluster's discovery document
+  usually names a `jwks_uri` on another host than its issuer, which the
+  engine refuses, and anonymous callers are usually denied. Either pin
+  `jwks_uri` to the API server's `/openid/v1/jwks` with its `ca_file`,
+  granting the engine's caller the `system:service-account-issuer-discovery`
+  role, or keep a `jwks_file` current with a sync of your own. OrkStack ships
+  none; a CronJob in the cluster can write it beside the engines and replace
+  it by `rename(2)`, which the engine reads again within a minute of a change:
+
+  ```yaml
+  apiVersion: batch/v1
+  kind: CronJob
+  metadata:
+    name: orkstack-cluster-jwks
+  spec:
+    schedule: "*/5 * * * *"
+    jobTemplate:
+      spec:
+        template:
+          spec:
+            serviceAccountName: orkstack-jwks-sync
+            restartPolicy: OnFailure
+            containers:
+              - name: sync
+                image: registry.k8s.io/kubectl:v1.37.3
+                command:
+                  - sh
+                  - -c
+                  - kubectl get --raw /openid/v1/jwks > /out/.cluster-jwks.json && mv /out/.cluster-jwks.json /out/cluster-jwks.json
+                volumeMounts:
+                  - name: out
+                    mountPath: /out
+            volumes:
+              - name: out
+                persistentVolumeClaim:
+                  claimName: orkstack-engine-keys
+  ```
+
+  Pin the image by its digest. Whoever can write that file decides which
+  pods are Orkers: it is a trust anchor, and its directory is kept to the
+  sync alone.
+- **A SPIRE deployment** serves its keys from its OIDC Discovery Provider
+  (`issuer:` its URL, no `jwks_file`), or from spiffe-helper's JWT bundle
+  file, or from the SPIRE server's bundle endpoint, both read as a
+  `jwks_file` of an `attests: spiffe` entry. The SPIRE server must set
+  `jwt_issuer` to that issuer: a JWT-SVID without `iss` is refused.
+- **Per-pod SPIFFE IDs.** Give each Orker a SPIFFE ID of its own under the
+  entry's `spiffe_id_prefix`. Workloads that share one SPIFFE ID are one Orker
+  id and one principal, and nothing can tell them apart.
+- **One namespace and one service account per pool,** with pod creation,
+  `serviceaccounts/token` and `pods/exec` there kept to the operator. A pod's
+  name is chosen by whoever may create pods in its namespace; the binding
+  selects on the service account, so a pod of another account is never an
+  Orker of that pool.
+
+### Per-pod Orker ids
+
+An attested Kubernetes Orker's id is `<entry>/<namespace>/<pod>/<pod uid>`,
+and its principal `service:<entry>:<sub>#<pod uid>`, so every pod is an Orker
+of its own, and a token copied from a deleted pod never speaks for the next
+pod of that name. Set the Orker's id from the downward API:
+
+```yaml
+env:
+  - name: POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: POD_NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+  - name: POD_UID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.uid
+  - name: ORK_ORKER_ID
+    value: cluster/$(POD_NAMESPACE)/$(POD_NAME)/$(POD_UID)
+```
+
+A container restarted in its pod keeps its id; a new pod is a new Orker id,
+control channel and principal. An Orker reaps only its own id's attempt
+directories and containers, so keep its work root and container runtime
+storage on volumes that live as long as the pod (`emptyDir`, as the shipped
+bases do). A StatefulSet whose work root or runtime outlives its pods (a
+PVC, a `hostPath`, a node's daemon) leaves the old id's directories and
+containers behind. Find a pod's Orker with
+`orkctl orker list --filter orker_id^cluster/orkstack-gpu/orker-0/`.
+
 ---
 
 ## 1. Configuration
@@ -874,9 +978,9 @@ then the variable it becomes.
 | `orker.log.mask_grace` | `ORK_ORKER_LOG_MASK_GRACE` | `5m` | `orker` | how long a refreshed identity token stays masked in the task's logs after it has expired, since a process may hold and print it until then; `0` to `24h` |
 | `auth.mode` | `ORK_AUTH_MODE` | `asserted` | `ork` | `asserted`, `observe` or `enforce`: who a request is from, and whether a permission is required — see [AUTHENTICATION.md](./AUTHENTICATION.md) |
 | `auth.public_url` | `ORK_AUTH_PUBLIC_URL` | *(empty)* | `ork` | the URL callers reach the API at, a scheme and host alone: service-account and break-glass assertions name it as their audience, and sign-in redirects to it; `https` when an issuer offers sign-in, except on a loopback host |
-| `auth.issuers:` | `ORK_AUTH_ISSUERS` | *(empty)* | `ork` | YAML table of the trusted issuers whose JWTs the engine accepts: in the file, one entry by name under `auth.issuers`; in the environment, the same table under a top-level `issuers:` — see [AUTHENTICATION.md](./AUTHENTICATION.md) |
+| `auth.issuers:` | `ORK_AUTH_ISSUERS` | *(empty)* | `ork` | YAML table of the trusted issuers whose JWTs the engine accepts: in the file, one entry by name under `auth.issuers`; in the environment, the same table under a top-level `issuers:`; an entry marked `attests: kubernetes` or `spiffe` authenticates Orkers by their attestor's token ("Attested Orkers" below) — see [AUTHENTICATION.md](./AUTHENTICATION.md) |
 | `auth.admins` | `ORK_AUTH_ADMINS` | *(empty)* | `ork` | subjects that hold `admin` at the deployment whatever the access document says (`user:…`, `group:…`, `service:…`) |
-| `auth.orkers:` | `ORK_AUTH_ORKERS` | *(empty)* | `ork` | entries of a `subject` and a `pool`, optionally `orker_ids: any`: each subject holds the `orker` role at that pool by configuration, whatever the access document says — see [ACCESS.md](./ACCESS.md) |
+| `auth.orkers:` | `ORK_AUTH_ORKERS` | *(empty)* | `ork` | entries of a `subject` and a `pool`, optionally `orker_ids: any` or `attested: kubernetes` / `spiffe` (the subject must then be that attestor's, see [AUTHENTICATION.md](./AUTHENTICATION.md)): each subject holds the `orker` role at that pool by configuration, whatever the access document says — see [ACCESS.md](./ACCESS.md) |
 | `auth.break_glass_key_file` | `ORK_AUTH_BREAK_GLASS_KEY_FILE` | *(empty)* | `ork` | a PEM public key whose request-bound assertions authenticate as `serviceaccount:break-glass`; break-glass is off when unset |
 | `auth.signin.key_files` | `ORK_AUTH_SIGNIN_KEY_FILES` | *(empty)* | `ork` | files of exactly 32 random bytes: the first seals the sign-in cookie and records, every one opens; required when an issuer offers sign-in (`login:`) — see [AUTHENTICATION.md](./AUTHENTICATION.md), "Sign-in for the web UI" |
 | `auth.signin.max_age` | `ORK_AUTH_SIGNIN_MAX_AGE` | `12h` | `ork` | how long a sign-in lasts from when it was made; never extended |

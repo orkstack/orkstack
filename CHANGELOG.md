@@ -31,6 +31,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 ### Added
 
 - `orkctl release status` and Admin → Releases count runs that use task identity, and `promote`/`rollback` to a release that lacks it are refused while one is open (`--abandon-identity-runs`) ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#rolling-back-past-task-identity))
+- An Orker can authenticate with its pod's service-account token or a SPIRE JWT-SVID, from a trusted issuer marked `attests:` and an `auth.orkers` entry marked `attested:` ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#attested-orkers)).
 - Child runs continue their parent's trace, each run has an `ork.run` span, and task.json's `trace` key is now part of the activity contract ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
 - On a versioned deployment, `ork.pool.release.backlog.tasks` and `.age` show each pool's waiting tasks by release, so a stranded release is told from demand ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#a-pools-backlog-as-metrics)).
 - Added GPU profiles: a host-native Orker can give tasks exclusive GPU units through CDI with `devices:` and `resources.gpu`; tested on AMD and Intel GPUs. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#running-a-gpu-orker))
