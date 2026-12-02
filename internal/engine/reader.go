@@ -1686,12 +1686,13 @@ func (r *TemporalRunReader) closeRun(
 	if projection.run == nil {
 		projection.run = &orkstackv1.Run{Id: runID}
 	}
+	closed := RunClose{Status: status, Cause: cause, Forced: forced, At: closedAt.AsTime()}
 	if forced.built() && !projection.sawTerminal {
 		// No workflow code ran after the termination: the ending is built
 		// from the last recorded state and the record, by the one function
 		// the force cancel publishes it with.
 		var event *orkstackv1.Event
-		event, projection.run = ForceCanceledTerminalEvent(projection.run, forced, lastSequence+1, closedAt.AsTime())
+		event, projection.run = SynthesizedTerminalEvent(projection.run, runID, closed, lastSequence+1)
 		return event
 	}
 	// The run announced its own end either on the loaded run projection or —
@@ -1703,23 +1704,12 @@ func (r *TemporalRunReader) closeRun(
 		}
 		return nil
 	}
-	projection.run.Status = status
-	projection.run.FinishedAt = closedAt
-	if projection.run.GetError() == nil {
-		projection.run.Error = cause
-	}
-	message := "run ended without a lifecycle event"
-	if cause.GetMessage() != "" {
-		message = cause.GetMessage()
-	}
-	return &orkstackv1.Event{
-		RunId:     runID,
-		Sequence:  lastSequence + 1,
-		Type:      terminalEventFor(status),
-		Status:    status,
-		Message:   message,
-		Timestamp: closedAt,
-	}
+	// The run published no ending of its own: it is built from the run's
+	// last recorded state and the close, by the one function every reader
+	// builds such an ending with.
+	var event *orkstackv1.Event
+	event, projection.run = SynthesizedTerminalEvent(projection.run, runID, closed, lastSequence+1)
+	return event
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle
