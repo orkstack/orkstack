@@ -18,6 +18,7 @@
 	import { identityClient } from '#lib/clients/identity.ts';
 	import type { SigningKey } from '#lib/gen/orkstack/v1/identity_pb.ts';
 	import { exampleSubjects, instantWords, keyLife, liveCheck, parseInstant, retireEffect, type RetireKind } from '#lib/issuer.ts';
+	import { providerDeclaration } from '#lib/orkers.ts';
 	import { can, missing, permissionRefusal } from '#lib/permissions.ts';
 	import type { PageProps } from './$types';
 
@@ -240,6 +241,61 @@
 				</table>
 			</div>
 			{#if !canRetire}<p id="retire-reason" class="px-4 pb-3 text-sm text-ink-3" data-testid="identity-retire-reason">{retireReason}</p>{/if}
+		{/if}
+	</section>
+
+	<!-- Each pool's providers, as its live Orkers declare them. A provider an
+	     Orker of the pool lacks, or declares otherwise, is marked: every Orker
+	     of a pool has the same settings (AGENTS.md §5). -->
+	<section class="card mb-8" aria-labelledby="providers-h" data-testid="identity-providers">
+		<div class="card-head flex flex-wrap items-center gap-3">
+			<h2 id="providers-h">Providers</h2>
+			{#if data.providersReadAt}<span class="text-sm text-ink-3">read <TimeAgo at={data.providersReadAt} /></span>{/if}
+		</div>
+		{#if data.providersError}
+			<p class="alert alert-fail m-4" role="alert" data-testid="identity-providers-error"><span class="alert-ic"><Icon name="alert" /></span><span class="min-w-0 flex-1">{data.providersError}</span></p>
+		{:else if data.providerPools.length === 0}
+			<p class="p-4 text-ink-3" data-testid="identity-providers-none">No live Orker serves a pool.</p>
+		{:else}
+			{#each data.providerPools as pool (pool.pool)}
+				<div class="border-t border-rule" data-testid="identity-providers-pool-{pool.pool}">
+					<h3 class="px-4 pt-3 text-sm font-semibold text-ink-2">Pool <span class="font-mono">{pool.pool}</span></h3>
+					<div class="overflow-x-auto">
+						<table class="register register-stacked register-pairs">
+							<caption class="sr-only">Providers of pool {pool.pool}</caption>
+							<thead class="max-sm:sr-only"><tr><th>Provider</th><th>Type</th><th>Across the pool</th><th>Declared by</th></tr></thead>
+							<tbody>
+								{#each pool.providers as p (p.name)}
+									<tr data-testid="identity-provider-{pool.pool}-{p.name}">
+										<td class="font-mono">{p.name}</td>
+										<td data-label="Type">{p.type || '—'}</td>
+										<td data-label="Across the pool">
+											{#if p.differs}
+												<span class="stamp stamp-sm bg-fail-tint text-fail mark-tri" data-testid="identity-provider-differs-{pool.pool}-{p.name}">Differs</span>
+												<span class="mt-1 block text-sm text-ink-3">An Orker of the pool lacks it, or declares it otherwise.</span>
+											{:else}
+												<span class="stamp stamp-sm bg-succeeded-bg text-succeeded-fg mark-square">Same on every Orker</span>
+											{/if}
+										</td>
+										<td data-label="Declared by">
+											<ul class="text-sm">
+												{#each p.orkers as o (o.orkerId)}
+													<li><span class="font-mono">{o.orkerId}</span>{#if o.info}<span class="text-ink-3">: <span class="break-all">{providerDeclaration(o.info)}</span></span>{/if}</li>
+												{/each}
+											</ul>
+										</td>
+									</tr>
+								{:else}
+									<tr><td colspan="4" class="text-ink-3" data-testid="identity-providers-none-{pool.pool}">Its Orkers declare no provider.</td></tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					{#if pool.unansweredOrkers.length}
+						<p class="px-4 pb-3 text-sm text-ink-2" data-testid="identity-providers-unanswered-{pool.pool}">Did not answer, so what they declare is unknown: <span class="font-mono">{pool.unansweredOrkers.join(', ')}</span>.</p>
+					{/if}
+				</div>
+			{/each}
 		{/if}
 	</section>
 

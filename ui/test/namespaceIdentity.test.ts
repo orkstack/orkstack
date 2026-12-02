@@ -83,3 +83,22 @@ test('policyCommand is the orkctl line for what the form holds', () => {
 	expect(cmd).toContain('--grant-current-only deployer');
 	expect(cmd).toContain('--attempts-extra 2');
 });
+
+test('historyEnd says the history ends before its first revision only when the list is done and does not reach revision 1', async () => {
+	const { historyEnd } = await import('../src/lib/namespaceIdentity');
+	const { NamespaceIdentityRevisionSchema } = await import('../src/lib/gen/orkstack/v1/namespace_service_pb');
+	const rev = (n: bigint) => create(NamespaceIdentityRevisionSchema, { revision: n });
+	expect(historyEnd([rev(3n), rev(2n), rev(1n)], '')).toBe('');
+	expect(historyEnd([rev(5n), rev(4n)], 'more')).toBe('');
+	expect(historyEnd([rev(5n), rev(4n)], '')).toBe('History ends here: revisions before 4 are not on record.');
+	expect(historyEnd([], '')).toBe('');
+});
+
+test('policyCleared says a revision held no policy at all', async () => {
+	const { policyCleared } = await import('../src/lib/namespaceIdentity');
+	expect(policyCleared(create(NamespaceIdentitySchema, { revision: 3n, namespaceId: 'ns_x' }))).toBe(true);
+	expect(policyCleared(undefined)).toBe(true);
+	expect(policyCleared(stored)).toBe(false);
+	expect(policyCleared(create(NamespaceIdentitySchema, { attemptsExtra: 0 }))).toBe(false);
+	expect(policyCleared(create(NamespaceIdentitySchema, { identitiesCurrentOnly: true }))).toBe(false);
+});

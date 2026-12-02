@@ -114,3 +114,20 @@ export function policyCommand(namespace: string, e: PolicyEdit): string {
 	words.push(...(extra === '' ? ['--clear-attempts-extra'] : ['--attempts-extra', extra]));
 	return words.join(' ');
 }
+
+/**
+ * historyEnd is the note under a namespace's policy history when the list is
+ * done and does not reach revision 1: a revision a lifecycle rule removed, or
+ * a policy written before revisions were linked. Never "not found".
+ */
+export function historyEnd(revisions: { revision: bigint }[], nextPageToken: string): string {
+	if (nextPageToken || revisions.length === 0) return '';
+	const oldest = revisions[revisions.length - 1].revision;
+	return oldest > 1n ? `History ends here: revisions before ${oldest} are not on record.` : '';
+}
+
+/** policyCleared says a revision held no policy: no audience, no grant, no allowance and no version rule. */
+export function policyCleared(p: NamespaceIdentity | undefined): boolean {
+	if (!p) return true;
+	return p.audiences.length === 0 && Object.keys(p.grants).length === 0 && p.attemptsExtra === undefined && !p.identitiesCurrentOnly;
+}

@@ -261,6 +261,8 @@ test('Identity → Issuer shows the issuer, its keys and a subject, and retires 
 	expect(keyB, 'a second key the engine holds').not.toBe('');
 	await expect(page.getByTestId(`identity-key-state-${keyB}`)).toHaveText('Can sign');
 	await expect(page.getByTestId('identity-doc-jwks')).toBeVisible();
+	// The Orker declares no provider: its pool says so rather than nothing.
+	await expect(page.getByTestId('identity-providers-none-main')).toBeVisible();
 	await shot(page, 'issuer.png');
 
 	// A compromise from a moment still to come is refused in the form.
@@ -306,6 +308,12 @@ test('Namespace → Identity edits audiences and a grant with the policy’s own
 	await expect(page.getByTestId('ns-identity-audiences-default')).toHaveText(AUDIENCE);
 	const ns = await call<{ namespace: { identity?: { audiences?: string[]; revision?: string } } }>('NamespaceService/GetNamespace', { name: 'default' });
 	expect(ns.namespace.identity?.audiences).toEqual([AUDIENCE]);
+	// Its history names the revision just written, who wrote it, and what it held.
+	await page.getByTestId('ns-identity-history-toggle-default').click();
+	const rev = page.getByTestId(`ns-identity-revision-${ns.namespace.identity?.revision}`);
+	await expect(rev.locator('[data-principal-mark]')).toHaveText(/^verified/);
+	await rev.getByRole('button', { name: 'Show' }).click();
+	await expect(rev).toContainText(AUDIENCE);
 	await shot(page, 'namespace-identity.png');
 });
 

@@ -12,7 +12,8 @@ import {
 	type MetadataProbe,
 	type Orker,
 	type OrkerProfile,
-	type ProfileCordon
+	type ProfileCordon,
+	type ProviderInfo
 } from './gen/orkstack/v1/activity_pb';
 import { shellQuote } from './runDetail';
 
@@ -328,10 +329,13 @@ export function orkerIdentity(orker: Orker): OrkerIdentity | null {
 			store = { word: 'Store not checked', mark: 'mark-dotted', detail: '' };
 	}
 	const results = orker.resultsScope === ResultsScope.EVERY_NAMESPACE ? 'results of every namespace' : orker.resultsScope === ResultsScope.BY_NAMESPACE ? 'results of named namespaces' : '';
-	const providers = orker.providers.map((p) => {
-		const image = p.imageDigest ? ` ${p.imageDigest}` : '';
-		const contracts = p.contracts.length ? `, contracts ${p.contracts.join(', ')}` : '';
-		return `${p.name} (${p.type}${image}${contracts})`;
-	});
+	const providers = orker.providers.map((p) => `${p.name} (${providerDeclaration(p)})`);
 	return { serves, storage, store, results, providers };
+}
+
+/** providerDeclaration says how an Orker declares a provider: its type, and an image's digest and contracts. The type is shown as given. */
+export function providerDeclaration(p: ProviderInfo): string {
+	const image = p.imageDigest ? ` ${p.imageDigest}` : '';
+	const contracts = p.contracts.length ? `, contracts ${p.contracts.join(', ')}` : '';
+	return `${p.type || '(no type)'}${image}${contracts}`;
 }

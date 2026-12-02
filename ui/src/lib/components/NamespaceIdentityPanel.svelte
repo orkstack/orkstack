@@ -6,6 +6,7 @@
 	// rule; the form only refuses what it would surely refuse.
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
+	import NamespaceIdentityHistory from '#lib/components/NamespaceIdentityHistory.svelte';
 	import { isStaleEtagConflict } from '#lib/adminErrors.ts';
 	import { errorMessage } from '#lib/client.ts';
 	import { namespaceClient } from '#lib/clients/namespaces.ts';
@@ -125,6 +126,7 @@
 				</tbody>
 			</table>
 		</div>
+		{#key policy?.revision}<NamespaceIdentityHistory namespace={name} />{/key}
 	{:else}
 		<form
 			class="flex flex-col gap-4 p-4"

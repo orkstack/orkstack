@@ -258,3 +258,12 @@ test('orkerIdentity says whether an Orker serves task identity, how far its stor
 	// An Orker that could not be asked says nothing about identity.
 	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', unavailableReason: 'deadline' }))).toBeNull();
 });
+
+test('providerDeclaration shows the type as given, and an image provider’s digest and contracts', async () => {
+	const { providerDeclaration } = await import('../src/lib/orkers');
+	const { ProviderInfoSchema } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'aws', type: 'aws' }))).toBe('aws');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'kv', type: 'image', imageDigest: 'sha256:ab', contracts: [1] }))).toBe('image sha256:ab, contracts 1');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x', type: 'gcp' }))).toBe('gcp');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x' }))).toBe('(no type)');
+});
