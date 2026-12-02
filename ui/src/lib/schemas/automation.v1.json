@@ -321,6 +321,21 @@
                   "current_only": {
                     "type": "boolean"
                   },
+                  "event_sources": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "orkflow": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "origins": {
                     "items": {
                       "type": "string"

@@ -22,6 +22,7 @@ type identityFlags struct {
 	clearAudiences        bool
 	grants                []string
 	grantOrkflows         []string
+	grantEventSources     []string
 	grantOrigins          []string
 	grantCurrentOnly      []string
 	removeGrants          []string
@@ -30,7 +31,7 @@ type identityFlags struct {
 	identitiesCurrentOnly bool
 }
 
-var identityFlagNames = []string{"audience", "clear-audiences", "grant", "grant-orkflow", "grant-origin",
+var identityFlagNames = []string{"audience", "clear-audiences", "grant", "grant-orkflow", "grant-event-source", "grant-origin",
 	"grant-current-only", "remove-grant", "attempts-extra", "clear-attempts-extra", "identities-current-only"}
 
 func addIdentityFlags(cmd *cobra.Command, f *identityFlags) {
@@ -39,6 +40,8 @@ func addIdentityFlags(cmd *cobra.Command, f *identityFlags) {
 	fl.BoolVar(&f.clearAudiences, "clear-audiences", false, "remove every audience")
 	fl.StringArrayVar(&f.grants, "grant", nil, "set a grant as NAME=PROVIDER:PRINCIPAL (repeatable)")
 	fl.StringArrayVar(&f.grantOrkflows, "grant-orkflow", nil, "let an Orkflow use a grant, as NAME=ORKFLOW: a name, * or <owner>/<name> (repeatable)")
+	fl.StringArrayVar(&f.grantEventSources, "grant-event-source", nil,
+		"let an event source's instances use a grant, as NAME=SOURCE:ORKFLOW: the source and the Orkflow it binds (repeatable)")
 	fl.StringArrayVar(&f.grantOrigins, "grant-origin", nil,
 		"let a grant serve one kind of start, as NAME=KIND: submit, schedule, trigger, event-source, parent-run or run-again (repeatable)")
 	fl.StringArrayVar(&f.grantCurrentOnly, "grant-current-only", nil, "let only a run of its Orkflow's current version use the grant NAME (repeatable)")
@@ -140,6 +143,22 @@ func applyIdentityFlags(cmd *cobra.Command, ns *orkstackv1.Namespace, f *identit
 	}); err != nil {
 		return err
 	}
+	for _, v := range f.grantEventSources {
+		name, rest, ok := strings.Cut(v, "=")
+		source, orkflow, ok2 := strings.Cut(rest, ":")
+		if !ok || !ok2 || name == "" || source == "" || orkflow == "" {
+			return fmt.Errorf("invalid --grant-event-source %q: give NAME=SOURCE:ORKFLOW", v)
+		}
+		grant := id.Grants[name]
+		if grant == nil {
+			return fmt.Errorf("--grant-event-source %q names no grant: give --grant %s=PROVIDER:PRINCIPAL first", v, name)
+		}
+		if !slices.ContainsFunc(grant.EventSources, func(e *orkstackv1.GrantEventSource) bool {
+			return e.GetSource() == source && e.GetOrkflow() == orkflow
+		}) {
+			grant.EventSources = append(grant.EventSources, &orkstackv1.GrantEventSource{Source: source, Orkflow: orkflow})
+		}
+	}
 	if err := pairs("grant-origin", f.grantOrigins, func(g *orkstackv1.Grant, v string) {
 		if !slices.Contains(g.Origins, v) {
 			g.Origins = append(g.Origins, v)
@@ -200,7 +219,13 @@ func renderIdentityPolicy(out io.Writer, id *orkstackv1.NamespaceIdentity) {
 	sort.Strings(names)
 	for _, name := range names {
 		g := id.GetGrants()[name]
-		line := fmt.Sprintf("%s:%s; orkflows %s", g.GetProvider(), g.GetPrincipal(), strings.Join(g.GetOrkflows(), ", "))
+		line := fmt.Sprintf("%s:%s", g.GetProvider(), g.GetPrincipal())
+		if len(g.GetOrkflows()) > 0 {
+			line += "; orkflows " + strings.Join(g.GetOrkflows(), ", ")
+		}
+		for _, e := range g.GetEventSources() {
+			line += fmt.Sprintf("; event source %s (%s)", e.GetSource(), e.GetOrkflow())
+		}
 		if len(g.GetOrigins()) > 0 {
 			line += "; origins " + strings.Join(g.GetOrigins(), ", ")
 		}

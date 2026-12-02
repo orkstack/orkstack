@@ -53,6 +53,9 @@ func policyOf(id *orkstackv1.NamespaceIdentity) artifacts.NamespacePolicy {
 			if len(g.GetOrigins()) > 0 {
 				grant.Origins = slices.Clone(g.GetOrigins())
 			}
+			for _, e := range g.GetEventSources() {
+				grant.EventSources = append(grant.EventSources, artifacts.GrantEventSource{Source: e.GetSource(), Orkflow: e.GetOrkflow()})
+			}
 			p.Grants[name] = grant
 		}
 	}
@@ -73,7 +76,7 @@ func samePolicy(a, b artifacts.NamespacePolicy) bool {
 	}
 	return maps.EqualFunc(a.Grants, b.Grants, func(x, y artifacts.Grant) bool {
 		return x.Provider == y.Provider && x.Principal == y.Principal && x.CurrentOnly == y.CurrentOnly &&
-			slices.Equal(x.Orkflows, y.Orkflows) && slices.Equal(x.Origins, y.Origins)
+			slices.Equal(x.Orkflows, y.Orkflows) && slices.Equal(x.Origins, y.Origins) && slices.Equal(x.EventSources, y.EventSources)
 	})
 }
 
@@ -91,8 +94,12 @@ func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy, attemptsE
 	if len(p.Grants) > 0 {
 		id.Grants = map[string]*orkstackv1.Grant{}
 		for name, g := range p.Grants {
-			id.Grants[name] = &orkstackv1.Grant{Provider: g.Provider, Principal: g.Principal, Orkflows: slices.Clone(g.Orkflows),
+			grant := &orkstackv1.Grant{Provider: g.Provider, Principal: g.Principal, Orkflows: slices.Clone(g.Orkflows),
 				CurrentOnly: g.CurrentOnly, Origins: slices.Clone(g.Origins)}
+			for _, e := range g.EventSources {
+				grant.EventSources = append(grant.EventSources, &orkstackv1.GrantEventSource{Source: e.Source, Orkflow: e.Orkflow})
+			}
+			id.Grants[name] = grant
 		}
 	}
 	id.IdentitiesCurrentOnly = p.IdentitiesCurrentOnly

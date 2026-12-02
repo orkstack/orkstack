@@ -2822,6 +2822,16 @@ and which of its Orkflows may use it.
 | `orkflows` | repeated `string` | orkflows may use the grant: a name of this namespace, `*` for every Orkflow of it, or `<owner>/<name>` for one another namespace shares. |
 | `current_only` | `bool` | current_only, true, lets only a run of its Orkflow's current version use the grant. |
 | `origins` | repeated `string` | origins are the kinds of start the grant serves: submit, schedule, trigger, event-source, parent-run, run-again. Empty serves every kind. A child run is judged by its root's. |
+| `event_sources` | repeated [`GrantEventSource`](#granteventsource) | event_sources are the event sources whose instances may use the grant, each by its name and the Orkflow it binds: a source rebound to another Orkflow is admitted only by an entry that names that one. An entry of orkflows never admits a source. |
+
+### GrantEventSource
+
+GrantEventSource is one event source a grant admits.
+
+| Field | Type | Description |
+|---|---|---|
+| `source` | `string` | source is the event source's name, in the grant's namespace. |
+| `orkflow` | `string` | orkflow is the Orkflow the source binds, as orkflows names one. |
 
 ### IconAttribute
 

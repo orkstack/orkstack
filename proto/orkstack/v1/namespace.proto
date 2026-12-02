@@ -353,5 +353,17 @@ message Grant {
   // trigger, event-source, parent-run, run-again. Empty serves every kind.
   // A child run is judged by its root's.
   repeated string origins = 5;
-  reserved 6;
+  // event_sources are the event sources whose instances may use the grant,
+  // each by its name and the Orkflow it binds: a source rebound to another
+  // Orkflow is admitted only by an entry that names that one. An entry of
+  // orkflows never admits a source.
+  repeated GrantEventSource event_sources = 6;
+}
+
+// GrantEventSource is one event source a grant admits.
+message GrantEventSource {
+  // source is the event source's name, in the grant's namespace.
+  string source = 1;
+  // orkflow is the Orkflow the source binds, as orkflows names one.
+  string orkflow = 2;
 }

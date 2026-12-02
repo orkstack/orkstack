@@ -417,3 +417,28 @@ func TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission(t *testin
 		})
 	}
 }
+
+// TestGrant_EventSourcesRoundTrip: a grant's event_sources are read from
+// the request into the stored policy and answered back as they were, and a
+// change to them alone is a change of the policy.
+func TestGrant_EventSourcesRoundTrip(t *testing.T) {
+	in := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
+		EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "ingest"}}}}}
+	p := policyOf(in)
+	if got := p.Grants["sqs-read"].EventSources; len(got) != 1 || got[0] != (artifacts.GrantEventSource{Source: "orders", Orkflow: "ingest"}) {
+		t.Fatalf("stored = %+v", p.Grants["sqs-read"])
+	}
+	ns := &orkstackv1.Namespace{}
+	fillPolicy(ns, p, 0)
+	out := ns.GetIdentity().GetGrants()["sqs-read"].GetEventSources()
+	if len(out) != 1 || out[0].GetSource() != "orders" || out[0].GetOrkflow() != "ingest" {
+		t.Fatalf("answered = %+v", out)
+	}
+	other := policyOf(in)
+	g := other.Grants["sqs-read"]
+	g.EventSources = []artifacts.GrantEventSource{{Source: "orders", Orkflow: "other"}}
+	other.Grants["sqs-read"] = g
+	if samePolicy(p, other) {
+		t.Fatal("a grant whose sources differ is the same policy")
+	}
+}
