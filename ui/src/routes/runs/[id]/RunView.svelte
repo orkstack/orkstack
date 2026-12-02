@@ -164,6 +164,7 @@
 	import { match } from '#lib/palette/rank.ts';
 	import { STAGE_ROWS_MAX, mapGeometry, mapSectionsOf, revealBy, scrollToCard, twoFrames, type MapTask } from '#lib/taskMap.ts';
 	import AttemptTimeline from '#lib/components/AttemptTimeline.svelte';
+	import TaskIdentityPanel from '#lib/components/TaskIdentityPanel.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: { data: PageProps['data'] } = $props();
@@ -3436,6 +3437,7 @@
 						{/if}
 					{:else if !fanned}
 						{#if activeView.cache || def?.cache}<div class="insp-row"><CacheBadge cache={activeView.cache} declared={def?.cache !== undefined} succeeded={activeView.status === Status.SUCCEEDED && activeView.factsRead === true} namespace={data.namespace} testid="task-{activeView.id}-cache" /></div>{/if}
+						{#if def && (def.identities.length || def.credentials.length)}<div class="insp-row"><TaskIdentityPanel runId={run.id} namespace={data.namespace} taskId={activeView.id} {def} live={liveNow} attempts={facts} nowMs={liveNowMs} /></div>{/if}
 						{@render selectedLog()}
 						<div class="insp-more">
 							<button type="button" class="btn btn-sm btn-quiet btn-disclosure" data-testid="task-inspect-toggle-{activeView.id}" aria-expanded={inspectOpenByTask[activeView.id] ?? false} onclick={() => (inspectOpenByTask[activeView!.id] = !inspectOpenByTask[activeView!.id])}>{inspectOpenByTask[activeView.id] ? 'Hide inspect' : 'Inspect'}</button>
