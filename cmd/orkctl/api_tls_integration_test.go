@@ -19,11 +19,9 @@ import (
 // TestIntegration_OrkctlReachesAnEngineServingTLS boots an engine whose API
 // listener serves TLS with a client CA (engine.tls.*) and drives it with
 // orkctl over https: verified against --ca-file, with and without a client
-// certificate (requested, not required); refused without the roots, and
-// never answered in plaintext. That a client certificate of another CA
-// fails the handshake is TestListenerTLS_ClientCertificateRequestedNotRequired's:
-// orkctl, like any Go client, offers only a certificate of an issuer the
-// server names.
+// certificate (requested, not required); refused without the roots, refused
+// with a client certificate of another CA, which orkctl presents rather than
+// leaves out, and never answered in plaintext.
 func TestIntegration_OrkctlReachesAnEngineServingTLS(t *testing.T) {
 	address := temporalAddress()
 	conn, err := net.DialTimeout("tcp", address, 2*time.Second)
@@ -41,6 +39,9 @@ func TestIntegration_OrkctlReachesAnEngineServingTLS(t *testing.T) {
 	client := ca.Issue(t, testpki.LeafOptions{Name: "operator", Client: true})
 	clientCert := testpki.Write(t, dir, "operator.pem", client.CertPEM)
 	clientKey := testpki.Write(t, dir, "operator.key", client.KeyPEM)
+	stranger := testpki.NewCA(t, "stranger").Issue(t, testpki.LeafOptions{Name: "stranger", Client: true})
+	strangerCert := testpki.Write(t, dir, "stranger.pem", stranger.CertPEM)
+	strangerKey := testpki.Write(t, dir, "stranger.key", stranger.KeyPEM)
 
 	queue, err := task.QueueForPool(privateTaskPool(), "")
 	must.OKf(t, err, "map test pool")
@@ -63,6 +64,9 @@ func TestIntegration_OrkctlReachesAnEngineServingTLS(t *testing.T) {
 
 	if _, stderr, code := withRoots("orkflow", "list", "--client-cert", clientCert, "--client-key", clientKey); code != 0 {
 		t.Fatalf("orkflow list over TLS with a client certificate: exit %d: %s", code, stderr)
+	}
+	if _, _, code := withRoots("orkflow", "list", "--client-cert", strangerCert, "--client-key", strangerKey); code == 0 {
+		t.Fatal("orkflow list succeeded with a client certificate of another CA")
 	}
 	if _, stderr, code := cli("orkflow", "list", "--server", server); code == 0 {
 		t.Fatal("orkflow list succeeded without --ca-file: the engine's certificate was not verified")
