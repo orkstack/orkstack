@@ -23,7 +23,24 @@ type instanceProvider struct {
 	name string
 }
 
-func (p instanceProvider) Audience() string { return "aud-" + p.name }
+func (p instanceProvider) Audience() string    { return "aud-" + p.name }
+func (p instanceProvider) Name() string        { return p.name }
+func (p instanceProvider) LoginScheme() string { return "sts" }
+func (p instanceProvider) Parse(ref provider.Ref) (provider.Parsed, error) {
+	if strings.HasPrefix(ref.Locator, "nope/") {
+		return provider.Parsed{}, errors.New("not a path of this type")
+	}
+	return provider.Parsed{Ref: ref}, nil
+}
+
+// declaredInstanceProviders is a deployment that declares aws and vault.
+func declaredInstanceProviders(name string) (provider.Provider, bool) {
+	switch name {
+	case "aws", "vault":
+		return instanceProvider{name: name}, true
+	}
+	return nil, false
+}
 
 // instanceWorld is a mint for an event source's instance over a real local
 // record store, with SourceStillAllowed's reads stated.

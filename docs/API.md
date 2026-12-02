@@ -3766,6 +3766,7 @@ it.
 |---|---|---|
 | `tokens` | repeated [`IssuedToken`](#issuedtoken) |  |
 | `input_artifacts` | repeated [`ArtifactRef`](#artifactref) | input_artifacts are the artifacts of the run's start the task names, each under its input's name, as the engine read them from the records of the tasks that produced them: the only ones its attempt stages. One a failure handler passed, whose producer has no record, is its name alone. |
+| `instance_max_ttl_seconds` | `int64` | instance_max_ttl_seconds is, for an event source's instance's mint only, identity.token.instance_max_ttl: the longest the Orker may let what it logs in to with these tokens live before it asks again. Unset for a task. |
 
 ### NamedArtifact
 

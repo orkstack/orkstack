@@ -9,6 +9,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authz"
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
@@ -59,8 +60,9 @@ func admitAsk() SourceAdmitAsk {
 		Digest:   strings.Repeat("a", 64), Save: "sv-01", BuiltBy: artifacts.SourceBuiltBySave,
 		Declared: SourceDeclared{
 			Identities: []SourceIdentityDecl{{Name: "broker", Audience: "https://broker.example"}},
-			Secrets:    []SourceSecretDecl{{Name: "queue", Source: "grant:sqs-read"}},
+			Secrets:    []SourceSecretDecl{{Name: "queue", Source: "aws:queue", Grant: "sqs-read"}},
 		},
+		Providers:     declaredInstanceProviders,
 		Writer:        &authz.Subject{ID: "user:corp:alice", Kind: "user", Issuer: "corp", Groups: []string{"payments"}},
 		SubjectFormat: FormatOrk, Build: "b1", Now: stillT0,
 	}
@@ -134,6 +136,23 @@ func TestAdmitSourceSpec_RefusalsAndUnavailable(t *testing.T) {
 			a.Declared.Secrets = append(a.Declared.Secrets, SourceSecretDecl{Name: "k", Source: "vault:kv/x"})
 			a.AllowedSecrets = []string{"env:*"}
 		}, verdict: SourceAdmitRefused, cause: AdmitCauseSecret, reason: ReasonReferenceNotAllowed},
+		{name: "a grant secret's source of another provider", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.Declared.Secrets[0].Source = "vault:kv/queue"
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseGrant, reason: provider.ReasonGrantNotPermitted},
+		{name: "a grant secret's provider not declared", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.Declared.Secrets[0].Source = "gcp:queue"
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseGrant, reason: provider.ReasonProviderUnknown},
+		{name: "a grant secret the provider refuses", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.Declared.Secrets[0].Source = "aws:nope/queue"
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseGrant, reason: provider.ReasonProviderRequestInvalid},
+		{name: "a grant secret's ciphertext not base64", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.Declared.Secrets[0].Ciphertext = "!!"
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseGrant, reason: provider.ReasonProviderRequestInvalid},
+		{name: "a grant secret allowed_secrets does not admit", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.AllowedSecrets = []string{"aws:other*"}
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseSecret, reason: ReasonReferenceNotAllowed},
+		{name: "no providers on this engine", change: func(_ *admitReads, a *SourceAdmitAsk) { a.Providers = nil },
+			verdict: SourceAdmitUnavailable},
 		{name: "writer holds no binding", change: func(r *admitReads, _ *SourceAdmitAsk) { r.access = stillAccessDoc(t) },
 			verdict: SourceAdmitRefused, cause: AdmitCauseWriter, reason: "PERMISSION_DENIED"},
 		{name: "no source host supports identity", change: func(r *admitReads, _ *SourceAdmitAsk) {
@@ -259,9 +278,9 @@ func TestDeclaredFromSpec_AgreesWithTheSpec(t *testing.T) {
 	for _, secrets := range [][]eventsources.SpecSecret{
 		nil,
 		{{Name: "t", Source: "env:TOKEN"}},
-		{{Name: "q", Source: "grant:sqs-read"}},
-		{{Name: "q", Source: "grant:"}},
-		{{Name: "t", Source: "env:TOKEN"}, {Name: "q", Source: "grant:g"}},
+		{{Name: "q", Source: "vault:kv/q", Grant: "sqs-read"}},
+		{{Name: "q", Source: "grant:reader"}},
+		{{Name: "t", Source: "env:TOKEN"}, {Name: "q", Source: "vault:kv/q", Grant: "g"}},
 	} {
 		spec := eventsources.ServiceSpec{Secrets: secrets}
 		if got, want := DeclaredFromSpec(spec).Any(), spec.DeclaresIdentity(); got != want {

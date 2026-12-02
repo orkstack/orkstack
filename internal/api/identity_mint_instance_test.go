@@ -89,7 +89,7 @@ func newInstanceMintWorld(t *testing.T) *instanceMintWorld {
 		Pool: "main", Concurrency: 1, Delivery: "at-least-once",
 		Limits: eventsources.SpecLimits{StatusSeconds: 1, StartupSeconds: 1, StopSeconds: 1, AliveSeconds: 1, OrphanSeconds: 1,
 			MaxBodyBytes: 1, MaxAttributesBytes: 1, AnswerSeconds: 1, SettleSeconds: 1, HoldSeconds: 1},
-		Secrets: []eventsources.SpecSecret{{Name: "queue", Source: "grant:sqs-read"}},
+		Secrets: []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs-read"}},
 	}
 	raw, digest, err := eventsources.EncodeServiceSpec(spec)
 	if err != nil {
@@ -166,6 +166,9 @@ func TestMintInstance_IssuesForAHeldInstance(t *testing.T) {
 	}
 	if got := resp.Msg.GetTokens(); len(got) != 2 || got[0].GetName() != "broker" || got[1].GetName() != "grant:sqs-read" || got[0].GetToken() == "" {
 		t.Fatalf("tokens = %+v", got)
+	}
+	if got := resp.Msg.GetInstanceMaxTtlSeconds(); got != int64((2 * time.Hour).Seconds()) {
+		t.Fatalf("instance_max_ttl_seconds = %d, want the engine's 2h", got)
 	}
 }
 

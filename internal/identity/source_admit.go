@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,13 +11,14 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // SourceDeclared is what a source's spec declares that an instance's
 // identity covers: its identities, its credentials, and its secrets, of
-// which those whose source is "grant:<name>" are a grant's.
+// which those whose grant is set are read through that grant.
 type SourceDeclared struct {
 	Identities  []SourceIdentityDecl
 	Credentials []SourceGrantDecl
@@ -36,19 +38,16 @@ type SourceGrantDecl struct {
 	Refresh     orkstackv1.RefreshPolicy
 }
 
-// SourceSecretDecl is one declared secret and its source.
+// SourceSecretDecl is one declared secret, its source, and the grant it is
+// read under ("" for one of the Orker's own sources).
 type SourceSecretDecl struct {
-	Name, Source string
+	Name, Source, Grant string
+	// Ciphertext is the base64 its provider decrypts, "" for one read.
+	Ciphertext string
 }
 
-// grantOf is the grant a secret's source names, or "".
-func (d SourceSecretDecl) grantOf() string {
-	g, ok := strings.CutPrefix(d.Source, grantTokenPrefix)
-	if !ok {
-		return ""
-	}
-	return g
-}
+// grantOf is the grant the secret is read under, or "".
+func (d SourceSecretDecl) grantOf() string { return d.Grant }
 
 // Any reports whether d declares anything an identity covers.
 func (d SourceDeclared) Any() bool {
@@ -76,9 +75,12 @@ type SourceAdmitAsk struct {
 	Restarter   string
 	WithdrawNow bool
 	Declared    SourceDeclared
-	// AllowedSecrets is the namespace's allowed_secrets, for a secret whose
-	// source is not a grant.
+	// AllowedSecrets is the namespace's allowed_secrets, which judges every
+	// secret's source, and a grant secret's by its provider's policy string.
 	AllowedSecrets []string
+	// Providers answers a provider the deployment declares, which a secret
+	// read through a grant names.
+	Providers func(name string) (provider.Provider, bool)
 	// Writer is the principal who saves, as authentication found it, for a
 	// save; a derived spec's writer is its save's.
 	Writer *authz.Subject
@@ -240,6 +242,9 @@ func AdmitSourceSpec(ctx context.Context, r SourceAdmitReads, ask SourceAdmitAsk
 	}
 	for _, s := range ask.Declared.Secrets {
 		if s.grantOf() != "" {
+			if refused := checkSourceGrantSecret(ask, policy, s); refused != nil {
+				return *refused
+			}
 			continue
 		}
 		if err := dsl.CheckSecretSource(ask.AllowedSecrets, s.Source); err != nil {
@@ -420,7 +425,54 @@ func grantListsSource(g artifacts.Grant, source, orkflow string) bool {
 func DeclaredFromSpec(spec eventsources.ServiceSpec) SourceDeclared {
 	var d SourceDeclared
 	for _, s := range spec.Secrets {
-		d.Secrets = append(d.Secrets, SourceSecretDecl{Name: s.Name, Source: s.Source})
+		d.Secrets = append(d.Secrets, SourceSecretDecl{Name: s.Name, Source: s.Source, Grant: s.Grant, Ciphertext: s.Ciphertext})
 	}
 	return d
+}
+
+// checkSourceGrantSecret judges one secret read through a grant as a task's
+// is judged at its submit (CheckGrants): its source names a provider this
+// deployment declares and the grant's own, the provider accepts the
+// reference, a ciphertext is standard base64, and the reference's policy
+// string is inside the namespace's allowed_secrets. The grant itself, and
+// whether it lists the source, were judged with the table. Nil admits it.
+func checkSourceGrantSecret(ask SourceAdmitAsk, policy artifacts.NamespacePolicy, s SourceSecretDecl) *SourceAdmitAnswer {
+	refuse := func(cause, reason, format string, args ...any) *SourceAdmitAnswer {
+		a := admitRefused(cause, reason, true, "secret %q: "+format, append([]any{s.Name}, args...)...)
+		return &a
+	}
+	if ask.Providers == nil {
+		a := admitUnavailable("this engine declares no providers, so secret %q cannot be judged", s.Name)
+		return &a
+	}
+	grant := policy.Grants[s.Grant]
+	name, locator, _ := provider.SplitSource(s.Source)
+	if _, ok := ask.Providers(name); !ok {
+		return refuse(AdmitCauseGrant, provider.ReasonProviderUnknown, "this deployment declares no provider %q", name)
+	}
+	if name != grant.Provider {
+		return refuse(AdmitCauseGrant, provider.ReasonGrantNotPermitted, "its source is provider %q's, and grant %q is for provider %q", name, s.Grant, grant.Provider)
+	}
+	p, _ := ask.Providers(name)
+	ref := provider.Ref{Kind: provider.KindSecret, Locator: locator}
+	if s.Ciphertext != "" {
+		raw, err := base64.StdEncoding.Strict().DecodeString(s.Ciphertext)
+		if err != nil {
+			return refuse(AdmitCauseGrant, provider.ReasonProviderRequestInvalid, "its ciphertext is not standard base64")
+		}
+		ref.Ciphertext = raw
+	}
+	if _, err := p.Parse(ref); err != nil {
+		return refuse(AdmitCauseGrant, provider.ReasonProviderRequestInvalid, "provider %q: %v", name, err)
+	}
+	str, err := provider.Policy(p, ref, grant.Principal)
+	if err != nil {
+		return refuse(AdmitCauseGrant, provider.ReasonProviderRequestInvalid, "%v", err)
+	}
+	if len(ask.AllowedSecrets) > 0 {
+		if err := dsl.CheckSecretSource(ask.AllowedSecrets, str); err != nil {
+			return refuse(AdmitCauseSecret, ReasonReferenceNotAllowed, "namespace %s's allowed_secrets does not admit %s", ask.Namespace, str)
+		}
+	}
+	return nil
 }

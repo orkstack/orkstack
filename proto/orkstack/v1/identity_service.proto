@@ -89,6 +89,10 @@ message MintAttemptTokensResponse {
   // tasks that produced them: the only ones its attempt stages. One a failure
   // handler passed, whose producer has no record, is its name alone.
   repeated ArtifactRef input_artifacts = 2;
+  // instance_max_ttl_seconds is, for an event source's instance's mint only,
+  // identity.token.instance_max_ttl: the longest the Orker may let what it
+  // logs in to with these tokens live before it asks again. Unset for a task.
+  int64 instance_max_ttl_seconds = 3;
 }
 
 message IssuedToken {

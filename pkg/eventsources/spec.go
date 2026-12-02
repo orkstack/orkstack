@@ -8,7 +8,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -97,6 +96,13 @@ type SpecSource struct {
 type SpecSecret struct {
 	Name   string `json:"name"`
 	Source string `json:"source"`
+	// Grant is the namespace grant the secret is read under, as the
+	// document's secret names it; Ciphertext is what its provider decrypts;
+	// Unmasked is its mask: false. Each is in the digest when set, and a
+	// secret with none of them is the bytes it was before they existed.
+	Grant      string `json:"grant,omitzero"`
+	Ciphertext string `json:"ciphertext,omitzero"`
+	Unmasked   bool   `json:"unmasked,omitzero"`
 }
 
 // SpecResources is a source's per-instance request.
@@ -157,9 +163,7 @@ func BuildServiceSpec(src *orkstackv1.EventSource, img Image, l Limits, parkSeco
 			SettleSeconds: DefaultSettleSeconds, HoldSeconds: HoldSeconds(parkSeconds),
 		},
 	}
-	for _, sec := range e.GetSecrets() {
-		spec.Secrets = append(spec.Secrets, SpecSecret{Name: sec.GetName(), Source: sec.GetSource()})
-	}
+	spec.Secrets = specSecrets(e.GetSecrets())
 	if w := e.GetWith(); w != nil {
 		raw, err := protojson.Marshal(w)
 		if err != nil {
@@ -313,16 +317,24 @@ func readSpec(body []byte, v any) error {
 // names it: the bytes BuildServiceSpec stores.
 func EncodeServiceSpec(spec ServiceSpec) ([]byte, string, error) { return encodeSpec(spec) }
 
-// grantSecretPrefix is a secret source that names a grant of the namespace.
-const grantSecretPrefix = "grant:"
+// specSecrets is a document's secrets as its spec carries them.
+func specSecrets(refs []*orkstackv1.SecretRef) []SpecSecret {
+	var out []SpecSecret
+	for _, sec := range refs {
+		out = append(out, SpecSecret{Name: sec.GetName(), Source: sec.GetSource(), Grant: sec.GetGrant(),
+			Ciphertext: sec.GetCiphertext(), Unmasked: sec.GetUnmasked()})
+	}
+	return out
+}
 
 // DeclaresIdentity reports whether the spec declares anything an instance's
 // identity covers (docs/TASK_IDENTITY.md, "An event source's instance"): a
-// secret whose source is a grant. A spec that declares nothing needs no
-// admission record, and an instance of it mints nothing.
+// secret read through a grant, which its grant field says, never its
+// source. A spec that declares nothing needs no admission record, and an
+// instance of it mints nothing.
 func (s ServiceSpec) DeclaresIdentity() bool {
 	for _, sec := range s.Secrets {
-		if g, ok := strings.CutPrefix(sec.Source, grantSecretPrefix); ok && g != "" {
+		if sec.Grant != "" {
 			return true
 		}
 	}

@@ -85,7 +85,7 @@ func declaringSpec(t *testing.T, declares bool) ([]byte, string) {
 			MaxBodyBytes: 1, MaxAttributesBytes: 1, AnswerSeconds: 1, SettleSeconds: 1, HoldSeconds: 1},
 	}
 	if declares {
-		spec.Secrets = []eventsources.SpecSecret{{Name: "queue", Source: "grant:sqs-read"}}
+		spec.Secrets = []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs-read"}}
 	}
 	raw, digest, err := eventsources.EncodeServiceSpec(spec)
 	if err != nil {

@@ -122,7 +122,9 @@ func (s *Service) mintInstance(ctx context.Context, msg *orkstackv1.MintAttemptT
 		}
 		return nil, s.instanceRefused(ctx, msg, caller, err)
 	}
-	out := &orkstackv1.MintAttemptTokensResponse{}
+	// The Orker holds what it logs in to with these tokens to the engine's
+	// own ceiling: it has no setting of its own that could differ.
+	out := &orkstackv1.MintAttemptTokensResponse{InstanceMaxTtlSeconds: int64(s.minter.InstanceMaxTTL / time.Second)}
 	for _, t := range issued {
 		out.Tokens = append(out.Tokens, &orkstackv1.IssuedToken{Name: t.Name, Audience: t.Audience, Token: t.Token,
 			ExpiresInSeconds: int32(t.ExpiresIn.Seconds()), IssuedAt: timestamppb.New(t.IssuedAt), Jti: t.JTI, Kid: t.KID})

@@ -236,8 +236,12 @@ type MintAttemptTokensResponse struct {
 	// tasks that produced them: the only ones its attempt stages. One a failure
 	// handler passed, whose producer has no record, is its name alone.
 	InputArtifacts []*ArtifactRef `protobuf:"bytes,2,rep,name=input_artifacts,json=inputArtifacts,proto3" json:"input_artifacts,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// instance_max_ttl_seconds is, for an event source's instance's mint only,
+	// identity.token.instance_max_ttl: the longest the Orker may let what it
+	// logs in to with these tokens live before it asks again. Unset for a task.
+	InstanceMaxTtlSeconds int64 `protobuf:"varint,3,opt,name=instance_max_ttl_seconds,json=instanceMaxTtlSeconds,proto3" json:"instance_max_ttl_seconds,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *MintAttemptTokensResponse) Reset() {
@@ -282,6 +286,13 @@ func (x *MintAttemptTokensResponse) GetInputArtifacts() []*ArtifactRef {
 		return x.InputArtifacts
 	}
 	return nil
+}
+
+func (x *MintAttemptTokensResponse) GetInstanceMaxTtlSeconds() int64 {
+	if x != nil {
+		return x.InstanceMaxTtlSeconds
+	}
+	return 0
 }
 
 type IssuedToken struct {
@@ -1415,10 +1426,11 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\x05_item\">\n" +
 	"\fTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
-	"\baudience\x18\x02 \x01(\tR\baudience\"\x90\x01\n" +
+	"\baudience\x18\x02 \x01(\tR\baudience\"\xc9\x01\n" +
 	"\x19MintAttemptTokensResponse\x120\n" +
 	"\x06tokens\x18\x01 \x03(\v2\x18.orkstack.v1.IssuedTokenR\x06tokens\x12A\n" +
-	"\x0finput_artifacts\x18\x02 \x03(\v2\x18.orkstack.v1.ArtifactRefR\x0einputArtifacts\"\xde\x01\n" +
+	"\x0finput_artifacts\x18\x02 \x03(\v2\x18.orkstack.v1.ArtifactRefR\x0einputArtifacts\x127\n" +
+	"\x18instance_max_ttl_seconds\x18\x03 \x01(\x03R\x15instanceMaxTtlSeconds\"\xde\x01\n" +
 	"\vIssuedToken\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\baudience\x18\x02 \x01(\tR\baudience\x12\x14\n" +
