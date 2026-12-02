@@ -204,10 +204,34 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	// again submits under key twice, answers the run id, and waits for the
 	// run to succeed holding its own token.
+	// submitKeyed submits under key as a client that follows the engine's
+	// refusal does: an answer of unavailable that ends "submit again under
+	// the same key" (an engine whose workers are reconnecting to the
+	// cluster cannot read the key's claim yet) is submitted again, within two
+	// minutes, and counted. Any other answer that is not a run fails at once.
+	submitKeyed := func(t *testing.T, key string) string {
+		t.Helper()
+		const instruction = "submit again under the same key"
+		deadline := time.Now().Add(2 * time.Minute)
+		for refused := 0; ; refused++ {
+			out, errOut, code := s.try("-n", "default", "run", "submit", "deploy", "--idempotency-key", key)
+			if code == 0 {
+				if refused > 0 {
+					t.Logf("the submission under %s was refused %d times with %q, as an engine reconnecting answers", key, refused, instruction)
+				}
+				return parseRunID(t, out)
+			}
+			told := strings.TrimSpace(errOut)
+			if !strings.Contains(told, "submit run: unavailable:") || !strings.HasSuffix(told, instruction) || time.Now().After(deadline) {
+				t.Fatalf("submit under %s: exit %d: %s", key, code, errOut)
+			}
+			time.Sleep(time.Second)
+		}
+	}
 	again := func(t *testing.T, key string) string {
 		t.Helper()
-		first := parseRunID(t, s.cli("-n", "default", "run", "submit", "deploy", "--idempotency-key", key))
-		if second := parseRunID(t, s.cli("-n", "default", "run", "submit", "deploy", "--idempotency-key", key)); second != first {
+		first := submitKeyed(t, key)
+		if second := submitKeyed(t, key); second != first {
 			t.Fatalf("the key answered %s, then %s", first, second)
 		}
 		s.try("-n", "default", "run", "watch", first)
