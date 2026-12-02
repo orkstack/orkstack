@@ -322,7 +322,11 @@ func TestIntegration_KubernetesAttestation(t *testing.T) {
 			t.Fatal(err)
 		}
 		proxy := faultproxy.New(t, upstream.Host)
-		tok := token(bound)
+		// A token that outlives the window below (11 min), so its refusal past
+		// max_stale is the keys', never its expiry.
+		long := bound
+		long.ExpirationSeconds = 3600
+		tok := token(long)
 		clock := &attestClock{at: tokenTime(t, tok, "iat").Add(time.Second)}
 		a := clusterAuthenticator(t, ciIssuerDoc, clock.now)
 		i, _ := a.Issuers.ByName("cluster")
