@@ -290,3 +290,18 @@ func TestStepLinks(t *testing.T) {
 		t.Fatalf("a hard link: %v; want a violation", err)
 	}
 }
+
+// TestAccessFacts_SayWhatTheKernelWeighs: a refused open of another
+// process's root names both processes' ids and the target's privileges, so
+// a host that refuses it can be told apart from one that does not.
+func TestAccessFacts_SayWhatTheKernelWeighs(t *testing.T) {
+	facts := accessFacts(os.Getpid())
+	for _, want := range []string{"this process uid=", "target Uid:", "target Gid:", "target CapEff:"} {
+		if !strings.Contains(facts, want) {
+			t.Errorf("facts %q say no %q", facts, want)
+		}
+	}
+	if gone := accessFacts(1 << 30); !strings.Contains(gone, "target status unreadable") {
+		t.Errorf("facts of no process: %q", gone)
+	}
+}
