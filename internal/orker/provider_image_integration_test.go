@@ -459,6 +459,14 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 // that breaks the contract (seq 2) is a contract violation: none is put in
 // place, and nothing of the Orker's is left. (control: the same image in its
 // ordinary mode answers in the same test.)
+//
+// It is the proof of AGENTS.md §11's provider-image bullet (amendment D4),
+// with these beside it: the asking again of an operation that ended with no
+// answer is TestSession_NoAnswerIsRepeatedOnlyForAnIdempotentImage; the
+// attempt failing PROVIDER_CONTRACT_VIOLATION once is
+// TestEngine_AContractViolationAtSetupEndsTheAttemptOnce; a helper left by an
+// Orker that died is removed at its next boot by TestBoot_ReapsItsOwnStateVolumes
+// and the boot's container reap, not yet against a real runtime here.
 func TestIntegration_ProviderImage_MisbehavingImage(t *testing.T) {
 	requireDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
