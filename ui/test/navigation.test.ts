@@ -18,7 +18,7 @@ scanTest('every admin page has exactly one Operate entry and a palette command',
 		// So are Identity's (Issuer, Providers).
 		.filter((rel) => !rel.startsWith('identity/') || rel === 'identity/+page.svelte')
 		.map((rel) => (rel === '+page.svelte' ? '/admin' : `/admin/${rel.replace(/\/\+page\.svelte$/, '')}`));
-	expect(pages.length).toBe(15);
+	expect(pages.length).toBe(16);
 	const commands = pageCommands('default');
 	for (const href of pages) {
 		const entries = OPERATE_PAGES.filter((p) => p.href === href);
