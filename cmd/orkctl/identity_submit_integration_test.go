@@ -61,10 +61,14 @@ type identityStack struct {
 	temporal  client.Client
 	namespace string
 	first     launched
+	// orkerID and queue name the stack's one Orker and its channel.
+	orkerID, queue string
 	// parent is the whole test's, for a process that outlives a subtest.
 	parent *testing.T
 }
 
+// newIdentityStack starts the stack; more is added to every engine's
+// environment, except an entry prefixed "orker:", which is the Orker's.
 func newIdentityStack(t *testing.T, more ...string) *identityStack {
 	t.Helper()
 	cfg := artifacts.ConfigFromEnv()
@@ -116,16 +120,24 @@ func newIdentityStack(t *testing.T, more ...string) *identityStack {
 		"ORK_IDENTITY_SIGNING_ALGORITHM=ES256",
 		"ORK_IDENTITY_SIGNING_VERIFY_PUBLISHED=false",
 	}
-	s.env = append(s.env, more...)
+	var orkerMore []string
+	for _, entry := range more {
+		if rest, ok := strings.CutPrefix(entry, "orker:"); ok {
+			orkerMore = append(orkerMore, rest)
+			continue
+		}
+		s.env = append(s.env, entry)
+	}
+	s.orkerID, s.queue = orkerID, queue
 	s.first = s.replica("ork")
 	s.proxy = s3scope.New(t, cfg.S3Endpoint, cfg.S3Bucket, s3scope.OrkerPolicy())
-	startOrkerWithEnv(ctx, t, temporal, testbin.Path(t, "./cmd/orker"), address, namespace, queue,
-		"ORK_ORKER_ID="+orkerID,
-		"ORK_S3_ENDPOINT="+s.proxy.URL,
-		"ORK_ORKER_ENGINE_URL=http://"+s.addr,
+	startOrkerWithEnv(ctx, t, temporal, testbin.Path(t, "./cmd/orker"), address, namespace, queue, append([]string{
+		"ORK_ORKER_ID=" + orkerID,
+		"ORK_S3_ENDPOINT=" + s.proxy.URL,
+		"ORK_ORKER_ENGINE_URL=http://" + s.addr,
 		"ORK_ORKER_ENGINE_AUTH_METHOD=token_file",
-		"ORK_ORKER_ENGINE_AUTH_TOKEN_FILE="+orkerToken,
-	)
+		"ORK_ORKER_ENGINE_AUTH_TOKEN_FILE=" + orkerToken,
+	}, orkerMore...)...)
 	starter := engine.NewTemporalStarterWithOrkerQueue(temporal, queue, queue)
 	s.await("the Orker to serve task identity", func() (bool, string) {
 		d, err := starter.DescribeOrkerByID(ctx, orkerID)
