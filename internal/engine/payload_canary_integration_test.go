@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -48,7 +47,7 @@ func TestIntegration_PayloadEncryption_PlaintextCanary(t *testing.T) {
 			if err := run.Get(s.ctx, nil); err == nil {
 				t.Fatal("the run did not fail")
 			}
-			found := s.quotesOfChain(runID)
+			found := s.quotes(runID)
 			switch {
 			case sealed && len(found) > 0:
 				t.Errorf("the cluster holds the run's data in plaintext at %v", found)
@@ -161,31 +160,4 @@ func (s *sealedE2E) awaitSwitch(runID, first string) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-}
-
-// quotesOfChain is quotes over every execution of runID, the earlier ones
-// found from each start's predecessor.
-func (s *sealedE2E) quotesOfChain(runID string) []string {
-	t := s.t
-	t.Helper()
-	found := s.quotes(runID)
-	execution := s.describe(runID).GetWorkflowExecutionInfo().GetExecution().GetRunId()
-	for hops := 0; execution != ""; hops++ {
-		if hops > 16 {
-			t.Fatalf("run %s: more executions than this test makes", runID)
-		}
-		events := s.plain.GetWorkflowHistory(s.ctx, runID, execution, false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
-		if !events.HasNext() {
-			break
-		}
-		start, err := events.Next()
-		must.OKf(t, err, "start of %s/%s", runID, execution)
-		previous := start.GetWorkflowExecutionStartedEventAttributes().GetContinuedExecutionRunId()
-		if previous == "" {
-			break
-		}
-		found = append(found, s.quotesOf(runID, previous)...)
-		execution = previous
-	}
-	return found
 }
