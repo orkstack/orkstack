@@ -4135,6 +4135,67 @@ sets it, and counts `outcome="short"`, which pages
 ([RUNBOOKS.md](./RUNBOOKS.md), RetentionBackstopShort); in the cleanup loop
 it keeps the engine running on the shorter TTL.
 
+#### A narrower credential for Orkers
+
+By default an Orker's Temporal credential can do whatever the engine's can.
+An Orker needs far less, and a self-hosted cluster whose authorizer you build
+into its server (Temporal's `temporal.WithAuthorizer` and
+`temporal.WithClaimMapper`) can hold it to exactly this. Temporal's shipped
+authorizer cannot: its smallest role that lets a worker poll also lets it
+start, signal and terminate runs. Temporal Cloud has no role for a worker
+alone either, so there this recipe does not exist.
+
+Give the Orkers credentials of their own (the settings of "Temporal over TLS"
+are each binary's), run them with `temporal.manage_namespace: false`, and
+admit an Orker's credential to these calls and no other:
+
+| Call | Who makes it | Why |
+|---|---|---|
+| `/temporal.api.workflowservice.v1.WorkflowService/GetSystemInfo` | every Orker | the SDK asks the cluster's capabilities before its first call |
+| `/temporal.api.workflowservice.v1.WorkflowService/DescribeNamespace` | every Orker | with `temporal.manage_namespace: false`, the check of its namespace at boot |
+| `/temporal.api.workflowservice.v1.WorkflowService/PollActivityTaskQueue` | every Orker | activity tasks on its pool's channel, its control channel, the presence channel and its pins' channels; never a workflow task |
+| `/temporal.api.workflowservice.v1.WorkflowService/RecordActivityTaskHeartbeat` | every Orker | a running attempt's heartbeat, which also brings it a cancellation |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskCompleted` | every Orker | an attempt that ended |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskFailed` | every Orker | an attempt that failed |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskCanceled` | every Orker | an attempt that was cancelled |
+| `/temporal.api.workflowservice.v1.WorkflowService/RecordWorkerHeartbeat` | every Orker | the SDK's own liveness report |
+| `/temporal.api.workflowservice.v1.WorkflowService/ShutdownWorker` | every Orker | the SDK's notice when the Orker stops |
+| `/temporal.api.workflowservice.v1.WorkflowService/SignalWorkflowExecution` | pin hosts only | the SDK's answer to the run that asked for a pin: a Signal named by the pin's session id, a lower-case UUID, with an input of a few hundred bytes |
+
+Admit the activity poll on an Orker's own channels and refuse it the
+workflow-task poll: the default pool's channel has the name the engine's runs
+are decided on, so a rule by channel alone would let an
+Orker answer workflow tasks.
+
+**A pin host is the exception, and it is narrow.** An Orker with
+`ORK_ORKER_MAX_PINS` at zero never signals; give it no `SignalWorkflowExecution`
+at all. A pin host must send one Signal for each pin it opens: the Temporal
+SDK's session creation answers the run that asked for the pin that way.
+Admit it only when your authorizer has checked the request itself:
+
+- the signal's name is a canonical lower-case UUID (36 characters, as
+  `uuid.NewString` writes it). Every signal OrkStack acts on (an await's
+  resolution, a pause, a concurrency grant) is named in words, so none can
+  pass;
+- the signal's input is at most 16 KiB.
+
+An authorizer that admits `SignalWorkflowExecution` by its name alone gives a
+pin host's credential every Signal, an approval's among them, and loses what
+this recipe is for.
+
+**What a pin host's credential can still do.** Signals named like a session
+reach any run, and a run reads only the one its own pin asked for, so none is
+acted on. But each is recorded in the run's history: a stolen pin host's
+credential can send many and grow a run's history toward its limit, which ends
+the run `RUN_HISTORY_LIMIT`. That is an outage, not a forged decision. Keep
+pin hosts to the pools that need pins.
+
+`TestIntegration_AnOrkerCallsOnlyItsList` (`cmd/orkctl`) runs an engine, an
+Orker without pins and a pin host under such an authorizer
+(`test/tools/temporal-authz`, built with the Temporal server go.mod there pins)
+and fails on any call this table does not name, on any it names that no path
+made, and unless a pin host's own credential is refused an await's resolution.
+
 ### Temporal over TLS
 
 `ork` and `orker` dial Temporal in plaintext by default. Each binary has its

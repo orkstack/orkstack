@@ -1116,7 +1116,14 @@ its own writes (`internal/api/audit.go`). A record is written once to
   plaintext, and their files are re-read when they change
   (`internal/temporalconn`; [DEPLOY.md](DEPLOY.md), "Temporal over TLS").
   An Orker's Temporal credential files are its own paths: no secret floor
-  admits one to a task.
+  admits one to a task. By default that credential can do whatever the
+  engine's can. A self-hosted cluster with an authorizer of its operator's
+  can hold an Orker to activity calls on its own channels, and a pin host
+  to one more, the SDK's session creation Signal checked by its name and
+  size; a pin host's credential can then still grow any run's history, but
+  forge none of its decisions ([DEPLOY.md](DEPLOY.md), "A narrower
+  credential for Orkers"). Temporal's shipped authorizer and Temporal Cloud
+  cannot narrow it.
 - **Loopback is not an authentication boundary.** The quickstart publishes its
   ports on `127.0.0.1` only (`compose.yaml`). That keeps other machines out,
   but any process on the machine reaches the API. A web page can reach it only
