@@ -322,7 +322,7 @@ const grantSecretPrefix = "grant:"
 // admission record, and an instance of it mints nothing.
 func (s ServiceSpec) DeclaresIdentity() bool {
 	for _, sec := range s.Secrets {
-		if strings.HasPrefix(sec.Source, grantSecretPrefix) {
+		if g, ok := strings.CutPrefix(sec.Source, grantSecretPrefix); ok && g != "" {
 			return true
 		}
 	}

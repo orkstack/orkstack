@@ -174,6 +174,8 @@ func TestSourceStillAllowed_Answers(t *testing.T) {
 			want: SourceAnswer{Verdict: SourceUnavailable, Unread: UnreadRecord}},
 		{name: "record invalid", change: func(r *stillReads, _ *SourceAsk) { r.record.Answer = artifacts.RecordInvalid },
 			want: SourceAnswer{Verdict: SourceUnavailable, Unread: UnreadRecord}},
+		{name: "record of another source", change: func(r *stillReads, _ *SourceAsk) { r.record.Value.EventSource = "invoices" },
+			want: SourceAnswer{Verdict: SourceUnavailable, Unread: UnreadRecord}},
 		{name: "record unread", change: func(r *stillReads, _ *SourceAsk) { r.recordErr = errors.New("down") },
 			want: SourceAnswer{Verdict: SourceUnavailable, Unread: UnreadRecord}},
 		{name: "policy unread", change: func(r *stillReads, _ *SourceAsk) { r.policies[0].err = errors.New("stale") },
@@ -225,20 +227,37 @@ func TestSourceStillAllowed_Answers(t *testing.T) {
 	}
 }
 
-// A spec that declares nothing is allowed on the spec alone: no record, no
-// policy, no access document is read. A verified spec is kept.
+// A spec that declares nothing is allowed on the spec alone when it names no
+// save, and when its save wrote no record. A record its save wrote is judged
+// whatever the spec's own fields say: an identity or a credential the spec
+// cannot yet carry is still withdrawn when its audience or writer is. A
+// verified spec is kept.
 func TestSourceStillAllowed_ASpecThatDeclaresNothing(t *testing.T) {
 	raw, digest := declaringSpec(t, false)
-	reads := &stillReads{spec: raw}
+	reads := &stillReads{spec: raw, record: artifacts.RecordRead[artifacts.SourceAdmission]{Answer: artifacts.RecordNone}}
 	c := NewSourceChecker(reads)
-	for range 2 {
-		got, err := c.SourceStillAllowed(context.Background(), stillAsk(digest, SourcePurposeConfirm))
+	ask := stillAsk(digest, SourcePurposeConfirm)
+	for _, save := range []string{"", "sv-01"} {
+		ask.Save = save
+		got, err := c.SourceStillAllowed(context.Background(), ask)
 		if err != nil || got.Verdict != SourceAllowed {
-			t.Fatalf("answer = %+v, %v", got, err)
+			t.Fatalf("save %q: answer = %+v, %v", save, got, err)
 		}
 	}
-	if reads.recordRead != 0 || len(reads.afters) != 0 || reads.specReads != 1 {
-		t.Fatalf("reads: spec %d, record %d, policy %d; want the spec once and nothing else", reads.specReads, reads.recordRead, len(reads.afters))
+	if len(reads.afters) != 0 || reads.specReads != 1 {
+		t.Fatalf("reads: spec %d, policy %d; want the spec once and no policy", reads.specReads, len(reads.afters))
+	}
+
+	reads, _ = allowingReads(t)
+	reads.spec = raw
+	rec := stillRecord(digest)
+	rec.Table = rec.Table[:1]
+	reads.record.Value = rec
+	reads.policies[0].p.Audiences, reads.policies[0].at = nil, stillT0.Add(time.Second)
+	reads.accesses[0].at = stillT0.Add(time.Second)
+	got, err := NewSourceChecker(reads).SourceStillAllowed(context.Background(), stillAsk(digest, SourcePurposeMint))
+	if err != nil || got.Verdict != SourceRevoked || got.Kind != RevokedAudience {
+		t.Fatalf("a record of an identity the spec does not show = %+v, %v; want its audience revoked", got, err)
 	}
 }
 
@@ -287,5 +306,12 @@ func TestSourceStillAllowed_CallerFaults(t *testing.T) {
 	}
 	if _, err := NewSourceChecker(nil).SourceStillAllowed(context.Background(), stillAsk(digest, SourcePurposeMint)); err == nil {
 		t.Fatal("a checker with no reads answered")
+	}
+	for _, purpose := range []SourcePurpose{SourcePurposeMint, SourcePurposeConfirm, SourcePurposeHoldDown} {
+		ask := stillAsk(digest, purpose)
+		ask.Since = time.Time{}
+		if _, err := NewSourceChecker(reads).SourceStillAllowed(context.Background(), ask); err == nil {
+			t.Errorf("%s with no time answered", purpose)
+		}
 	}
 }

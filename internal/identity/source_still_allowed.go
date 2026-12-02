@@ -139,11 +139,16 @@ func (c *SourceChecker) SourceStillAllowed(ctx context.Context, ask SourceAsk) (
 	default:
 		return SourceAnswer{}, fmt.Errorf("identity: %q is not a purpose a source is checked for", ask.Purpose)
 	}
+	if ask.Since.IsZero() {
+		// Without it a revocation could be confirmed, or a hold-down
+		// cleared, on the very copy that was to be read again.
+		return SourceAnswer{}, errors.New("identity: a source is checked as of a time, and none was given")
+	}
 	declares, answer := c.specDeclares(ctx, ask)
 	if answer != nil {
 		return *answer, nil
 	}
-	if !declares {
+	if !declares && ask.Save == "" {
 		return SourceAnswer{Verdict: SourceAllowed, Why: "its spec declares nothing an identity covers"}, nil
 	}
 	if ask.Save == "" {
@@ -153,9 +158,19 @@ func (c *SourceChecker) SourceStillAllowed(ctx context.Context, ask SourceAsk) (
 	switch {
 	case err != nil:
 		return sourceUnavailable(UnreadRecord, "its admission record could not be read"), nil
+	case read.Answer == artifacts.RecordNone && !declares:
+		// A spec whose own fields declare nothing, and no record: nothing
+		// was admitted, so nothing can have been withdrawn.
+		return SourceAnswer{Verdict: SourceAllowed, Why: "its spec declares nothing an identity covers"}, nil
+	case read.Answer == artifacts.RecordNone:
+		return sourceUnavailable(UnreadRecord, "its admission record is not there"), nil
 	case read.Answer != artifacts.RecordFound:
-		return sourceUnavailable(UnreadRecord, "its admission record is not there to read"), nil
+		return sourceUnavailable(UnreadRecord, "its admission record cannot be read by this engine"), nil
+	case read.Value.EventSource != ask.Source:
+		return sourceUnavailable(UnreadRecord, "its admission record is another source's"), nil
 	}
+	// A record found is judged whatever the spec's own fields say: the
+	// record is what its save admitted.
 	record := read.Value
 
 	if ask.Purpose == SourcePurposeHoldDown {

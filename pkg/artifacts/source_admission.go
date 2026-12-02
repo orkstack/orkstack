@@ -44,6 +44,15 @@ var saveIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 // or writer binding differs from the one being written: the first stands.
 var ErrSourceAdmissionConflict = errors.New("artifacts: another admission record of this source's spec and save is already written")
 
+// ErrSourceAdmissionUnreadable is a record already there that this engine
+// cannot read (a later format, or bytes not as a record is written): nothing
+// was compared, so the write is neither success nor a conflict.
+var ErrSourceAdmissionUnreadable = errors.New("artifacts: the admission record of this source's spec and save already there cannot be read")
+
+// ErrSourceAdmissionInvalid is a record no path writes: refused before it is
+// written, whatever the store.
+var ErrSourceAdmissionInvalid = errors.New("artifacts: not an admission record a path writes")
+
 // SourceAdmission is one record.
 type SourceAdmission struct {
 	V                 int    `json:"v"`
@@ -134,6 +143,8 @@ func checkSourceAdmission(a SourceAdmission) string {
 		return "its writer's binding is not whole"
 	case a.SubjectFormat != SubjectFormatOrk && a.SubjectFormat != SubjectFormatSPIFFE:
 		return fmt.Sprintf("%q is no subject format", a.SubjectFormat)
+	case a.SubjectFormat == SubjectFormatSPIFFE && a.TrustDomain == "":
+		return "the spiffe subject format needs a trust domain"
 	case a.AdmittedAt.IsZero() || !sourceText(a.Build):
 		return "it does not say when or by which engine"
 	}
@@ -153,6 +164,20 @@ func checkSourceAdmission(a SourceAdmission) string {
 			return fmt.Sprintf("entry %q is listed twice", e.Name)
 		}
 		names[e.Name] = true
+	}
+	return ""
+}
+
+// CheckSourceAdmission says why a is no record a path writes, or "".
+func CheckSourceAdmission(a SourceAdmission) string {
+	if _, err := SourceAdmissionKey(a.Namespace, a.EventSourceID, a.ServiceSpecSHA256, a.Save); err != nil {
+		return err.Error()
+	}
+	if why := checkSourceAdmission(a); why != "" {
+		return why
+	}
+	if _, err := encodeSourceAdmission(a); err != nil {
+		return err.Error()
 	}
 	return ""
 }
@@ -201,51 +226,53 @@ func decodeSourceAdmission(raw []byte) (SourceAdmission, RecordAnswer, string) {
 }
 
 // sameAdmission is whether two records of one key admit the same: their
-// table, writer and writer binding, whoever wrote them and when.
+// table, writer and binding, and everything the mint reads of them (the
+// source's pool and Orkflow, withdraw-now, the subject's format and trust
+// domain), whichever path wrote them, by which build and when.
 func sameAdmission(a, b SourceAdmission) bool {
-	return slices.Equal(a.Table, b.Table) && a.Writer == b.Writer && a.WriterBinding == b.WriterBinding
+	return slices.Equal(a.Table, b.Table) && a.Writer == b.Writer && a.WriterBinding == b.WriterBinding &&
+		a.EventSource == b.EventSource && a.Pool == b.Pool && a.Orkflow == b.Orkflow && a.WithdrawNow == b.WithdrawNow &&
+		a.SubjectFormat == b.SubjectFormat && a.TrustDomain == b.TrustDomain
 }
 
-// WriteSourceAdmission writes a create-only and answers whether this call
-// created it. A record already there that admits the same (sameAdmission)
-// is success, not created; one that admits something else is
-// ErrSourceAdmissionConflict, and the record there stands. A store that does
-// not answer is RECORD_STORE_UNANSWERED.
-func (s *RecordStore) WriteSourceAdmission(ctx context.Context, a SourceAdmission) (bool, error) {
-	key, err := SourceAdmissionKey(a.Namespace, a.EventSourceID, a.ServiceSpecSHA256, a.Save)
-	if err != nil {
-		return false, err
+// WriteSourceAdmission writes a create-only and answers the record that
+// stands under its key, and whether this call created it. A record already
+// there that admits the same (sameAdmission) is success, not created, and
+// is the record answered; one that admits something else is
+// ErrSourceAdmissionConflict, and one that cannot be read is
+// ErrSourceAdmissionUnreadable; the record there stands either way. A
+// record no path writes is ErrSourceAdmissionInvalid. A store that does not
+// answer is RECORD_STORE_UNANSWERED.
+func (s *RecordStore) WriteSourceAdmission(ctx context.Context, a SourceAdmission) (SourceAdmission, bool, error) {
+	if why := CheckSourceAdmission(a); why != "" {
+		return SourceAdmission{}, false, fmt.Errorf("%w: source admission of %s/%s: %s", ErrSourceAdmissionInvalid, a.Namespace, a.EventSource, why)
 	}
-	if why := checkSourceAdmission(a); why != "" {
-		return false, fmt.Errorf("artifacts: source admission of %s/%s: %s", a.Namespace, a.EventSource, why)
-	}
-	raw, err := encodeSourceAdmission(a)
-	if err != nil {
-		return false, err
-	}
-	err = s.createIn(ctx, key, raw)
+	key, _ := SourceAdmissionKey(a.Namespace, a.EventSourceID, a.ServiceSpecSHA256, a.Save)
+	raw, _ := encodeSourceAdmission(a)
+	err := s.createIn(ctx, key, raw)
 	if err == nil {
-		return true, nil
+		written, _, _ := decodeSourceAdmission(raw)
+		return written, true, nil
 	}
 	if !errors.Is(err, errBlobExists) {
-		return false, err
+		return SourceAdmission{}, false, err
 	}
 	there, found, err := s.getIn(ctx, key, MaxSourceAdmissionBytes+1)
 	if err != nil {
-		return false, err
+		return SourceAdmission{}, false, err
 	}
 	if !found {
 		// Created, then gone before it was read: an answer in flux.
-		return false, &RecordStoreUnanswered{Class: UnansweredUnavailable, Err: fmt.Errorf("artifacts: source admission %s was there and then was not", key)}
+		return SourceAdmission{}, false, &RecordStoreUnanswered{Class: UnansweredUnavailable, Err: fmt.Errorf("artifacts: source admission %s was there and then was not", key)}
 	}
 	existing, answer, reason := decodeSourceAdmission(there)
 	if answer != RecordFound {
-		return false, fmt.Errorf("%w: the one there cannot be read (%s)", ErrSourceAdmissionConflict, orUnsupported(answer, reason))
+		return SourceAdmission{}, false, fmt.Errorf("%w (%s)", ErrSourceAdmissionUnreadable, orUnsupported(answer, reason))
 	}
 	if !sameAdmission(existing, a) {
-		return false, ErrSourceAdmissionConflict
+		return SourceAdmission{}, false, ErrSourceAdmissionConflict
 	}
-	return false, nil
+	return existing, false, nil
 }
 
 func orUnsupported(answer RecordAnswer, reason string) string {

@@ -11,6 +11,7 @@ import (
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // SourceDeclared is what a source's spec declares that an instance's
@@ -97,7 +98,7 @@ type SourceAdmitReads interface {
 	// PoolIdentitySupport names the pool's source hosts that advertise
 	// identity support and those that do not.
 	PoolIdentitySupport(ctx context.Context, pool string) (supporting, lacking []string, err error)
-	WriteSourceAdmission(ctx context.Context, a artifacts.SourceAdmission) (bool, error)
+	WriteSourceAdmission(ctx context.Context, a artifacts.SourceAdmission) (artifacts.SourceAdmission, bool, error)
 }
 
 // SourceAdmitVerdict is one of AdmitSourceSpec's three answers.
@@ -132,6 +133,8 @@ const (
 	AdmitCauseWriter   = "writer"
 	AdmitCausePool     = "pool"
 	AdmitCauseConflict = "conflict"
+	AdmitCauseSave     = "save-record"
+	AdmitCauseInvalid  = "invalid"
 )
 
 // reasonPoolNoIdentitySupport is a pool none of whose source hosts can hold
@@ -171,6 +174,14 @@ func admitUnavailable(format string, args ...any) SourceAdmitAnswer {
 // the write was not answered; nothing is written for a refusal.
 func AdmitSourceSpec(ctx context.Context, r SourceAdmitReads, ask SourceAdmitAsk) SourceAdmitAnswer {
 	derived := ask.BuiltBy != artifacts.SourceBuiltBySave
+	if derived && ask.SaveRecord != nil {
+		s := ask.SaveRecord
+		if s.Namespace != ask.Namespace || s.EventSourceID != ask.SourceID || s.EventSource != ask.Source ||
+			s.Save != ask.Save || s.Orkflow != ask.Orkflow || s.BuiltBy != artifacts.SourceBuiltBySave {
+			return admitRefused(AdmitCauseSave, ReasonNotAdmitted, false,
+				"the record handed to this %s of source %s is not the record its save %s wrote", ask.BuiltBy, ask.Source, ask.Save)
+		}
+	}
 	if !ask.Declared.Any() {
 		return SourceAdmitAnswer{Verdict: SourceAdmitted}
 	}
@@ -259,14 +270,20 @@ func AdmitSourceSpec(ctx context.Context, r SourceAdmitReads, ask SourceAdmitAsk
 	if derived && ask.SaveRecord != nil {
 		record.WithdrawNow = ask.SaveRecord.WithdrawNow
 	}
-	if _, err := r.WriteSourceAdmission(ctx, record); err != nil {
-		if errors.Is(err, artifacts.ErrSourceAdmissionConflict) {
-			return admitRefused(AdmitCauseConflict, ReasonNotAdmitted, false,
-				"another admission record of source %s's spec and save admits something else", ask.Source)
-		}
+	if why := artifacts.CheckSourceAdmission(record); why != "" {
+		return admitRefused(AdmitCauseInvalid, "INVALID_ARGUMENT", false, "source %s cannot be admitted: %s", ask.Source, why)
+	}
+	stands, _, err := r.WriteSourceAdmission(ctx, record)
+	switch {
+	case errors.Is(err, artifacts.ErrSourceAdmissionConflict):
+		return admitRefused(AdmitCauseConflict, ReasonNotAdmitted, false,
+			"another admission record of source %s's spec and save admits something else", ask.Source)
+	case errors.Is(err, artifacts.ErrSourceAdmissionInvalid):
+		return admitRefused(AdmitCauseInvalid, "INVALID_ARGUMENT", false, "source %s cannot be admitted: %v", ask.Source, err)
+	case err != nil:
 		return admitUnavailable("the admission record of source %s could not be written", ask.Source)
 	}
-	return SourceAdmitAnswer{Verdict: SourceAdmitted, Record: &record, Warning: warning,
+	return SourceAdmitAnswer{Verdict: SourceAdmitted, Record: &stands, Warning: warning,
 		Binding: fmt.Sprintf("allowed by binding %s, subject %s", binding.Name, binding.Selector)}
 }
 
@@ -389,4 +406,15 @@ func grantListsSource(g artifacts.Grant, source, orkflow string) bool {
 		}
 	}
 	return false
+}
+
+// DeclaredFromSpec is what a source's spec declares, as AdmitSourceSpec
+// takes it. SourceStillAllowed asks the spec itself (DeclaresIdentity); the
+// two agree on every spec (TestDeclaredFromSpec_AgreesWithTheSpec).
+func DeclaredFromSpec(spec eventsources.ServiceSpec) SourceDeclared {
+	var d SourceDeclared
+	for _, s := range spec.Secrets {
+		d.Secrets = append(d.Secrets, SourceSecretDecl{Name: s.Name, Source: s.Source})
+	}
+	return d
 }

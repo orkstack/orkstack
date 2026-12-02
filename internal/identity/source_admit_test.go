@@ -10,6 +10,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // admitReads is what AdmitSourceSpec reads and writes, each answer stated.
@@ -37,12 +38,12 @@ func (r *admitReads) PoolIdentitySupport(context.Context, string) ([]string, []s
 	return r.supporting, r.lacking, r.supportErr
 }
 
-func (r *admitReads) WriteSourceAdmission(_ context.Context, a artifacts.SourceAdmission) (bool, error) {
+func (r *admitReads) WriteSourceAdmission(_ context.Context, a artifacts.SourceAdmission) (artifacts.SourceAdmission, bool, error) {
 	if r.writeErr != nil {
-		return false, r.writeErr
+		return artifacts.SourceAdmission{}, false, r.writeErr
 	}
 	r.written = append(r.written, a)
-	return true, nil
+	return a, true, nil
 }
 
 func admittingReads(t *testing.T) *admitReads {
@@ -144,6 +145,11 @@ func TestAdmitSourceSpec_RefusalsAndUnavailable(t *testing.T) {
 		{name: "access unread", change: func(r *admitReads, _ *SourceAdmitAsk) { r.accessErr = errors.New("down") }, verdict: SourceAdmitUnavailable},
 		{name: "inventory unread", change: func(r *admitReads, _ *SourceAdmitAsk) { r.supportErr = errors.New("down") }, verdict: SourceAdmitUnavailable},
 		{name: "write unanswered", change: func(r *admitReads, _ *SourceAdmitAsk) { r.writeErr = errors.New("down") }, verdict: SourceAdmitUnavailable},
+		{name: "a record there that cannot be read", change: func(r *admitReads, _ *SourceAdmitAsk) { r.writeErr = artifacts.ErrSourceAdmissionUnreadable },
+			verdict: SourceAdmitUnavailable},
+		{name: "two entries of one name", change: func(_ *admitReads, a *SourceAdmitAsk) {
+			a.Declared.Identities = append(a.Declared.Identities, SourceIdentityDecl{Name: "queue", Audience: "https://broker.example"})
+		}, verdict: SourceAdmitRefused, cause: AdmitCauseInvalid, reason: "INVALID_ARGUMENT"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reads := admittingReads(t)
@@ -215,6 +221,21 @@ func TestAdmitSourceSpec_ADerivedSpec(t *testing.T) {
 			r.policy.Grants["sqs-read"] = g
 		}, AdmitCauseWidened},
 		"a grant withdrawn": {func(r *admitReads, _ *SourceAdmitAsk) { r.policy.Grants = nil }, AdmitCauseGrant},
+		"another save's record": {func(_ *admitReads, a *SourceAdmitAsk) {
+			other := *a.SaveRecord
+			other.Save = "sv-09"
+			a.SaveRecord = &other
+		}, AdmitCauseSave},
+		"another source's record": {func(_ *admitReads, a *SourceAdmitAsk) {
+			other := *a.SaveRecord
+			other.EventSource = "invoices"
+			a.SaveRecord = &other
+		}, AdmitCauseSave},
+		"a derived record handed as a save's": {func(_ *admitReads, a *SourceAdmitAsk) {
+			other := *a.SaveRecord
+			other.BuiltBy = artifacts.SourceBuiltByHandover
+			a.SaveRecord = &other
+		}, AdmitCauseSave},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reads := admittingReads(t)
@@ -229,5 +250,22 @@ func TestAdmitSourceSpec_ADerivedSpec(t *testing.T) {
 				t.Fatalf("a widened table = %+v; want not retried, saying re-save the source", got)
 			}
 		})
+	}
+}
+
+// What AdmitSourceSpec admits from a spec and what SourceStillAllowed reads
+// of it agree: a spec declares something exactly when both say so.
+func TestDeclaredFromSpec_AgreesWithTheSpec(t *testing.T) {
+	for _, secrets := range [][]eventsources.SpecSecret{
+		nil,
+		{{Name: "t", Source: "env:TOKEN"}},
+		{{Name: "q", Source: "grant:sqs-read"}},
+		{{Name: "q", Source: "grant:"}},
+		{{Name: "t", Source: "env:TOKEN"}, {Name: "q", Source: "grant:g"}},
+	} {
+		spec := eventsources.ServiceSpec{Secrets: secrets}
+		if got, want := DeclaredFromSpec(spec).Any(), spec.DeclaresIdentity(); got != want {
+			t.Errorf("secrets %+v: admitted %t, checked %t", secrets, got, want)
+		}
 	}
 }

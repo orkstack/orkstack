@@ -41,7 +41,7 @@ func TestSourceAdmission_WrittenAndReadBack(t *testing.T) {
 	if want := "metadata/identity/event-sources/payments/" + testSourceID + "/admission-" + a.ServiceSpecSHA256 + "-sv-01.json"; key != want {
 		t.Fatalf("key = %s, want %s", key, want)
 	}
-	created, err := s.WriteSourceAdmission(ctx, a)
+	_, created, err := s.WriteSourceAdmission(ctx, a)
 	if err != nil || !created {
 		t.Fatalf("write = %t, %v", created, err)
 	}
@@ -67,23 +67,31 @@ func TestSourceAdmission_SecondWriterMustAgree(t *testing.T) {
 	ctx := context.Background()
 	s := newFastRecordStore(t)
 	a := testSourceAdmission()
-	if _, err := s.WriteSourceAdmission(ctx, a); err != nil {
+	if _, _, err := s.WriteSourceAdmission(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	same := a
 	same.AdmittedAt, same.Build = a.AdmittedAt.Add(time.Minute), "b2"
-	if created, err := s.WriteSourceAdmission(ctx, same); err != nil || created {
+	same.BuiltBy, same.Restarter = SourceBuiltByRestart, "bob"
+	stands, created, err := s.WriteSourceAdmission(ctx, same)
+	if err != nil || created {
 		t.Fatalf("an equal record = %t, %v; want success, not created", created, err)
 	}
+	if stands.Build != "b1" || stands.BuiltBy != SourceBuiltBySave || stands.Restarter != "" {
+		t.Fatalf("answered %+v; want the record that stands, not the one asked", stands)
+	}
 	for name, change := range map[string]func(*SourceAdmission){
-		"table":   func(x *SourceAdmission) { x.Table = x.Table[:1] },
-		"writer":  func(x *SourceAdmission) { x.Writer = "mallory" },
-		"binding": func(x *SourceAdmission) { x.WriterBinding.Name = "other" },
+		"table":        func(x *SourceAdmission) { x.Table = x.Table[:1] },
+		"writer":       func(x *SourceAdmission) { x.Writer = "mallory" },
+		"binding":      func(x *SourceAdmission) { x.WriterBinding.Name = "other" },
+		"withdraw-now": func(x *SourceAdmission) { x.WithdrawNow = true },
+		"orkflow":      func(x *SourceAdmission) { x.Orkflow = "other" },
+		"trust domain": func(x *SourceAdmission) { x.TrustDomain = "example.org" },
 	} {
 		other := testSourceAdmission()
 		other.Table = append([]SourceAdmitted(nil), a.Table...)
 		change(&other)
-		if _, err := s.WriteSourceAdmission(ctx, other); !errors.Is(err, ErrSourceAdmissionConflict) {
+		if _, _, err := s.WriteSourceAdmission(ctx, other); !errors.Is(err, ErrSourceAdmissionConflict) {
 			t.Errorf("a record with another %s = %v; want a conflict", name, err)
 		}
 	}
@@ -113,21 +121,22 @@ func TestSourceAdmission_RefusesAMalformedRecord(t *testing.T) {
 		"an unknown subject format":     func(x *SourceAdmission) { x.SubjectFormat = "x" },
 		"a namespace that is not one":   func(x *SourceAdmission) { x.Namespace = "Payments" },
 		"a source name that is not one": func(x *SourceAdmission) { x.EventSource = "" },
+		"spiffe with no trust domain":   func(x *SourceAdmission) { x.SubjectFormat = SubjectFormatSPIFFE },
 	} {
 		a := testSourceAdmission()
 		change(&a)
-		if _, err := s.WriteSourceAdmission(context.Background(), a); err == nil || errors.Is(err, ErrSourceAdmissionConflict) {
+		if _, _, err := s.WriteSourceAdmission(context.Background(), a); !errors.Is(err, ErrSourceAdmissionInvalid) {
 			t.Errorf("%s: write = %v; want refused", name, err)
 		}
 	}
 	restart := testSourceAdmission()
 	restart.BuiltBy, restart.Restarter = SourceBuiltByRestart, "bob"
-	if _, err := s.WriteSourceAdmission(context.Background(), restart); err != nil {
+	if _, _, err := s.WriteSourceAdmission(context.Background(), restart); err != nil {
 		t.Errorf("a restart naming its restarter = %v", err)
 	}
 	empty := testSourceAdmission()
 	empty.Save, empty.Table = "sv-03", nil
-	if _, err := s.WriteSourceAdmission(context.Background(), empty); err != nil {
+	if _, _, err := s.WriteSourceAdmission(context.Background(), empty); err != nil {
 		t.Errorf("a record with the empty table = %v", err)
 	}
 }
@@ -159,6 +168,11 @@ func TestSourceAdmission_ReadRefusesAnotherSourcesBytes(t *testing.T) {
 	read, err = s.ReadSourceAdmission(ctx, a.Namespace, a.EventSourceID, a.ServiceSpecSHA256, "sv-10")
 	if err != nil || read.Answer != RecordInvalid {
 		t.Fatalf("bytes that do not decode = %+v, %v; want invalid", read, err)
+	}
+	over := a
+	over.Save = "sv-10"
+	if _, _, err := s.WriteSourceAdmission(ctx, over); !errors.Is(err, ErrSourceAdmissionUnreadable) {
+		t.Fatalf("a write over bytes that do not decode = %v; want unreadable, never a conflict", err)
 	}
 }
 
