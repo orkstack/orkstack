@@ -648,7 +648,7 @@ storage on volumes that live as long as the pod (`emptyDir`, as the shipped
 bases do). A StatefulSet whose work root or runtime outlives its pods (a
 PVC, a `hostPath`, a node's daemon) leaves the old id's directories and
 containers behind. Find a pod's Orker with
-`orkctl orker list --filter orker_id^cluster/orkstack-gpu/orker-0/`.
+`orkctl orker list -F orker_id^cluster/orkstack-gpu/orker-0/`.
 
 ---
 
