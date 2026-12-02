@@ -732,11 +732,15 @@ func (s *Service) lineChecks(ctx context.Context, namespace, gateID, key, strate
 		return nil // it would hold a slot at once
 	}
 	// A replace arrival removes the queued replace entries before it joins
-	// the line, so the line it would wait in is not the one counted here:
-	// the gate holds it to max_entries itself.
-	if bound := int(spec.GetMaxQueued()); bound > 0 && line.Queued >= bound && strategy != engine.ConcurrencyStrategyReplace {
+	// the line (§6.2): it is held to the entries it leaves, which other
+	// declarations of the key queued, and itself.
+	waiting := line.Queued
+	if strategy == engine.ConcurrencyStrategyReplace {
+		waiting -= line.QueuedReplace
+	}
+	if bound := int(spec.GetMaxQueued()); bound > 0 && waiting >= bound {
 		return full("max_queued", "the line for key %s already has %d runs waiting, its max_queued; submit again later",
-			key, line.Queued)
+			key, waiting)
 	}
 	if bound := s.gateTunables.MaxEntries; line.Holders+line.Queued >= bound {
 		return full("max_entries", "key %s already has %d runs holding or waiting, the most one key holds "+

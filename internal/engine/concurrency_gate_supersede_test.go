@@ -228,3 +228,22 @@ func TestGateDecideAcquire_ReplaceNeverGrowsItsLine(t *testing.T) {
 		t.Fatalf("line %v, want the queue run kept and one replace entry", got)
 	}
 }
+
+// The line the admission reads is the gate's own order, the superseding
+// group first, and counts the replace entries a replace arrival would remove.
+func TestGateLineOf_KeepsTheLinesOrderAndCountsReplaceEntries(t *testing.T) {
+	g := newTestGate()
+	g.decideAcquire(acq("h1", 1, gateStrategyCancelOldest, gateT0), gateT0, false)
+	g.decideAcquire(acq("q2", 1, gateStrategyQueue, gateT0), gateT0, true)
+	g.decideAcquire(acq("r3", 1, gateStrategyReplace, gateT0), gateT0, true)
+	later := gateT0.Add(time.Second)
+	g.decideAcquire(acq("c4", 1, gateStrategyCancelOldest, later), later, true)
+	line := gateLineOf(*g)
+	var runs []string
+	for _, e := range line.Line {
+		runs = append(runs, e.Run)
+	}
+	if !slices.Equal(runs, []string{"c4", "q2", "r3"}) || line.QueuedReplace != 1 {
+		t.Fatalf("line %v with %d replace entries, want [c4 q2 r3] and 1", runs, line.QueuedReplace)
+	}
+}
