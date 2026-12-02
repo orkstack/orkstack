@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -97,16 +98,9 @@ func TestIntegration_SecretCanariesAreFoundNowhere(t *testing.T) {
         echo "`+marker+`"
         printf '%s' "$token" | awk '{ for (i = length($0); i > 0; i--) printf "%s", substr($0, i, 1) }' > /orkstack/output/artifacts/reversed.txt
 `)
-	submitted := &orkstackv1.SubmitRunResponse{}
-	must.OK(t, api.UnmarshalJSON([]byte(vs.cli("-n", "default", "--json", "run", "submit", "canaries")), submitted))
-	runID := submitted.GetRun().GetId()
-	if len(submitted.GetAwaitCallbacks()) != 1 || submitted.GetAwaitCallbacks()[0].GetToken() == "" {
-		t.Fatalf("the submission disclosed %d callback tokens", len(submitted.GetAwaitCallbacks()))
-	}
-	callback := submitted.GetAwaitCallbacks()[0]
 	// The transcript is evidence: it keeps no canary. This runs before the
 	// stack writes it (cleanups run last first).
-	var redact map[string]string
+	redact := map[string]string{"the Vault credential": vs.secret, "the Vault secret": other}
 	t.Cleanup(func() {
 		body := vs.log.String()
 		for kind, v := range redact {
@@ -115,7 +109,20 @@ func TestIntegration_SecretCanariesAreFoundNowhere(t *testing.T) {
 		vs.log.Reset()
 		vs.log.WriteString(body)
 	})
-	redact = map[string]string{"the callback token": callback.GetToken(), "the Vault credential": vs.secret, "the Vault secret": other}
+	// The submission's answer holds the callback token: it is redacted from
+	// the moment it is read, whatever fails after.
+	submitted := &orkstackv1.SubmitRunResponse{}
+	must.OK(t, api.UnmarshalJSON([]byte(vs.cli("-n", "default", "--json", "run", "submit", "canaries")), submitted))
+	runID := submitted.GetRun().GetId()
+	for i, cb := range submitted.GetAwaitCallbacks() {
+		if cb.GetToken() != "" {
+			redact["a callback token "+strconv.Itoa(i)] = cb.GetToken()
+		}
+	}
+	if len(submitted.GetAwaitCallbacks()) != 1 || submitted.GetAwaitCallbacks()[0].GetToken() == "" {
+		t.Fatalf("the submission disclosed %d callback tokens", len(submitted.GetAwaitCallbacks()))
+	}
+	callback := submitted.GetAwaitCallbacks()[0]
 	vs.await("the approval to be awaited", func() (bool, string) {
 		got := rowIn(vs.get("default", runID), "approval").GetStatus()
 		return got == orkstackv1.Status_STATUS_AWAITING, got.String()
@@ -140,7 +147,9 @@ func TestIntegration_SecretCanariesAreFoundNowhere(t *testing.T) {
 	}
 	canaries := map[string]string{"the callback token": callback.GetToken(), "the identity token": token,
 		"the Vault credential": vs.secret, "the Vault secret": other}
-	redact = canaries
+	for kind, v := range canaries {
+		redact[kind] = v
+	}
 	needles := make([]string, 0, len(canaries))
 	for _, v := range canaries {
 		needles = append(needles, v)

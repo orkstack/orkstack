@@ -60,7 +60,7 @@ func newVaultStack(t *testing.T, more ...string) *vaultStack {
 	t.Cleanup(func() {
 		if t.Failed() {
 			if out, err := exec.Command("docker", "logs", "--tail", "60", v.ID).CombinedOutput(); err == nil {
-				t.Logf("Vault's log:\n%s", out)
+				t.Logf("Vault's log:\n%s", v.Redact(out))
 			}
 		}
 		stop, cancel := context.WithTimeout(context.Background(), time.Minute)

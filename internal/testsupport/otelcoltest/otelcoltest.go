@@ -131,6 +131,8 @@ func Start(ctx context.Context, root, dir, proofID, owner string) (*Collector, e
 		return nil, fmt.Errorf("otelcoltest: %w", err)
 	}
 	// The image's user is not the test's: it must be able to write here.
+	// dir is the test's own (t.TempDir, 0700), which keeps every other user
+	// of the host out of it.
 	if err := os.Chmod(out, 0o777); err != nil {
 		return nil, fmt.Errorf("otelcoltest: %w", err)
 	}

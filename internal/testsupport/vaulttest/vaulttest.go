@@ -147,9 +147,16 @@ func Start(ctx context.Context, o Options) (*Vault, error) {
 		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		logs, _ := exec.CommandContext(cleanup, "docker", "logs", "--tail", "40", v.ID).CombinedOutput()
-		return nil, errors.Join(fmt.Errorf("%w; its log:\n%s", err, bytes.ReplaceAll(logs, []byte(v.rootToken), []byte("***"))), v.Stop(cleanup))
+		return nil, errors.Join(fmt.Errorf("%w; its log:\n%s", err, v.Redact(logs)), v.Stop(cleanup))
 	}
 	return v, nil
+}
+
+// Redact is b with the server's root token, which a development server
+// prints at boot, written as ***: what a test may log of the server's own
+// output.
+func (v *Vault) Redact(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte(v.rootToken), []byte("***"))
 }
 
 func (v *Vault) ready(ctx context.Context, dir, published string) error {
