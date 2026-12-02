@@ -3739,7 +3739,7 @@ nothing else (docs/TASK_IDENTITY.md).
 | `revision` | `int64` | revision counts the policy's changes: each change writes an immutable revision. Output only. |
 | `attempts_extra` | optional `int32` | attempts_extra is how many attempts past a task's own retries may hold its identity, inside the deployment's identity.attempts.max_extra. Unset takes the deployment's identity.attempts.extra. |
 | `namespace_id` | `string` | namespace_id is the namespace's immutable id: a namespace deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). `default` is always `ns_default`. Empty when none was made yet: one is made on first need, never by a read. Opaque: nothing parses it, and no request takes it where it takes a name. Output only. |
-| `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only. |
+| `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only, and only where identity is answered: by GetNamespace and by an UpdateNamespace that changes the policy, never by ListNamespaces, CreateNamespace or an update of the document alone. |
 
 ### OfferMessageRequest
 
@@ -5077,7 +5077,7 @@ Run is one execution of an Orkflow.
 | `dispatch_hold` | [`RunDispatchHold`](#rundispatchhold) | dispatch_hold is why the run itself is holding back work it could start, as of the last time it looked: it is at its in-flight limit, or it is carrying on. Unspecified when nothing is held, and while the run is paused (pause says why). A task waiting behind this hold reads PENDING. |
 | `force_cancel_record` | `string` | force_cancel_record is the record of the force cancel that ended this run (RUN_FORCE_CANCELED), as the engine that ended it signed it, or unsigned where the deployment signs nothing. Only the archive's own body carries it, and so an evidence bundle's run.jsonl: who ended the run can be checked after the run's history is gone, and a read of the archive answers canceled_by as verified only where this record verifies. It is unset on every run an API call, a list or a webhook answers. |
 | `traceparent` | `string` | traceparent is the W3C trace context the run was started in, whose span is its run span's parent; for a child run that is its parent's run span. Only a read of the run carries it: a response to a submit or a cancel, and a webhook body, do not. Empty when the submission was not traced. |
-| `results_recorded` | `bool` | results_recorded is whether the engine records this run's results: the run, or a run of its tree, holds a task identity. It is what ListRuns' `results_recorded` filter matches. |
+| `results_recorded` | `bool` | results_recorded is whether the engine records this run's results: the run, or a run of its tree, holds a task identity. It is what ListRuns' `results_recorded` filter matches. A run, and a row of a list, says it from the run's own start whether or not the cluster indexes the filter's mark; the filter itself needs that index. |
 
 ### RunArtifact
 

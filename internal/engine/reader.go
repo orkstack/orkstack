@@ -68,6 +68,11 @@ const (
 	// them. Absent on a run with no root recorded. It selects nothing: it has
 	// no search attribute, and it is on the memo only for the listing row.
 	MemoOriginRootRunID = "orkflow_origin_root_run_id"
+	// MemoResultsRecorded is "true" on a run whose plan holds a task identity,
+	// so its listing row says the engine records its results (Run.results_recorded)
+	// whether or not the cluster indexes the filter's mark. Absent otherwise,
+	// and on a run started before it.
+	MemoResultsRecorded = "orkflow_results_recorded"
 	// MemoOrkflowOwner is the namespace that owns a shared child's definition
 	// (Run.orkflow_namespace), beside MemoNamespace, the namespace it runs
 	// in. Absent on every run of its own namespace's Orkflow.
@@ -1923,9 +1928,9 @@ func (r *TemporalRunReader) listedRun(info *workflowpb.WorkflowExecutionInfo) *o
 	if info.GetCloseTime() != nil && !isContinuedAsNew(info) {
 		run.FinishedAt = cloneTime(info.GetCloseTime())
 	}
-	// The mark the results_recorded filter selects on, so the row and the
-	// filter cannot disagree.
-	run.ResultsRecorded = indexedResultsRecorded(info)
+	// The run's start says it in the memo, and the mark the results_recorded
+	// filter selects on says it too, for a run started before the memo did.
+	run.ResultsRecorded = r.memoString(info.GetMemo(), MemoResultsRecorded) == "true" || indexedResultsRecorded(info)
 	// A live record whose OrkflowRunPaused is "true" is PAUSED; a closed one
 	// keeps the value it had when the run ended and is not. Only an Indexed
 	// run writes the attribute, so elsewhere a paused run lists as RUNNING.

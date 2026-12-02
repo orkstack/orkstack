@@ -3550,7 +3550,9 @@ type Run struct {
 	Traceparent string `protobuf:"bytes,38,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
 	// results_recorded is whether the engine records this run's results: the
 	// run, or a run of its tree, holds a task identity. It is what ListRuns'
-	// `results_recorded` filter matches.
+	// `results_recorded` filter matches. A run, and a row of a list, says it
+	// from the run's own start whether or not the cluster indexes the filter's
+	// mark; the filter itself needs that index.
 	ResultsRecorded bool `protobuf:"varint,40,opt,name=results_recorded,json=resultsRecorded,proto3" json:"results_recorded,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache

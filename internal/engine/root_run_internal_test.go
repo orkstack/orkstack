@@ -250,6 +250,7 @@ func TestRunResultsRecorded_FieldAndFilterAgree(t *testing.T) {
 		want bool
 	}{
 		{"a plan that records results", RunPlan{Identity: &IdentityPlan{Indexed: true}}, true},
+		{"a plan that records results on a cluster that does not index them", RunPlan{Identity: &IdentityPlan{}}, true},
 		{"a plan with no identity", RunPlan{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -257,14 +258,17 @@ func TestRunResultsRecorded_FieldAndFilterAgree(t *testing.T) {
 			if got := s.snapshot().GetResultsRecorded(); got != tc.want {
 				t.Errorf("snapshot results_recorded = %v, want %v", got, tc.want)
 			}
-			// The listing row is built from the record the plan's stamp made.
+			// The listing row is built from the memo and the stamp the plan's start
+			// made; a cluster that indexes nothing leaves the memo to say it.
 			info := visibilityRecord(t, "ork-1", "leaf", "1", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)
-			mark, stamped := temporal.NewSearchAttributes(RunStartSearchAttributes(wf, tc.plan, true, true)...).GetKeyword(task.SearchKeyOrkflowResultsRecorded)
-			if stamped != tc.want {
-				t.Fatalf("the stamp says %v, want %v", stamped, tc.want)
+			dc := converter.GetDefaultDataConverter()
+			for key, value := range RunStartMemo(wf, tc.plan) {
+				payload, err := dc.ToPayload(value)
+				must.OK(t, err)
+				info.Memo.Fields[key] = payload
 			}
-			if stamped {
-				payload, err := converter.GetDefaultDataConverter().ToPayload(mark)
+			if mark, stamped := temporal.NewSearchAttributes(RunStartSearchAttributes(wf, tc.plan, true, true)...).GetKeyword(task.SearchKeyOrkflowResultsRecorded); stamped {
+				payload, err := dc.ToPayload(mark)
 				must.OK(t, err)
 				info.SearchAttributes = &commonpb.SearchAttributes{IndexedFields: map[string]*commonpb.Payload{task.SearchAttrOrkflowResultsRecorded: payload}}
 			}

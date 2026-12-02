@@ -243,6 +243,9 @@ func RunStartMemo(wf *orkstackv1.Orkflow, plan RunPlan) map[string]any {
 	if owner := wf.GetDefinitionNamespace(); owner != "" {
 		memo[MemoOrkflowOwner] = owner
 	}
+	if plan.Identity != nil {
+		memo[MemoResultsRecorded] = "true"
+	}
 	if originSlug, ok := artifacts.OriginKindSlug(plan.Origin.Proto().GetKind()); ok {
 		memo[MemoOriginKind] = originSlug
 		memo[MemoOriginID] = plan.Origin.ID
