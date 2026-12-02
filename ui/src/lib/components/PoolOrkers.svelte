@@ -260,7 +260,9 @@
 								{/if}
 							</td>
 							<td role="cell" data-label="Credential" data-testid="orker-credential-{orker.orkerId}">
-								<span class:text-ink-3={!credential.attested} data-tip={credential.tip}>{credential.word}</span>
+								<!-- A tab stop on purpose: what the credential means must reach a keyboard (WCAG 1.4.13). -->
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+								<span class:text-ink-3={!credential.attested} data-tip={credential.tip} tabindex="0">{credential.word}<span class="sr">: {credential.tip}</span></span>
 							</td>
 							{#if rowState === 'unreachable'}
 								<td role="cell" colspan={gpuColumn ? 6 : 5} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">

@@ -28,6 +28,7 @@ func TestOrkerRow_CarriesTheAttestor(t *testing.T) {
 		{"an attestor no release knows", "tpm", "x", "unknown", "x"},
 		{"a principal with a control character", "none", "service:a\x1b[2Jb", "none", ""},
 		{"a principal too long", "none", "service:" + strings.Repeat("a", 300), "none", ""},
+		{"a principal that is not UTF-8", "none", "service:\xff", "none", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := orkerRow(engine.OrkerPresence{Identity: "o1"}, &orkstackv1.DescribeOrkerResult{OrkerId: "o1",

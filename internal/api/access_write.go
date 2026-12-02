@@ -373,7 +373,7 @@ func storedBinding(b *orkstackv1.Binding) *orkstackv1.Binding {
 	out.Pin = orkstackv1.BindingPin_BINDING_PIN_UNSPECIFIED
 	out.PinnedAt = nil
 	out.FromConfiguration = false
-	out.Attested = ""
+	out.Attested = "" // refuseAttested has refused a write that sets it; cleared all the same
 	return out
 }
 
