@@ -412,25 +412,9 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 	}
 	b, err := s.readLease(ctx, ref, d)
 	var short *shortLease
-	if !errors.As(err, &short) {
-		return b, err
-	}
-	// Vault cuts a lease to what is left of the token that reads it: one read
-	// late in a login's life is too short to be put in place. It is read once
-	// more from a fresh login, and only once.
-	l, err := s.current()
-	if err != nil {
-		return provider.Bundle{}, err
-	}
-	slog.Info("a vault lease was cut short by the end of the login that read it; logging in again to read it once more",
-		"provider", s.p.name, "path", d.path, "lease_ttl", short.life.String())
-	if _, err := s.again(ctx, l); err != nil {
-		return provider.Bundle{}, duringCall(opIssue, err)
-	}
-	b, err = s.readLease(ctx, ref, d)
 	if errors.As(err, &short) {
-		// Short from a fresh login too: the role's own ttl is under what a
-		// credential must have.
+		// The role's or the secret's ttl is under what a credential must
+		// have: nothing asked again changes it.
 		return provider.Bundle{}, failed(provider.Refused, opIssue,
 			fmt.Sprintf("lease-ttl-%s-under-%s", short.life, provider.MinBundleLifetime), nil)
 	}

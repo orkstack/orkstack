@@ -12,9 +12,8 @@ import (
 	"github.com/orkstack/orkstack/internal/provider"
 )
 
-// shortLeaseFault is a Vault whose leases are cut to what is left of the
-// token that reads them, as Vault's are: lives[i] is what the i-th login's
-// token has left when it reads.
+// shortLeaseFault is a Vault whose leases last lives[i] seconds when the
+// i-th login reads them: a second login would read a longer one.
 func shortLeaseFault(t *testing.T, path string, kubernetes bool, lives ...int) (*fault, *atomic.Int64) {
 	t.Helper()
 	f := newFault(t)
@@ -43,11 +42,10 @@ func shortLeaseFault(t *testing.T, path string, kubernetes bool, lives ...int) (
 	return f, &logins
 }
 
-// TestCredential_ALeaseCutShortByItsLoginIsReadAgainOnce: a lease shorter than
-// a credential may be, because the login that read it is near its end, is read
-// once more from a fresh login; one that is still too short is refused, naming
-// the role's ttl, and never read a third time.
-func TestCredential_ALeaseCutShortByItsLoginIsReadAgainOnce(t *testing.T) {
+// TestCredential_ALeaseTooShortIsRefused: a lease shorter than a credential
+// may be is refused, naming its ttl, from the one login, and never read again:
+// its ttl is the role's or the secret's, which nothing asked again changes.
+func TestCredential_ALeaseTooShortIsRefused(t *testing.T) {
 	for _, c := range []struct {
 		name       string
 		path       string
@@ -56,11 +54,9 @@ func TestCredential_ALeaseCutShortByItsLoginIsReadAgainOnce(t *testing.T) {
 		logins     int64
 		want       time.Duration // zero: refused
 	}{
-		{"a lease read late in its login", "database/creds/app", false, []int{20, 600}, 2, 10 * time.Minute},
-		{"a lease too short from any login", "database/creds/app", false, []int{20, 20, 20}, 2, 0},
+		{"a lease too short", "database/creds/app", false, []int{20, 600}, 1, 0},
 		{"a lease long enough", "database/creds/app", false, []int{600}, 1, 10 * time.Minute},
-		{"a kubernetes token read late in its login", "k8s-prod/creds/ci", true, []int{20, 600}, 2, 10 * time.Minute},
-		{"a kubernetes token too short from any login", "k8s-prod/creds/ci", true, []int{20, 20, 20}, 2, 0},
+		{"a kubernetes token too short", "k8s-prod/creds/ci", true, []int{20, 600}, 1, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, logins := shortLeaseFault(t, c.path, c.kubernetes, c.lives...)
@@ -79,7 +75,7 @@ func TestCredential_ALeaseCutShortByItsLoginIsReadAgainOnce(t *testing.T) {
 			b, err := s.Credential(context.Background(), ref)
 			if c.want == 0 {
 				if provider.ClassOf(err) != provider.Refused || !strings.Contains(err.Error(), "lease-ttl-20s-under-30s") {
-					t.Fatalf("a lease too short from any login = %v, %v", b.Lifetime, err)
+					t.Fatalf("a lease too short = %v, %v", b.Lifetime, err)
 				}
 			} else if err != nil || b.Lifetime != c.want || provider.ValidBundle(b) != nil {
 				t.Fatalf("credential = %s, %v; want %s", b.Lifetime, err, c.want)
