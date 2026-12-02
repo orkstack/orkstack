@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -257,6 +258,8 @@ func FuzzParseIssuers(f *testing.F) {
 	f.Add([]byte(one))
 	f.Add([]byte("issuers:\n  x: {}\n"))
 	f.Add([]byte("issuers: []\n"))
+	f.Add([]byte(k8sAttesting))
+	f.Add([]byte(spireAttesting))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		set, err := ParseIssuers(raw)
 		if err != nil {
@@ -275,6 +278,28 @@ func FuzzParseIssuers(f *testing.F) {
 			}
 			if got, ok := set.ByIssuer(i.Issuer); !ok || got != i {
 				t.Fatalf("issuer %q is not found by its iss", name)
+			}
+			if i.Attests != "" {
+				// An accepted attesting entry: one audience, the bounds, its
+				// kind's key, no default cluster issuer, a prefix that ends in
+				// / and has no /ork/ path.
+				if len(i.Audiences) != 1 || i.MaxLifetime > MaxAttestingLifetime || i.MaxStale > MaxAttestingStale ||
+					i.Kind != KindService || len(i.OrkerIDClaim) != 0 {
+					t.Fatalf("attesting issuer %q accepted out of bounds: %+v", name, i)
+				}
+				switch i.Attests {
+				case AttestsKubernetes:
+					u, err := url.Parse(i.Issuer)
+					if len(i.PodNamespaces) == 0 || err != nil || defaultClusterIssuer(u.Hostname()) || i.SPIFFEIDPrefix != "" {
+						t.Fatalf("kubernetes issuer %q accepted: %+v", name, i)
+					}
+				case AttestsSPIFFE:
+					if checkSPIFFEIDPrefix(i.SPIFFEIDPrefix) != nil || strings.Contains(i.SPIFFEIDPrefix, "/ork/") || len(i.PodNamespaces) != 0 {
+						t.Fatalf("spiffe issuer %q accepted with prefix %q", name, i.SPIFFEIDPrefix)
+					}
+				default:
+					t.Fatalf("issuer %q attests %q", name, i.Attests)
+				}
 			}
 		}
 	})
