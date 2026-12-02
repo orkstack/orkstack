@@ -54,7 +54,7 @@ var (
 		orker.IdentityRefreshEnded: true, orker.IdentityRefreshStopped: true}
 	commitWaitOutcomes = map[string]bool{orker.ResultRecorded: true, orker.ResultNotRecorded: true, orker.ResultRefused: true}
 	engineRefusals     = map[string]bool{orker.EngineRefusedOrker: true, orker.EngineCouldNotRead: true}
-	unrevokedKinds     = map[string]bool{"pki": true, "ssh": true}
+	unrevokedKinds     = map[string]bool{"pki": true, "ssh": true, "kubernetes": true}
 
 	// A token lives minutes to a day (identity.token_ttl); below zero is one
 	// that had expired when it was replaced.
@@ -86,7 +86,7 @@ func NewOrkerIdentityMetrics(p *Providers, orkerID string) (*OrkerIdentityMetric
 		{&m.skew, IdentityClockSkewMetric, "{token}", "Identity tokens issued more than 30 s from this Orker's clock."},
 		{&m.refused, IdentityEngineRefusedMetric, "{call}", "Engine answers that refused this Orker itself (refused) or could not read what it sent (invalid), to a mint or to a task's result."},
 		{&m.upstream, ResultUpstreamUnrecordedMetric, "{attempt}", "Attempts that failed because an engine recorded no such result of their upstream."},
-		{&m.unrevoked, ProviderUnrevokedMetric, "{credential}", "Certificates a provider issued an attempt that it should have revoked and could not, by provider and kind: pki or ssh."},
+		{&m.unrevoked, ProviderUnrevokedMetric, "{credential}", "Certificates a provider issued an attempt that it should have revoked and could not, by provider and kind: pki, ssh or kubernetes."},
 	} {
 		var err error
 		if *c.into, err = meter.Int64Counter(c.name, metric.WithDescription(c.about), metric.WithUnit(c.unit)); err != nil {

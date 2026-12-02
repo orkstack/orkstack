@@ -447,8 +447,9 @@ An issue that would outlive `max_issue_ttl` (with a minute's allowance for
 the two clocks) is not used: the credential is refused, `CREDENTIAL_REFUSED`,
 with a code such as `issue-ttl-48h0m0s-over-24h0m0s-role-payments-server`, so
 the role's `max_ttl` is lowered. Such a PKI certificate is revoked where the
-login may; one that could not be, and every such SSH certificate, is logged at
-error by its serial number and counted, `ork.provider.unrevoked`
+login may, and such a Kubernetes token's lease where it may update
+`sys/leases/revoke`; one that could not be, and every such SSH certificate, is
+logged at error by its serial number or lease id and counted, `ork.provider.unrevoked`
 ([DEPLOY.md](./DEPLOY.md)). One that never expires
 (`issue-never-expires-role-…`) is refused the same way, and one shorter than
 30 s (`issue-ttl-…-under-30s-role-…`) is refused too.

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -550,8 +551,8 @@ func TestCredential_SSHAnswerThatIsNotOne(t *testing.T) {
 	if !strings.Contains(log.String(), "000000000000004d") {
 		t.Fatalf("logged %q; want the serial of the over-long certificate", log.String())
 	}
-	if counted != 2 {
-		t.Fatalf("counted %d; want the never-expiring and the over-long certificates", counted)
+	if counted != 5 {
+		t.Fatalf("counted %d; want every answer Vault may have signed something for", counted)
 	}
 }
 
@@ -583,8 +584,22 @@ func TestCredential_KubernetesCredentials(t *testing.T) {
 		t.Fatalf("renew = %v", err)
 	}
 	f.on("POST k8s-prod/creds/ci", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprintf(w, answer, 48*3600) })
+	var revoked map[string]any
+	f.on("PUT sys/leases/revoke", func(w http.ResponseWriter, r *http.Request) { revoked = sent(t, r); w.WriteHeader(204) })
+	var counted []string
+	s.who.Unrevoked = func(kind string) { counted = append(counted, kind) }
 	if _, err := s.Credential(context.Background(), writeRef(t, s, "k8s-prod/creds/ci", nil)); provider.ClassOf(err) != provider.Refused || !strings.Contains(err.Error(), "over-24h0m0s") {
 		t.Fatalf("an over-long lease = %v", err)
+	}
+	if revoked["lease_id"] != "k8s-prod/creds/ci/abc" || len(counted) != 0 {
+		t.Fatalf("revoked %v, counted %v; want the lease revoked", revoked, counted)
+	}
+	f.on("PUT sys/leases/revoke", status(403))
+	if _, err := s.Credential(context.Background(), writeRef(t, s, "k8s-prod/creds/ci", nil)); err == nil {
+		t.Fatal("an over-long lease was used")
+	}
+	if !slices.Equal(counted, []string{"kubernetes"}) {
+		t.Fatalf("counted %v; want the lease it could not revoke", counted)
 	}
 	f.on("POST k8s-prod/creds/ci", body(`{"lease_duration":600,"data":{"service_account_token":"x"}}`))
 	if _, err := s.Credential(context.Background(), writeRef(t, s, "k8s-prod/creds/ci", nil)); err == nil {
@@ -608,12 +623,18 @@ func TestClose_RevokesIssuedCertificates(t *testing.T) {
 			data, _ := ca.issue(t, time.Hour, serial)
 			_, _ = w.Write([]byte(dataBody(t, data, "")))
 		})
-		var revoked []string
+		var (
+			mu      sync.Mutex
+			revoked []string
+		)
 		f.on("POST pki-int/revoke", func(w http.ResponseWriter, r *http.Request) {
 			if f.count(revokePath) > 0 {
 				t.Error("a serial was revoked after the login")
 			}
-			revoked = append(revoked, fmt.Sprint(sent(t, r)["serial_number"]))
+			serial := fmt.Sprint(sent(t, r)["serial_number"])
+			mu.Lock()
+			revoked = append(revoked, serial)
+			mu.Unlock()
 		})
 		for range 2 {
 			if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err != nil {
@@ -623,6 +644,7 @@ func TestClose_RevokesIssuedCertificates(t *testing.T) {
 		if err := s.Close(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		slices.Sort(revoked)
 		if want := map[bool]int{false: 0, true: 2}[on]; len(revoked) != want || (on && (revoked[0] != "11" || revoked[1] != "12")) {
 			t.Errorf("revoke_issued %v: revoked %v", on, revoked)
 		}
@@ -670,8 +692,8 @@ func TestClose_ACertificateItCouldNotRevokeIsLogged(t *testing.T) {
 	if err := s.Close(context.Background()); err == nil {
 		t.Fatal("a close whose revoke failed succeeded")
 	}
-	if n := f.count("POST pki-int/revoke"); n != 1 {
-		t.Fatalf("%d revokes; want the live certificate's alone", n)
+	if n := f.count("POST pki-int/revoke"); n != revokeTries {
+		t.Fatalf("%d revokes; want the live certificate's alone, tried %d times while Vault does not answer", n, revokeTries)
 	}
 	if out := log.String(); !strings.Contains(out, "serial=32") || strings.Contains(out, "serial=31") {
 		t.Fatalf("logged %q; want the serial of the live certificate", out)

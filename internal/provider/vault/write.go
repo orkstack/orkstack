@@ -207,9 +207,17 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 	}
 	serial := strings.TrimSpace(data.Serial)
 	cert, err := certificateOf(data.Certificate)
-	if err != nil || serial == "" {
+	if serial == "" && err == nil {
+		serial = serialOf(cert)
+	}
+	if err != nil || data.Serial == "" {
 		if serial != "" {
 			s.revokeSerial(ctx, d, serial, "its answer was malformed")
+		} else {
+			// Vault may have issued a certificate nobody can name: a short
+			// role ttl is what bounds it.
+			s.unrevoked(kindPKI)
+			slog.Error("vault answered an issue with no certificate or serial that can be read; whatever it issued is not revoked", "provider", s.p.name, "mount", d.mount, "role", d.role)
 		}
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
@@ -223,6 +231,7 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 		return provider.Bundle{}, s.lifeOver(d, life)
 	}
 	if life < provider.MinBundleLifetime {
+		s.revokeSerial(ctx, d, serial, "it is too short to be used")
 		return provider.Bundle{}, shortLived(d, life)
 	}
 	key := pemText(data.PrivateKey)
@@ -310,9 +319,38 @@ func (s *session) revokeSerial(ctx context.Context, d detail, serial, why string
 	}
 }
 
+// revokeIssued revokes one certificate, trying again while ctx lasts and
+// Vault does not answer: a refusal will not change.
 func (s *session) revokeIssued(ctx context.Context, c issued) error {
-	_, err := s.as(ctx, opClose, http.MethodPost, c.mount+"/revoke", revokeRequest{SerialNumber: c.serial})
+	var err error
+	for try := range revokeTries {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return err
+			case <-time.After(revokePause):
+			}
+		}
+		_, err = s.as(ctx, opClose, http.MethodPost, c.mount+"/revoke", revokeRequest{SerialNumber: c.serial})
+		if err == nil || ctx.Err() != nil || provider.ClassOf(err) != provider.Unavailable {
+			return err
+		}
+	}
 	return err
+}
+
+// serialOf is a certificate's serial number as Vault writes it: lowercase
+// hexadecimal bytes joined by colons.
+func serialOf(cert *x509.Certificate) string {
+	b := cert.SerialNumber.Bytes()
+	if len(b) == 0 {
+		b = []byte{0}
+	}
+	parts := make([]string, len(b))
+	for i, x := range b {
+		parts[i] = fmt.Sprintf("%02x", x)
+	}
+	return strings.Join(parts, ":")
 }
 
 type sshData struct {
@@ -362,6 +400,11 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 	key, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(data.SignedKey))
 	cert, ok := key.(*ssh.Certificate)
 	if err != nil || !ok || len(bytes.TrimSpace(rest)) != 0 || !bytes.Equal(cert.Key.Marshal(), sshPub.Marshal()) {
+		if data.SignedKey != "" || data.Serial != "" {
+			// Vault may have signed something that cannot be revoked.
+			s.unrevoked(kindSSH)
+			slog.Error("vault answered a sign with a certificate that cannot be used; vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "role", d.role, "serial", data.Serial)
+		}
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
 	if cert.ValidBefore == ssh.CertTimeInfinity || cert.ValidBefore > 1<<62 {
@@ -420,13 +463,15 @@ func (s *session) kubernetesCreds(ctx context.Context, d detail, in map[string]s
 	}
 	life, ok := seconds(a.LeaseDuration)
 	if a.LeaseID == "" || !ok {
+		slog.Error("vault issued a kubernetes token with no lease; it is not used, and is Vault's to end", "provider", s.p.name, "mount", d.mount, "role", d.role)
 		return provider.Bundle{}, failed(provider.Invalid, opIssue, "no-lease", nil)
 	}
 	if s.tooLong(life) {
-		slog.Warn("vault issued a kubernetes token whose lease outlives max_issue_ttl; it is not used, and is revoked with the login", "provider", s.p.name, "mount", d.mount)
+		s.revokeLease(ctx, d, a.LeaseID, "it outlives max_issue_ttl")
 		return provider.Bundle{}, s.lifeOver(d, life)
 	}
 	if life < provider.MinBundleLifetime {
+		s.revokeLease(ctx, d, a.LeaseID, "it is too short to be used")
 		return provider.Bundle{}, shortLived(d, life)
 	}
 	life = min(life, provider.MaxLifetime)
@@ -467,5 +512,22 @@ func (p *vaultProvider) WriteMounts() []WriteMount {
 func (s *session) unrevoked(kind writeKind) {
 	if s.who.Unrevoked != nil {
 		s.who.Unrevoked(string(kind))
+	}
+}
+
+type leaseRevokeRequest struct {
+	LeaseID string `json:"lease_id"`
+}
+
+// revokeLease revokes a lease this session will not hand over, on a time of
+// its own, where the login may; otherwise it ends with the login, and is
+// logged by its lease id and counted, since a token Vault issued for an
+// existing service account outlives its lease.
+func (s *session) revokeLease(ctx context.Context, d detail, id, why string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), provider.CloseTimeout)
+	defer cancel()
+	if _, err := s.as(ctx, opClose, http.MethodPut, "sys/leases/revoke", leaseRevokeRequest{LeaseID: id}); err != nil {
+		s.unrevoked(kindKubernetes)
+		slog.Error("a vault lease could not be revoked; it ends with the attempt's login, or revoke it by its lease id", "provider", s.p.name, "why", why, "mount", d.mount, "lease_id", id, "error", err)
 	}
 }

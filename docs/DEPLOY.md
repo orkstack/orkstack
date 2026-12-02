@@ -7349,9 +7349,10 @@ counts the attempts that failed `UPSTREAM_RESULT_NOT_RECORDED`; and
 `ork.provider.unrevoked` counts what a provider issued an attempt that it
 should have revoked and could not, by `ork.provider` (its declared name) and
 `ork.kind`: `pki`, a Vault certificate over `max_issue_ttl` or one
-`revoke_issued` could not revoke, or `ssh`, an SSH certificate over the bound,
-which Vault cannot revoke. Each is logged at error with its serial number, so
-an operator can revoke it; alert on any increase
+`revoke_issued` could not revoke, `ssh`, an SSH certificate over the bound,
+which Vault cannot revoke, or `kubernetes`, a token over the bound whose lease
+could not be revoked. Each is logged at error with its serial number or lease
+id, so an operator can revoke it; alert on any increase
 ([PROVIDERS.md](./PROVIDERS.md#the-vault-type)).
 
 A run whose results the engine records counts what only its own workflow code

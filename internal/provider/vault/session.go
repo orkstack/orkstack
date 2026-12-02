@@ -614,7 +614,11 @@ func (s *session) Lifetime() time.Duration {
 func (s *session) Close(ctx context.Context) error {
 	s.closing.Lock()
 	defer s.closing.Unlock()
-	certErr := s.revokeAllIssued(ctx)
+	// The certificates get half of what is left, so a slow Vault cannot
+	// spend the time the logins' revoke needs: a login holds every lease.
+	certCtx, cancel := halfOf(ctx)
+	certErr := s.revokeAllIssued(certCtx)
+	cancel()
 	s.mu.Lock()
 	logins := s.logins
 	s.closed, s.logins = true, nil
@@ -636,10 +640,17 @@ func (s *session) Close(ctx context.Context) error {
 			}
 		}
 	}
-	if first == nil {
-		first = certErr
+	return errors.Join(first, certErr)
+}
+
+// halfOf is ctx bounded to half of what is left of its deadline, or to half
+// of CloseTimeout when it has none.
+func halfOf(ctx context.Context) (context.Context, context.CancelFunc) {
+	left := provider.CloseTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		left = time.Until(deadline)
 	}
-	return first
+	return context.WithTimeout(ctx, left/2)
 }
 
 // revokeAllIssued revokes, with revoke_issued, every certificate the session
@@ -652,18 +663,19 @@ func (s *session) revokeAllIssued(ctx context.Context) error {
 	s.issued, s.certsTaken = nil, true
 	s.mu.Unlock()
 	now := s.p.now()
-	var first error
-	for _, c := range certs {
+	errs := make([]error, len(certs))
+	var wg sync.WaitGroup
+	for i, c := range certs {
 		if !c.notAfter.After(now) {
 			continue
 		}
-		if err := s.revokeIssued(ctx, c); err != nil {
-			s.unrevoked(kindPKI)
-			slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", "its session closed", "mount", c.mount, "serial", c.serial, "error", err)
-			if first == nil {
-				first = err
+		wg.Go(func() {
+			if errs[i] = s.revokeIssued(ctx, c); errs[i] != nil {
+				s.unrevoked(kindPKI)
+				slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", "its session closed", "mount", c.mount, "serial", c.serial, "error", errs[i])
 			}
-		}
+		})
 	}
-	return first
+	wg.Wait()
+	return errors.Join(errs...)
 }
