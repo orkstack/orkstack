@@ -94,6 +94,11 @@ type imageRunner struct {
 	// a test's directory.
 	open func(ctx context.Context, rt stateRuntime, holder ContainerID) (*servicehost.AnswerDir, error)
 
+	// logs, when set, is handed each operation's captured output, for a
+	// tool that checks it (orkctl service test); the Orker logs it only when
+	// an operation fails (D6).
+	logs func(stdout, stderr string)
+
 	mu     sync.Mutex
 	ifaces map[string]image.Interface
 	root   map[string]bool
@@ -324,6 +329,9 @@ func (r *imageRunner) Run(ctx context.Context, op image.Operation, read func(ima
 		return image.Exit{}, stepFailure("CONTAINER_UNWATCHED", err)
 	}
 	answered := read(answerDir{dir}) == nil
+	if r.logs != nil {
+		r.logs(stdout.String(), stderr.String())
+	}
 	r.mu.Lock()
 	asRoot := r.root[p.Image()]
 	r.mu.Unlock()

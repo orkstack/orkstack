@@ -4839,7 +4839,7 @@ Inherited flags:
 
 ## `orkctl service`
 
-Work with service images (event sources)
+Work with service images (event sources, provider images)
 
 Inherited flags:
 
@@ -4876,9 +4876,15 @@ fails.
 
 Flags:
 
+- `--allow-network` — provider: give each operation a network of its own (default: none)
 - `--keep` — keep the workspace for inspection (never a secret)
+- `--locator STRING` — provider: the secret's source, or the credential's path, to ask for
+- `--principal STRING` (default `service-test`) — provider: the subject of the test's token
+- `--profile STRING` (default `event-source`) — the service profile the image implements: event-source or provider
 - `--publish-exec STRING` — a command that publishes one message to the image's broker (run with ORK_SERVICE_ROOT)
 - `--startup DURATION` (default `1m0s`) — how long the image may take to write its first status
+- `--token-file STRING` — provider: a token to give the image instead of one signed for the test
+- `--with-file STRING` — provider: a YAML file of the image's with: settings
 
 Inherited flags:
 
@@ -4892,7 +4898,6 @@ Inherited flags:
 - `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
 - `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
 - `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
-- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
 
 ## `orkctl stats`
 
