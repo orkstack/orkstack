@@ -133,8 +133,12 @@ func parseWrite(ref provider.Ref, d detail, mount string, kind writeKind) (provi
 	return provider.Parsed{Ref: ref, Detail: d}, nil
 }
 
-// issued is a certificate the session issued, for revoke_issued.
-type issued struct{ mount, serial string }
+// issued is a certificate the session issued, for revoke_issued: one that
+// has expired is not revoked.
+type issued struct {
+	mount, serial string
+	notAfter      time.Time
+}
 
 // pkiHandle and sshHandle mark a bundle that is issued again, never renewed.
 type (
@@ -186,11 +190,13 @@ type pkiData struct {
 // life; one over the bound is revoked where the login may, and otherwise its
 // serial is logged so an operator can.
 func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) (provider.Bundle, error) {
-	sent := s.p.now()
 	body, err := s.as(ctx, opIssue, http.MethodPost, d.path, in)
 	if err != nil {
 		return provider.Bundle{}, err
 	}
+	// A life is counted from when the answer came, never from when it was
+	// asked: the call's own time is never added to it.
+	got := s.p.now()
 	a, err := readAnswer(opIssue, body)
 	if err != nil {
 		return provider.Bundle{}, err
@@ -211,7 +217,7 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 		s.revokeSerial(ctx, d, serial, "its key was not its certificate's")
 		return provider.Bundle{}, failed(provider.Unavailable, opIssue, "malformed-answer", nil)
 	}
-	life := cert.NotAfter.Sub(sent)
+	life := cert.NotAfter.Sub(got)
 	if s.tooLong(life) {
 		s.revokeSerial(ctx, d, serial, "it outlives max_issue_ttl")
 		return provider.Bundle{}, s.lifeOver(d, life)
@@ -240,8 +246,18 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 	}
 	if s.p.revokeIssued {
 		s.mu.Lock()
-		s.issued = append(s.issued, issued{mount: d.mount, serial: serial})
+		closed := s.closed || s.certsTaken
+		if !closed {
+			s.issued = slices.DeleteFunc(s.issued, func(c issued) bool { return !c.notAfter.After(got) })
+			s.issued = append(s.issued, issued{mount: d.mount, serial: serial, notAfter: cert.NotAfter})
+		}
 		s.mu.Unlock()
+		if closed {
+			// The close revoked what it knew of before this answer came: this
+			// one is revoked here, or logged by its serial.
+			s.revokeSerial(ctx, d, serial, "its session closed while it was issued")
+			return provider.Bundle{}, failed(provider.Unavailable, opIssue, "closed", nil)
+		}
 	}
 	return provider.Bundle{Files: files, Plain: plain, Secrets: [][]byte{[]byte(key)},
 		Lifetime: min(life, provider.MaxLifetime), Handle: pkiHandle{}}, nil
@@ -271,8 +287,11 @@ func keyOf(v string, cert *x509.Certificate) bool {
 		return false
 	}
 	signer, ok := key.(crypto.Signer)
-	pub, ok2 := signer.Public().(interface{ Equal(crypto.PublicKey) bool })
-	return ok && ok2 && pub.Equal(cert.PublicKey)
+	if !ok {
+		return false // an X25519 key, say: no certificate Vault issues is of one
+	}
+	pub, ok := signer.Public().(interface{ Equal(crypto.PublicKey) bool })
+	return ok && pub.Equal(cert.PublicKey)
 }
 
 type revokeRequest struct {
@@ -326,11 +345,11 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 	}
 	authorized := ssh.MarshalAuthorizedKey(sshPub)
 	in["public_key"] = strings.TrimSpace(string(authorized))
-	sent := s.p.now()
 	body, err := s.as(ctx, opIssue, http.MethodPost, d.path, in)
 	if err != nil {
 		return provider.Bundle{}, err
 	}
+	got := s.p.now()
 	a, err := readAnswer(opIssue, body)
 	if err != nil {
 		return provider.Bundle{}, err
@@ -348,7 +367,7 @@ func (s *session) signSSH(ctx context.Context, d detail, in map[string]string) (
 		slog.Error("vault signed an ssh certificate that never expires; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
 		return provider.Bundle{}, failed(provider.Refused, opIssue, "issue-never-expires-role-"+d.role, nil)
 	}
-	life := time.Unix(int64(cert.ValidBefore), 0).Sub(sent)
+	life := time.Unix(int64(cert.ValidBefore), 0).Sub(got)
 	if s.tooLong(life) {
 		slog.Error("vault signed an ssh certificate that outlives max_issue_ttl; it is not used, and vault cannot revoke it", "provider", s.p.name, "mount", d.mount, "serial", data.Serial)
 		return provider.Bundle{}, s.lifeOver(d, life)
@@ -381,6 +400,8 @@ type kubernetesData struct {
 // any lease and revoked with the login. One whose lease outlives the bound is
 // refused; it dies with the login.
 func (s *session) kubernetesCreds(ctx context.Context, d detail, in map[string]string) (provider.Bundle, error) {
+	// A lease's life is counted from when it was asked for, as every lease of
+	// this package is: Vault counts it from then or later.
 	sent := s.p.now()
 	body, err := s.as(ctx, opIssue, http.MethodPost, d.path, in)
 	if err != nil {

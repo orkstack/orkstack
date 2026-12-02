@@ -3,6 +3,7 @@ package vault
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -394,6 +395,7 @@ func TestCredential_APKIAnswerThatIsNotOne(t *testing.T) {
 			d["certificate"], d["private_key"] = fresh["certificate"], key
 		},
 		"a chain not strings": func(d map[string]any) { d["ca_chain"] = 3 },
+		"an X25519 key":       func(d map[string]any) { d["private_key"] = x25519PEM(t) },
 	} {
 		f, s := writeFault(t, "")
 		data, _ := ca.issue(t, time.Hour, 3)
@@ -599,5 +601,99 @@ func TestClose_RevokesIssuedCertificates(t *testing.T) {
 		if want := map[bool]int{false: 0, true: 2}[on]; len(revoked) != want || (on && (revoked[0] != "11" || revoked[1] != "12")) {
 			t.Errorf("revoke_issued %v: revoked %v", on, revoked)
 		}
+	}
+}
+
+// x25519PEM is a PKCS #8 key that signs nothing.
+func x25519PEM(t *testing.T) string {
+	t.Helper()
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// TestClose_ACertificateItCouldNotRevokeIsLogged: a revoke Vault refuses is
+// Close's error and the serial is logged; one that expired is not revoked.
+func TestClose_ACertificateItCouldNotRevokeIsLogged(t *testing.T) {
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	ca := newTestCA(t)
+	f, s := writeFault(t, "revoke_issued: true\n")
+	serial := int64(0x30)
+	f.on("POST pki-int/issue/web", func(w http.ResponseWriter, _ *http.Request) {
+		serial++
+		data, _ := ca.issue(t, time.Hour, serial)
+		_, _ = w.Write([]byte(dataBody(t, data, "")))
+	})
+	f.on("POST pki-int/revoke", status(500))
+	for range 2 {
+		if _, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.mu.Lock()
+	s.issued[0].notAfter = time.Now().Add(-time.Second) // the first has expired
+	s.mu.Unlock()
+	if err := s.Close(context.Background()); err == nil {
+		t.Fatal("a close whose revoke failed succeeded")
+	}
+	if n := f.count("POST pki-int/revoke"); n != 1 {
+		t.Fatalf("%d revokes; want the live certificate's alone", n)
+	}
+	if out := log.String(); !strings.Contains(out, "serial=32") || strings.Contains(out, "serial=31") {
+		t.Fatalf("logged %q; want the serial of the live certificate", out)
+	}
+}
+
+// TestClose_ACertificateIssuedDuringTheCloseIsNotLost: an issue whose answer
+// comes after the close took its list is revoked or logged by its own issue,
+// and never handed over.
+func TestClose_ACertificateIssuedDuringTheCloseIsNotLost(t *testing.T) {
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	ca := newTestCA(t)
+	f, s := writeFault(t, "revoke_issued: true\n")
+	asked, release := make(chan struct{}), make(chan struct{})
+	f.on("POST pki-int/issue/web", func(w http.ResponseWriter, _ *http.Request) {
+		close(asked)
+		<-release
+		data, _ := ca.issue(t, time.Hour, 0x44)
+		_, _ = w.Write([]byte(dataBody(t, data, "")))
+	})
+	closed := make(chan struct{})
+	f.on(revokePath, func(w http.ResponseWriter, _ *http.Request) {
+		select {
+		case <-closed:
+		default:
+			close(closed)
+		}
+		w.WriteHeader(204)
+	})
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Credential(context.Background(), writeRef(t, s, "pki-int/issue/web", nil))
+		done <- err
+	}()
+	<-asked
+	if err := s.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	<-closed
+	close(release)
+	if err := <-done; err == nil {
+		t.Fatal("a certificate issued as the session closed was handed over")
+	}
+	if !strings.Contains(log.String(), "serial=44") {
+		t.Fatalf("logged %q; want the serial", log.String())
 	}
 }
