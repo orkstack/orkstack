@@ -179,7 +179,7 @@ orkctl run cancel <run-id> --force --reason "stuck after the 0.4.1 roll" --wait
 orkctl run cancel -n payments -F orkflow_name=nightly-sync -F 'created_at>=2026-12-01T00:00:00Z' --reason "bad deploy 0.4.1"
 ```
 
-Then add `--yes`, which previews again and cancels exactly what that preview lists:
+Then add `--yes`, which previews again and cancels exactly what that preview lists. On the runs list, **Cancel matching runs** does the same for the list's own filters: it previews, and its confirm cancels what that preview listed.
 
 ```bash
 orkctl run cancel -n payments -F orkflow_name=nightly-sync -F 'created_at>=2026-12-01T00:00:00Z' --reason "bad deploy 0.4.1" --yes

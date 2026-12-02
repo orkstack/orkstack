@@ -38,6 +38,9 @@
 	import { isTerminal } from '#lib/status.ts';
 	import { pollWhileVisible } from '#lib/visibility.ts';
 	import { shortRunId } from '#lib/runDetail.ts';
+	import BulkCancelDialog from '#lib/components/BulkCancelDialog.svelte';
+	import { bulkCancelOffer } from '#lib/bulkCancel.ts';
+	import { canonicalTexts } from '#lib/listFilter.ts';
 
 	let { data }: PageProps = $props();
 
@@ -82,6 +85,22 @@
 		withNamespace(orkflowName ? `/orkflows/${encodeURIComponent(orkflowName)}` : '/orkflows', data.namespace)
 	);
 	const createHref = $derived(withNamespace('/orkflows/+new', data.namespace));
+
+	// Cancel matching runs (E88 P11): offered to a caller who may cancel in
+	// bulk and read runs here, for the list's own filters.
+	const bulkOffer = $derived(bulkCancelOffer(data.grants, namespaceLabel(data.namespace), data.applied));
+	let bulkOpen = $state(false);
+	// The dialog is for the filter it was opened on: a list whose filter
+	// changes (Back, a new filter) closes it.
+	const bulkKey = $derived(canonicalTexts(data.applied).join('\n'));
+	let bulkOpenedFor = '';
+	$effect(() => {
+		if (bulkOpen && (bulkKey !== bulkOpenedFor || bulkOffer.disabled)) bulkOpen = false;
+	});
+	function openBulk(): void {
+		bulkOpenedFor = bulkKey;
+		bulkOpen = true;
+	}
 
 	let retrying = $state(false);
 	async function retry() {
@@ -241,7 +260,10 @@
 		{ label: data.applied.length ? 'List these runs' : 'List the runs', command: [...command, ...filterFlags(data.applied)].join(' ') },
 		{ label: 'The numbers below, for 7 days', command: `orkctl -n ${shellQuote(ns)} stats -s 168h` },
 		{ label: 'Failures by reason', command: `orkctl -n ${shellQuote(ns)} stats failures -s 168h -g code,category` },
-		{ label: 'Tasks that needed a retry', command: `orkctl -n ${shellQuote(ns)} stats flakes -s 168h -g orkflow,task` }
+		{ label: 'Tasks that needed a retry', command: `orkctl -n ${shellQuote(ns)} stats flakes -s 168h -g orkflow,task` },
+		...(bulkOffer.shown && data.applied.length
+			? [{ label: 'Preview cancelling these runs', command: [`orkctl -n ${shellQuote(ns)} run cancel`, ...filterFlags(data.applied), "--reason 'REASON'"].join(' ') }]
+			: [])
 	]);
 
 	// ---- The 24-hour tiles: they filter the list by status ----
@@ -370,9 +392,35 @@
 		<div class="actions">
 			<a href={createHref} class="btn" data-testid="runs-create">Create an Orkflow</a>
 			<a href={submitHref} data-testid="runs-submit-run" class="btn btn-primary"><Icon name="play" />Submit a run</a>
+			{#if bulkOffer.shown}
+				<span class="act-gap" aria-hidden="true"></span>
+				<button
+					type="button"
+					class="btn"
+					data-testid="runs-bulk-cancel"
+					aria-disabled={bulkOffer.disabled ? 'true' : undefined}
+					aria-describedby={bulkOffer.disabled ? 'runs-bulk-cancel-held' : undefined}
+					title={bulkOffer.disabled || undefined}
+					onclick={() => {
+						if (!bulkOffer.disabled) openBulk();
+					}}><Icon name="ban" />Cancel matching runs</button
+				>
+				{#if bulkOffer.disabled}<span id="runs-bulk-cancel-held" class="sr-only">{bulkOffer.disabled}</span>{/if}
+			{/if}
 			<CliPopover testid="runs-cli" title="Command line: runs" commands={cliCommands} />
 		</div>
 	</header>
+
+	{#if bulkOpen}
+		<BulkCancelDialog
+			namespace={namespaceLabel(data.namespace)}
+			filters={data.applied}
+			filterText={canonicalTexts(data.applied).join(' and ')}
+			runHref={(id) => withNamespace(`/runs/${encodeURIComponent(id)}`, data.namespace)}
+			ondone={() => void invalidateAll()}
+			onclose={() => (bulkOpen = false)}
+		/>
+	{/if}
 
 	{#await data.insights.latestFailure then latest}
 		{@const run = latest.value}
