@@ -168,7 +168,8 @@ test('Pools shows its Orkers and cordons one with a reason', async ({ page }) =>
 		await expect(page.getByTestId(`orker-state-${id}`)).toHaveText('ready');
 		// What each reported of its credential: these Orkers report nothing
 		// (they do not check it yet), which reads Unknown.
-		await expect(page.getByTestId(`orker-credential-${id}`)).toHaveText('Unknown');
+		// The word shows; its explanation is spoken too.
+		await expect(page.getByTestId(`orker-credential-${id}`)).toHaveText('Unknown: From before Orker attestation, or it could not be asked');
 	}
 
 	await page.getByTestId(`orker-cordon-${ORKER_A}`).click();
