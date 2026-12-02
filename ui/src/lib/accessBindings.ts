@@ -2,6 +2,8 @@
 // filter keeps, what each binding's pin says in words, what a save sends, and
 // the words of an explanation's outcomes.
 import { create } from '@bufbuild/protobuf';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { instantWords } from '#lib/issuer.ts';
 import { BindingMatch, BindingPin, BindingSchema, type Binding } from '#lib/gen/orkstack/v1/access_pb.ts';
 
 export interface BindingFilter {
@@ -38,6 +40,14 @@ export function pinWords(b: Binding): { word: string; tip: string; stale: boolea
 			return { word: 'Stale', tip: 'Its namespace or Orkflow was deleted and made again: it matches nothing until it is pinned again.', stale: true };
 	}
 	return null;
+}
+
+/** pinSince is what a binding is pinned to and since when: the namespace's
+ * or Orkflow's immutable id and the instant it was last pinned. Null for a
+ * binding that matches by name or is not pinned at all. */
+export function pinSince(b: Binding): { id: string; since: string } | null {
+	if ((b.pin !== BindingPin.PINNED && b.pin !== BindingPin.STALE) || !b.scopeId) return null;
+	return { id: b.scopeId, since: b.pinnedAt ? instantWords(timestampDate(b.pinnedAt)) : '' };
 }
 
 /** parseSubjects reads the subjects field: one per line, blanks dropped. */

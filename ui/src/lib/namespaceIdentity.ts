@@ -1,0 +1,115 @@
+// Namespace → Identity's reading and editing of a namespace's identity
+// policy (docs/TASK_IDENTITY.md, "A namespace's identity policy"): the
+// audiences its tasks may ask for and the grants they may act as. The policy
+// is written with its own etag, in an UpdateNamespace that changes nothing
+// else; the server checks every rule, and these only catch, before a
+// request, what it would surely refuse.
+import { create } from '@bufbuild/protobuf';
+import { GrantSchema, NamespaceIdentitySchema, type Grant, type NamespaceIdentity } from '#lib/gen/orkstack/v1/namespace_pb.ts';
+import { shellQuote } from '#lib/runDetail.ts';
+
+/** The kinds of start a grant may serve (Grant.origins); empty serves every kind. */
+export const GRANT_ORIGINS = ['submit', 'schedule', 'trigger', 'event-source', 'parent-run', 'run-again'] as const;
+
+export interface GrantEdit {
+	name: string;
+	provider: string;
+	principal: string;
+	/** One Orkflow a line: a name, `*`, or `<owner>/<name>`. */
+	orkflows: string;
+	origins: string[];
+	currentOnly: boolean;
+}
+
+export interface PolicyEdit {
+	/** One audience a line. */
+	audiences: string;
+	grants: GrantEdit[];
+	identitiesCurrentOnly: boolean;
+	/** Empty takes the deployment's identity.attempts.extra. */
+	attemptsExtra: string;
+}
+
+const lines = (text: string) =>
+	text
+		.split('\n')
+		.map((l) => l.trim())
+		.filter((l) => l !== '');
+
+/** policyEdit is the form for a stored policy. */
+export function policyEdit(p: NamespaceIdentity | undefined): PolicyEdit {
+	return {
+		audiences: (p?.audiences ?? []).join('\n'),
+		grants: Object.entries(p?.grants ?? {})
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([name, g]) => ({ name, provider: g.provider, principal: g.principal, orkflows: g.orkflows.join('\n'), origins: [...g.origins], currentOnly: g.currentOnly })),
+		identitiesCurrentOnly: p?.identitiesCurrentOnly ?? false,
+		attemptsExtra: p?.attemptsExtra === undefined ? '' : String(p.attemptsExtra)
+	};
+}
+
+/** policyFrom is what a save sends: the form as a policy, at the etag it was read. */
+export function policyFrom(e: PolicyEdit, etag: string): NamespaceIdentity {
+	const grants: Record<string, Grant> = {};
+	for (const g of e.grants) {
+		grants[g.name.trim()] = create(GrantSchema, {
+			provider: g.provider.trim(),
+			principal: g.principal.trim(),
+			orkflows: lines(g.orkflows),
+			origins: GRANT_ORIGINS.filter((o) => g.origins.includes(o)),
+			currentOnly: g.currentOnly
+		});
+	}
+	const extra = e.attemptsExtra.trim();
+	return create(NamespaceIdentitySchema, {
+		audiences: lines(e.audiences),
+		grants,
+		identitiesCurrentOnly: e.identitiesCurrentOnly,
+		etag,
+		attemptsExtra: extra === '' ? undefined : Number(extra)
+	});
+}
+
+const GRANT_NAME = /^[a-z][a-z0-9-]*$/;
+
+/** policyProblems names what the server would surely refuse; empty when nothing. */
+export function policyProblems(e: PolicyEdit): string[] {
+	const out: string[] = [];
+	const seen = new Set<string>();
+	for (const g of e.grants) {
+		const name = g.name.trim();
+		if (!GRANT_NAME.test(name) || name.length > 200) out.push(`Grant name “${name}”: lowercase letters, digits and -, starting with a letter.`);
+		if (seen.has(name)) out.push(`Two grants are named “${name}”.`);
+		seen.add(name);
+		if (!g.provider.trim() || !g.principal.trim()) out.push(`Grant “${name}” needs a provider and a principal.`);
+	}
+	const extra = e.attemptsExtra.trim();
+	if (extra !== '' && !/^\d+$/.test(extra)) out.push('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
+	return out;
+}
+
+/** grantWords says, in words, whom a grant serves. */
+export function grantWords(g: Grant): { orkflows: string; origins: string; versions: string } {
+	return {
+		orkflows: g.orkflows.length === 0 ? 'no Orkflow yet' : g.orkflows.includes('*') && g.orkflows.length === 1 ? 'every Orkflow of this namespace' : g.orkflows.join(', '),
+		origins: g.origins.length === 0 ? 'every kind of start' : g.origins.join(', '),
+		versions: g.currentOnly ? 'the current version only' : 'any version'
+	};
+}
+
+/** policyCommand is the `orkctl namespace update` line that sets what the form holds. */
+export function policyCommand(namespace: string, e: PolicyEdit): string {
+	const words = ['orkctl namespace update', shellQuote(namespace), '--clear-audiences'];
+	for (const a of lines(e.audiences)) words.push('--audience', shellQuote(a));
+	for (const g of e.grants) {
+		const name = g.name.trim();
+		words.push('--grant', shellQuote(`${name}=${g.provider.trim()}:${g.principal.trim()}`));
+		for (const o of lines(g.orkflows)) words.push('--grant-orkflow', shellQuote(`${name}=${o}`));
+		for (const o of g.origins) words.push('--grant-origin', shellQuote(`${name}=${o}`));
+		if (g.currentOnly) words.push('--grant-current-only', shellQuote(name));
+	}
+	if (e.identitiesCurrentOnly) words.push('--identities-current-only');
+	const extra = e.attemptsExtra.trim();
+	words.push(...(extra === '' ? ['--clear-attempts-extra'] : ['--attempts-extra', extra]));
+	return words.join(' ');
+}

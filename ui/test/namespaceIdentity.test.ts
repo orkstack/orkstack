@@ -1,0 +1,76 @@
+import { expect, test } from 'bun:test';
+import { create } from '@bufbuild/protobuf';
+import { GrantSchema, NamespaceIdentitySchema } from '../src/lib/gen/orkstack/v1/namespace_pb';
+import { GRANT_ORIGINS, grantWords, policyCommand, policyEdit, policyFrom, policyProblems } from '../src/lib/namespaceIdentity';
+
+const stored = create(NamespaceIdentitySchema, {
+	audiences: ['sts.amazonaws.com', 'https://vault.example/*'],
+	grants: {
+		deployer: create(GrantSchema, { provider: 'aws', principal: 'arn:aws:iam::1:role/deploy', orkflows: ['release', 'acme/ship'], currentOnly: true, origins: ['submit', 'schedule'] }),
+		reader: create(GrantSchema, { provider: 'vault', principal: 'read-only', orkflows: ['*'] })
+	},
+	identitiesCurrentOnly: false,
+	etag: '4',
+	revision: 4n,
+	attemptsExtra: 2,
+	namespaceId: 'ns_01jx'
+});
+
+test('policyEdit and policyFrom round-trip a stored policy, with its own etag', () => {
+	const edit = policyEdit(stored);
+	expect(edit.audiences).toBe('sts.amazonaws.com\nhttps://vault.example/*');
+	expect(edit.grants.map((g) => g.name)).toEqual(['deployer', 'reader']);
+	expect(edit.attemptsExtra).toBe('2');
+	const back = policyFrom(edit, stored.etag);
+	expect(back.etag).toBe('4');
+	expect(back.audiences).toEqual(stored.audiences);
+	expect(back.grants.deployer.orkflows).toEqual(['release', 'acme/ship']);
+	expect(back.grants.deployer.origins).toEqual(['submit', 'schedule']);
+	expect(back.grants.deployer.currentOnly).toBe(true);
+	expect(back.attemptsExtra).toBe(2);
+});
+
+test('an empty allowance takes the deployment default, not zero', () => {
+	const edit = { ...policyEdit(stored), attemptsExtra: '' };
+	expect(policyFrom(edit, '4').attemptsExtra).toBeUndefined();
+	expect(policyFrom({ ...edit, attemptsExtra: '0' }, '4').attemptsExtra).toBe(0);
+});
+
+test('policyProblems names each field the server would refuse, and nothing for a good one', () => {
+	expect(policyProblems(policyEdit(stored))).toEqual([]);
+	const bad = policyEdit(stored);
+	bad.grants.push({ name: 'Bad Name', provider: '', principal: '', orkflows: '', origins: [], currentOnly: false });
+	bad.grants.push({ name: 'deployer', provider: 'aws', principal: 'x', orkflows: '', origins: [], currentOnly: false });
+	bad.attemptsExtra = '-1';
+	const p = policyProblems(bad);
+	expect(p).toContain('Grant name “Bad Name”: lowercase letters, digits and -, starting with a letter.');
+	expect(p).toContain('Grant “Bad Name” needs a provider and a principal.');
+	expect(p).toContain('Two grants are named “deployer”.');
+	expect(p).toContain('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');
+});
+
+test('grantWords says which Orkflows, which starts and which versions a grant serves', () => {
+	const w = grantWords(stored.grants.deployer);
+	expect(w.orkflows).toBe('release, acme/ship');
+	expect(w.origins).toBe('submit, schedule');
+	expect(w.versions).toBe('the current version only');
+	const r = grantWords(stored.grants.reader);
+	expect(r.orkflows).toBe('every Orkflow of this namespace');
+	expect(r.origins).toBe('every kind of start');
+	expect(r.versions).toBe('any version');
+	expect(grantWords(create(GrantSchema, { provider: 'aws', principal: 'x' })).orkflows).toBe('no Orkflow yet');
+});
+
+test('GRANT_ORIGINS are the kinds the server takes', () => {
+	expect(GRANT_ORIGINS).toEqual(['submit', 'schedule', 'trigger', 'event-source', 'parent-run', 'run-again']);
+});
+
+test('policyCommand is the orkctl line for what the form holds', () => {
+	const cmd = policyCommand('payments', policyEdit(stored));
+	expect(cmd).toContain('orkctl namespace update payments');
+	expect(cmd).toContain("--clear-audiences --audience sts.amazonaws.com --audience 'https://vault.example/*'");
+	expect(cmd).toContain('--grant deployer=aws:arn:aws:iam::1:role/deploy');
+	expect(cmd).toContain('--grant-orkflow deployer=release');
+	expect(cmd).toContain('--grant-current-only deployer');
+	expect(cmd).toContain('--attempts-extra 2');
+});

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BindingMatch, BindingPin, BindingSchema } from '../src/lib/gen/orkstack/v1/access_pb';
-import { attestedMark, bindingEdit, keep, matchWord, parseSubjects, pinWords, savedBinding, scopeKind, sharedCredentialMark } from '../src/lib/accessBindings';
+import { attestedMark, bindingEdit, keep, matchWord, parseSubjects, pinSince, pinWords, savedBinding, scopeKind, sharedCredentialMark } from '../src/lib/accessBindings';
 
 const b = (o: Partial<{ name: string; role: string; scope: string; subjects: string[]; pin: BindingPin }>) =>
 	create(BindingSchema, { name: 'ops', role: 'operator', scope: 'namespace:payments', subjects: ['group:corp:sre'], ...o });
@@ -90,4 +90,13 @@ test('a configuration entry that requires an attestor is marked with it; every o
 	expect(of('kubernetes')).toEqual({ word: 'attested by Kubernetes', why: 'Only an Orker whose pod’s service-account token matches it holds this role here.' });
 	expect(of('spiffe')).toEqual({ word: 'attested by SPIFFE', why: 'Only an Orker whose SPIRE JWT-SVID matches it holds this role here.' });
 	expect(of('')).toBeNull();
+});
+
+test('pinSince names what a binding is pinned to and since when, and nothing for one that is not', () => {
+	const pinned = create(BindingSchema, { name: 'ops', role: 'operator', scope: 'namespace:payments', pin: BindingPin.PINNED, scopeId: 'ns_01jx', pinnedAt: timestampFromMs(Date.parse('2026-11-20T10:15:00Z')) });
+	expect(pinSince(pinned)).toEqual({ id: 'ns_01jx', since: '2026-11-20 10:15 UTC' });
+	const stale = create(BindingSchema, { ...pinned, pin: BindingPin.STALE });
+	expect(pinSince(stale)).toEqual({ id: 'ns_01jx', since: '2026-11-20 10:15 UTC' });
+	expect(pinSince(create(BindingSchema, { ...pinned, pin: BindingPin.BY_NAME, scopeId: '' }))).toBeNull();
+	expect(pinSince(create(BindingSchema, { name: 'x', role: 'viewer', scope: 'deployment' }))).toBeNull();
 });

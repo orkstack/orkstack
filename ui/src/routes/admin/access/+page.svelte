@@ -16,7 +16,7 @@
 	import { errorMessage } from '#lib/client.ts';
 	import { accessClient } from '#lib/clients/access.ts';
 	import type { Binding } from '#lib/gen/orkstack/v1/access_pb.ts';
-	import { attestedMark, bindingEdit, keep, pinWords, savedBinding, sharedCredentialMark, type BindingEdit, type BindingFilter } from '#lib/accessBindings.ts';
+	import { attestedMark, bindingEdit, keep, pinSince, pinWords, savedBinding, sharedCredentialMark, type BindingEdit, type BindingFilter } from '#lib/accessBindings.ts';
 	import { conflictWords, grantsMe, isConflict } from '#lib/accessSelf.ts';
 	import { can, canAnywhere } from '#lib/permissions.ts';
 	import type { PageProps } from './$types';
@@ -236,6 +236,7 @@
 				<tbody>
 					{#each rows as b ((b.fromConfiguration ? 'c:' : 's:') + b.name)}
 						{@const pin = pinWords(b)}
+						{@const pinned = pinSince(b)}
 						{@const shared = sharedCredentialMark(b)}
 						{@const attested = attestedMark(b)}
 						<tr data-testid="binding-{b.name}">
@@ -244,6 +245,7 @@
 							<td data-label="Scope">
 								<span class="font-mono">{b.scope}</span>
 								{#if pin}<span class="ml-2 {pin.stale ? 'stamp stamp-sm pill-outline' : 'tag'}" data-tip={pin.tip}>{pin.word}</span>{/if}
+								{#if pinned}<span class="mt-1 block text-sm text-ink-3" data-testid="binding-pinned-{b.name}">{pin?.stale ? 'Was pinned to' : 'Pinned to'} <span class="font-mono">{pinned.id}</span>{#if pinned.since} since {pinned.since}{/if}</span>{/if}
 							</td>
 							<td data-label="Subjects"><ul class="font-mono text-sm break-all">{#each b.subjects as s (s)}<li>{s}</li>{/each}</ul>
 								{#if shared}<span class="tag mt-1.5" data-testid="binding-shared-{b.name}">{shared.word}</span><span class="mt-1 block text-sm text-ink-3">{shared.why}</span>{/if}
