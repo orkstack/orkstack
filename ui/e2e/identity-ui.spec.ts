@@ -42,7 +42,10 @@ import { selectTask } from './uiHelpers';
 // and a record the store could not read need a run that was not told of an
 // answer on record, or a store that does not answer for one record, which
 // this stack cannot make on demand; their words are held by the unit tests
-// (test/awaitRecord.test.ts) and are not driven here.
+// (test/awaitRecord.test.ts) and are not driven here. Nor is a task refused for
+// a result not on record (REQUIRED_RESULT_NOT_RECORDED), which needs a party
+// that dispatches a task ahead of its approval; the engine's Go tests prove
+// the field its line reads (TaskRun.unrecorded_upstream).
 //
 // Process hygiene: this spec signals only the processes it started.
 

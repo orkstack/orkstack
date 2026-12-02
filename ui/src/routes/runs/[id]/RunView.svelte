@@ -1789,6 +1789,10 @@
 	// The tasks whose results the engine must hold before a task may start, in
 	// a run whose results it records (TaskRun.follows): GetRun's alone.
 	const followsOf = $derived(new Map((data.run?.taskRuns ?? []).map((t) => [t.taskId, t.follows])));
+	// The task the engine named as having no result on record, on a task it
+	// refused for that (REQUIRED_RESULT_NOT_RECORDED): this run's, or the
+	// parent run's when a composed child's start follows its parent's task.
+	const unrecordedOf = $derived(new Map((data.run?.taskRuns ?? []).filter((t) => t.unrecordedUpstream).map((t) => [t.taskId, t.unrecordedUpstream])));
 	const activeItem = $derived.by((): number | undefined => {
 		const task = activeView;
 		if (!task || !isFanOut(task.id)) return undefined;
@@ -3442,6 +3446,8 @@
 					{:else if !fanned}
 						{#if activeView.cache || def?.cache}<div class="insp-row"><CacheBadge cache={activeView.cache} declared={def?.cache !== undefined} succeeded={activeView.status === Status.SUCCEEDED && activeView.factsRead === true} namespace={data.namespace} testid="task-{activeView.id}-cache" /></div>{/if}
 						{@const follows = followsOf.get(activeView.id) ?? []}
+						{@const unrecorded = unrecordedOf.get(activeView.id)}
+						{#if unrecorded}<p class="insp-row text-fail" data-testid="task-{activeView.id}-unrecorded-upstream">Refused: the engine has no result on record for {#if findTask(unrecorded)}<button type="button" class="link font-mono" onclick={() => selectTask(unrecorded)}>{unrecorded}</button>{:else}the parent run’s task <span class="font-mono">{unrecorded}</span>{/if}, which it follows.</p>{/if}
 						{#if follows.length}<p class="insp-row text-ink-2" data-testid="task-{activeView.id}-follows">Starts once the engine has on record the results of {#each follows as f, i (f)}{i ? ', ' : ''}<button type="button" class="link font-mono" onclick={() => selectTask(f)}>{f}</button>{/each}.</p>{/if}
 						{#if def && (def.identities.length || def.credentials.length)}<div class="insp-row">{#key activeView.id}<TaskIdentityPanel runId={run.id} namespace={data.namespace} taskId={activeView.id} {def} live={liveNow} attempts={facts} nowMs={liveNowMs} />{/key}</div>{/if}
 						{@render selectedLog()}
