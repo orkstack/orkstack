@@ -88,3 +88,37 @@ func TestIntegration_ConcurrencyReplaceSupersedesTheQueuedRun(t *testing.T) {
 	s.mustEnd(c)
 	s.waitGate(gate, "the gate empty", isEmpty)
 }
+
+// TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn: a
+// cancel_oldest holder that has continued as new (a low continuation
+// budget) still listens for its supersede in its later generation, and
+// ends superseded there.
+func TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	s := newConcRun(t, ctx, "conc-coldcan", nil)
+	key := s.key("coldcan")
+	gate := s.gate(key)
+	a, b := s.id("cca"), s.id("ccb")
+	budget := engine.DefaultContinuationBudget(60, 1<<20, 3*time.Minute)
+	planA := concurrencyRunPlan(s.canStack, key, 120, time.Minute, &budget, nil)
+	planA.Concurrency.Slots[0].Strategy = engine.ConcurrencyStrategyCancelOldest
+
+	s.start(a, concurrencyDocument("conc-coldcan", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"), planA)
+	first, err := s.client.DescribeWorkflowExecution(ctx, a, "")
+	must.OKf(t, err, "describe %s", a)
+	firstRun := first.GetWorkflowExecutionInfo().GetExecution().GetRunId()
+	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
+	now, err := s.client.DescribeWorkflowExecution(ctx, a, "")
+	must.OKf(t, err, "describe %s", a)
+	if now.GetWorkflowExecutionInfo().GetExecution().GetRunId() == firstRun {
+		t.Fatalf("run %s holds in its first generation; the test needs it to have carried on", a)
+	}
+
+	s.start(b, concurrencyDocument("conc-coldcan", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
+	s.requireSuperseded(a, b, "superseded by run "+b+" under key "+key)
+	s.waitFor(b+" holding", func() bool { return s.holds.holding(b) })
+	s.holds.let(b)
+	s.mustEnd(b)
+	s.waitGate(gate, "the gate empty", isEmpty)
+}
