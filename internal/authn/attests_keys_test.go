@@ -120,6 +120,24 @@ func TestKeyCache_FetchedSetWithNoUsableKey(t *testing.T) {
 	}
 }
 
+// A key-set fetch accepts the JWK set media type (RFC 7517 §8.5): a
+// Kubernetes API server's /openid/v1/jwks produces application/jwk-set+json
+// alone and refuses a request that accepts only application/json.
+func TestKeyCache_AcceptsTheJWKSetMediaType(t *testing.T) {
+	a := newSigner(t).Public()
+	f := newFakeIssuer(t, a)
+	k := cacheFor(t, f, newClock(), time.Hour)
+	if _, ok, err := k.Key(context.Background(), kidOf(a)); !ok || err != nil {
+		t.Fatalf("lookup: %v %v", ok, err)
+	}
+	f.mu.Lock()
+	accept := f.keysAccept
+	f.mu.Unlock()
+	if !strings.Contains(accept, "application/jwk-set+json") || !strings.Contains(accept, "application/json") {
+		t.Fatalf("Accept %q; want application/jwk-set+json and application/json", accept)
+	}
+}
+
 // An attesting issuer's fetched set is fresh for at most 15 min whatever its
 // Cache-Control says, so a retired attestor key verifies for at most that plus
 // max_stale (§3.4); another issuer's keeps the hour.

@@ -204,6 +204,7 @@ type fakeIssuer struct {
 	arrived     chan struct{}
 	discoveries atomic.Int32
 	fetches     atomic.Int32
+	keysAccept  string // the Accept header of the last key-set fetch, under mu
 }
 
 func newFakeIssuer(t *testing.T, keys ...jwt.PublicKey) *fakeIssuer {
@@ -234,6 +235,7 @@ func newFakeIssuer(t *testing.T, keys ...jwt.PublicKey) *fakeIssuer {
 			_ = json.MarshalWrite(w, map[string]string{"issuer": iss, "jwks_uri": uri})
 		case "/keys":
 			f.fetches.Add(1)
+			f.keysAccept = r.Header.Get("Accept")
 			if f.cacheControl != "" {
 				w.Header().Set("Cache-Control", f.cacheControl)
 			}

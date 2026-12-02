@@ -488,7 +488,10 @@ func (k *KeyCache) get(ctx context.Context, rawURL string, limit int64) ([]byte,
 	if err != nil {
 		return nil, nil, err
 	}
-	req.Header.Set("Accept", "application/json")
+	// A key set's own media type first (RFC 7517 §8.5): a Kubernetes API
+	// server's /openid/v1/jwks produces it alone, and refuses (406) a request
+	// that accepts only application/json.
+	req.Header.Set("Accept", "application/jwk-set+json, application/json")
 	resp, err := k.client.Do(req)
 	if err != nil {
 		return nil, nil, err
