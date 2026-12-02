@@ -414,6 +414,8 @@ func TestCompile_Refuses(t *testing.T) {
 			Subjects: []string{"cert:x"}, ScopeId: "x"}),
 		"a stored binding from configuration": doc(nil, &orkstackv1.Binding{Name: "b", Role: authz.RoleViewer, Scope: "deployment",
 			Subjects: []string{"cert:x"}, FromConfiguration: true}),
+		"a stored binding that says attested": doc(nil, &orkstackv1.Binding{Name: "b", Role: authz.RoleOrker, Scope: "pool:gpu",
+			Subjects: []string{"cert:x"}, Attested: "kubernetes"}),
 		"the break-glass account": {SchemaVersion: 1, ServiceAccounts: []*orkstackv1.ServiceAccount{{Name: authz.BreakGlassAccount}}},
 		"a key that does not parse": {SchemaVersion: 1, ServiceAccounts: []*orkstackv1.ServiceAccount{{Name: "bot",
 			Keys: []*orkstackv1.ServiceAccountKey{{PublicKeyPem: "nope"}}}}},

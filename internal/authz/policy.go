@@ -430,6 +430,10 @@ type Binding struct {
 	Rule string
 	// FromConfiguration is true for a binding configuration makes.
 	FromConfiguration bool
+	// Attested is the attestor an auth.orkers entry requires of its
+	// subject's credential (attested:), empty for every other binding; shown
+	// on the Access page, never stored.
+	Attested string
 }
 
 // ConfigAdminsRule is the rule a decision admitted by auth.admins records.
@@ -585,7 +589,7 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 		seenOrker[o] = true
 		name := fmt.Sprintf("%s/%d", ConfigOrkersRule, i)
 		out = append(out, Binding{Name: name, Role: RoleOrker, Scope: Scope{Kind: ScopePool, Pool: o.Pool},
-			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true})
+			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true, Attested: o.Attested})
 	}
 	if len(c.Admins) == 0 {
 		return out, nil
@@ -712,6 +716,9 @@ func compileBinding(b *orkstackv1.Binding, p *Policy) (Binding, error) {
 	}
 	if b.GetFromConfiguration() {
 		return Binding{}, fmt.Errorf("binding %q: a stored binding is never from configuration", b.GetName())
+	}
+	if b.GetAttested() != "" {
+		return Binding{}, fmt.Errorf("binding %q: attested is output only: an attested binding is an auth.orkers entry's", b.GetName())
 	}
 	if b.GetPin() != orkstackv1.BindingPin_BINDING_PIN_UNSPECIFIED || b.GetPinnedAt() != nil {
 		return Binding{}, fmt.Errorf("binding %q: pin and pinned_at are output only, never stored", b.GetName())
