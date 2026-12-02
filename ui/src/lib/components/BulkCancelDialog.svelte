@@ -212,7 +212,7 @@
 
 			<div class="flex flex-wrap justify-end gap-2 pt-1">
 				{#if done}
-					<button type="button" class="btn" data-testid="bulk-cancel-close" onclick={onclose}>Close</button>
+					<button type="button" class="btn" data-testid="bulk-cancel-finish" onclick={onclose}>Close</button>
 				{:else}
 					<button
 						type="button"

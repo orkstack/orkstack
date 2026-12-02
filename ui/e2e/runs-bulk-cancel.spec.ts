@@ -214,7 +214,7 @@ test('the open runs a filter matches are cancelled from the runs list', async ({
 	await page.setViewportSize({ width: 390, height: 844 });
 	await shot(page, 'b3-done-phone.png');
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-	await page.getByTestId('bulk-cancel-close').click();
+	await page.getByTestId('bulk-cancel-finish').click();
 	await expect(dialog).toHaveCount(0);
 	for (const run of runs) {
 		await expect.poll(async () => (await read(run)).run.status, { timeout: 120_000 }).toBe('STATUS_CANCELED');
