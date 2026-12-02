@@ -168,6 +168,13 @@ func TestIntegration_ABindingRemovedOnOneReplica(t *testing.T) {
 	if since := time.Since(away); since < staleLimit-refresh {
 		t.Fatalf("replica b refused the keeper %s after the store went away, inside its stale limit of %s", since, staleLimit)
 	}
+	// A namespace's run is never served while its ids cannot be read: its
+	// read is refused, explicitly, for every caller.
+	for name, token := range map[string]string{"the keeper": keeper, "the admin": s.token} {
+		if out, errOut, code := on(b, token, "-n", "default", "run", "get", id); code == 0 || !strings.Contains(errOut, "unavailable") {
+			t.Fatalf("with the store away, %s's run get answered (exit %d):\n%s%s", name, code, out, errOut)
+		}
+	}
 	// The fallback: the admin configuration names is still served.
 	if _, errOut, code := on(b, s.token, "orker", "list"); code != 0 {
 		t.Fatalf("with the document unreadable, the admin auth.admins names was refused: %s", errOut)

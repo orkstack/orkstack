@@ -184,7 +184,6 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		return first
 	}
 
-	var finished string
 	t.Run("the claim's answer", func(t *testing.T) {
 		s.t = t
 		const key = "lost-claim-answer"
@@ -199,7 +198,6 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		if ids := runsOf(); !slices.Equal(ids, []string{want}) {
 			t.Fatalf("runs %v; want exactly %s", ids, want)
 		}
-		finished = want
 	})
 
 	t.Run("the start's answer", func(t *testing.T) {
@@ -240,9 +238,11 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	// moves it to an id of its own, which does.
 	t.Run("an admitted id started by something else first", func(t *testing.T) {
 		s.t = t
-		if finished == "" {
-			t.Skip("needs the first subtest's run")
-		}
+		// A start to make the admitted id's from: a run of this subtest's
+		// own, so it depends on no other subtest.
+		finished := parseRunID(t, s.cli("-n", "default", "run", "submit", "deploy"))
+		s.try("-n", "default", "run", "watch", finished)
+		s.succeeded(s.get("default", finished))
 		const key = "admitted-then-forged"
 		lose(t, key, claimOf(key))
 		admitted := claimed(t, key)
