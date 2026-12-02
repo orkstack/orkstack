@@ -268,7 +268,13 @@ func (s *session) issuePKI(ctx context.Context, d detail, in map[string]string) 
 			return provider.Bundle{}, failed(provider.Unavailable, opIssue, "closed", nil)
 		}
 	}
-	return provider.Bundle{Files: files, Plain: plain, Secrets: [][]byte{[]byte(key)},
+	// Vault's own spelling of the key is in secret.json, and may differ from
+	// the one written again: both are certainly secret.
+	secrets := [][]byte{[]byte(key)}
+	if original := strings.TrimSpace(data.PrivateKey); original != strings.TrimSpace(key) {
+		secrets = append(secrets, []byte(original))
+	}
+	return provider.Bundle{Files: files, Plain: plain, Secrets: secrets,
 		Lifetime: min(life, provider.MaxLifetime), Handle: pkiHandle{}}, nil
 }
 
@@ -362,7 +368,8 @@ func (s *session) revokeIssued(ctx context.Context, c issued) error {
 			}
 		}
 		_, err = s.as(ctx, opClose, http.MethodPost, c.mount+"/revoke", revokeRequest{SerialNumber: c.serial})
-		if err == nil || ctx.Err() != nil || provider.ClassOf(err) != provider.Unavailable {
+		// A closed session has no login left to try again with.
+		if err == nil || ctx.Err() != nil || provider.ClassOf(err) != provider.Unavailable || is(err, "closed") {
 			return err
 		}
 	}

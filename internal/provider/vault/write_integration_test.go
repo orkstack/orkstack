@@ -85,7 +85,7 @@ func TestIntegration_VaultIssuesACertificate(t *testing.T) {
 	if _, err := cert.Verify(x509.VerifyOptions{Roots: roots, DNSName: "payments.internal"}); err != nil {
 		t.Fatalf("the certificate does not verify: %v", err)
 	}
-	if !keyOf(string(b.Files["private_key.pem"]), cert) || !b.Plain["certificate.pem"] || b.Plain["private_key.pem"] {
+	if _, ok := keyOf(string(b.Files["private_key.pem"]), cert); !ok || !b.Plain["certificate.pem"] || b.Plain["private_key.pem"] {
 		t.Fatal("the key is not the certificate's, or is plain")
 	}
 	if b.Lifetime < 29*time.Minute || b.Lifetime > 31*time.Minute {
