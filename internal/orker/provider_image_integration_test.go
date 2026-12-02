@@ -551,6 +551,7 @@ type heldProviderSpec struct {
 }
 
 // runHeldProvider is the child: it declares the fixture in its hanging mode,
+// its operation bound at the most the bind admits (four call timeouts: 2m),
 // logs in (a state volume and its holder) and asks a secret it never
 // answers (an answer volume, its holder and the operation's container),
 // and waits there to be killed.
@@ -567,7 +568,7 @@ func runHeldProvider(path string) int {
 	if err := json.Unmarshal(body, &spec); err != nil {
 		return fail("decode the spec", err)
 	}
-	doc := "providers:\n  fixture:\n    type: image\n    uses: " + spec.Uses + "\n    audience: fixture\n    network: none\n    timeout: 5m\n" +
+	doc := "providers:\n  fixture:\n    type: image\n    uses: " + spec.Uses + "\n    audience: fixture\n    network: none\n    timeout: 2m\n" +
 		"    with:\n      secrets:\n        app:\n          db: pw\n      mode: hang\n"
 	set, err := provider.ParseWith([]byte(doc), map[string]provider.Type{"image": image.Type{}})
 	if err != nil {
