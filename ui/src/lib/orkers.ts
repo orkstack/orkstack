@@ -1,5 +1,10 @@
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { instantWords } from './issuer';
 import {
+	IdentityStorage,
+	ResultsScope,
+	StoreScope,
 	MetadataProbeOutcome,
 	ProfileCordonReason,
 	ProfileCordon_Cause,
@@ -282,3 +287,51 @@ export function orkerGpu(orker: Orker): string | null {
 
 /** The most unit cells the bar draws: a gpu profile declares at most 64. */
 export const MAX_UNIT_CELLS = 64;
+
+export interface OrkerIdentity {
+	/** Whether it serves task identity now, and why not. */
+	serves: { word: string; mark: string; detail: string };
+	/** Where its identity tokens are kept; empty when it does not say. */
+	storage: string;
+	/** Its verdict on its own storage credential. */
+	store: { word: string; mark: string; detail: string };
+	/** How far its credential reaches among results; empty when it does not say. */
+	results: string;
+	/** The providers it declares, as `name (type …)`. */
+	providers: string[];
+}
+
+/**
+ * orkerIdentity reads what an Orker reported of task identity, as its
+ * DescribeOrker answer said (`orkctl orker list --json`). An Orker that could
+ * not be asked says nothing, never "no identity". Every word is the Orker's
+ * report: nothing here decides whether a task may hold an identity.
+ */
+export function orkerIdentity(orker: Orker): OrkerIdentity | null {
+	if (orker.unavailableReason) return null;
+	const serves = orker.identitySupported
+		? { word: 'Serves identity', mark: 'mark-square', detail: '' }
+		: { word: 'No identity', mark: 'mark-tri', detail: orker.identityUnsupportedReason };
+	const storage = orker.identityStorage === IdentityStorage.MEMORY ? 'tokens in memory' : orker.identityStorage === IdentityStorage.DISK ? 'tokens on disk' : '';
+	let store: OrkerIdentity['store'];
+	switch (orker.storeScope) {
+		case StoreScope.SCOPED:
+			store = { word: 'Store scoped', mark: 'mark-square', detail: orker.storeScopeConfirmedAt ? `confirmed scoped ${instantWords(timestampDate(orker.storeScopeConfirmedAt))}` : '' };
+			break;
+		case StoreScope.UNSCOPED:
+			store = { word: 'Store unscoped', mark: 'mark-tri', detail: orker.storeScopeDetail };
+			break;
+		case StoreScope.UNKNOWN:
+			store = { word: 'Store scope unclear', mark: 'mark-hollow', detail: orker.storeScopeDetail };
+			break;
+		default:
+			store = { word: 'Store not checked', mark: 'mark-dotted', detail: '' };
+	}
+	const results = orker.resultsScope === ResultsScope.EVERY_NAMESPACE ? 'results of every namespace' : orker.resultsScope === ResultsScope.BY_NAMESPACE ? 'results of named namespaces' : '';
+	const providers = orker.providers.map((p) => {
+		const image = p.imageDigest ? ` ${p.imageDigest}` : '';
+		const contracts = p.contracts.length ? `, contracts ${p.contracts.join(', ')}` : '';
+		return `${p.name} (${p.type}${image}${contracts})`;
+	});
+	return { serves, storage, store, results, providers };
+}

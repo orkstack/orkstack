@@ -223,3 +223,38 @@ test('the credential column reads what the Orker reported of its credential, as 
 		expect(of(attestor, reason)).toEqual({ word: 'Unknown', attested: false, tip: 'From before Orker attestation, or it could not be asked' });
 	}
 });
+
+test('orkerIdentity says whether an Orker serves task identity, how far its store credential reaches, and what it declares', async () => {
+	const { orkerIdentity } = await import('../src/lib/orkers');
+	const { IdentityStorage, ProviderInfoSchema, ResultsScope, StoreScope } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	const serving = orkerIdentity(
+		create(OrkerSchema, {
+			orkerId: 'o',
+			identitySupported: true,
+			identityStorage: IdentityStorage.MEMORY,
+			storeScope: StoreScope.SCOPED,
+			storeScopeConfirmedAt: timestampFromDate(new Date('2026-12-02T10:00:00Z')),
+			resultsScope: ResultsScope.BY_NAMESPACE,
+			providers: [create(ProviderInfoSchema, { name: 'aws', type: 'aws' }), create(ProviderInfoSchema, { name: 'kv', type: 'image', imageDigest: 'sha256:ab', contracts: [1, 2] })]
+		})
+	);
+	expect(serving).toEqual({
+		serves: { word: 'Serves identity', mark: 'mark-square', detail: '' },
+		storage: 'tokens in memory',
+		store: { word: 'Store scoped', mark: 'mark-square', detail: 'confirmed scoped 2026-12-02 10:00 UTC' },
+		results: 'results of named namespaces',
+		providers: ['aws (aws)', 'kv (image sha256:ab, contracts 1, 2)']
+	});
+	const refused = orkerIdentity(create(OrkerSchema, { orkerId: 'o', identityUnsupportedReason: 'not confirmed scoped', storeScope: StoreScope.UNSCOPED, storeScopeDetail: 'reached: put metadata/identity/', identityStorage: IdentityStorage.DISK, resultsScope: ResultsScope.EVERY_NAMESPACE }));
+	expect(refused?.serves).toEqual({ word: 'No identity', mark: 'mark-tri', detail: 'not confirmed scoped' });
+	expect(refused?.store).toEqual({ word: 'Store unscoped', mark: 'mark-tri', detail: 'reached: put metadata/identity/' });
+	expect(refused?.storage).toBe('tokens on disk');
+	expect(refused?.results).toBe('results of every namespace');
+	const old = orkerIdentity(create(OrkerSchema, { orkerId: 'o' }));
+	expect(old?.store).toEqual({ word: 'Store not checked', mark: 'mark-dotted', detail: '' });
+	expect(old?.storage).toBe('');
+	expect(old?.results).toBe('');
+	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', storeScope: StoreScope.UNKNOWN, storeScopeDetail: 'AccessDenied?' }))?.store.word).toBe('Store scope unclear');
+	// An Orker that could not be asked says nothing about identity.
+	expect(orkerIdentity(create(OrkerSchema, { orkerId: 'o', unavailableReason: 'deadline' }))).toBeNull();
+});

@@ -368,3 +368,12 @@ test('a trigger says who bound it, from its binding record and as verified', asy
 	await expect(bound.locator('[data-principal-mark]')).toHaveText(/^verified/);
 	await shot(page, 'trigger-bound-by.png');
 });
+
+test('Admin → Pools says, for each Orker, whether it serves identity and how far its store credential reaches', async ({ page }) => {
+	await signIn(page, '/admin/pools', 'admin@example.test');
+	// The dev object store does not scope an Orker's credential: the Orker
+	// reports it unscoped (its log says so at boot), and the row says so.
+	await expect(page.getByTestId(`orker-identity-store-${ORKER_ID}`)).toHaveText('Store unscoped', { timeout: 60_000 });
+	await expect(page.getByTestId(`orker-identity-serves-${ORKER_ID}`)).toBeVisible();
+	await shot(page, 'pools-identity.png');
+});

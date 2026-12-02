@@ -38,7 +38,8 @@
 		profileUnits,
 		profileUnitsText,
 		STORE_OUTAGE_LABEL,
-		stoppingNote
+		stoppingNote,
+		orkerIdentity
 	} from '#lib/orkers.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
 	import CliPopover from './CliPopover.svelte';
@@ -204,6 +205,7 @@
 						<th scope="col">Status</th>
 						<th scope="col">Credential</th>
 						<th scope="col">Profiles</th>
+						<th scope="col">Identity</th>
 						<th scope="col">cpu reserved</th>
 						<th scope="col">memory reserved</th>
 						{#if gpuColumn}<th scope="col">gpu reserved</th>{/if}
@@ -265,7 +267,7 @@
 								<span class:text-ink-3={!credential.attested} data-tip={credential.tip} tabindex="0">{credential.word}<span class="sr">: {credential.tip}</span></span>
 							</td>
 							{#if rowState === 'unreachable'}
-								<td role="cell" colspan={gpuColumn ? 6 : 5} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">
+								<td role="cell" colspan={gpuColumn ? 7 : 6} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">
 									Could not be asked: {orker.unavailableReason}. Its load is <strong>unknown</strong>, not zero.
 								</td>
 							{:else}
@@ -296,6 +298,19 @@
 												</li>
 											{/each}
 										</ul>
+									{/if}
+								</td>
+								{@const ident = orkerIdentity(orker)}
+								<td role="cell" data-label="Identity" data-testid="orker-identity-{orker.orkerId}">
+									{#if ident}
+										<span class="flex flex-wrap gap-1">
+											<span class="stamp stamp-sm {ident.serves.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : 'bg-succeeded-bg text-succeeded-fg'} {ident.serves.mark}" data-testid="orker-identity-serves-{orker.orkerId}">{ident.serves.word}</span>
+											<span class="stamp stamp-sm {ident.store.mark === 'mark-tri' ? 'bg-fail-tint text-fail' : ident.store.mark === 'mark-square' ? 'bg-succeeded-bg text-succeeded-fg' : 'pill-outline bg-pending-bg text-pending-fg'} {ident.store.mark}" data-testid="orker-identity-store-{orker.orkerId}">{ident.store.word}</span>
+										</span>
+										{#if ident.serves.detail}<small class="ork-sub ork-note">{ident.serves.detail}</small>{/if}
+										{#if ident.store.detail}<small class="ork-sub">{ident.store.detail}</small>{/if}
+										{#if ident.storage || ident.results}<small class="ork-sub">{[ident.storage, ident.results].filter(Boolean).join(' · ')}</small>{/if}
+										{#if ident.providers.length}<small class="ork-sub" data-testid="orker-providers-{orker.orkerId}">Providers: <span class="font-mono break-all">{ident.providers.join('; ')}</span></small>{/if}
 									{/if}
 								</td>
 								<td role="cell" data-label="cpu reserved" class="num">{(orker.capacity?.cpu ?? 0) > 0 ? `${orker.reserved?.cpu ?? 0} of ${orker.capacity?.cpu}` : '—'}</td>
