@@ -322,7 +322,7 @@ func TestIntegration_KubernetesAttestation(t *testing.T) {
 			t.Fatal(err)
 		}
 		proxy := faultproxy.New(t, upstream.Host)
-		// A token that outlives the window below (11 min), so its refusal past
+		// A token that outlives the window below (21 min), so its refusal past
 		// max_stale is the keys', never its expiry.
 		long := bound
 		long.ExpirationSeconds = 3600
@@ -381,9 +381,9 @@ func TestIntegration_KubernetesAttestation(t *testing.T) {
 			t.Fatalf("with the keys reachable: %v (cause: %v)", err, errors.Unwrap(err))
 		}
 		proxy.Cut()
-		// Past the set's age (5 min with no Cache-Control) and within
-		// max_stale (5 min): the last set serves.
-		clock.at = clock.at.Add(authn.MinKeySetAge + time.Minute)
+		// Past the set's age (the API server's max-age, held to an attesting
+		// issuer's 15 min) and within max_stale (5 min): the last set serves.
+		clock.at = clock.at.Add(authn.MaxAttestingKeySetAge + time.Minute)
 		if _, err := requestWith(ctx, a, tok); err != nil {
 			t.Fatalf("within max_stale, the keys unreachable: %v", err)
 		}
