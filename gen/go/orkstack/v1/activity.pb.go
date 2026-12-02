@@ -4414,9 +4414,14 @@ type ActivityFailureDetail struct {
 	// store_error is the object store's own error, for an attempt whose claim
 	// the store refused (ATTEMPT_STORE_UNAVAILABLE, never started); empty
 	// otherwise. Masked like every message the Orker reports.
-	StoreError    string `protobuf:"bytes,14,opt,name=store_error,json=storeError,proto3" json:"store_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StoreError string `protobuf:"bytes,14,opt,name=store_error,json=storeError,proto3" json:"store_error,omitempty"`
+	// unrecorded_upstream is, for a REQUIRED_RESULT_NOT_RECORDED refusal, the
+	// task the engine named as having no result on record: a task id, checked
+	// by the Orker against the task-id rule before it is copied here and by
+	// the engine again before it reaches the run. Empty for any other failure.
+	UnrecordedUpstream string `protobuf:"bytes,15,opt,name=unrecorded_upstream,json=unrecordedUpstream,proto3" json:"unrecorded_upstream,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ActivityFailureDetail) Reset() {
@@ -4543,6 +4548,13 @@ func (x *ActivityFailureDetail) GetOrdinal() int32 {
 func (x *ActivityFailureDetail) GetStoreError() string {
 	if x != nil {
 		return x.StoreError
+	}
+	return ""
+}
+
+func (x *ActivityFailureDetail) GetUnrecordedUpstream() string {
+	if x != nil {
+		return x.UnrecordedUpstream
 	}
 	return ""
 }
@@ -8270,7 +8282,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\brecorded\x18\x10 \x01(\v2\x1c.orkstack.v1.CommitRecordingR\brecorded\x125\n" +
 	"\afollows\x18\x11 \x03(\v2\x1b.orkstack.v1.RecordedSourceR\afollows\x12#\n" +
 	"\rinput_binding\x18\x12 \x01(\fR\finputBinding\x126\n" +
-	"\tartifacts\x18\x13 \x03(\v2\x18.orkstack.v1.ArtifactRefR\tartifacts\"\xd3\x04\n" +
+	"\tartifacts\x18\x13 \x03(\v2\x18.orkstack.v1.ArtifactRefR\tartifacts\"\x84\x05\n" +
 	"\x15ActivityFailureDetail\x12\x1f\n" +
 	"\vreason_code\x18\x01 \x01(\tR\n" +
 	"reasonCode\x128\n" +
@@ -8290,7 +8302,8 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\astarted\x18\f \x01(\bR\astarted\x12\x1d\n" +
 	"\aordinal\x18\r \x01(\x05H\x00R\aordinal\x88\x01\x01\x12\x1f\n" +
 	"\vstore_error\x18\x0e \x01(\tR\n" +
-	"storeErrorB\n" +
+	"storeError\x12/\n" +
+	"\x13unrecorded_upstream\x18\x0f \x01(\tR\x12unrecordedUpstreamB\n" +
 	"\n" +
 	"\b_ordinal\"\xac\x13\n" +
 	"\x13DescribeOrkerResult\x12\x19\n" +

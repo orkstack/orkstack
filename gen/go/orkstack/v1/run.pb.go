@@ -1806,9 +1806,13 @@ type TaskRun struct {
 	// empty for any other read and any other run,
 	// for a task that follows only what the run's start follows, and when the
 	// caller may not read the definition the run pinned or it cannot be read.
-	Follows       []string `protobuf:"bytes,39,rep,name=follows,proto3" json:"follows,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Follows []string `protobuf:"bytes,39,rep,name=follows,proto3" json:"follows,omitempty"`
+	// unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED,
+	// the task of this run the refusal named as having no result on record;
+	// empty for any other failure, and for a refusal that named none.
+	UnrecordedUpstream string `protobuf:"bytes,40,opt,name=unrecorded_upstream,json=unrecordedUpstream,proto3" json:"unrecorded_upstream,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *TaskRun) Reset() {
@@ -2098,6 +2102,13 @@ func (x *TaskRun) GetFollows() []string {
 		return x.Follows
 	}
 	return nil
+}
+
+func (x *TaskRun) GetUnrecordedUpstream() string {
+	if x != nil {
+		return x.UnrecordedUpstream
+	}
+	return ""
 }
 
 // TimingQuantity is one derived duration in one of three states, never
@@ -6633,7 +6644,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12+\n" +
 	"\x11orkflow_namespace\x18\x05 \x01(\tR\x10orkflowNamespace\x12C\n" +
 	"\x0finput_artifacts\x18\x06 \x03(\v2\x1a.orkstack.v1.NamedArtifactR\x0einputArtifacts\x12/\n" +
-	"\x13concurrency_limited\x18\a \x01(\bR\x12concurrencyLimited\"\x8d\r\n" +
+	"\x13concurrency_limited\x18\a \x01(\bR\x12concurrencyLimited\"\xbe\r\n" +
 	"\aTaskRun\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12+\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x13.orkstack.v1.StatusR\x06status\x12\x18\n" +
@@ -6676,7 +6687,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\freading_back\x18$ \x01(\bR\vreadingBack\x12.\n" +
 	"\x06record\x18% \x01(\v2\x16.orkstack.v1.RecordRefR\x06record\x12#\n" +
 	"\rdispatch_held\x18& \x01(\bR\fdispatchHeld\x12\x18\n" +
-	"\afollows\x18' \x03(\tR\afollowsB\a\n" +
+	"\afollows\x18' \x03(\tR\afollows\x12/\n" +
+	"\x13unrecorded_upstream\x18( \x01(\tR\x12unrecordedUpstreamB\a\n" +
 	"\x05_itemJ\x04\b\x02\x10\x03R\x06plugin\"z\n" +
 	"\x0eTimingQuantity\x125\n" +
 	"\bduration\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\bduration\x121\n" +

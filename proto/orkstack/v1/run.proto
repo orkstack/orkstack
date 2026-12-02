@@ -294,6 +294,11 @@ message TaskRun {
   // for a task that follows only what the run's start follows, and when the
   // caller may not read the definition the run pinned or it cannot be read.
   repeated string follows = 39;
+
+  // unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED,
+  // the task of this run the refusal named as having no result on record;
+  // empty for any other failure, and for a refusal that named none.
+  string unrecorded_upstream = 40;
 }
 
 // TimingReason is why one timing quantity cannot be known. Each names a cause

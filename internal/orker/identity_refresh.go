@@ -140,7 +140,7 @@ func (r *identityRefresher) Setup(ctx context.Context) *Failure {
 		if err != nil {
 			ans := r.answerTo(err)
 			if ans.Then != mintAskAgain {
-				return Fail(ans.Reason, "%s", ans.Message)
+				return ans.fail()
 			}
 			again = ans
 		} else {
@@ -254,10 +254,10 @@ func (r *identityRefresher) refreshStep(ctx context.Context) (time.Duration, *Fa
 		ans := r.answerTo(err)
 		switch ans.Then {
 		case mintEnd:
-			return 0, Fail(ans.Reason, "%s", ans.Message)
+			return 0, ans.fail()
 		case mintStop:
 			if r.anyRequired() {
-				return 0, Fail(ans.Reason, "%s", ans.Message)
+				return 0, ans.fail()
 			}
 			r.done = true
 			outcome = IdentityRefreshStopped

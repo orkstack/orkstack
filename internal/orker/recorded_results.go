@@ -78,9 +78,9 @@ const (
 	commitEnd
 )
 
-// commitAnswer is one row of the Orker's table of the engine's answers to
+// commitRow is one row of the Orker's table of the engine's answers to
 // CommitResult.
-type commitAnswer struct {
+type commitRow struct {
 	Reason  string
 	Then    commitThen
 	Refused bool // the engine refused this Orker itself: logged at error
@@ -94,50 +94,74 @@ type commitAnswer struct {
 // away while the container ran, so it is asked again inside the wait.
 // orkerBuild tells a task the engine admitted differently from one two
 // builds disagree about.
-func mapCommitAnswer(err error, preflight bool, orkerBuild string) commitAnswer {
+func commitRowOf(err error, preflight bool, orkerBuild string) commitRow {
 	var cerr *connect.Error
 	if !errors.As(err, &cerr) {
-		return commitAnswer{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine could not be asked: " + err.Error()}
+		return commitRow{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine could not be asked: " + err.Error()}
 	}
 	msg := cerr.Message()
-	refused := func(why string) commitAnswer {
+	refused := func(why string) commitRow {
 		then := commitAskAgain
 		if preflight {
 			then = commitEnd
 		}
-		return commitAnswer{ReasonCommitEngineRefused, then, true, why + msg}
+		return commitRow{ReasonCommitEngineRefused, then, true, why + msg}
 	}
 	switch cerr.Code() {
 	case connect.CodeUnauthenticated, connect.CodePermissionDenied:
 		return refused("the engine refused this Orker (" + cerr.Code().String() + "): ")
 	case connect.CodeInvalidArgument:
-		return commitAnswer{ReasonCommitEngineRefused, commitEnd, true, "the engine could not read this Orker's request: " + msg}
+		return commitRow{ReasonCommitEngineRefused, commitEnd, true, "the engine could not read this Orker's request: " + msg}
 	case connect.CodeFailedPrecondition:
 	default:
 		// unimplemented is what an engine of the release before answers,
 		// and another replica may not: asked again, as an outage is.
-		return commitAnswer{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine could not answer (" + cerr.Code().String() + "): " + msg}
+		return commitRow{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine could not answer (" + cerr.Code().String() + "): " + msg}
 	}
 	reason, _, _ := strings.Cut(msg, ":")
 	switch reason {
 	case identity.ReasonEngineRefused:
 		return refused("")
 	case identity.ReasonAttemptNotHeld:
-		return commitAnswer{reason, commitAskAgain, false, msg}
+		return commitRow{reason, commitAskAgain, false, msg}
 	case identity.ReasonNotAdmitted, ReasonRequiredResultNotRecorded:
-		return commitAnswer{reason, commitOnceMore, false, msg}
+		return commitRow{reason, commitOnceMore, false, msg}
 	case identity.ReasonTaskNotAsAdmitted:
 		if engine := cerr.Meta().Get(engineBuildHeader); engine != orkerBuild {
-			return commitAnswer{ReasonIdentitySpecSkew, commitEnd, false,
+			return commitRow{ReasonIdentitySpecSkew, commitEnd, false,
 				fmt.Sprintf("%s (this Orker's build %q, the admitting engine's %q)", msg, orkerBuild, engine)}
 		}
-		return commitAnswer{reason, commitEnd, false, msg}
+		return commitRow{reason, commitEnd, false, msg}
 	case ReasonCommitIdentity:
-		return commitAnswer{reason, commitEnd, false, msg}
+		return commitRow{reason, commitEnd, false, msg}
 	case identity.ReasonUnavailable:
-		return commitAnswer{ReasonCommitEngineUnavailable, commitAskAgain, false, msg}
+		return commitRow{ReasonCommitEngineUnavailable, commitAskAgain, false, msg}
 	}
-	return commitAnswer{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine answered a refusal this Orker does not know: " + msg}
+	return commitRow{ReasonCommitEngineUnavailable, commitAskAgain, false, "the engine answered a refusal this Orker does not know: " + msg}
+}
+
+// commitAnswer is the engine's answer to a commit: its row, and for a
+// REQUIRED_RESULT_NOT_RECORDED refusal the task it named (upstreamOf).
+type commitAnswer struct {
+	commitRow
+	Upstream string
+}
+
+// mapCommitAnswer is the Orker's mapping of a failed commit (commitRowOf),
+// with the task a REQUIRED_RESULT_NOT_RECORDED refusal named.
+func mapCommitAnswer(err error, preflight bool, orkerBuild string) commitAnswer {
+	a := commitAnswer{commitRow: commitRowOf(err, preflight, orkerBuild)}
+	if a.Reason == ReasonRequiredResultNotRecorded {
+		a.Upstream = upstreamOf(err)
+	}
+	return a
+}
+
+// fail is the attempt's failure for a, naming the task it named.
+func (a commitAnswer) fail() *Failure {
+	f := Fail(a.Reason, "%s", a.Message)
+	f.UnrecordedUpstream = a.Upstream
+	return f
 }
 
 // commitRequest is the CommitResult request of one attempt: its
@@ -313,16 +337,16 @@ func (d *OCIDispatcher) askCommit(ctx context.Context, req *orkstackv1.CommitRes
 		d.logCommitAnswer(req, preflight, ans, err)
 		switch {
 		case ans.Then == commitEnd:
-			return nil, ans, Fail(ans.Reason, "%s", ans.Message)
+			return nil, ans, ans.fail()
 		case ans.Then == commitOnceMore && onceMore:
-			return nil, ans, Fail(ans.Reason, "%s", ans.Message)
+			return nil, ans, ans.fail()
 		case ans.Then == commitOnceMore:
 			onceMore = true
 		}
 		delay := identityRetryDelay(n, d.retryMin(), d.recordDraw())
 		if clock.Boot()+delay > until {
 			if ans.Then == commitOnceMore {
-				return nil, ans, Fail(ans.Reason, "%s", ans.Message)
+				return nil, ans, ans.fail()
 			}
 			return nil, ans, nil
 		}

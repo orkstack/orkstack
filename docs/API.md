@@ -6080,6 +6080,7 @@ TaskRun is the execution record of a single Task within a Run.
 | `record` | [`RecordRef`](#recordref) | record is the engine's record an awaited or a composed task's result was taken from, of a run whose results the engine records; unset otherwise. |
 | `dispatch_held` | `bool` | dispatch_held is true while the run holds this ready task back from dispatch, or a fan-out's next items: its in-flight cap is reached, or it is quiescing before carrying on into a fresh history. A pause holds dispatch too, and is said by the run's own pause state, not here. The row stays PENDING (a fan-out RUNNING) with nothing emitted; the flag is cleared when the row dispatches, and on any row that starts or ends. It is in the run's saved state and snapshot only, and a run written before it reads false. |
 | `follows` | repeated `string` | follows is, for a run whose tree holds a task identity, the tasks of this run whose record of success this task needs before it starts, in the order its needs name them (docs/TASK_IDENTITY.md, "What a task follows"), as PlanTask.follows previews them, set by GetRun only; empty for any other read and any other run, for a task that follows only what the run's start follows, and when the caller may not read the definition the run pinned or it cannot be read. |
+| `unrecorded_upstream` | `string` | unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED, the task of this run the refusal named as having no result on record; empty for any other failure, and for a refusal that named none. |
 
 ### TaskSleep
 

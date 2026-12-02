@@ -939,6 +939,11 @@ message ActivityFailureDetail {
   // the store refused (ATTEMPT_STORE_UNAVAILABLE, never started); empty
   // otherwise. Masked like every message the Orker reports.
   string store_error = 14;
+  // unrecorded_upstream is, for a REQUIRED_RESULT_NOT_RECORDED refusal, the
+  // task the engine named as having no result on record: a task id, checked
+  // by the Orker against the task-id rule before it is copied here and by
+  // the engine again before it reaches the run. Empty for any other failure.
+  string unrecorded_upstream = 15;
 }
 
 // ---------------------------------------------------------------- orker identity

@@ -3212,6 +3212,14 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 				failure.Details = failure.Details + "; " + strings.Join(notes, "; ")
 			}
 		}
+		// The task a REQUIRED_RESULT_NOT_RECORDED refusal named, held to the
+		// task-id rule again: what an Orker sent is never put on a row
+		// unchecked. State only, as the fields above.
+		taskRun.UnrecordedUpstream = ""
+		if up := detail.GetUnrecordedUpstream(); failure.GetCode() == identity.ReasonRequiredResultNotRecorded &&
+			up != "" && dsl.ValidSlug("task", up) == nil {
+			taskRun.UnrecordedUpstream = up
+		}
 	}
 
 	// A Temporal-produced timeout arrives as *TimeoutError rather than an

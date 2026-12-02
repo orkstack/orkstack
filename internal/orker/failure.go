@@ -465,6 +465,9 @@ type Failure struct {
 	// makes CONTAINER_STOPPED_BY_RUNTIME an interruption the Orker may emit
 	// though it was not stopping (mayEmit).
 	RuntimeWentAway bool
+	// UnrecordedUpstream is, for REQUIRED_RESULT_NOT_RECORDED, the task the
+	// engine named, a task id; TemporalError puts it on the detail.
+	UnrecordedUpstream string
 }
 
 // Error implements error.
@@ -579,6 +582,9 @@ func (f *Failure) TemporalError() error {
 			ReasonCode: f.Reason,
 			Category:   CategoryEnum(f.Category()),
 		}
+	}
+	if f.UnrecordedUpstream != "" {
+		detail.UnrecordedUpstream = f.UnrecordedUpstream
 	}
 	category := f.Category()
 	message := f.Error()

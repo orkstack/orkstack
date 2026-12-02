@@ -169,11 +169,7 @@ func (s *Service) mintRefused(ctx context.Context, msg *orkstackv1.MintAttemptTo
 	}
 	s.logger.Warn("identity tokens refused", "reason", m.Reason, "namespace", msg.GetNamespace(), "run", msg.GetRunId(),
 		"task", msg.GetTaskId(), "attempt", msg.GetAttempt(), "message", m.Message)
-	cerr := connect.NewError(code, errors.New(m.Public()))
-	if m.EngineBuild != "" {
-		cerr.Meta().Set("Ork-Engine-Build", m.EngineBuild)
-	}
-	return cerr
+	return mintRefusalError(code, m)
 }
 
 // auditMint writes identity.token.refused, at most one a principal, run
@@ -289,4 +285,19 @@ func attemptKey(r identity.MintRequest) string {
 		item = fmt.Sprint(r.Item.Index)
 	}
 	return fmt.Sprintf("%s/%s/%s/%s/%d", r.Namespace, r.RunID, r.TaskID, item, r.Attempt)
+}
+
+// mintRefusalError is a mint's or a commit's refusal on the wire: its public
+// message, the admitting engine's build for TASK_NOT_AS_ADMITTED, and for
+// REQUIRED_RESULT_NOT_RECORDED the task that has no result on record, which
+// an Orker reads from the metadata and never from the message.
+func mintRefusalError(code connect.Code, m *identity.MintError) *connect.Error {
+	cerr := connect.NewError(code, errors.New(m.Public()))
+	if m.EngineBuild != "" {
+		cerr.Meta().Set("Ork-Engine-Build", m.EngineBuild)
+	}
+	if m.Reason == identity.ReasonRequiredResultNotRecorded && m.Task != "" {
+		cerr.Meta().Set("Ork-Unrecorded-Task", m.Task)
+	}
+	return cerr
 }
