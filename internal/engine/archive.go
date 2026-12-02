@@ -231,6 +231,7 @@ func UnmarshalRunArchive(body []byte) (*orkstackv1.Run, []*orkstackv1.Event, err
 			if err := opts.Unmarshal(record.Run, decoded); err != nil {
 				return nil, nil, fmt.Errorf("engine: read archive line %d: run: %w", number+1, err)
 			}
+			BoundErrorCauses(decoded)
 			run = decoded
 		case ArchiveKindEvent:
 			decoded := &orkstackv1.Event{}
@@ -287,6 +288,7 @@ func UnmarshalRunLine(body []byte) (*orkstackv1.Run, error) {
 			if err := opts.Unmarshal(kind.Run, decoded); err != nil {
 				return nil, fmt.Errorf("engine: read archive line %d: run: %w", number, err)
 			}
+			BoundErrorCauses(decoded)
 			return decoded, nil
 		case ArchiveKindEvent, ArchiveKindGap:
 		default:

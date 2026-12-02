@@ -494,3 +494,28 @@ func TestArchiveFromHistory_RefusesARunThatHasNotFinished(t *testing.T) {
 		t.Fatalf("ArchiveFromHistory of a run the cluster does not hold = %v, want NotFound", err)
 	}
 }
+
+// TestReader_ARunningRowOfAnEndedRunSaysItStopped: a run whose ending object
+// storage refused, closed failed while a task ran, shows that task as it last
+// recorded it, saying it stopped when the run ended, and so does its
+// archive, the same shared ending (SynthesizedTerminalEvent).
+func TestReader_ARunningRowOfAnEndedRunSaysItStopped(t *testing.T) {
+	ctx := context.Background()
+	runID := "ork-stopped-row"
+	events, store := helloRunEndingWith(t, runID, failedClose(""))
+	reader, _ := readerOver(events, runID)
+	reader = reader.WithSnapshotStore(store)
+	live, err := reader.GetRun(ctx, runID)
+	must.OKf(t, err, "GetRun")
+	archiver := newLocalArchiver(t)
+	must.OKf(t, NewHistoryArchiver(reader, archiver).ArchiveFromHistory(ctx, runID), "ArchiveFromHistory")
+	archived, err := archiver.LoadRun(ctx, runID)
+	must.OKf(t, err, "LoadRun")
+	for name, run := range map[string]*orkstackv1.Run{"live": live, "archived": archived} {
+		rows := run.GetTaskRuns()
+		if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || len(rows) != 1 ||
+			rows[0].GetStatus() != orkstackv1.Status_STATUS_RUNNING || rows[0].GetPendingReason() != StoppedAtRunEnd {
+			t.Errorf("%s: run %s with rows %v; want FAILED with its RUNNING row saying %q", name, run.GetStatus(), rows, StoppedAtRunEnd)
+		}
+	}
+}

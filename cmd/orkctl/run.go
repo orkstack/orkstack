@@ -494,6 +494,13 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 	}
 	if run.GetError() != nil {
 		fmt.Fprintf(header, "Error:\t%s\n", errorLine(run.GetError()))
+		// A run that ended with no ending of its own: what its close said.
+		if cause := run.GetError().GetCause(); cause != nil {
+			fmt.Fprintf(header, "Cause:\t%s\n", errorLine(cause))
+		}
+	}
+	if last := run.GetLastFailure(); last != nil {
+		fmt.Fprintf(header, "Last failure:\t%s\n", errorLine(last))
 	}
 	if by := run.GetCanceledBy(); by != "" {
 		fmt.Fprintf(header, "Canceled by:\t%s  %s\n", assertedName(by), canceledByCaption(run))
@@ -566,13 +573,19 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 }
 
 // renderWaitingLines prints one line per task or item whose pending_reason
-// is set: "fetch waits: …", "spread[3] waits: …". A reason can quote an object
+// is set: "fetch waits: …", "spread[3] waits: …". On a run that has ended,
+// the reason says how an unfinished row stopped, and nothing waits:
+// "build: stopped when the run ended, …". A reason can quote an object
 // store's error, so it is printed terminal-safe.
 func renderWaitingLines(out io.Writer, run *orkstackv1.Run) {
+	verb := " waits: "
+	if runstatus.IsTerminal(run.GetStatus()) {
+		verb = ": "
+	}
 	var lines []string
 	for _, taskRun := range run.GetTaskRuns() {
 		if reason := taskRun.GetPendingReason(); reason != "" {
-			lines = append(lines, terminalSafe(taskRun.GetTaskId())+" waits: "+terminalSafe(reason))
+			lines = append(lines, terminalSafe(taskRun.GetTaskId())+verb+terminalSafe(reason))
 		}
 		for i, item := range taskRun.GetItems() {
 			if reason := item.GetPendingReason(); reason != "" {
@@ -580,7 +593,7 @@ func renderWaitingLines(out io.Writer, run *orkstackv1.Run) {
 				if item.Item != nil {
 					index = item.GetItem()
 				}
-				lines = append(lines, fmt.Sprintf("%s[%d] waits: %s", terminalSafe(taskRun.GetTaskId()), index, terminalSafe(reason)))
+				lines = append(lines, fmt.Sprintf("%s[%d]%s%s", terminalSafe(taskRun.GetTaskId()), index, verb, terminalSafe(reason)))
 			}
 		}
 	}

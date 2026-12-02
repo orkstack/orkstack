@@ -254,6 +254,11 @@ message TaskRun {
   // that its pin waits for a pin host. It is empty when none applies, and when
   // the reason cannot be known: the Orker inventory or the run's release could
   // not be read, or a live Orker did not answer.
+  //
+  // On a run that ended without recording its own ending (its last state
+  // could not be stored), it explains a row of any status that had not ended:
+  // "stopped when the run ended, as of an earlier event". The row keeps the
+  // status it last recorded, and the archive keeps the sentence.
   string pending_reason = 30;
 
   // result_epoch is set from E85; unset until it lands (v0.4.0 proto batch).
@@ -887,6 +892,12 @@ message Run {
   // Only a read of the run carries it: a response to a submit or a cancel,
   // and a webhook body, do not. Empty when the submission was not traced.
   string traceparent = 38;
+  // last_failure is, for a run that ended without recording its own ending,
+  // the last failure it did record: the error of the task whose failure was
+  // its last such event. Where the run was already failing, it is that
+  // original reason. Unset for every other run.
+  Error last_failure = 39;
+
   // results_recorded is whether the engine records this run's results: the
   // run, or a run of its tree, holds a task identity. It is what ListRuns'
   // `results_recorded` filter matches. A run, and a row of a list, says it

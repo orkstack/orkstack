@@ -1559,6 +1559,9 @@ func (r *TemporalRunReader) scanExecution(
 			if isTerminalRunEvent(event) {
 				projection.sawTerminal = true
 			}
+			if event.GetType() == orkstackv1.EventType_EVENT_TYPE_TASK_FAILED {
+				st.lastFailedTask = event.GetTaskId()
+			}
 			if isRunLevelEvent(event) && event.GetStatus() != orkstackv1.Status_STATUS_UNSPECIFIED {
 				projection.lastRunStatus = event.GetStatus()
 			}
@@ -1624,7 +1627,13 @@ func (r *TemporalRunReader) scanExecution(
 					return "", err
 				}
 			}
-			terminal := r.closeRun(projection, runID, historyEvent, status, cause, forced, st.lastSequence)
+			closed := RunClose{Status: status, Cause: cause, Forced: forced,
+				At: historyEvent.GetEventTime().AsTime(), LastFailedTask: st.lastFailedTask}
+			if (wantRun || st.forArchive) && !projection.sawTerminal && !forced.built() &&
+				status == orkstackv1.Status_STATUS_FAILED {
+				closed.Failure, closed.Plan = r.closedFailure(ctx, runID, execution, closing)
+			}
+			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
 			if st.forArchive || st.recordLoss != "" {
 				if projection.sawTerminal && forced.Verification != ForceCancelNone {
 					cause = nil // it came after the run's own end, and says nothing of that
@@ -1677,17 +1686,14 @@ func (r *TemporalRunReader) closeRun(
 	projection *runProjection,
 	runID string,
 	historyEvent *historypb.HistoryEvent,
-	status orkstackv1.Status,
-	cause *orkstackv1.Error,
-	forced ForceCancelClose,
+	closed RunClose,
 	lastSequence int64,
 ) *orkstackv1.Event {
 	closedAt := cloneTime(historyEvent.GetEventTime())
 	if projection.run == nil {
 		projection.run = &orkstackv1.Run{Id: runID}
 	}
-	closed := RunClose{Status: status, Cause: cause, Forced: forced, At: closedAt.AsTime()}
-	if forced.built() && !projection.sawTerminal {
+	if closed.Forced.built() && !projection.sawTerminal {
 		// No workflow code ran after the termination: the ending is built
 		// from the last recorded state and the record, by the one function
 		// the force cancel publishes it with.
@@ -1710,6 +1716,28 @@ func (r *TemporalRunReader) closeRun(
 	var event *orkstackv1.Event
 	event, projection.run = SynthesizedTerminalEvent(projection.run, runID, closed, lastSequence+1)
 	return event
+}
+
+// closedFailure is what a run that closed failed with no terminal event of
+// its own needs for its ending: the failure its execution closed with, read
+// back as an error, and whether its plan has the engine record its results.
+// A plan that cannot be read is PlanUnread, and the ending then names no
+// task (SynthesizedTerminalEvent); it never fails the read.
+func (r *TemporalRunReader) closedFailure(ctx context.Context, runID, execution string, closing *historypb.HistoryEvent) (error, RecordedPlan) {
+	var failure error
+	if f := closing.GetWorkflowExecutionFailedEventAttributes().GetFailure(); f != nil {
+		failure = failureConverter.FailureToError(f)
+	}
+	plan, engineStart, err := r.startPlan(ctx, runID, execution)
+	switch {
+	case err != nil:
+		slog.Warn("reading a run that ended with no terminal event: its plan cannot be read, so its ending names no task",
+			"run_id", runID, "error", err)
+		return failure, PlanUnread
+	case engineStart && plan.Identity != nil && plan.Identity.ValueRecords > 0:
+		return failure, PlanRecorded
+	}
+	return failure, PlanNotRecorded
 }
 
 // isPublishEvent reports whether a history event is one of the run's lifecycle
@@ -1812,6 +1840,7 @@ func (r *TemporalRunReader) readSnapshotAt(
 		if err != nil {
 			return nil, fmt.Errorf("engine: read snapshot of run %s: %w", runID, err)
 		}
+		BoundErrorCauses(run)
 		return run, nil
 	}
 	data, err := r.snapshots.ReadSnapshot(ctx, uri)
@@ -1833,6 +1862,7 @@ func (r *TemporalRunReader) readSnapshotAt(
 		}
 		return nil, fmt.Errorf("engine: decode snapshot of run %s at %s: %w", runID, uri, err)
 	}
+	BoundErrorCauses(run)
 	return run, nil
 }
 

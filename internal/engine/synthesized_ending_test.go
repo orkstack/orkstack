@@ -1,8 +1,12 @@
 package engine
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	failurepb "go.temporal.io/api/failure/v1"
+	"go.temporal.io/sdk/temporal"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -33,9 +37,14 @@ func legacyEnding(last *orkstackv1.Run, runID string, status orkstackv1.Status, 
 }
 
 // withoutAdditions is run without what PR 10a adds to the legacy ending: the
-// stopped-row sentence on a row the run ended under.
+// stopped-row sentence on a row the run ended under, the close's own reason
+// beside the run's (Error.cause) and the last failure it recorded.
 func withoutAdditions(run, before *orkstackv1.Run) *orkstackv1.Run {
 	run = proto.Clone(run).(*orkstackv1.Run)
+	run.LastFailure = nil
+	if run.GetError() != nil {
+		run.Error.Cause = nil
+	}
 	prior := map[string]string{}
 	for _, row := range before.GetTaskRuns() {
 		prior[row.GetTaskId()] = row.GetPendingReason()
@@ -189,6 +198,231 @@ func FuzzSynthesizedTerminal(f *testing.F) {
 			if !isTerminal(was.GetStatus()) && row.GetPendingReason() != StoppedAtRunEnd {
 				t.Fatalf("row %d the run ended under reads %q", i, row.GetPendingReason())
 			}
+		}
+	})
+}
+
+// TestSynthesizedTerminalEvent_SaysWhatTheCloseSaid: beside the run's error,
+// the close's own reason, where it is not that error, and the last failure
+// the run recorded: its own reason where it was already failing, else the
+// error of the task whose failure was its last such event. Each is one level
+// deep.
+func TestSynthesizedTerminalEvent_SaysWhatTheCloseSaid(t *testing.T) {
+	closedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	unwritable := &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: "write snapshot for event 7: store unavailable"}
+	broke := &orkstackv1.Error{Code: "ACTIVITY_FAILED", Message: "exit 1", Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED,
+		Cause: &orkstackv1.Error{Code: "DEEPER"}}
+	rows := func() []*orkstackv1.TaskRun {
+		return []*orkstackv1.TaskRun{{TaskId: "broke", Status: orkstackv1.Status_STATUS_FAILED, Error: broke},
+			{TaskId: "next", Status: orkstackv1.Status_STATUS_RUNNING}}
+	}
+	failing := &orkstackv1.Error{Code: "RUN_FAILED", Message: "task broke failed", Details: `task "broke"`}
+	for name, tc := range map[string]struct {
+		last       *orkstackv1.Run
+		failedTask string
+		cause      *orkstackv1.Error
+		wantError  *orkstackv1.Error
+		wantLast   *orkstackv1.Error
+	}{
+		"mid-run, after a task failed": {
+			last: &orkstackv1.Run{Id: "ork-r", TaskRuns: rows()}, failedTask: "broke", cause: unwritable,
+			wantError: &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: unwritable.GetMessage()},
+			wantLast:  &orkstackv1.Error{Code: "ACTIVITY_FAILED", Message: "exit 1", Category: broke.GetCategory()},
+		},
+		"while failing: the original reason": {
+			last: &orkstackv1.Run{Id: "ork-r", TaskRuns: rows(), Error: failing}, failedTask: "broke", cause: unwritable,
+			wantError: &orkstackv1.Error{Code: "RUN_FAILED", Message: failing.GetMessage(), Details: failing.GetDetails(),
+				Cause: &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: unwritable.GetMessage()}},
+			wantLast: &orkstackv1.Error{Code: "RUN_FAILED", Message: failing.GetMessage(), Details: failing.GetDetails()},
+		},
+		"with no failure recorded": {
+			last: &orkstackv1.Run{Id: "ork-r", TaskRuns: rows()[1:]}, cause: unwritable,
+			wantError: &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: unwritable.GetMessage()},
+		},
+		"a failed task that is not a row": {
+			last: &orkstackv1.Run{Id: "ork-r", TaskRuns: rows()[1:]}, failedTask: "gone", cause: unwritable,
+			wantError: &orkstackv1.Error{Code: "RUN_STATE_UNWRITABLE", Message: unwritable.GetMessage()},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, run := SynthesizedTerminalEvent(tc.last, "ork-r", RunClose{Status: orkstackv1.Status_STATUS_FAILED,
+				Cause: tc.cause, LastFailedTask: tc.failedTask, At: closedAt}, 8)
+			if !proto.Equal(run.GetError(), tc.wantError) {
+				t.Errorf("error = %v, want %v", run.GetError(), tc.wantError)
+			}
+			if !proto.Equal(run.GetLastFailure(), tc.wantLast) {
+				t.Errorf("last_failure = %v, want %v", run.GetLastFailure(), tc.wantLast)
+			}
+		})
+	}
+}
+
+// closedWith is the failure a run's execution closed with when it returned
+// err, read back as the reader reads it: through the cluster's failure.
+func closedWith(t *testing.T, err error) error {
+	t.Helper()
+	return failureConverter.FailureToError(failureConverter.ErrorToFailure(err))
+}
+
+// activityFailure is the error a run holds when a task's activity failed
+// with app, as the SDK hands it to the workflow.
+func activityFailure(app error) error {
+	return failureConverter.FailureToError(&failurepb.Failure{Message: "activity error",
+		FailureInfo: &failurepb.Failure_ActivityFailureInfo{ActivityFailureInfo: &failurepb.ActivityFailureInfo{
+			ScheduledEventId: 5, StartedEventId: 6, Identity: "orker-1"}},
+		Cause: failureConverter.ErrorToFailure(app)})
+}
+
+// TestSynthesizedTerminalEvent_RecordedRunKeepsItsOwnFailure: a run whose
+// results the engine records, whose terminal event could not be stored,
+// reads the failure it would have written itself (runFailureFor): RUN_FAILED
+// with the cause's text, the task, and that task's own code and category.
+// With no task failure recorded, or with its plan unread, it keeps the
+// close's reason and names no task; a run whose results the engine does not
+// record keeps it byte for byte.
+func TestSynthesizedTerminalEvent_RecordedRunKeepsItsOwnFailure(t *testing.T) {
+	closedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	unread := &orkstackv1.Error{Code: ResolutionRecordUnavailableCode, Message: "whether anyone answered could not be read",
+		Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR}
+	causeOf := map[string]error{
+		"approve": temporal.NewNonRetryableApplicationError(unread.GetMessage(), ResolutionRecordUnavailableCode, nil),
+		"build":   activityFailure(temporal.NewApplicationError("exit 1", "ACTIVITY_FAILED")),
+		"child":   temporal.NewNonRetryableApplicationError(`child run "ork-c" failed`, "CHILD_FAILED", nil),
+	}
+	rows := []*orkstackv1.TaskRun{
+		{TaskId: "approve", Status: orkstackv1.Status_STATUS_FAILED, Error: unread, Await: &orkstackv1.TaskAwait{}},
+		{TaskId: "build", Status: orkstackv1.Status_STATUS_FAILED, Error: &orkstackv1.Error{Code: "ACTIVITY_FAILED", Message: "exit 1",
+			Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED}},
+		{TaskId: "child", Status: orkstackv1.Status_STATUS_FAILED, Child: &orkstackv1.TaskChild{},
+			Error: &orkstackv1.Error{Code: "CHILD_FAILED", Message: "x", Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED}},
+		{TaskId: "after", Status: orkstackv1.Status_STATUS_PENDING},
+	}
+	for _, task := range []string{"approve", "build", "child"} {
+		t.Run("recorded, failed at "+task, func(t *testing.T) {
+			failure := closedWith(t, causeOf[task])
+			legacy := &orkstackv1.Error{Code: "RUN_FAILED", Message: failureConverter.ErrorToFailure(causeOf[task]).GetMessage()}
+			_, run := SynthesizedTerminalEvent(&orkstackv1.Run{Id: "ork-r", TaskRuns: rows}, "ork-r", RunClose{
+				Status: orkstackv1.Status_STATUS_FAILED, Cause: legacy, Failure: failure, Plan: PlanRecorded,
+				LastFailedTask: task, At: closedAt}, 8)
+			// What the run writes itself, from the error it held.
+			want := &orkstackv1.Error{Code: "RUN_FAILED", Message: causeOf[task].Error(), Details: `task "` + task + `"`}
+			if task == "child" {
+				want.Message = `child run "ork-c" failed`
+			}
+			var own *orkstackv1.Error
+			for _, row := range rows {
+				if row.GetTaskId() == task {
+					own = row.GetError()
+				}
+			}
+			want.TaskCode, want.Category, want.Details = own.GetCode(), own.GetCategory(), `task "`+task+`"; `+own.GetCode()
+			got := proto.Clone(run.GetError()).(*orkstackv1.Error)
+			// The close's own reason stands beside it where it differs.
+			wantCause := (*orkstackv1.Error)(nil)
+			if !sameReason(want, legacy) {
+				wantCause = &orkstackv1.Error{Code: legacy.GetCode(), Message: legacy.GetMessage()}
+			}
+			if !proto.Equal(got.GetCause(), wantCause) {
+				t.Errorf("cause = %v, want %v", got.GetCause(), wantCause)
+			}
+			got.Cause = nil
+			if !proto.Equal(got, want) {
+				t.Errorf("error = %v, want %v", got, want)
+			}
+		})
+	}
+	legacy := &orkstackv1.Error{Code: "RUN_FAILED", Message: "activity error"}
+	for name, closed := range map[string]RunClose{
+		"recorded, with no task failure recorded": {Plan: PlanRecorded},
+		"recorded, its plan unread":               {Plan: PlanUnread, LastFailedTask: "build"},
+		"not recorded":                            {Plan: PlanNotRecorded, LastFailedTask: "build"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			closed.Status, closed.Cause, closed.At = orkstackv1.Status_STATUS_FAILED, legacy, closedAt
+			closed.Failure = closedWith(t, causeOf["build"])
+			_, run := SynthesizedTerminalEvent(&orkstackv1.Run{Id: "ork-r", TaskRuns: rows}, "ork-r", closed, 8)
+			if !proto.Equal(run.GetError(), legacy) {
+				t.Errorf("error = %v, want the close's own %v, naming no task", run.GetError(), legacy)
+			}
+		})
+	}
+}
+
+// TestClosedFailure_ReadsAsTheRunHeldIt: the text of a failure the reader
+// reads from the close is the text of the error the run returned, which is
+// what lets the reader write the failure the run would have.
+func TestClosedFailure_ReadsAsTheRunHeldIt(t *testing.T) {
+	for _, err := range []error{
+		activityFailure(temporal.NewApplicationError("exit 1", "ACTIVITY_FAILED")),
+		temporal.NewNonRetryableApplicationError("could not be read", ResolutionRecordUnavailableCode, nil),
+		activityFailure(temporal.NewTimeoutError(0, errors.New("no heartbeat"))),
+	} {
+		if got := closedWith(t, err).Error(); got != err.Error() {
+			t.Errorf("read back as %q, held as %q", got, err.Error())
+		}
+	}
+}
+
+// depthOf is how many levels of cause err has under it.
+func depthOf(err *orkstackv1.Error) int {
+	n := 0
+	for ; err.GetCause() != nil; err = err.GetCause() {
+		n++
+	}
+	return n
+}
+
+// FuzzBoundErrorCauses: any run read back from storage reads with every
+// error's cause at most one level deep, and nothing else of it changed;
+// bounding twice changes nothing more.
+func FuzzBoundErrorCauses(f *testing.F) {
+	deep := &orkstackv1.Error{Code: "A", Cause: &orkstackv1.Error{Code: "B", Cause: &orkstackv1.Error{Code: "C"}}}
+	for _, run := range []*orkstackv1.Run{
+		{Id: "ork-r"},
+		{Id: "ork-r", Error: deep, LastFailure: deep, TaskRuns: []*orkstackv1.TaskRun{{TaskId: "a", Error: deep}}},
+	} {
+		b, err := proto.Marshal(run)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(b)
+	}
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		run := &orkstackv1.Run{}
+		if proto.Unmarshal(raw, run) != nil {
+			return
+		}
+		before := proto.Clone(run).(*orkstackv1.Run)
+		BoundErrorCauses(run)
+		errs := []*orkstackv1.Error{run.GetError(), run.GetLastFailure()}
+		for _, row := range run.GetTaskRuns() {
+			errs = append(errs, row.GetError())
+		}
+		for _, e := range errs {
+			if depthOf(e) > 1 {
+				t.Fatalf("an error %d levels deep", depthOf(e))
+			}
+		}
+		again := proto.Clone(run).(*orkstackv1.Run)
+		BoundErrorCauses(again)
+		if !proto.Equal(again, run) {
+			t.Fatal("bounding twice changed the run")
+		}
+		// Only causes under a cause go.
+		for _, r := range []*orkstackv1.Run{before, run} {
+			for _, e := range []*orkstackv1.Error{r.GetError(), r.GetLastFailure()} {
+				if e.GetCause() != nil {
+					e.Cause.Cause = nil
+				}
+			}
+			for _, row := range r.GetTaskRuns() {
+				if row.GetError().GetCause() != nil {
+					row.Error.Cause.Cause = nil
+				}
+			}
+		}
+		if !proto.Equal(before, run) {
+			t.Fatalf("bounding changed more than causes: %v became %v", before, run)
 		}
 	})
 }

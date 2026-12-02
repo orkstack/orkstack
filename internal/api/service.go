@@ -2717,6 +2717,7 @@ func claimedSnapshot(claim engine.Claim) (*orkstackv1.Run, error) {
 	if err := proto.Unmarshal(claim.Snapshot, run); err != nil {
 		return nil, fmt.Errorf("decode claimed run: %w", err)
 	}
+	engine.BoundErrorCauses(run)
 	return run, nil
 }
 

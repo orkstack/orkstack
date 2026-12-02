@@ -72,6 +72,7 @@ func (a *SnapshotActivities) WriteResumeEnding(ctx context.Context, in ResumeEnd
 	if err := proto.Unmarshal(data, run); err != nil {
 		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot %s does not decode: %v", from, err), ReasonResumePlanUnreadable, err)
 	}
+	BoundErrorCauses(run)
 	// Only the base's own last, terminal snapshot is an ending's rows.
 	if run.GetId() != in.RunID || !isTerminal(run.GetStatus()) {
 		return "", temporal.NewNonRetryableApplicationError(

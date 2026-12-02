@@ -312,7 +312,13 @@ type Error struct {
 	Category FailureCategory `protobuf:"varint,5,opt,name=category,proto3,enum=orkstack.v1.FailureCategory" json:"category,omitempty"`
 	// task_code is the code of the task a run failed at, for a run whose results
 	// the engine records; unset otherwise.
-	TaskCode      string `protobuf:"bytes,6,opt,name=task_code,json=taskCode,proto3" json:"task_code,omitempty"`
+	TaskCode string `protobuf:"bytes,6,opt,name=task_code,json=taskCode,proto3" json:"task_code,omitempty"`
+	// cause is, on the error of a run that ended without recording its own
+	// ending, what its close itself said (code and message) where that is not
+	// this error: the reason its last state could not be stored, or the
+	// failure its execution closed with. It is one level deep: a cause has no
+	// cause of its own.
+	Cause         *Error `protobuf:"bytes,7,opt,name=cause,proto3" json:"cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -387,6 +393,13 @@ func (x *Error) GetTaskCode() string {
 		return x.TaskCode
 	}
 	return ""
+}
+
+func (x *Error) GetCause() *Error {
+	if x != nil {
+		return x.Cause
+	}
+	return nil
 }
 
 // AsksFor is what a schedule's or a trigger's Orkflow asks for, as a
@@ -547,14 +560,15 @@ const file_orkstack_v1_common_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"6\n" +
 	"\aPayload\x12+\n" +
-	"\x04data\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x04data\"\xc4\x01\n" +
+	"\x04data\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x04data\"\xee\x01\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
 	"\adetails\x18\x03 \x01(\tR\adetails\x12\x1c\n" +
 	"\tretryable\x18\x04 \x01(\bR\tretryable\x128\n" +
 	"\bcategory\x18\x05 \x01(\x0e2\x1c.orkstack.v1.FailureCategoryR\bcategory\x12\x1b\n" +
-	"\ttask_code\x18\x06 \x01(\tR\btaskCode\"W\n" +
+	"\ttask_code\x18\x06 \x01(\tR\btaskCode\x12(\n" +
+	"\x05cause\x18\a \x01(\v2\x12.orkstack.v1.ErrorR\x05cause\"W\n" +
 	"\aAsksFor\x12\x16\n" +
 	"\x06digest\x18\x01 \x01(\tR\x06digest\x12\x1c\n" +
 	"\taudiences\x18\x02 \x03(\tR\taudiences\x12\x16\n" +
@@ -614,12 +628,13 @@ var file_orkstack_v1_common_proto_depIdxs = []int32{
 	7, // 0: orkstack.v1.ArtifactRef.metadata:type_name -> orkstack.v1.ArtifactRef.MetadataEntry
 	8, // 1: orkstack.v1.Payload.data:type_name -> google.protobuf.Struct
 	1, // 2: orkstack.v1.Error.category:type_name -> orkstack.v1.FailureCategory
-	9, // 3: orkstack.v1.ConsentView.at:type_name -> google.protobuf.Timestamp
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 3: orkstack.v1.Error.cause:type_name -> orkstack.v1.Error
+	9, // 4: orkstack.v1.ConsentView.at:type_name -> google.protobuf.Timestamp
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_common_proto_init() }

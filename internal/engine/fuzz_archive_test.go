@@ -32,6 +32,7 @@ func FuzzRunArchive_ABodyThatReadsIsOneTheWriterRenders(f *testing.F) {
 		`{"kind":"event","event":{}}`, `{"kind":"gap","gap":{"first":1,"last":0}}`, `{"kind":"gap"}`, `{"kind":"other"}`, `{`, `[]`, `{"kind":"run"}`,
 		`{"kind":"run","run":{"id":"x"}}` + "\n" + `{"kind":"gap","gap":{"first":2,"last":3,"reason":"r"}}`, "{\"kind\":\"run\",\"run\":{\"id\":\"\xff\"}}",
 		`{"kind":"run","run":{"id":"x"}}{"kind":"run","run":{"id":"y"}}`,
+		`{"kind":"run","run":{"id":"x","error":{"code":"A","cause":{"code":"B","cause":{"code":"C"}}}}}`,
 	} {
 		f.Add([]byte(seed))
 	}
@@ -43,6 +44,11 @@ func FuzzRunArchive_ABodyThatReadsIsOneTheWriterRenders(f *testing.F) {
 				t.Fatalf("UnmarshalRunArchive(%q) = %v, %v, %v", body, run, events, err)
 			}
 			return
+		}
+		for _, e := range []*orkstackv1.Error{run.GetError(), run.GetLastFailure()} {
+			if depthOf(e) > 1 {
+				t.Fatalf("a run read back with an error %d levels deep", depthOf(e))
+			}
 		}
 		if run.GetId() == "" || gapErr != nil {
 			return // the reader is more lenient than the writer about a run with no id and about a malformed gap line

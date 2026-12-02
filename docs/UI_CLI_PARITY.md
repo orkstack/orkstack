@@ -956,6 +956,15 @@ answer) is omitted, never guessed. `orkctl run get` prints one line per such tas
 after its task table (`fetch waits: …`, `spread[3] waits: …`). The run page does
 not show it yet.
 
+A run that ended without recording its own ending (its last state could not be
+stored) keeps each row as it last recorded it, and a row that had not ended
+says `stopped when the run ended, as of an earlier event` in the same field,
+whatever its status; `orkctl run get` prints it as `build: stopped when …`,
+never as a wait. Beside the run's error, `Error.cause` is what the run's close
+itself said where that differs, and `Run.last_failure` the last failure the run
+recorded; `orkctl run get` prints them as `Cause:` and `Last failure:`. The run
+page does not show them yet.
+
 The run page's live updates come from the run's event socket, which resumes
 from the last event it applied after a dropped connection. Six reconnects in
 a row that deliver nothing end it: the badge reads `STOPPED`, the page says
