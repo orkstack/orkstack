@@ -71,6 +71,12 @@ func TestInstancePolicy(t *testing.T) {
 			s.Resources.Memory = "257Mi"
 		},
 			sel: none, reason: "RESOURCES_UNSATISFIABLE"},
+		"no resources: the pool's most": {change: func(_ *testing.T, _ *policyHarness, s *eventsources.ServiceSpec, _ *Activities) {
+			s.Resources = eventsources.SpecResources{}
+		}, sel: none},
+		"cpu alone, memory the pool's most": {change: func(_ *testing.T, _ *policyHarness, s *eventsources.ServiceSpec, _ *Activities) {
+			s.Resources = eventsources.SpecResources{CPU: "250m"}
+		}, sel: none},
 		"resources that do not read": {change: func(_ *testing.T, _ *policyHarness, s *eventsources.ServiceSpec, _ *Activities) {
 			s.Resources.Memory = "lots"
 		},
@@ -130,4 +136,24 @@ func TestInstancePolicy(t *testing.T) {
 	}
 	_, err := instanceRequest("500m", "256Mi")
 	must.OK(t, err)
+}
+
+// TestInstanceResources: what an instance's container is limited to is what
+// its source asks for, and the pool's most (this source host's own
+// max_request, the same on every Orker of the pool) where it asks for none
+// (docs/AUTOMATION.md, an event source's resources).
+func TestInstanceResources(t *testing.T) {
+	host := SourceHostSettings{MaxRequestCPU: "500m", MaxRequestMemory: "256Mi"}
+	for name, tc := range map[string]struct{ asked, want eventsources.SpecResources }{
+		"none":         {want: eventsources.SpecResources{CPU: "500m", Memory: "256Mi"}},
+		"cpu alone":    {asked: eventsources.SpecResources{CPU: "250m"}, want: eventsources.SpecResources{CPU: "250m", Memory: "256Mi"}},
+		"memory alone": {asked: eventsources.SpecResources{Memory: "64Mi"}, want: eventsources.SpecResources{CPU: "500m", Memory: "64Mi"}},
+		"both":         {asked: eventsources.SpecResources{CPU: "100m", Memory: "32Mi"}, want: eventsources.SpecResources{CPU: "100m", Memory: "32Mi"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := host.instanceResources(tc.asked); got != tc.want {
+				t.Fatalf("%+v; want %+v", got, tc.want)
+			}
+		})
+	}
 }

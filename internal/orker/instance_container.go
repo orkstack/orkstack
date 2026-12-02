@@ -178,13 +178,14 @@ const exitSettle = 2 * time.Second
 // Service Contract adds to it.
 func (a *Activities) serviceSpec(s serviceStart, c *serviceContainer, labels map[string]string) ContainerSpec {
 	policy := a.dispatcher.Policy
+	resources := a.sourceHost.instanceResources(s.spec.Resources)
 	return ContainerSpec{
 		Image: s.image, Env: s.spec.Env, WorkDir: "/", Network: NetworkService, ServiceNetworkID: c.network,
 		Mounts: c.ws.mounts(), TmpfsPath: ContainerScratchTmp, TmpfsBytes: policy.TmpfsBytes,
 		ServiceTmpfs: &ServiceTmpfs{Path: servicehost.PathAnswer, Bytes: servicehost.AnswerBytes(s.spec.Concurrency, s.spec.Limits.MaxBodyBytes),
 			Inodes: servicehost.AnswerInodes(s.spec.Concurrency), UID: os.Getuid(), GID: os.Getgid()},
 		NoSwap: true, NoCoreDumps: true, RunAsOrker: true,
-		CPUs: s.spec.Resources.CPU, Memory: s.spec.Resources.Memory, PidsLimit: policy.PidsLimit, Labels: labels,
+		CPUs: resources.CPU, Memory: resources.Memory, PidsLimit: policy.PidsLimit, Labels: labels,
 		ReadOnlyRootfs: true, DropAllCapabilities: true, NoNewPrivileges: true, SeccompProfile: SeccompBuiltin, Init: true,
 		StopTimeoutSeconds: s.spec.Limits.StopSeconds,
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/orkstack/orkstack/internal/quantity"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // The settings of an Orker that hosts event sources and other services
@@ -72,6 +73,21 @@ func (s SourceHostSettings) ceiling() (amount, error) {
 		return amount{}, fmt.Errorf("%s=%q: %w", SourceHostMaxRequestMemoryVar, s.MaxRequestMemory, err)
 	}
 	return amountOf(cpu, int64(memory)), nil
+}
+
+// instanceResources is what an instance asks for: its source's request, and
+// this source host's largest instance (the pool's most, which every Orker of
+// the pool shares) for whichever of cpu and memory the source leaves unset.
+// Its capacity ledger reserves that same most for an unset request
+// (admitInstance), so what is checked, reserved and limited is one amount.
+func (s SourceHostSettings) instanceResources(asked eventsources.SpecResources) eventsources.SpecResources {
+	if asked.CPU == "" {
+		asked.CPU = s.MaxRequestCPU
+	}
+	if asked.Memory == "" {
+		asked.Memory = s.MaxRequestMemory
+	}
+	return asked
 }
 
 // SourceHostSettingsFromEnv reads the settings, each refused with its own

@@ -117,6 +117,10 @@ a task holds them, and a source does not yet. `env:` is configuration, never a s
 
 `resources.memory` must cover a message in hand on every lane:
 `2 × concurrency × max_bytes + 32 MiB`. Less is refused, with the arithmetic.
+A source that leaves `resources.cpu` or `resources.memory` unset runs its
+instances with the pool's most for it, `orker.event_sources.max_request.cpu`
+or `.memory` ([DEPLOY.md](DEPLOY.md) §1), the same on every source host of
+the pool.
 
 ## Mapping
 

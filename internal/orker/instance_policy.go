@@ -47,7 +47,8 @@ func (a *Activities) checkInstancePolicy(ctx context.Context, spec *eventsources
 		return instanceFail(eventsources.ReasonServiceProfileUnknown, "the image implements %s %v; this Orker hosts %v",
 			eventsources.ProfileEventSource, spec.Profiles, servicehost.HostProfiles)
 	}
-	request, err := instanceRequest(spec.Resources.CPU, spec.Resources.Memory)
+	asked := a.sourceHost.instanceResources(spec.Resources)
+	request, err := instanceRequest(asked.CPU, asked.Memory)
 	if err != nil {
 		return instanceFail(eventsources.ReasonResourcesUnsatisfiable, "its resources do not read: %v", err)
 	}
