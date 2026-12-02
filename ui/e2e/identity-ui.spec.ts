@@ -42,10 +42,9 @@ import { selectTask } from './uiHelpers';
 // and a record the store could not read need a run that was not told of an
 // answer on record, or a store that does not answer for one record, which
 // this stack cannot make on demand; their words are held by the unit tests
-// (test/awaitRecord.test.ts) and are not driven here. Nor is a task refused for
-// a result not on record (REQUIRED_RESULT_NOT_RECORDED), which needs a party
-// that dispatches a task ahead of its approval; the engine's Go tests prove
-// the field its line reads (TaskRun.unrecorded_upstream).
+// (test/awaitRecord.test.ts) and are not driven here. A task refused for a
+// result not on record is the one rewrite: its row's unrecorded_upstream is
+// written into the real engine's answer (the last test says why).
 //
 // Process hygiene: this spec signals only the processes it started.
 
@@ -148,6 +147,8 @@ tasks:
 `;
 
 let keyB = '';
+// The approval run test 5 submits, which the refused-row case reads again.
+let approvalRunId = '';
 
 // The spec's own store, whose Orker credential is scoped (scoped-store.ts).
 let store: ScopedStore | undefined;
@@ -341,6 +342,7 @@ test('a run’s task shows its identity, what its attempt was issued, and the to
 test('an approval of a run whose results the engine records reads from the engine’s record', async ({ page }) => {
 	await call('OrkflowService/ApplyOrkflow', { yaml: APPROVAL_ORKFLOW, namespace: 'default' });
 	const { run } = await call<{ run: { id: string } }>('RunService/SubmitRun', { namespace: 'default', orkflowName: 'approve-then-mint' });
+	approvalRunId = run.id;
 	await signIn(page, `/runs/${run.id}`, 'admin@example.test');
 	await expect(page.getByTestId('task-approval-status')).toHaveText('Awaiting', { timeout: 120_000 });
 	await selectTask(page, 'approval');
@@ -391,4 +393,35 @@ test('Admin → Pools says, for each Orker, whether it serves identity and how f
 	await expect(page.getByTestId(`orker-identity-store-${ORKER_ID}`)).toHaveText('Store scoped', { timeout: 60_000 });
 	await expect(page.getByTestId(`orker-identity-serves-${ORKER_ID}`)).toHaveText('Serves identity');
 	await shot(page, 'pools-identity.png');
+});
+
+// A task refused because a result it follows is not on record
+// (REQUIRED_RESULT_NOT_RECORDED) needs a party that dispatches a task ahead
+// of its approval: a fault this stack cannot make on demand. The real
+// engine's GetRun answer for the approval run is read, and only the refused
+// row's unrecorded_upstream is written into it, once naming a task of this
+// run and once one of the run that started it; everything else on the page
+// is the engine's.
+test('a task refused for a result not on record names that task: this run’s as a link, the parent run’s by name', async ({ page }) => {
+	expect(approvalRunId, 'the approval run test 5 submitted').not.toBe('');
+	let upstream = 'approval';
+	await page.route('**/orkstack.v1.RunService/GetRun', async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as { run?: { taskRuns?: { taskId: string; unrecordedUpstream?: string }[] } };
+		for (const t of body.run?.taskRuns ?? []) if (t.taskId === 'mint') t.unrecordedUpstream = upstream;
+		await route.fulfill({ response, json: body });
+	});
+	await signIn(page, `/runs/${approvalRunId}`, 'admin@example.test');
+	await selectTask(page, 'mint');
+	const line = page.getByTestId('task-mint-unrecorded-upstream');
+	await expect(line).toContainText('the engine has no result on record for approval');
+	await shot(page, 'run-unrecorded-upstream.png');
+	await line.getByRole('button', { name: 'approval' }).click();
+	await expect(page).toHaveURL(/[?&]task=approval\b/);
+
+	upstream = 'deploy';
+	await page.reload();
+	await selectTask(page, 'mint');
+	await expect(page.getByTestId('task-mint-unrecorded-upstream')).toContainText('the parent run’s task deploy');
+	await expect(page.getByTestId('task-mint-unrecorded-upstream').getByRole('button')).toHaveCount(0);
 });
