@@ -17,7 +17,10 @@ import (
 
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/stablejson"
@@ -161,12 +164,30 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		}
 	}
 	// claimed is the run id the cluster's claim of key names.
+	// A claim's query is answered by an engine's worker, whose link has just
+	// come back: an answer lost on the way (the call cut, cancelled or out
+	// of its own time) is asked again, within two minutes; any other error,
+	// and a claim that names no run, fails at once.
 	claimed := func(t *testing.T, key string) string {
-		v, err := s.temporal.QueryWorkflow(s.ctx, claimID(key), "", engine.ClaimQueryName)
-		must.OKf(t, err, "query the claim of %s", key)
-		var c engine.Claim
-		must.OK(t, v.Get(&c))
-		return c.RunID
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Minute)
+		for {
+			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			v, err := s.temporal.QueryWorkflow(call, claimID(key), "", engine.ClaimQueryName)
+			cancel()
+			if err == nil {
+				var c engine.Claim
+				must.OK(t, v.Get(&c))
+				if c.RunID == "" {
+					t.Fatalf("the claim of %s names no run", key)
+				}
+				return c.RunID
+			}
+			if !transportError(err) || time.Now().After(deadline) || s.ctx.Err() != nil {
+				t.Fatalf("query the claim of %s: %v", key, err)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
 	}
 	// again submits under key twice, answers the run id, and waits for the
 	// run to succeed holding its own token.
@@ -292,4 +313,18 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			t.Fatalf("the key answered the id something else started, %s", admitted)
 		}
 	})
+}
+
+// transportError is a call that lost its way, not an answer: unavailable,
+// cancelled (a stream reset) or out of its own time.
+func transportError(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.Canceled, codes.DeadlineExceeded:
+		return true
+	}
+	var unavailable *serviceerror.Unavailable
+	var canceled *serviceerror.Canceled
+	var deadline *serviceerror.DeadlineExceeded
+	return errors.As(err, &unavailable) || errors.As(err, &canceled) || errors.As(err, &deadline) ||
+		errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "RST_STREAM")
 }
