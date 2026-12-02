@@ -245,6 +245,12 @@ lint: ## Run go vet, the gofmt check and staticcheck (pinned in go.mod; default 
 	@test -z "$$(gofmt -l $$(find . -name '*.go' -not -path './gen/*'))" || (echo "gofmt needed:"; gofmt -l $$(find . -name '*.go' -not -path './gen/*'); exit 1)
 	go tool staticcheck ./...
 	go tool staticcheck -tags=integration ./...
+	cd test/tools/temporal-authz && GOWORK=off go vet ./... && GOWORK=off $(STATICCHECK_BIN) ./...
+
+# test/tools/temporal-authz is a module of its own (TestBinaries_DoNotLinkTheTemporalServer),
+# so lint's ./... does not reach it: lint runs the same pinned staticcheck there, by
+# the path `go tool -n` gives (expanded only when lint runs).
+STATICCHECK_BIN = $(shell go tool -n staticcheck)
 
 # govulncheck is the version go.mod pins. It reads the vulnerability database
 # over the network, so it is in neither `lint` nor any proof gate: a network
