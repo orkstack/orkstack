@@ -17,7 +17,7 @@
 	import { errorMessage } from '#lib/client.ts';
 	import { identityClient } from '#lib/clients/identity.ts';
 	import type { SigningKey } from '#lib/gen/orkstack/v1/identity_pb.ts';
-	import { exampleSubjects, instantWords, keyLife, liveCheck, parseInstant, retireEffect, type RetireKind } from '#lib/issuer.ts';
+	import { exampleSubjects, instantWords, keyLives, liveCheck, parseInstant, retireEffect, type RetireKind } from '#lib/issuer.ts';
 	import { can, missing, permissionRefusal } from '#lib/permissions.ts';
 	import type { PageProps } from './$types';
 
@@ -27,6 +27,7 @@
 	const canRetire = $derived(can(data.grants, 'identity.keys.retire'));
 	const retireReason = missing('identity.keys.retire');
 	const live = $derived(issuer ? liveCheck(issuer, data.keys.filter((k) => k.published && !k.retiredAt).map((k) => k.keyId)) : null);
+	const lives = $derived(keyLives(data.keys));
 	const subjects = $derived(issuer?.enabled ? exampleSubjects(issuer.subjectFormat, issuer.trustDomain) : []);
 
 	const cli = [
@@ -200,8 +201,8 @@
 						<tr><th>Key</th><th>State</th><th>Published</th><th>Began signing</th><th>Retired</th><th>Held by</th><th><span class="sr-only">Actions</span></th></tr>
 					</thead>
 					<tbody>
-						{#each data.keys as k (k.keyId)}
-							{@const life = keyLife(k)}
+						{#each data.keys as k, i (k.keyId)}
+							{@const life = lives[i]}
 							<tr data-testid="identity-key-{k.keyId}">
 								<td><span class="font-mono break-all">{k.keyId}</span><span class="block text-sm text-ink-3">{k.algorithm}</span></td>
 								<td data-label="State">

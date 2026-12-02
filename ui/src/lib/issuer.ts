@@ -6,7 +6,7 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { SigningKey } from '#lib/gen/orkstack/v1/identity_pb.ts';
 
-export type KeyStage = 'unpublished' | 'waiting' | 'signing' | 'verifying' | 'retired' | 'compromised';
+export type KeyStage = 'unpublished' | 'waiting' | 'signing' | 'ready' | 'verifying' | 'retired' | 'compromised';
 
 export interface KeyLife {
 	stage: KeyStage;
@@ -31,6 +31,25 @@ export function keyLife(k: SigningKey): KeyLife {
 	if (k.active) return life('signing', 'Signing', 'bg-succeeded-bg text-succeeded-fg mark-square', 'This engine signs with it now.');
 	if (k.heldHere) return life('waiting', 'Not signing yet', 'pill-wait mark-hollow', k.inactiveReason);
 	return life('verifying', 'Published', 'pill-outline bg-skipped-bg text-skipped-fg mark-hollow', k.activatedAt ? 'Served for verifying; this engine does not hold it.' : 'Published; it has not signed yet.');
+}
+
+/**
+ * keyLives places each key of ListSigningKeys's answer, which lists this
+ * engine's keys first in its configured order. The engine calls every held
+ * key it could sign with active, but signs with the first of them only
+ * (identity.Issuer.Signer): a later active key is ready, never signing.
+ */
+export function keyLives(keys: SigningKey[]): KeyLife[] {
+	let signer = false;
+	return keys.map((k) => {
+		const life = keyLife(k);
+		if (life.stage !== 'signing') return life;
+		if (!signer) {
+			signer = true;
+			return life;
+		}
+		return { ...life, stage: 'ready', word: 'Ready', mark: 'pill-outline bg-succeeded-bg text-succeeded-fg mark-hollow', detail: 'This engine could sign with it, and signs with the first such key listed above it.' };
+	});
 }
 
 /** instantWords writes an instant as the page shows times: UTC, to the minute. */
