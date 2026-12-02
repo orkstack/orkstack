@@ -145,7 +145,10 @@ test('the open runs a filter matches are cancelled from the runs list', async ({
 	const action = page.getByTestId('runs-bulk-cancel');
 	await expect(action).toHaveAttribute('aria-disabled', 'true');
 	await expect(action).toHaveAttribute('title', /Filter the list first/);
-	await action.click();
+	// Playwright waits for an aria-disabled control to enable before it
+	// clicks: the event itself shows the held action opens nothing.
+	await action.dispatchEvent('click');
+	await expect(page.getByTestId('runs-heading')).toBeVisible();
 	await expect(page.getByTestId('bulk-cancel')).toHaveCount(0);
 
 	// B1: filtered, the dialog holds Preview until a reason is given.
