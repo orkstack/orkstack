@@ -188,9 +188,12 @@ func (c *streamCheck) resumedAt(sequence int64, eventType string) bool {
 // losses the manifest states of the ending it is: exactly those, in order.
 type lossCheck struct {
 	stated []string
-	found  []string
-	line   []byte
-	bad    bool
+	// found holds at most one loss line more than stated: enough to tell a
+	// mismatch, and no more, whatever the body holds.
+	found []string
+	more  bool
+	line  []byte
+	bad   bool
 }
 
 func newLossCheck(m *Manifest, path string) *lossCheck {
@@ -246,16 +249,34 @@ func (c *lossCheck) take() {
 		Kind string `json:"kind"`
 		Loss string `json:"loss"`
 	}
-	if json.Unmarshal(line, &record) == nil && record.Kind == "loss" {
-		c.found = append(c.found, record.Loss)
+	if json.Unmarshal(line, &record) != nil || record.Kind != "loss" {
+		return
 	}
+	if len(c.found) > len(c.stated) {
+		c.more = true
+		return
+	}
+	c.found = append(c.found, record.Loss)
 }
 
 // end checks what follows the last newline and returns what was found.
 func (c *lossCheck) end() *Failure {
 	c.take()
-	if slices.Equal(c.found, c.stated) {
+	if !c.more && slices.Equal(c.found, c.stated) {
 		return nil
 	}
-	return &Failure{Reason: FailureLossMismatch, Want: strings.Join(c.stated, "; "), Got: strings.Join(c.found, "; ")}
+	got := strings.Join(c.found, "; ")
+	if c.more {
+		got += "; …"
+	}
+	return &Failure{Reason: FailureLossMismatch, Want: clip(strings.Join(c.stated, "; ")), Got: clip(got)}
+}
+
+// clip bounds a failure's text to what a report prints.
+func clip(text string) string {
+	const most = 1024
+	if len(text) <= most {
+		return text
+	}
+	return strings.ToValidUTF8(text[:most], "") + "…"
 }

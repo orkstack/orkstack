@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -519,7 +520,9 @@ func TestRunArchive_StatesItsLosses(t *testing.T) {
 	if read, _, err := UnmarshalRunArchive(body); err != nil || read.GetId() != "ork-r" {
 		t.Fatalf("a body stating losses reads as %v, %v", read, err)
 	}
-	if _, err := MarshalRunArchiveStating(run, nil, []string{" "}); err == nil {
-		t.Fatal("an empty loss was written")
+	for _, bad := range []string{" ", strings.Repeat("x", ArchiveLossMaxBytes+1)} {
+		if _, err := MarshalRunArchiveStating(run, nil, []string{bad}); err == nil {
+			t.Fatalf("a loss of %d bytes was written", len(bad))
+		}
 	}
 }

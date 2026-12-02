@@ -196,6 +196,11 @@ type Manifest struct {
 	Endings []Ending `json:"endings,omitempty"`
 }
 
+// RecordLossMaxBytes bounds one loss's sentence, as the engine bounds the
+// loss lines it writes (engine.ArchiveLossMaxBytes): far below a verifier's
+// line bound, so an honest body's loss is never skipped.
+const RecordLossMaxBytes = 4096
+
 // RecordLoss is one loss a run's record states: of the ending under Scope
 // (0 for the run's first), in the engine's own sentence.
 type RecordLoss struct {
@@ -416,6 +421,8 @@ func checkRecordLosses(m *Manifest) error {
 		switch {
 		case strings.TrimSpace(loss.Reason) == "":
 			return fmt.Errorf("evidence: MANIFEST.json states an empty record loss")
+		case len(loss.Reason) > RecordLossMaxBytes:
+			return fmt.Errorf("evidence: MANIFEST.json states a record loss over %d bytes", RecordLossMaxBytes)
 		case !known[loss.Scope]:
 			return fmt.Errorf("evidence: MANIFEST.json states a record loss of an ending at %d it does not name", loss.Scope)
 		case i > 0 && loss.Scope < m.RecordLosses[i-1].Scope:

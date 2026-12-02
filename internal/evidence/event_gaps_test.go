@@ -140,10 +140,28 @@ func TestVerify_ReportsRecordLossesAsANotice(t *testing.T) {
 	for name, losses := range map[string][]RecordLoss{
 		"an empty loss":                 {{Reason: " "}},
 		"a loss of an ending not named": {{Scope: 3, Reason: lost}},
+		"a loss over its bound":         {{Reason: strings.Repeat("x", RecordLossMaxBytes+1)}},
 	} {
 		f.manifest.RecordLosses = losses
 		if _, err := Verify(bytes.NewReader(writeFixture(t, f))); err == nil {
 			t.Errorf("a manifest stating %s was read", name)
 		}
+	}
+}
+
+// TestLossCheck_KeepsNoMoreThanItNeeds: a body of endless loss lines is
+// refused holding one more than the manifest states, and its failure's text
+// is bounded.
+func TestLossCheck_KeepsNoMoreThanItNeeds(t *testing.T) {
+	c := newLossCheck(&Manifest{RecordLosses: []RecordLoss{{Reason: "a"}}}, runPath)
+	line := []byte(`{"kind":"loss","loss":"` + strings.Repeat("b", 2000) + `"}` + "\n")
+	for range 10000 {
+		if _, err := c.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failure := c.end()
+	if failure == nil || failure.Reason != FailureLossMismatch || len(c.found) > 2 || len(failure.Got) > 1100 {
+		t.Fatalf("failure %+v, kept %d", failure, len(c.found))
 	}
 }

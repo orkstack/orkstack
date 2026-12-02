@@ -250,3 +250,11 @@ func TestExportRunEvidence_StatesEveryEndingsLosses(t *testing.T) {
 			got.manifest.RecordLosses, report.RecordLosses, report.Failures, want)
 	}
 }
+
+// TestRecordLossBound_IsTheEnginesBound: a bundle refuses no loss the engine
+// writes.
+func TestRecordLossBound_IsTheEnginesBound(t *testing.T) {
+	if evidence.RecordLossMaxBytes != engine.ArchiveLossMaxBytes {
+		t.Fatalf("evidence bounds a loss at %d bytes, the engine at %d", evidence.RecordLossMaxBytes, engine.ArchiveLossMaxBytes)
+	}
+}

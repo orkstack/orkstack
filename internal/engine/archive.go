@@ -55,6 +55,9 @@ const (
 	// the same; this line is what an evidence bundle reads, since nothing a
 	// task wrote can be one.
 	ArchiveKindLoss = "loss"
+	// ArchiveLossMaxBytes bounds one loss line's sentence: the engine's are
+	// one sentence each, and a verifier reads no longer one.
+	ArchiveLossMaxBytes = 4096
 	// DefaultArchivePageSize bounds an unlimited archive query, so a list never
 	// fetches an unbounded number of bodies.
 	DefaultArchivePageSize = 200
@@ -166,8 +169,8 @@ func MarshalRunArchiveStating(run *orkstackv1.Run, events []*orkstackv1.Event, l
 		return nil, fmt.Errorf("engine: archive run %q: %w", run.GetId(), err)
 	}
 	for _, loss := range losses {
-		if strings.TrimSpace(loss) == "" {
-			return nil, fmt.Errorf("engine: archive run %q: an empty loss", run.GetId())
+		if strings.TrimSpace(loss) == "" || len(loss) > ArchiveLossMaxBytes {
+			return nil, fmt.Errorf("engine: archive run %q: a loss that is empty or over %d bytes", run.GetId(), ArchiveLossMaxBytes)
 		}
 		if err := appendArchiveLine(&body, archiveLine{Kind: ArchiveKindLoss, Loss: loss}); err != nil {
 			return nil, fmt.Errorf("engine: archive run %q: loss: %w", run.GetId(), err)
@@ -245,8 +248,8 @@ func UnmarshalRunArchiveLosses(body []byte) ([]string, error) {
 		if record.Kind != ArchiveKindLoss {
 			continue
 		}
-		if strings.TrimSpace(record.Loss) == "" {
-			return nil, fmt.Errorf("engine: read archive line %d: an empty loss", number+1)
+		if strings.TrimSpace(record.Loss) == "" || len(record.Loss) > ArchiveLossMaxBytes {
+			return nil, fmt.Errorf("engine: read archive line %d: a loss that is empty or over %d bytes", number+1, ArchiveLossMaxBytes)
 		}
 		losses = append(losses, record.Loss)
 	}
