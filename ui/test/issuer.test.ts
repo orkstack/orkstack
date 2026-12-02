@@ -22,6 +22,18 @@ test('keyLife names each stage of a key, compromise before retirement', () => {
 	expect(unheld.unheld).toBe(true);
 });
 
+test('only the key the answering engine signs with reads Signing; another it could sign with reads Can sign', () => {
+	const signer = keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true, signing: true }));
+	expect([signer.stage, signer.word]).toEqual(['signing', 'Signing']);
+	expect(signer.detail).toBe('The engine that answered signs with it now.');
+	const standby = keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true }), true);
+	expect([standby.stage, standby.word]).toEqual(['ready', 'Can sign']);
+	expect(standby.detail).toBe('The engine that answered may sign with it, and signs with another key.');
+	// Eligible, yet the engine signs with nothing now (its copy of the keys is too old, say).
+	const none = keyLife(key({ activatedAt: at('2026-11-02T00:00:00Z'), active: true, heldHere: true }), false);
+	expect(none.detail).toBe('Eligible to sign, but the engine that answered signs with no key now.');
+});
+
 test('every stage carries a word and a mark, never colour alone', () => {
 	for (const k of [key({ published: false }), key({ active: true, activatedAt: at('2026-11-02T00:00:00Z') }), key({ retiredAt: at('2026-11-20T00:00:00Z') })]) {
 		const l = keyLife(k);

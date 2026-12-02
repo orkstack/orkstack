@@ -6,7 +6,7 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { SigningKey } from '#lib/gen/orkstack/v1/identity_pb.ts';
 
-export type KeyStage = 'unpublished' | 'waiting' | 'ready' | 'verifying' | 'retired' | 'compromised';
+export type KeyStage = 'unpublished' | 'waiting' | 'signing' | 'ready' | 'verifying' | 'retired' | 'compromised';
 
 export interface KeyLife {
 	stage: KeyStage;
@@ -20,17 +20,24 @@ export interface KeyLife {
 	unheld: boolean;
 }
 
-/** keyLife places a key in its life, as the engine that answered sees it. */
-export function keyLife(k: SigningKey): KeyLife {
+/**
+ * keyLife places a key in its life, as the engine that answered sees it.
+ * signing is that engine's alone: during a rotation another engine may sign
+ * with another key. anySigning says whether it signs with any key of the
+ * answer.
+ */
+export function keyLife(k: SigningKey, anySigning = false): KeyLife {
 	const life = (stage: KeyStage, word: string, mark: string, detail = ''): KeyLife => ({ stage, word, mark, detail, unheld: k.unheld });
 	if (k.compromisedFrom) {
 		return life('compromised', 'Compromised', 'bg-failed-bg text-failed-fg mark-tri', `Verifies nothing it signed from ${instantWords(timestampDate(k.compromisedFrom))}.`);
 	}
 	if (k.retiredAt) return life('retired', 'Retired', 'bg-canceled-bg text-canceled-fg mark-dash', 'Never signs again, and is no longer served.');
 	if (!k.published) return life('unpublished', 'Not published', 'pill-outline bg-pending-bg text-pending-fg mark-dotted', 'This engine holds it; the published keys do not list it yet.');
-	// active says the engine may sign with it, not that it does: with several
-	// held keys it signs with one of them, which the answer does not name.
-	if (k.active) return life('ready', 'Can sign', 'bg-succeeded-bg text-succeeded-fg mark-square', 'This engine may sign with it now.');
+	if (k.signing) return life('signing', 'Signing', 'bg-succeeded-bg text-succeeded-fg mark-square', 'The engine that answered signs with it now.');
+	// active says the key is eligible, not that the engine signs with it.
+	if (k.active) {
+		return life('ready', 'Can sign', 'pill-outline bg-succeeded-bg text-succeeded-fg mark-hollow', anySigning ? 'The engine that answered may sign with it, and signs with another key.' : 'Eligible to sign, but the engine that answered signs with no key now.');
+	}
 	if (k.heldHere) return life('waiting', 'Not signing yet', 'pill-wait mark-hollow', k.inactiveReason);
 	return life('verifying', 'Published', 'pill-outline bg-skipped-bg text-skipped-fg mark-hollow', k.activatedAt ? 'Served for verifying; this engine does not hold it.' : 'Published; it has not signed yet.');
 }

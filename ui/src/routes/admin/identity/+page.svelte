@@ -26,6 +26,7 @@
 	const enabled = $derived(issuer?.enabled ?? false);
 	const canRetire = $derived(can(data.grants, 'identity.keys.retire'));
 	const retireReason = missing('identity.keys.retire');
+	const anySigning = $derived(data.keys.some((k) => k.signing));
 	const live = $derived(issuer ? liveCheck(issuer, data.keys.filter((k) => k.published && !k.retiredAt).map((k) => k.keyId)) : null);
 	const subjects = $derived(issuer?.enabled ? exampleSubjects(issuer.subjectFormat, issuer.trustDomain) : []);
 
@@ -201,7 +202,7 @@
 					</thead>
 					<tbody>
 						{#each data.keys as k (k.keyId)}
-							{@const life = keyLife(k)}
+							{@const life = keyLife(k, anySigning)}
 							<tr data-testid="identity-key-{k.keyId}">
 								<td><span class="font-mono break-all">{k.keyId}</span><span class="block text-sm text-ink-3">{k.algorithm}</span></td>
 								<td data-label="State">
