@@ -209,7 +209,7 @@ func (s *Service) admittedRunOf(ctx context.Context, in grantsIn, common artifac
 		}
 		def, err := entry.Definition()
 		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("task %q's child run: %w", t.GetId(), err))
+			return nil, notAdmissible(fmt.Errorf("task %q's child run: %w", t.GetId(), err))
 		}
 		passes := passedBy(wf, t)
 		child, err := s.admittedRunOf(ctx, in, common, def, &entry.Plan, &startFollows{refs: followedAbove(a, t.GetId(), placeholderRunID),
@@ -288,7 +288,7 @@ func followedAbove(a artifacts.Admission, taskID, runID string) []artifacts.Foll
 // admittedTasks is the table of every task of wf that runs a container,
 // and the distinct identity sets they name. A task whose attempts would
 // pass identity.attempts.max is refused, naming it.
-func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra int32, grants map[string]artifacts.GrantSelection, attemptsMax int) (map[string]artifacts.AdmittedTask, []artifacts.IdentitySet, error) {
+func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra, tokenTTL int32, grants map[string]artifacts.GrantSelection, attemptsMax int) (map[string]artifacts.AdmittedTask, []artifacts.IdentitySet, error) {
 	tasks := map[string]artifacts.AdmittedTask{}
 	var sets []artifacts.IdentitySet
 	for _, t := range wf.GetTasks() {
@@ -297,7 +297,7 @@ func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra int32, gr
 		}
 		digest, _, err := task.IdentitySpecDigest(task.IdentitySpecVersion, task.IdentitySpecOfTask(t, engine.IdentityGrants(t, grants)))
 		if err != nil {
-			return nil, nil, connect.NewError(connect.CodeInternal, fmt.Errorf("task %q: %w", t.GetId(), err))
+			return nil, nil, notAdmissible(fmt.Errorf("task %q: %w", t.GetId(), err))
 		}
 		pool := t.GetPool()
 		if pool == "" {
@@ -313,10 +313,10 @@ func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra int32, gr
 					"%s: task %q of Orkflow %s@%s: %d attempts may hold its identities (max(1, retry.maximum_attempts) + attempts_extra %d), over identity.attempts.max (%d)",
 					reasonAttemptsOverLimit, t.GetId(), wf.GetName(), wf.GetVersion(), over.Slots, extra, over.Limit)))
 			case err != nil:
-				return nil, nil, connect.NewError(connect.CodeInternal, fmt.Errorf("task %q: %w", t.GetId(), err))
+				return nil, nil, notAdmissible(fmt.Errorf("task %q: %w", t.GetId(), err))
 			}
 			if len(t.GetIdentities()) > 0 {
-				row.Set = setIndex(&sets, admittedSet(t))
+				row.Set = setIndex(&sets, admittedSet(t, tokenTTL))
 			}
 			row.Grants = engine.TaskGrants(t)
 			row.IdentitySlots = int32(slots)
@@ -340,16 +340,23 @@ type grantsIn struct {
 	rootOrigin string
 }
 
-// admittedSet is t's identities as the admission holds them.
-func admittedSet(t *orkstackv1.Task) artifacts.IdentitySet {
+// admittedSet is t's identities as the admission holds them. An identity
+// that names no life, as the DSL allows, is admitted with tokenTTL, the
+// deployment's identity.token.ttl the admission pins: the record says the
+// life each token is asked for, and the mint asks for it.
+func admittedSet(t *orkstackv1.Task, tokenTTL int32) artifacts.IdentitySet {
 	var set artifacts.IdentitySet
 	for _, id := range t.GetIdentities() {
 		refresh := artifacts.RefreshRequired
 		if id.GetRefresh() == orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT {
 			refresh = artifacts.RefreshBestEffort
 		}
+		ttl := id.GetTtlSeconds()
+		if ttl == 0 {
+			ttl = tokenTTL
+		}
 		set.Identities = append(set.Identities, artifacts.AdmittedIdentity{
-			Name: id.GetName(), Audience: id.GetAudience(), TTLSeconds: id.GetTtlSeconds(), Refresh: refresh})
+			Name: id.GetName(), Audience: id.GetAudience(), TTLSeconds: ttl, Refresh: refresh})
 	}
 	return set
 }
@@ -402,7 +409,7 @@ func (s *Service) admitRun(ctx context.Context, sub *submission, runID string, s
 	at := s.now().UTC().Truncate(time.Millisecond)
 	built, err := buildAdmissions(sub.admission.root, runID, "", startFollows{}, starter, at)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("build the run's admission: %w", err))
+		return nil, notAdmissible(fmt.Errorf("the run's admission: %w", err))
 	}
 	records := &admittedRecords{namespace: artifacts.ResolveNamespace(sub.namespace)}
 	// Children first, the run's own last: no record is written before a
@@ -619,7 +626,7 @@ func checkAdmissionTemplate(a artifacts.Admission) error {
 			reasonTableTooLarge, a.Orkflow, a.OrkflowVersion, artifacts.MaxAdmissionBytes>>10)))
 	}
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, fmt.Errorf("the Orkflow %s@%s cannot be admitted: %w", a.Orkflow, a.OrkflowVersion, err))
+		return notAdmissible(fmt.Errorf("Orkflow %s@%s: %w", a.Orkflow, a.OrkflowVersion, err))
 	}
 	return nil
 }
@@ -666,7 +673,7 @@ func admissionTemplate(common artifacts.Admission, wf *orkstackv1.Orkflow, plan 
 		return artifacts.Admission{}, nil, err
 	}
 	a.DefinitionDigest = digest
-	tasks, sets, err := admittedTasks(wf, plan, common.AttemptsExtra, a.Grants, attemptsMax)
+	tasks, sets, err := admittedTasks(wf, plan, common.AttemptsExtra, common.TokenTTL, a.Grants, attemptsMax)
 	if err != nil {
 		return artifacts.Admission{}, nil, err
 	}
@@ -681,7 +688,7 @@ func admissionTemplate(common artifacts.Admission, wf *orkstackv1.Orkflow, plan 
 func definitionDigestOf(wf *orkstackv1.Orkflow) (string, error) {
 	digest, ok := strings.CutPrefix(wf.GetDefinitionDigest(), "sha256:")
 	if !ok {
-		return "", connect.NewError(connect.CodeInternal, fmt.Errorf("the Orkflow %s@%s has no SHA-256 definition digest: %q",
+		return "", notAdmissible(fmt.Errorf("the Orkflow %s@%s has no SHA-256 definition digest: %q",
 			wf.GetName(), wf.GetVersion(), wf.GetDefinitionDigest()))
 	}
 	return digest, nil
@@ -699,4 +706,12 @@ func Admitted(template artifacts.Admission, runID, rootRunID string, starter art
 	a := template
 	a.RunID, a.Starter, a.RootRunID, a.Nonce, a.AdmittedAt = runID, starter, rootRunID, hex.EncodeToString(nonce), at
 	return a, nil
+}
+
+// notAdmissible refuses a run whose admission cannot be built: a refusal
+// with its own reason, never an internal error, and nothing is written. The
+// message names what could not be admitted.
+func notAdmissible(err error) error {
+	return connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, "IDENTITY_NOT_ADMISSIBLE",
+		fmt.Errorf("IDENTITY_NOT_ADMISSIBLE: %w", err)))
 }

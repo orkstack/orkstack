@@ -331,6 +331,25 @@ func TestIntegration_IdentitySubmit(t *testing.T) {
 		}
 	})
 
+	t.Run("an identity that names no life", func(t *testing.T) {
+		s.t = t
+		// The DSL allows leaving ttl_seconds out; the deployment's
+		// identity.token.ttl (an hour here) is then the token's life.
+		task := strings.Replace(holdsToken("apply", ""), "        ttl_seconds: 900\n", "", 1)
+		if strings.Contains(task, "ttl_seconds") {
+			t.Fatal("the task still names its life")
+		}
+		s.create("default", "lifeless", orkflowHeader("lifeless", "")+task)
+		run := s.run("default", "lifeless")
+		s.succeeded(run)
+		c := s.claims("default", run.GetId(), "apply", "claims.txt")
+		iat, okIat := c["iat"].(float64)
+		exp, okExp := c["exp"].(float64)
+		if !okIat || !okExp || exp-iat != 3600 {
+			t.Fatalf("the token's life is %v - %v; want the deployment's 3600 s", c["exp"], c["iat"])
+		}
+	})
+
 	t.Run("a fan-out", func(t *testing.T) {
 		s.t = t
 		s.create("default", "spread", orkflowHeader("spread", "")+`  - id: list
