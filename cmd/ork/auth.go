@@ -218,6 +218,15 @@ func engineDescription(cfg config) engine.EngineDescription {
 	return d
 }
 
+// checkAttesting refuses an attesting issuer that another setting collides
+// with (E63 §3.3): an audience that is auth.public_url, or a spiffe_id_prefix
+// in identity.spiffe.trust_domain. A service account's Orker id is in the
+// access document, not configuration, so the authenticator refuses one that
+// begins with an attesting entry's name and "/" when it is presented.
+func checkAttesting(c authConfig, id identityConfig) error {
+	return authn.CheckAttesting(c.issuers, authn.AttestingContext{PublicURL: c.publicURL, TrustDomain: id.trustDomain})
+}
+
 // checkBoot refuses what could never work: enforce with no way to
 // authenticate, break-glass with no public URL to bind its assertions to,
 // and a heap profile served off loopback by a process that may hold keys.

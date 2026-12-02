@@ -1227,6 +1227,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err := cfg.identity.checkBoot(artifacts.ConfigFromEnv().Backend, cfg.auth.mode); err != nil {
 		return err
 	}
+	if err := checkAttesting(cfg.auth, cfg.identity); err != nil {
+		return err
+	}
 	if err := cfg.identity.checkCopyFile(); err != nil {
 		return err
 	}
