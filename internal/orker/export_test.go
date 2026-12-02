@@ -302,3 +302,21 @@ func (h *hangContext) Value(key any) any {
 	}
 	return h.Context.Value(key)
 }
+
+// StateMount is a provider session's state mount, for the runtime's
+// integration tests.
+type StateMount interface {
+	Volume() string
+	Alive(context.Context) error
+	Close(context.Context) error
+}
+
+// OpenStateMount opens a provider session's state mount on rt, labelled
+// with orkerID.
+func OpenStateMount(ctx context.Context, rt *DockerRuntime, orkerID string, bytes int64) (StateMount, error) {
+	m, err := openStateMount(ctx, rt, stateOpen{OrkerID: orkerID, Bytes: bytes})
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}

@@ -122,6 +122,23 @@ type Mount struct {
 	ReadOnly    bool
 }
 
+// StateVolumeMount binds a session's state volume, by its name, at
+// Destination: read-only for its holder, which only keeps it mounted. The
+// image's own files at Destination are never copied into it.
+type StateVolumeMount struct {
+	Name        string
+	Destination string
+	ReadOnly    bool
+}
+
+// StateVolumeSpec is the bound of a session's state volume and its owner:
+// the Orker's uid, which every container of the session runs as.
+type StateVolumeSpec struct {
+	Bytes    int64
+	Inodes   int
+	UID, GID int
+}
+
 // ContainerSpec is the complete description of one container to create.
 //
 // Everything §9.2 enforces on every container is either a field here with no
@@ -169,6 +186,9 @@ type ContainerSpec struct {
 	// ServiceNetworkID is the id of the service network (64 hex digits) a
 	// NetworkService container is attached to; empty with any other mode.
 	ServiceNetworkID string
+	// StateVolume is a provider session's state mount, a tmpfs volume bound
+	// by name (provider-contract.md D1); nil for every other container.
+	StateVolume *StateVolumeMount
 	// ServiceTmpfs is a service's bounded answer filesystem
 	// (docs/ORKER_SERVICE_CONTRACT.md): a memory filesystem of its own with a
 	// size and an inode count, owned by the Orker's uid. Nil for a task.

@@ -1428,6 +1428,7 @@ func (a *Activities) Boot(ctx context.Context) error {
 		return err
 	}
 	a.reapServiceNetworks(ctx)
+	a.reapStateVolumes(ctx)
 	// The GPU host lock and the lock-scoped reap (gpu_boot.go), after the
 	// by-id reap and before any device-bearing probe.
 	if err := a.bootGPU(ctx); err != nil {

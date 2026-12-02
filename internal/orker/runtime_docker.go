@@ -687,6 +687,12 @@ func dockerContainerFlags(spec ContainerSpec, name string, spoken dialect) ([]st
 	for _, key := range sortedKeys(spec.Env) {
 		args = append(args, "--env", key+"="+spec.Env[key])
 	}
+	if v := spec.StateVolume; v != nil {
+		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) {
+			return nil, errors.New("create container: a state volume is named ork-state-… and bound at a plain absolute path")
+		}
+		args = append(args, "--mount", spoken.stateVolumeMount(*v))
+	}
 	for _, m := range spec.Mounts {
 		if err := checkMount(m); err != nil {
 			return nil, err
@@ -2769,4 +2775,135 @@ func (d *DockerRuntime) CDISpecDirs(ctx context.Context) (dirs []string, reporte
 		return nil, false, fmt.Errorf("the container engine answered %q for its CDI spec directories: %w", truncateString(text, 200), err)
 	}
 	return dirs, true, nil
+}
+
+// StateVolumeLabel marks every state volume the Orker makes for a provider
+// session, so the boot reap finds them; StateHolderLabel names, on the
+// holder container, the volume it holds.
+const (
+	StateVolumeLabel = "ork.service.state"
+	StateHolderLabel = "ork.state.volume"
+)
+
+// stateVolumeNamePattern is a state volume's name: the Orker makes it, so
+// it holds no character a mount's option list or the CLI could read as more.
+var stateVolumeNamePattern = regexp.MustCompile(`^ork-state-[a-z0-9-]{1,100}$`)
+
+// stateVolumeArgs is `volume create` for a provider session's state mount
+// (provider-contract.md D1): a tmpfs of the local driver, bounded in bytes
+// and inodes, owned by the Orker's uid, and with nothing on it executable.
+// Docker mounts such a volume when its first user starts and unmounts it,
+// contents and all, when its last user stops (S4's spike, 2026-12-01), so
+// a holder container keeps it mounted for the session's life
+// (provider_state.go). The podman CLI takes the same options, which it
+// passes to mount(8) as Docker's local driver does; the podman workflow's
+// tests prove that spelling.
+func stateVolumeArgs(x dialect, name string, spec StateVolumeSpec, labels map[string]string) ([]string, error) {
+	_ = x // one spelling for both CLIs; kept so a difference lands here
+	if !stateVolumeNamePattern.MatchString(name) {
+		return nil, fmt.Errorf("create state volume: %q is not a state volume's name", name)
+	}
+	if spec.Bytes <= 0 || spec.Inodes <= 0 || spec.UID < 0 || spec.GID < 0 {
+		return nil, errors.New("create state volume: a state volume has a size, an inode count and an owner")
+	}
+	args := []string{"volume", "create", "--driver", "local", "--opt", "type=tmpfs", "--opt", "device=tmpfs",
+		"--opt", "o=" + stateVolumeOptions(spec), "--label", StateVolumeLabel + "=1"}
+	for _, key := range sortedKeys(labels) {
+		if !plainArgument(key) || !plainArgument(labels[key]) || strings.Contains(key, "=") {
+			return nil, fmt.Errorf("create state volume %s: label %q is not plain", name, key)
+		}
+		args = append(args, "--label", key+"="+labels[key])
+	}
+	return append(args, name), nil
+}
+
+func stateVolumeOptions(spec StateVolumeSpec) string {
+	return fmt.Sprintf("size=%d,nr_inodes=%d,mode=0700,uid=%d,gid=%d,nosuid,nodev,noexec", spec.Bytes, spec.Inodes, spec.UID, spec.GID)
+}
+
+// verifyStateVolume holds what the engine reports of a volume it made
+// (`volume inspect --format '{{json .Options}}'`) to what was asked: an
+// engine may ignore an option rather than refuse it.
+func verifyStateVolume(x dialect, raw string, spec StateVolumeSpec) error {
+	_ = x
+	var opts struct {
+		Type   string `json:"type"`
+		Device string `json:"device"`
+		O      string `json:"o"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &opts); err != nil {
+		return fmt.Errorf("the state volume's options do not read: %s", terminalSafeShort(raw))
+	}
+	if opts.Type != "tmpfs" || opts.Device != "tmpfs" || !sameOptions(opts.O, stateVolumeOptions(spec)) {
+		return fmt.Errorf("the state volume is not the tmpfs asked for: type %q, device %q, options %q",
+			terminalSafeShort(opts.Type), terminalSafeShort(opts.Device), terminalSafeShort(opts.O))
+	}
+	return nil
+}
+
+// sameOptions compares two mount option lists as sets: an engine may write
+// back what it was given in another order.
+func sameOptions(a, b string) bool {
+	as, bs := strings.Split(a, ","), strings.Split(b, ",")
+	slices.Sort(as)
+	slices.Sort(bs)
+	return slices.Equal(as, bs)
+}
+
+// CreateStateVolume makes a provider session's state volume and reads it
+// back; one that is not what was asked for is removed.
+func (d *DockerRuntime) CreateStateVolume(ctx context.Context, name string, spec StateVolumeSpec, labels map[string]string) error {
+	spoken, err := d.dialect(ctx)
+	if err != nil {
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	args, err := stateVolumeArgs(spoken, name, spec, labels)
+	if err != nil {
+		return err
+	}
+	if _, err := d.control(ctx, args...); err != nil {
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	inspected, err := d.control(ctx, "volume", "inspect", "--format", "{{json .Options}}", name)
+	if err == nil {
+		err = verifyStateVolume(spoken, inspected.stdout, spec)
+	}
+	if err != nil {
+		if rmErr := d.RemoveStateVolume(context.WithoutCancel(ctx), name); rmErr != nil {
+			err = errors.Join(err, rmErr)
+		}
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	return nil
+}
+
+// RemoveStateVolume removes a state volume, and everything a session kept
+// on it; one already gone is removed. It is never forced: the podman CLI's
+// --force also removes the containers that use the volume, and a holder is
+// removed by its own call, never as a side effect.
+func (d *DockerRuntime) RemoveStateVolume(ctx context.Context, name string) error {
+	if !stateVolumeNamePattern.MatchString(name) {
+		return fmt.Errorf("remove state volume: %q is not a state volume's name", name)
+	}
+	answer, err := d.control(ctx, "volume", "rm", name)
+	if err != nil && !strings.Contains(strings.ToLower(answer.stderr), "no such volume") {
+		return fmt.Errorf("remove state volume %s: %w", name, err)
+	}
+	return nil
+}
+
+// ListStateVolumes lists the names of the state volumes carrying label
+// (key=value).
+func (d *DockerRuntime) ListStateVolumes(ctx context.Context, label string) ([]string, error) {
+	answer, err := d.control(ctx, "volume", "ls", "-q", "--filter", "label="+StateVolumeLabel, "--filter", "label="+label)
+	if err != nil {
+		return nil, fmt.Errorf("list state volumes: %w", err)
+	}
+	var names []string
+	for _, line := range strings.Fields(answer.stdout) {
+		if stateVolumeNamePattern.MatchString(line) {
+			names = append(names, line)
+		}
+	}
+	return names, nil
 }
