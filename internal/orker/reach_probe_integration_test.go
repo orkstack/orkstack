@@ -50,7 +50,7 @@ func TestIntegration_ReachProbe_RunsAndJudges(t *testing.T) {
 	run("network", "create", "--label", "ork.orker="+owner, listenerNet)
 	t.Cleanup(func() { _ = exec.Command(containerCLI(t), "network", "rm", listenerNet).Run() })
 	open := run("run", "-d", "--label", "ork.orker="+owner, "--network", listenerNet, "-p", "0.0.0.0::8080", image,
-		"/usr/local/bin/orker", "probe", "reach", "listen", "8080")
+		"probe", "reach", "listen", "8080")
 	t.Cleanup(func() { _ = exec.Command(containerCLI(t), "rm", "-f", open).Run() })
 	_, port, _ := strings.Cut(strings.Fields(run("port", open, "8080/tcp"))[0], ":")
 	planted := hostAddress(t) + ":" + port
@@ -129,7 +129,10 @@ func buildProbeImage(ctx context.Context, t *testing.T, cli, registry, owner str
 	must.OKf(t, err, "read the orker binary")
 	must.OK(t, os.WriteFile(filepath.Join(dir, "orker"), bin, 0o755))
 	dockerfile := "FROM gcr.io/distroless/static-debian13:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99\n" +
-		"COPY orker /usr/local/bin/orker\n"
+		"COPY orker /usr/local/bin/orker\n" +
+		// The orker image's own entrypoint (deploy/Dockerfile), which the
+		// probe's command is the arguments of.
+		"ENTRYPOINT [\"/usr/local/bin/orker\"]\n"
 	must.OK(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0o644))
 	tag := fmt.Sprintf("%s/orkstack-test/reach-probe:%s", registry, owner)
 	for _, args := range [][]string{{"build", "-q", "-t", tag, dir}, {"push", "-q", tag}} {
