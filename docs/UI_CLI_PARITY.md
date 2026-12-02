@@ -1565,6 +1565,15 @@ CLI's `PROFILES` column, `a100 (gpu; drifted)`. Each cause's sentence on the
 row, with its reason's code and how it ends, is the line under the CLI's
 table and a `profile cordon` line in `orker get`, which also gives a `gpu`
 profile's units. `--json` carries `profiles` and `profileCordons`.
+What each Orker reported of its own credential reads alike too: the
+**Credential** column (`Kubernetes`, `SPIFFE`, `Not attested`, `Unknown`) is
+the CLI's `CREDENTIAL` (`kubernetes`, `spiffe`, `none`, `unknown`), with the
+reported principal in `PRINCIPAL` and `orker get`; `--filter attestor!=kubernetes`
+keeps every Orker that could not be asked, as the page's `Unknown` does
+([AUTHENTICATION.md](AUTHENTICATION.md), "Attested Orkers"). `--json`
+carries `attestor` and `principalId`. On **Admin → Access**, an `auth.orkers`
+entry that says `attested:` carries `attested by Kubernetes` or `attested by
+SPIFFE` beside **From configuration**, as `attested` in `GetAccess`.
 
 ### Releases
 

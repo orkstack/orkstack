@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { MetadataProbeOutcome, OrkerProfileSchema, OrkerSchema, ProfileCordonReason, ProfileCordonSchema, ProfileCordon_Cause, ProfileKind } from '../src/lib/gen/orkstack/v1/activity_pb';
-import { cordonCommand, metadataConcerns, metadataProbeText, metadataReachable, operatorCordoned, orkerCommand, orkerGpu, orkerLoad, orkerPins, orkerState, orkerStateLabel, orkerTasks, MAX_UNIT_CELLS, profileCause, profileCauseChip, profileCauseNote, profileState, profileCauses, profileKindLabel, profileReasonCode, profileUnits, profileUnitsText, stoppingNote } from '../src/lib/orkers';
+import { cordonCommand, orkerCredential, metadataConcerns, metadataProbeText, metadataReachable, operatorCordoned, orkerCommand, orkerGpu, orkerLoad, orkerPins, orkerState, orkerStateLabel, orkerTasks, MAX_UNIT_CELLS, profileCause, profileCauseChip, profileCauseNote, profileState, profileCauses, profileKindLabel, profileReasonCode, profileUnits, profileUnitsText, stoppingNote } from '../src/lib/orkers';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 
 test('an Orker that could not be asked is unreachable and has no numbers, never zero', () => {
@@ -212,4 +212,14 @@ test('a gpu profile whose probes the container engine does not start names the e
 	expect(note.includes('the container engine does not start its unit probes')).toBe(true);
 	expect(note.includes('(PROBE_NOT_STARTED)')).toBe(true);
 	expect(profileCauseChip(cause)).toEqual({ word: 'unavailable', failure: false });
+});
+
+test('the credential column reads what the Orker reported of its credential, as orkctl orker list does', () => {
+	const of = (attestor: string, unavailableReason = '') => orkerCredential(create(OrkerSchema, { orkerId: 'o', attestor, unavailableReason }));
+	expect(of('kubernetes')).toEqual({ word: 'Kubernetes', attested: true, tip: 'Attested by its pod’s service-account token' });
+	expect(of('spiffe')).toEqual({ word: 'SPIFFE', attested: true, tip: 'Attested by a SPIRE JWT-SVID' });
+	expect(of('none')).toEqual({ word: 'Not attested', attested: false, tip: 'A credential of its own: a token, a service account or a certificate' });
+	for (const [attestor, reason] of [['unknown', ''], ['', ''], ['tpm', ''], ['', 'describe orker: deadline']]) {
+		expect(of(attestor, reason)).toEqual({ word: 'Unknown', attested: false, tip: 'From before Orker attestation, or it could not be asked' });
+	}
 });

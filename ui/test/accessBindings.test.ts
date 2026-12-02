@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BindingMatch, BindingPin, BindingSchema } from '../src/lib/gen/orkstack/v1/access_pb';
-import { bindingEdit, keep, matchWord, parseSubjects, pinWords, savedBinding, scopeKind, sharedCredentialMark } from '../src/lib/accessBindings';
+import { attestedMark, bindingEdit, keep, matchWord, parseSubjects, pinWords, savedBinding, scopeKind, sharedCredentialMark } from '../src/lib/accessBindings';
 
 const b = (o: Partial<{ name: string; role: string; scope: string; subjects: string[]; pin: BindingPin }>) =>
 	create(BindingSchema, { name: 'ops', role: 'operator', scope: 'namespace:payments', subjects: ['group:corp:sre'], ...o });
@@ -55,7 +55,7 @@ test('an edit keeps what the form does not show: a shared credential stays one',
 
 test('an edit that changes nothing sends the binding as it was stored, every field of it', () => {
 	// What only the engine sets: a write that sets one is refused, and it keeps its own.
-	const engineSet = ['scope_id', 'pin', 'pinned_at', 'from_configuration'];
+	const engineSet = ['scope_id', 'pin', 'pinned_at', 'from_configuration', 'attested'];
 	for (const stored of [
 		create(BindingSchema, { name: 'edge', role: 'orker', scope: 'pool:edge', subjects: ['cert:edge-*', 'serviceaccount:edge'], orkerIdsAny: true }),
 		create(BindingSchema, { name: 'gpu', role: 'orker', scope: 'pool:gpu', subjects: ['cert:gpu-1'], orkerIdsAny: false }),
@@ -83,4 +83,11 @@ test('every match has its own word, and one this build does not know is named, n
 	expect(matchWord(BindingMatch.SHARED_ORKER_CREDENTIAL)).toBe('Its Orkers share one credential');
 	expect(matchWord(99 as BindingMatch)).toBe('Unknown (99)');
 	expect(matchWord(BindingMatch.UNSPECIFIED)).toBe('Unknown (0)');
+});
+
+test('a configuration entry that requires an attestor is marked with it; every other binding is not', () => {
+	const of = (attested: string) => attestedMark(create(BindingSchema, { name: 'orkers/0', role: 'orker', scope: 'pool:gpu', fromConfiguration: true, attested }));
+	expect(of('kubernetes')).toEqual({ word: 'attested by Kubernetes', why: 'Only an Orker whose pod’s service-account token matches it holds this role here.' });
+	expect(of('spiffe')).toEqual({ word: 'attested by SPIFFE', why: 'Only an Orker whose SPIRE JWT-SVID matches it holds this role here.' });
+	expect(of('')).toBeNull();
 });

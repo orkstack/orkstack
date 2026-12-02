@@ -183,7 +183,11 @@ auth:
 They are in force whatever the document says, are listed as from
 configuration, and no write removes them; the boot refuses a subject or a
 pool that is not one. `orker_ids: any` is for a pool whose Orkers share one
-credential, which names no Orker. Such a credential serves no task identity,
+credential, which names no Orker. An entry may say `attested: kubernetes` or
+`attested: spiffe` instead, binding only Orkers whose credential is that
+attestor's own token ([AUTHENTICATION.md](AUTHENTICATION.md), "Attested
+Orkers"); it is listed with that attestor (`attested`), which a written
+binding can never set. A shared credential serves no task identity,
 has no result of a run that holds one recorded, and hosts no event source: an
 Orker that does any of them needs a credential of its own, which names it.
 Every engine runs the same `auth.orkers`.

@@ -166,6 +166,8 @@ test('Pools shows its Orkers and cordons one with a reason', async ({ page }) =>
 	for (const id of [ORKER_A, ORKER_B]) {
 		await expect(page.getByTestId(`orker-row-${id}`)).toBeVisible();
 		await expect(page.getByTestId(`orker-state-${id}`)).toHaveText('ready');
+		// What each reported of its credential: these Orkers report none.
+		await expect(page.getByTestId(`orker-credential-${id}`)).toHaveText('Unknown');
 	}
 
 	await page.getByTestId(`orker-cordon-${ORKER_A}`).click();

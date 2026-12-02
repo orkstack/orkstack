@@ -26,6 +26,7 @@
 		orkerPins,
 		orkerState,
 		orkerStateLabel,
+		orkerCredential,
 		orkerTasks,
 		MAX_UNIT_CELLS,
 		profileCause,
@@ -201,6 +202,7 @@
 					<tr>
 						<th scope="col">Orker</th>
 						<th scope="col">Status</th>
+						<th scope="col">Credential</th>
 						<th scope="col">Profiles</th>
 						<th scope="col">cpu reserved</th>
 						<th scope="col">memory reserved</th>
@@ -213,6 +215,7 @@
 				<tbody>
 					{#each orkers as orker (orker.orkerId)}
 						{@const rowState = orkerState(orker)}
+						{@const credential = orkerCredential(orker)}
 						<!-- svelte-ignore a11y_no_redundant_roles -->
 						<tr role="row" data-testid="orker-row-{orker.orkerId}">
 							<th scope="row" role="rowheader">
@@ -255,6 +258,9 @@
 								{#if orker.storeOutage}
 									<small class="ork-sub ork-note" data-testid="orker-outage-{orker.orkerId}">Cordoned itself since {fmtTimestamp(orker.storeOutage.since)}: {orker.storeOutage.reason}. Tasks wait for it without using an attempt. It resumes by itself once object storage answers{#if operatorCordoned(orker)}, and stays cordoned until an operator's cordon is cleared too{/if}.</small>
 								{/if}
+							</td>
+							<td role="cell" data-label="Credential" data-testid="orker-credential-{orker.orkerId}">
+								<span class:text-ink-3={!credential.attested} data-tip={credential.tip}>{credential.word}</span>
 							</td>
 							{#if rowState === 'unreachable'}
 								<td role="cell" colspan={gpuColumn ? 6 : 5} class="text-dense text-ink-2" data-testid="orker-unavailable-{orker.orkerId}">
@@ -309,7 +315,7 @@
 						</tr>
 						{#if orker.pins.length > 0}
 							<tr>
-								<td colspan={gpuColumn ? 9 : 8} class="text-dense">
+								<td colspan={gpuColumn ? 10 : 9} class="text-dense">
 									<ul class="grid gap-0.5">
 										{#each orker.pins as pin, i (pin.runId + ':' + i)}
 											<li data-testid="orker-pin-{orker.orkerId}-{pin.runId}">

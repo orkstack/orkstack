@@ -70,6 +70,23 @@ export function orkerStateLabel(state: OrkerState): string {
 	return STATE_LABELS[state] ?? state;
 }
 
+/**
+ * CREDENTIAL: what the Orker reported of its own credential, as `orkctl orker
+ * list` prints it. The Orker's own report, for display only: the engine
+ * decides from the request it verifies, never from this.
+ */
+export function orkerCredential(orker: Orker): { word: string; attested: boolean; tip: string } {
+	switch (orker.unavailableReason ? '' : orker.attestor) {
+		case 'kubernetes':
+			return { word: 'Kubernetes', attested: true, tip: 'Attested by its pod’s service-account token' };
+		case 'spiffe':
+			return { word: 'SPIFFE', attested: true, tip: 'Attested by a SPIRE JWT-SVID' };
+		case 'none':
+			return { word: 'Not attested', attested: false, tip: 'A credential of its own: a token, a service account or a certificate' };
+	}
+	return { word: 'Unknown', attested: false, tip: 'From before Orker attestation, or it could not be asked' };
+}
+
 /** What a store outage's stamp says, beside an operator's `cordoned`. */
 export const STORE_OUTAGE_LABEL = 'object storage unreachable';
 

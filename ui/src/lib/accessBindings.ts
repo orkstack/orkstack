@@ -59,6 +59,19 @@ export function sharedCredentialMark(b: Binding): { word: string; why: string } 
 	};
 }
 
+/** attestedMark is what an auth.orkers entry that requires an attestor
+ * (`attested:`) admits; null for any other binding. Only configuration makes
+ * one: a written binding never says it. */
+export function attestedMark(b: Binding): { word: string; why: string } | null {
+	switch (b.attested) {
+		case 'kubernetes':
+			return { word: 'attested by Kubernetes', why: 'Only an Orker whose pod’s service-account token matches it holds this role here.' };
+		case 'spiffe':
+			return { word: 'attested by SPIFFE', why: 'Only an Orker whose SPIRE JWT-SVID matches it holds this role here.' };
+	}
+	return null;
+}
+
 /** What the binding form holds. */
 export interface BindingEdit {
 	name: string;
