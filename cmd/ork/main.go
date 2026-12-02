@@ -67,6 +67,9 @@ const (
 type config struct {
 	temporalAddress   string
 	temporalNamespace string
+	// manageNamespace is temporal.manage_namespace: off, the engine registers
+	// nothing on the cluster and checks what it finds instead.
+	manageNamespace bool
 	httpAddr          string
 	allowedOrigins    []string
 	// ui is engine.ui.* (uiFromEnv): whether, and from where, the API
@@ -284,6 +287,9 @@ func loadConfig() config {
 		cleanup:          archivecleanup.CleanupConfigFromEnv(),
 	}
 	cfg.cleanup.TemporalNamespace = cfg.temporalNamespace
+	manageNamespace, manageErr := task.ManageNamespaceFromEnv(os.Getenv)
+	cfg.manageNamespace = manageNamespace
+	cfg.limitsErr = errors.Join(cfg.limitsErr, manageErr)
 	// The artifact GC's settings are refused at boot rather than read as a
 	// safe default: an operator who wrote `delete` wrong should hear so.
 	if _, err := archivecleanup.ParseReclaimMode(os.Getenv("ORK_CLEANUP_ARTIFACT_GC")); err != nil {
@@ -1297,7 +1303,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	defer temporalClient.Close()
-	if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+	if !cfg.manageNamespace {
+		if err := task.CheckNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+			return err
+		}
+	} else if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
 		return err
 	}
 	// A namespace registered a moment ago is not yet seen by the cluster's
@@ -1312,7 +1322,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err := task.WaitNamespaceVisible(indexCtx, temporalClient, cfg.temporalNamespace); err != nil {
 		return err
 	}
-	index, err := task.EnsureSearchAttributes(indexCtx, temporalClient, cfg.temporalNamespace, logger)
+	ensureIndex := task.EnsureSearchAttributes
+	if !cfg.manageNamespace {
+		ensureIndex = task.CheckSearchAttributes
+	}
+	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger)
 	if err != nil {
 		return err
 	}

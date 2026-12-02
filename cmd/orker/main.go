@@ -963,13 +963,25 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 
+	manageNamespace, err := task.ManageNamespaceFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	temporalClient, err := connectTemporal(ctx, cfg, activities.Dispatcher().OrkerID, sinks, logger,
 		activities.ReportInterceptor(), nil)
 	if err != nil {
 		return err
 	}
 	defer temporalClient.Close()
-	if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+	// An Orker registers nothing on a cluster OrkStack does not administer,
+	// so its credential needs no right to (docs/DEPLOY.md, "A narrower
+	// credential for Orkers").
+	if manageNamespace {
+		err = task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace)
+	} else {
+		err = task.CheckNamespace(ctx, temporalClient, cfg.temporalNamespace)
+	}
+	if err != nil {
 		return err
 	}
 	logger.Info("connected to temporal",

@@ -139,6 +139,10 @@ var Schema = []Var{
 	{Path: "temporal.tls.key_file", Env: "ORK_TEMPORAL_TLS_KEY_FILE", Binaries: usesBoth, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set with cert_file"},
 	{Path: "temporal.tls.server_name", Env: "ORK_TEMPORAL_TLS_SERVER_NAME", Binaries: usesBoth, Kind: KindString, Default: EmptyDefault, DerivedNote: "empty is the address's host"},
 	{Path: "temporal.api_key_file", Env: "ORK_TEMPORAL_API_KEY_FILE", Binaries: usesBoth, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "a file holding the key, never the key"},
+	// Off, neither binary registers the namespace, its search attributes or
+	// its retention: it describes and checks them instead (docs/DEPLOY.md,
+	// "A cluster OrkStack does not administer").
+	{Path: task.ManageNamespaceSetting, Env: task.ManageNamespaceVar, Binaries: usesBoth, Kind: KindBool, Default: formatBool(task.DefaultManageNamespace)},
 
 	{Path: "deployment.name", Env: "ORK_DEPLOYMENT_NAME", Binaries: usesBoth, Kind: KindString, Default: task.DefaultDeploymentName},
 	{Path: "deployment.build_id", Env: "ORK_BUILD_ID", Binaries: usesBoth, Kind: KindString, Default: EmptyDefault, DerivedNote: "empty means versioning is off"},
