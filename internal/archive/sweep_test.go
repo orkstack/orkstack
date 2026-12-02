@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -426,5 +427,26 @@ func TestSweeper_ALastResortIsNeverARunsFirstHalf(t *testing.T) {
 	_, _ = f.sweeper.RunOnce(context.Background())
 	if !sameStrings(f.store.lastResort, []string{"ork-second-half"}) {
 		t.Fatalf("as a last resort %v", f.store.lastResort)
+	}
+}
+
+// TestSweeper_ARunWhoseKeyNoEngineHoldsIsCountedApart: a sealed run whose
+// key no engine holds is not archived before its last chance (a later pass
+// may hold the file), and it is counted at risk with that cause, apart from a
+// store or a history that did not answer (payload-encryption.md section 7).
+func TestSweeper_ARunWhoseKeyNoEngineHoldsIsCountedApart(t *testing.T) {
+	f := newSweepFixture()
+	f.runs.add("ork-sealed", 50*time.Hour)
+	f.runs.add("ork-bad", 40*time.Hour)
+	f.store.writeErr = map[string]error{
+		"ork-sealed": fmt.Errorf("engine: read the start: %w", payloadcrypt.ErrEngineKeyMissing),
+		"ork-bad":    errInjected,
+	}
+	result, err := f.sweeper.RunOnce(context.Background())
+	if err == nil {
+		t.Fatal("RunOnce = nil, want the failures")
+	}
+	if result.KeyUnavailable != 1 || result.Failed != 2 || result.Unconfirmed != 2 {
+		t.Fatalf("result = %+v, want 1 run whose key is not held, of 2 failed and unconfirmed", result)
 	}
 }

@@ -81,6 +81,13 @@ type scanState struct {
 	endedAsBase *asBaseEnding
 	// readAsBase: the walk read the run from the base of such an execution.
 	readAsBase bool
+	// unread is the gap reason of events the archive's walk could not open
+	// and has not yet bounded (skipUnreadable), and unreadThrough the highest
+	// number their plaintext dedupe keys name. keyNotHeld: at its last
+	// chance, the run is archived without the key no engine holds.
+	unread        string
+	unreadThrough int64
+	keyNotHeld    bool
 }
 
 // asBaseEnding is the close of an execution read as its base (endedAsBase).
@@ -119,7 +126,12 @@ func (st *scanState) noteSkipped(
 		return nil
 	}
 	if st.tolerateLostSegments {
-		st.gaps = append(st.gaps, EventGap{First: first, Last: through, Reason: UnpublishedEventsReason})
+		// Events set aside as unreadable are bounded by the next that opens.
+		reason := UnpublishedEventsReason
+		if st.unread != "" {
+			reason, st.unread, st.unreadThrough = st.unread, "", 0
+		}
+		st.gaps = append(st.gaps, EventGap{First: first, Last: through, Reason: reason})
 		return nil
 	}
 	if first = max(first, fromSequence+1); through < first {

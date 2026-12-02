@@ -1464,13 +1464,24 @@ func (r *TemporalRunReader) scanExecution(
 			// switch that clears it.
 			projection.canceledBy, projection.cancelSeen = CanceledBy{}, false
 			if err := dc.holdStart(attrs); err != nil {
-				return "", err
+				if !st.lastResort || !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {
+					return "", err
+				}
+				// Its last chance: archived from what is plaintext.
+				dc.keyless, st.keyNotHeld = err, true
 			}
 			carry, err := decodeCarry(dc, attrs)
+			if reason := st.unreadableReason(dc, err); reason != "" {
+				// Its earlier histories are named by a carry that does not
+				// open: they are one gap, through its newest snapshot.
+				st.unread, carry, err = reason, nil, nil
+				st.carried = true
+			} else {
+				st.carried = carry != nil
+			}
 			if err != nil {
 				return "", fmt.Errorf("engine: run %s: %w", runID, err)
 			}
-			st.carried = carry != nil
 			if carry != nil {
 				if err := r.adoptCarry(ctx, dc, runID, attrs, carry, fromSequence, wantRun, send, st); err != nil {
 					return "", err
@@ -1523,6 +1534,9 @@ func (r *TemporalRunReader) scanExecution(
 		}
 		if r.isPublishEvent(historyEvent) {
 			event, snapshotURI, err := decodePublishEvent(dc, runID, historyEvent)
+			if err != nil && st.skipUnreadable(dc, runID, historyEvent.GetActivityTaskScheduledEventAttributes().GetInput().GetPayloads(), err) {
+				continue
+			}
 			if err != nil {
 				return "", err
 			}
@@ -1578,6 +1592,9 @@ func (r *TemporalRunReader) scanExecution(
 				status, cause = forced.Outcome(historyEvent.GetWorkflowExecutionTerminatedEventAttributes().GetReason())
 			}
 			st.closed = true
+			if err := r.flushUnread(ctx, runID, st); err != nil {
+				return "", err
+			}
 			adopted := false
 			if wantRun || st.forArchive {
 				var err error

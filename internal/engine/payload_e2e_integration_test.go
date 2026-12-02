@@ -171,6 +171,11 @@ func (s *sealedE2E) describe(workflowID string) *workflowservice.DescribeWorkflo
 // quotes is every place the cluster holds the canary of workflowID in
 // plaintext: its recorded events, its memo and its search attributes.
 func (s *sealedE2E) quotes(workflowID string) []string {
+	return append(s.quotesOf(workflowID, ""), s.quotesOfDescribe(workflowID)...)
+}
+
+// quotesOf is quotes of one execution's recorded events ("" for the current).
+func (s *sealedE2E) quotesOf(workflowID, execution string) []string {
 	t := s.t
 	t.Helper()
 	var found []string
@@ -185,14 +190,24 @@ func (s *sealedE2E) quotes(workflowID string) []string {
 			found = append(found, where+" (a payload header)")
 		}
 	}
-	events := s.plain.GetWorkflowHistory(s.ctx, workflowID, "", false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	events := s.plain.GetWorkflowHistory(s.ctx, workflowID, execution, false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	for events.HasNext() {
 		e, err := events.Next()
 		must.OKf(t, err, "history of %s", workflowID)
-		see(fmt.Sprintf("event %d %s", e.GetEventId(), e.GetEventType()), e)
+		see(fmt.Sprintf("%s event %d %s", execution, e.GetEventId(), e.GetEventType()), e)
 	}
-	see("the describe", s.describe(workflowID))
 	return found
+}
+
+// quotesOfDescribe is quotes of the current execution's describe: its memo
+// and its search attributes.
+func (s *sealedE2E) quotesOfDescribe(workflowID string) []string {
+	raw, err := proto.Marshal(s.describe(workflowID))
+	must.OK(s.t, err)
+	if bytes.Contains(raw, []byte(engine.Canary)) {
+		return []string{"the describe"}
+	}
+	return nil
 }
 
 // plainLocalResults is every local activity of workflowID whose result its

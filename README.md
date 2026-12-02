@@ -271,6 +271,7 @@ reference.
 - **Operating:** [Deployment](./docs/DEPLOY.md) ·
   [Production checklist](./docs/PRODUCTION_CHECKLIST.md) ·
   [Security model](./docs/SECURITY_MODEL.md) ·
+  [Payload encryption](./docs/PAYLOAD_ENCRYPTION.md) ·
   [Authentication](./docs/AUTHENTICATION.md) · [Access](./docs/ACCESS.md) ·
   [Task identity](./docs/TASK_IDENTITY.md) ·
   [Providers](./docs/PROVIDERS.md) ·

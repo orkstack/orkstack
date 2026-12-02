@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -119,6 +120,10 @@ type SweepResult struct {
 	Unverified int
 	// Failed is how many it tried to archive and could not.
 	Failed int
+	// KeyUnavailable is how many of those are sealed under an engines'
+	// payload key no engine holds: each is archived, with a gap for what it
+	// cannot open, only at its last chance (payload-encryption.md section 7).
+	KeyUnavailable int
 	// Expired is how many the cluster no longer held when this pass came to
 	// archive them: they were lost.
 	Expired int
@@ -422,6 +427,13 @@ func (s *Sweeper) archive(
 		note(fmt.Errorf("archive sweep: run %q was gone from the cluster before it could be archived: %w", runID, err))
 		s.logger.Error("run lost: it was gone from the cluster before it could be archived",
 			"run_id", runID, "closed_at", closedAt, "error", err)
+	case errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+		result.Failed++
+		result.KeyUnavailable++
+		note(fmt.Errorf("archive sweep: run %q: %w", runID, err))
+		s.logger.Error("archive sweep could not archive an encrypted run: no engine holds its key; give the engines the key file, or it is archived with gaps at its last chance",
+			"run_id", runID, "closed_at", closedAt, "error", err)
+		risk(runID, closedAt)
 	default:
 		result.Failed++
 		note(fmt.Errorf("archive sweep: run %q: %w", runID, err))
