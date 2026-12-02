@@ -18,7 +18,7 @@
 	import { identityClient } from '#lib/clients/identity.ts';
 	import type { SigningKey } from '#lib/gen/orkstack/v1/identity_pb.ts';
 	import { exampleSubjects, instantWords, keyLife, liveCheck, parseInstant, retireEffect, type RetireKind } from '#lib/issuer.ts';
-	import { providerDeclaration } from '#lib/orkers.ts';
+	import { providerDeclaration, providerLastCall } from '#lib/orkers.ts';
 	import { can, missing, permissionRefusal } from '#lib/permissions.ts';
 	import type { PageProps } from './$types';
 
@@ -280,7 +280,7 @@
 										<td data-label="Declared by">
 											<ul class="text-sm">
 												{#each p.orkers as o (o.orkerId)}
-													<li><span class="font-mono">{o.orkerId}</span>{#if o.info}<span class="text-ink-3">: <span class="break-all">{providerDeclaration(o.info)}</span></span>{/if}</li>
+													<li><span class="font-mono">{o.orkerId}</span>{#if o.info}<span class="text-ink-3">: <span class="break-all">{providerDeclaration(o.info)}</span></span>{@const last = providerLastCall(o.info)}{#if last}<span class="block {o.info.lastResult?.ok === false ? 'text-fail' : 'text-ink-3'}" data-testid="identity-provider-last-{pool.pool}-{p.name}-{o.orkerId}">{last}</span>{/if}{/if}</li>
 												{/each}
 											</ul>
 										</td>

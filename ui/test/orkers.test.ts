@@ -267,3 +267,16 @@ test('providerDeclaration shows the type as given, and an image provider’s dig
 	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x', type: 'gcp' }))).toBe('gcp');
 	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'x' }))).toBe('(no type)');
 });
+
+test('providerDeclaration adds an aws provider’s session tags and a vault provider’s write mounts; providerLastCall says what its last call did', async () => {
+	const { providerDeclaration, providerLastCall } = await import('../src/lib/orkers');
+	const { AwsSessionTagsSchema, ProviderInfoSchema, ProviderResultSchema, VaultWriteMountSchema } = await import('../src/lib/gen/orkstack/v1/activity_pb');
+	const aws = create(ProviderInfoSchema, { name: 'aws', type: 'aws', awsSessionTags: create(AwsSessionTagsSchema, { enabled: true, keys: ['run', 'task'], transitive: ['run'] }) });
+	expect(providerDeclaration(aws)).toBe('aws, session tags run, task (transitive run)');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'aws', type: 'aws', awsSessionTags: create(AwsSessionTagsSchema, { enabled: false }) }))).toBe('aws, no session tags');
+	expect(providerDeclaration(create(ProviderInfoSchema, { name: 'v', type: 'vault', vaultWriteMounts: [create(VaultWriteMountSchema, { mount: 'pki', kind: 'pki' })] }))).toBe('vault, writes pki (pki)');
+	const at = timestampFromDate(new Date('2026-12-02T10:00:00Z'));
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a', lastResult: create(ProviderResultSchema, { at, ok: true }) }))).toBe('last call: ok at 2026-12-02 10:00 UTC');
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a', lastResult: create(ProviderResultSchema, { at, ok: false, code: '403' }) }))).toBe('last call: failed (403) at 2026-12-02 10:00 UTC');
+	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a' }))).toBe('');
+});
