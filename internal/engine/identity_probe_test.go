@@ -168,3 +168,57 @@ func TestPoolNoIdentitySupportError_QuotesAndBoundsTheReason(t *testing.T) {
 		t.Fatalf("a reason that reads as a non-answer: %s", spoof)
 	}
 }
+
+// TestCheckIdentitySupport_ProviderImage: a grant for a provider image is
+// refused POOL_NO_PROVIDER at submit unless every Orker of the pool runs
+// that image, under a provider profile version this engine knows, on a host
+// fit to run services (provider-contract.md §8, §9); the refusal names the
+// Orker and why.
+func TestCheckIdentitySupport_ProviderImage(t *testing.T) {
+	const digest = "r.example/p@sha256:abab"
+	planned := &orkstackv1.Orkflow{Name: "deploy", Tasks: []*orkstackv1.Task{
+		{Id: "push", Pool: "gpu", Credentials: []*orkstackv1.CredentialRef{{Name: "c", Grant: "deployer"}}},
+	}}
+	ns := &orkstackv1.Namespace{Name: "ml"}
+	needs := map[string]engine.ProviderNeed{"deployer": {Name: "gcp", Type: "image", Image: digest}}
+	fit := func() *orkstackv1.ServiceHost {
+		return &orkstackv1.ServiceHost{Fit: true, Profiles: []*orkstackv1.ServiceProfileVersions{{Name: "provider", Versions: []int32{1}}}}
+	}
+	orker := func(edit func(*orkstackv1.DescribeOrkerResult)) *fakeFleet {
+		o := currentOrker("gpu-1", "gpu", 0)
+		o.IdentitySupported, o.BuildId = true, "2026.12.01"
+		o.Providers = []*orkstackv1.ProviderInfo{{Name: "gcp", Type: "image", ImageDigest: digest, Contracts: []int32{1}}}
+		o.ServiceHost = fit()
+		edit(o)
+		return fleetOf(o)
+	}
+	check := func(fleet *fakeFleet) error {
+		return cachePoolsResolver(fleet).CheckIdentitySupport(context.Background(), ns, planned, needs)
+	}
+	if err := check(orker(func(*orkstackv1.DescribeOrkerResult) {})); err != nil {
+		t.Fatalf("an Orker that runs the image: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		edit func(*orkstackv1.DescribeOrkerResult)
+		says string
+	}{
+		"another image":        {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].ImageDigest = "r.example/p@sha256:cdcd" }, `as image "r.example/p@sha256:cdcd"`},
+		"no version in common": {func(o *orkstackv1.DescribeOrkerResult) { o.Providers[0].Contracts = []int32{2} }, "provider profile versions [2]"},
+		"no provider profile":  {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost.Profiles = nil }, "does not host the provider profile"},
+		"no service host":      {func(o *orkstackv1.DescribeOrkerResult) { o.ServiceHost = nil }, "does not host the provider profile"},
+		"unfit": {func(o *orkstackv1.DescribeOrkerResult) {
+			o.ServiceHost.Fit, o.ServiceHost.Unfit = false, []string{"question 2: the admin listener answered"}
+		}, "not fit to host services: question 2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := check(orker(tc.edit))
+			var refused *engine.PoolNoProviderError
+			if !errors.As(err, &refused) || refused.OrkerID != "gpu-1" || refused.Provider != "gcp" {
+				t.Fatalf("err = %v", err)
+			}
+			if msg := err.Error(); !strings.HasPrefix(msg, engine.ReasonPoolNoProvider+":") || !strings.Contains(msg, tc.says) {
+				t.Errorf("message = %q; want it to say %q", msg, tc.says)
+			}
+		})
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/orkstack/orkstack/internal/consent"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
@@ -74,7 +75,11 @@ func (s *Service) providerNeeds(used map[string]artifacts.GrantSelection) (map[s
 		if !ok {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("grant %q was judged for provider %q, which this engine does not declare", grant, selected.Provider))
 		}
-		needs[grant] = engine.ProviderNeed{Name: p.Name(), Type: p.Type()}
+		need := engine.ProviderNeed{Name: p.Name(), Type: p.Type()}
+		if ip, ok := p.(*image.Provider); ok {
+			need.Image = ip.Image()
+		}
+		needs[grant] = need
 	}
 	return needs, nil
 }
