@@ -165,9 +165,7 @@
 					<p class="font-semibold text-ink">{summary.headline}</p>
 					<p class="text-sm text-ink-3 tabular-nums">{summary.notes.join(' · ')}</p>
 					{#if summary.cut}
-						<p class="severity-warning flex gap-1.5 text-sm" data-testid="bulk-cancel-truncated">
-							<Icon name="alert" class="mt-0.5 size-4 shrink-0" />{summary.cut}
-						</p>
+						<p class="severity-warning text-sm" data-testid="bulk-cancel-truncated">{summary.cut}</p>
 					{/if}
 				</div>
 			{/if}
