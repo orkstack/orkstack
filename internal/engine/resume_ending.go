@@ -152,6 +152,7 @@ func (a *SnapshotActivities) archivedBaseEnding(ctx context.Context, in ResumeEn
 		return nil, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("the archived ending %d of run %s is not its base's ending", scope, in.RunID), ReasonResumePlanUnreadable, err)
 	}
+	BoundErrorCauses(run)
 	return run, nil
 }
 
