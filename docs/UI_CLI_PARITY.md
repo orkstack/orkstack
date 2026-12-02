@@ -953,8 +953,9 @@ fleet, of its run's release) takes work, naming how many are stopping, paused (a
 unavailable profile) and cordoned, or that none serves the pool at all; or its pin waits for a pin host. A reason that cannot be known (the
 Orker inventory or the run's release could not be read, or a live Orker did not
 answer) is omitted, never guessed. `orkctl run get` prints one line per such task
-after its task table (`fetch waits: …`, `spread[3] waits: …`). The run page does
-not show it yet.
+after its task table (`fetch waits: …`, `spread[3] waits: …`); the run page
+shows it under the task's row (`waits: …`), until an event moves that row's
+status.
 
 A run that ended without recording its own ending (its last state could not be
 stored) keeps each row as it last recorded it, and a row that had not ended
@@ -963,7 +964,9 @@ whatever its status; `orkctl run get` prints it as `build: stopped when …`,
 never as a wait. Beside the run's error, `Error.cause` is what the run's close
 itself said where that differs, and `Run.last_failure` the last failure the run
 recorded; `orkctl run get` prints them as `Cause:` and `Last failure:`. The run
-page does not show them yet.
+page shows the sentence alone under such a row, which keeps its status pill,
+and the cause and the last failure under those names in its **Why it failed**
+(or **How it ended**) card.
 
 The run page's live updates come from the run's event socket, which resumes
 from the last event it applied after a dropped connection. Six reconnects in

@@ -188,6 +188,11 @@
 		status: Status;
 		attempt: number;
 		message: string;
+		// pendingReason is the engine's sentence for a row that has not run
+		// (TaskRun.pending_reason): why it waits, or, on a run that ended with
+		// no ending of its own, that it stopped when the run ended. It is the
+		// snapshot's, so an event that moves the row's status clears it.
+		pendingReason: string;
 		// error is the WHOLE terminal error, not a flattened string, so the
 		// page can render its §8.1 category and §8.2 reason code rather than
 		// only the sentence. Absent while a task has not failed.
@@ -830,6 +835,7 @@
 				status: Status.PENDING,
 				attempt: 0,
 				message: '',
+				pendingReason: '',
 				artifacts: [],
 				systemArtifacts: [],
 				pool: '',
@@ -862,6 +868,7 @@
 				status: tr.status,
 				attempt: tr.attempt,
 				message: tr.error?.message ?? '',
+				pendingReason: tr.pendingReason,
 				error: hasError(tr.error) ? tr.error : undefined,
 				retryState: tr.retryState,
 				exitCode: measuredExitCode(tr),
@@ -919,6 +926,7 @@
 				message:
 					tr.error?.message ??
 					(keepsEventMessage(tr.status) ? (existing?.message ?? '') : ''),
+				pendingReason: tr.pendingReason,
 				error: hasError(tr.error) ? tr.error : undefined,
 				retryState: tr.retryState,
 				exitCode: measuredExitCode(tr),
@@ -1005,10 +1013,15 @@
 		batchTasks(() => {
 			const existing = findTask(taskId);
 			if (existing && (Object.keys(patch) as (keyof TaskView)[]).every((key) => patch[key] === existing[key])) return;
+			// A reason the snapshot gave is about the status it read: on a live run, an event that moves
+			// the status ends it. On a run the snapshot read as ended, the replayed events are older than
+			// the reason (a row that stopped when the run ended), so they never clear it.
+			const stale =
+				!!existing && patch.status !== undefined && patch.status !== existing.status && patch.pendingReason === undefined && !isTerminal(data.run?.status ?? Status.UNSPECIFIED);
 			const list = tasksDraft!;
 			list[existing ? taskAt.get(taskId)! : list.length] = existing
-				? { ...existing, ...patch }
-				: { id: taskId, activity: '', status: Status.PENDING, attempt: 0, message: '', artifacts: [], systemArtifacts: [], pool: '', pin: '', orkerId: '', items: [], ...patch };
+				? { ...existing, ...patch, ...(stale ? { pendingReason: '' } : {}) }
+				: { id: taskId, activity: '', status: Status.PENDING, attempt: 0, message: '', pendingReason: '', artifacts: [], systemArtifacts: [], pool: '', pin: '', orkerId: '', items: [], ...patch };
 		});
 	}
 
@@ -2344,7 +2357,7 @@
 	// task of a failed run that never started (its pill alone would read Pending),
 	// and a task that was retried. Everything else is on its panel.
 	function rowSecondLine(task: TaskView, kind: RowKind): boolean {
-		if (kind.never || taskStoppedByRunTimeout(task)) return true;
+		if (kind.never || taskStoppedByRunTimeout(task) || task.pendingReason) return true;
 		if (kind.fanOut) return retriedItemsLabel(task.items) !== null;
 		return flakesByTask.has(task.id) || attemptsSeen(attemptsByTask.get(task.id) ?? NO_ATTEMPTS) > 1;
 	}
@@ -3062,7 +3075,9 @@
 									><button type="button" class="tname" aria-pressed="false" data-testid="task-deep-link-{task.id}" onclick={() => toggleRow(task.id)}
 										><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" class="rico"><use href={lit ? iconHref(task.id, kind) : undefined} /></svg>{task.id}</button
 									>{#if kind.kindWord}<span class="sr">{`, ${kind.kindWord}`}</span>{/if}{#if task.pin}<span class="sr">{`, pin ${task.pin}`}</span>{/if}{#if task.status === Status.RUNNING}{@const live = liveByTask.get(task.id)}{#if live && !live.heartbeatAvailable && line.words === ''}<span class="sr">{liveLine(live, liveNowMs).text}</span>{/if}{/if}{#if rowSecondLine(task, kind)}<small class="tsub"
-										>{#if kind.never}<span data-testid="task-{task.id}-status-note" data-tip={task.message || undefined}>never started</span>{:else if taskStoppedByRunTimeout(task)}<span data-testid="task-{task.id}-status-note">stopped when the run timed out</span>{/if}{@render rowMarks(task, kind)}</small
+										>{#if kind.never}<span data-testid="task-{task.id}-status-note" data-tip={task.message || undefined}>never started</span>{:else if taskStoppedByRunTimeout(task)}<span data-testid="task-{task.id}-status-note">stopped when the run timed out</span>{:else if task.pendingReason}<span data-testid="task-{task.id}-pending-reason"
+											>{isTerminal(runStatus) ? task.pendingReason : `waits: ${task.pendingReason}`}</span
+										>{/if}{@render rowMarks(task, kind)}</small
 									>{/if}</span
 								><span class="tl" role={line.bars.length ? 'img' : undefined} aria-label={line.bars.length ? line.words : undefined} data-testid="task-{task.id}-timing"
 									>{#each line.bars as bar, i (i)}<i class="tl-{bar.kind}" data-testid="task-{task.id}-{bar.kind === 'wait' ? 'wait' : 'run'}-segment" style:left="{bar.left * 100}%" style:width="{bar.width * 100}%"></i>{/each}</span
@@ -3524,6 +3539,14 @@
 							<FailurePanel error={runError} testid="run-error" tone="note" />
 						{:else}
 							<div data-testid="run-error" role="status" class="text-dense text-ink">{plainFailure(runErrorMessage).text}</div>
+						{/if}
+						<!-- A run that ended with no ending of its own: what its close said, one level deep,
+						     and the last failure it did record, as orkctl run get's Cause and Last failure. -->
+						{#if runError?.cause && hasError(runError.cause)}
+							<div class="border-t border-rule pt-2.5" data-testid="run-error-cause"><p class="mb-1 text-sm font-semibold text-ink-3">Cause</p><FailurePanel error={runError.cause} testid="run-error-cause-panel" tone="note" flat compact /></div>
+						{/if}
+						{#if run?.lastFailure && hasError(run.lastFailure)}
+							<div class="border-t border-rule pt-2.5" data-testid="run-last-failure"><p class="mb-1 text-sm font-semibold text-ink-3">Last failure</p><FailurePanel error={run.lastFailure} testid="run-last-failure-panel" tone="note" flat compact /></div>
 						{/if}
 					</div>
 				</section>
