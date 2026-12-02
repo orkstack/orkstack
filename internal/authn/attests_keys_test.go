@@ -124,17 +124,18 @@ func TestKeyCache_FetchedSetWithNoUsableKey(t *testing.T) {
 // Kubernetes API server's /openid/v1/jwks produces application/jwk-set+json
 // alone and refuses a request that accepts only application/json.
 func TestKeyCache_AcceptsTheJWKSetMediaType(t *testing.T) {
-	a := newSigner(t).Public()
-	f := newFakeIssuer(t, a)
-	k := cacheFor(t, f, newClock(), time.Hour)
-	if _, ok, err := k.Key(context.Background(), kidOf(a)); !ok || err != nil {
-		t.Fatalf("lookup: %v %v", ok, err)
-	}
-	f.mu.Lock()
-	accept := f.keysAccept
-	f.mu.Unlock()
-	if !strings.Contains(accept, "application/jwk-set+json") || !strings.Contains(accept, "application/json") {
-		t.Fatalf("Accept %q; want application/jwk-set+json and application/json", accept)
+	for _, produces := range []string{"application/jwk-set+json", "application/json"} {
+		t.Run(produces, func(t *testing.T) {
+			a := newSigner(t).Public()
+			f := newFakeIssuer(t, a)
+			f.mu.Lock()
+			f.produces = produces
+			f.mu.Unlock()
+			k := cacheFor(t, f, newClock(), time.Hour)
+			if _, ok, err := k.Key(context.Background(), kidOf(a)); !ok || err != nil {
+				t.Fatalf("a server that produces %s alone: %v %v", produces, ok, err)
+			}
+		})
 	}
 }
 

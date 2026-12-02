@@ -205,6 +205,7 @@ type fakeIssuer struct {
 	discoveries atomic.Int32
 	fetches     atomic.Int32
 	keysAccept  string // the Accept header of the last key-set fetch, under mu
+	produces    string // when set, the one media type /keys answers; 406 to a request that does not accept it
 }
 
 func newFakeIssuer(t *testing.T, keys ...jwt.PublicKey) *fakeIssuer {
@@ -236,6 +237,13 @@ func newFakeIssuer(t *testing.T, keys ...jwt.PublicKey) *fakeIssuer {
 		case "/keys":
 			f.fetches.Add(1)
 			f.keysAccept = r.Header.Get("Accept")
+			if f.produces != "" && !strings.Contains(f.keysAccept, f.produces) {
+				http.Error(w, "not acceptable", http.StatusNotAcceptable) // as a server that produces one type
+				return
+			}
+			if f.produces != "" {
+				w.Header().Set("Content-Type", f.produces)
+			}
 			if f.cacheControl != "" {
 				w.Header().Set("Cache-Control", f.cacheControl)
 			}
