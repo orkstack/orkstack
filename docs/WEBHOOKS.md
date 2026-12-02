@@ -389,6 +389,18 @@ reason `WEBHOOK_DESTINATION_BLOCKED` ([REASONS.md](REASONS.md), "Webhooks").
   therefore arrive twice, under two `X-Ork-Delivery` ids.
 - A receiver that cannot tolerate a repeat should record what it has processed.
   It should reconcile with `GetRun` when it must not miss a transition.
+- A run that failed without recording its own ending, because its last state
+  could not be stored, publishes no `RUN_FAILED` itself. The archive sweep
+  that archives it queues that ending instead, built from the run's history,
+  so it arrives later than a normal ending's: the sweep looks at a run once it
+  has been closed for `engine.cleanup.interval` and passes that often, so up
+  to twice that after the close, two hours by default (`docs/DEPLOY.md` §1,
+  "The archive sweep"), or sooner when the run is resumed. Each
+  subscription gets it once, under one `X-Ork-Delivery` id however many
+  sweeps or replicas queue it. If it cannot be queued before the sweep's last
+  chance, the run is archived without it: its delivery record says it was
+  not queued (redeliver it), the not-queued metric counts it, and the run's
+  archive and evidence bundle state the loss.
 
 ### What the cluster holds
 

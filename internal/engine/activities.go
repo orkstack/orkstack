@@ -59,6 +59,10 @@ type ArchiveRead struct {
 	// Losses are what the run's record states it lost before it was
 	// archived, each in the engine's own sentence (ArchiveKindLoss).
 	Losses []string
+	// Ending is the ending the read built for a run that closed failed with
+	// none of its own, whose webhooks the archive sweep queues; nil
+	// otherwise.
+	Ending *orkstackv1.Event
 	// CanceledBy is the principal the run's cancellation request recorded
 	// (cancelPrincipal), or empty; applyCanceledBy decides whether the run
 	// shows it.

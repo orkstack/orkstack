@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/mock"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
@@ -437,5 +438,29 @@ func TestWebhookLauncher_DeletesTheBodyOfADeliveryThatCouldNotStart(t *testing.T
 	sum := sha256.Sum256(body)
 	if _, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:])); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("the body of a delivery that never started = %v, want it deleted", err)
+	}
+}
+
+// TestWebhookLauncher_ADeliveryStartedBeforeIsQueued: a delivery whose
+// workflow the cluster already started, under its one id, is queued: the
+// repeat of an ending's delivery the archive sweep makes on another replica
+// or pass. Its body stays, for the workflow that is sending it.
+func TestWebhookLauncher_ADeliveryStartedBeforeIsQueued(t *testing.T) {
+	bodies, err := artifacts.NewLocalDeliveryBodyStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &mocks.Client{}
+	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("started", "req", "run"))
+	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
+	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
+	if err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery); err != nil {
+		t.Fatalf("Launch = %v, want queued", err)
+	}
+	body, _ := delivery.Body()
+	sum := sha256.Sum256(body)
+	if _, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:])); err != nil {
+		t.Errorf("the body of a delivery already sending = %v, want it kept", err)
 	}
 }

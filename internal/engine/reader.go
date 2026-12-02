@@ -1644,6 +1644,9 @@ func (r *TemporalRunReader) scanExecution(
 				st.lose(lost)
 			}
 			terminal := r.closeRun(projection, runID, historyEvent, closed, st.lastSequence)
+			if terminal != nil && !forced.built() && status == orkstackv1.Status_STATUS_FAILED {
+				st.ending = terminal
+			}
 			if st.forArchive || st.recordLoss != "" {
 				if projection.sawTerminal && forced.Verification != ForceCancelNone {
 					cause = nil // it came after the run's own end, and says nothing of that

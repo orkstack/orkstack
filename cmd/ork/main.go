@@ -1745,6 +1745,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		Reader: reader, Keys: forceCancels, Mode: deployed.Mode, Audit: auditStore, Settings: cfg.forceCancel, Counter: forceCancelInstruments,
 		ResumePlans: resumeRecords, ResetKeys: engine.NewTemporalStarter(temporalClient, "").WithPayloads(reader.PayloadsOf)})
 	historyArchiver := engine.NewHistoryArchiver(reader, archive).WithForceCancelBackfill(forceCancelRecords.Backfill)
+	if runNotifier != nil {
+		// A run that closed failed with no ending of its own has it queued to
+		// its webhooks by the sweep that archives it.
+		historyArchiver = historyArchiver.WithEndingNotifier(runNotifier)
+	}
 	newestEndings := archivecleanup.NewNewestEndings(endings, reader, cfg.temporalNamespace)
 	sweeper := archivecleanup.NewSweeper(cfg.cleanup, reader, archiveStore, historyArchiver,
 		reader, archiveSweepObserver, logger).WithEndings(endings, newestEndings)

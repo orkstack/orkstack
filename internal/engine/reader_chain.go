@@ -39,6 +39,10 @@ var ErrEventSegmentLost = fmt.Errorf("%w: it was lost from object storage", ErrE
 // scanState is what one scan carries across the executions of a chain.
 type scanState struct {
 	projection *runProjection
+	// ending is the ending the walk built for a run that closed failed with
+	// none of its own (SynthesizedTerminalEvent), for its webhooks; nil
+	// otherwise.
+	ending *orkstackv1.Event
 	// failedTask is the task of the first TASK_FAILED event read since the
 	// newest reset: the task a run that ends with no terminal event of its
 	// own failed at (RunClose). A reset's base's failures are not this run's.

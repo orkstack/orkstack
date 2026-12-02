@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -614,4 +615,122 @@ func TestReader_AnEndingWhosePlanIsGoneIsArchivedSayingSo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// endingQueue is a webhook notifier for runs' endings that the archive sweep
+// queues: it answers with refused webhooks or a lookup error, and counts.
+type endingQueue struct {
+	mu       sync.Mutex
+	asked    []*orkstackv1.Event
+	refuse   []string
+	err      error
+	recorded []string
+	unread   int
+}
+
+type endingRefused struct {
+	q     *endingQueue
+	hooks []string
+}
+
+func (r endingRefused) Webhooks() []string { return r.hooks }
+
+func (r endingRefused) Record(context.Context) {
+	r.q.mu.Lock()
+	defer r.q.mu.Unlock()
+	r.q.recorded = append(r.q.recorded, r.hooks...)
+}
+
+func (q *endingQueue) QueueEnding(_ context.Context, event *orkstackv1.Event, _ *orkstackv1.Run) (EndingNotQueued, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.asked = append(q.asked, proto.Clone(event).(*orkstackv1.Event))
+	if q.err != nil {
+		return nil, q.err
+	}
+	if len(q.refuse) > 0 {
+		return endingRefused{q: q, hooks: q.refuse}, nil
+	}
+	return nil, nil
+}
+
+func (q *endingQueue) CountEndingUnread(context.Context, string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.unread++
+}
+
+// TestArchiveFromHistory_QueuesTheEndingARunDidNotPublish: a run that closed
+// failed with no ending of its own has its ending queued to its webhooks
+// before it is archived, the same ending at every sweep (so its deliveries'
+// ids are the same, and each is sent once). A sweep that cannot queue them
+// archives nothing and is repeated; the last chance archives the run,
+// recording each one it could not queue and stating it in the archive body.
+// A run that published its own ending is queued nothing here.
+func TestArchiveFromHistory_QueuesTheEndingARunDidNotPublish(t *testing.T) {
+	ctx := context.Background()
+	t.Run("queued, the same at every sweep", func(t *testing.T) {
+		runID := "ork-ending-queued"
+		events, store := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(store)
+		q := &endingQueue{}
+		for range 2 { // two replicas' sweeps
+			must.OKf(t, NewHistoryArchiver(reader, newLocalArchiver(t)).WithEndingNotifier(q).ArchiveFromHistory(ctx, runID), "archive")
+		}
+		if len(q.asked) != 2 || !proto.Equal(q.asked[0], q.asked[1]) || q.asked[0].GetType() != orkstackv1.EventType_EVENT_TYPE_RUN_FAILED {
+			t.Fatalf("asked %v, want the same RUN_FAILED twice", q.asked)
+		}
+	})
+	t.Run("refused: not archived until the last chance", func(t *testing.T) {
+		runID := "ork-ending-refused"
+		events, store := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(store)
+		archiver := newLocalArchiver(t)
+		q := &endingQueue{refuse: []string{"wh-a"}}
+		archive := NewHistoryArchiver(reader, archiver).WithEndingNotifier(q)
+		if err := archive.ArchiveFromHistory(ctx, runID); err == nil {
+			t.Fatal("archived a run whose ending could not be queued")
+		}
+		if _, err := archiver.LoadRun(ctx, runID); err == nil || len(q.recorded) != 0 {
+			t.Fatalf("an archive was written (%v) or a delivery recorded (%v)", err, q.recorded)
+		}
+		_, err := archive.ArchiveLastResort(ctx, runID)
+		must.OKf(t, err, "last resort")
+		body, err := archiver.LoadRunBody(ctx, runID)
+		must.OKf(t, err, "LoadRunBody")
+		losses, err := UnmarshalRunArchiveLosses(body)
+		if err != nil || len(losses) != 1 || !strings.Contains(losses[0], "wh-a") || !slices.Equal(q.recorded, []string{"wh-a"}) {
+			t.Fatalf("losses %q (%v), recorded %v; want wh-a stated and recorded", losses, err, q.recorded)
+		}
+	})
+	t.Run("subscriptions unread at the last chance", func(t *testing.T) {
+		runID := "ork-ending-unread"
+		events, store := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(store)
+		archiver := newLocalArchiver(t)
+		q := &endingQueue{err: errors.New("registry unavailable")}
+		_, err := NewHistoryArchiver(reader, archiver).WithEndingNotifier(q).ArchiveLastResort(ctx, runID)
+		must.OKf(t, err, "last resort")
+		body, err := archiver.LoadRunBody(ctx, runID)
+		must.OKf(t, err, "LoadRunBody")
+		if losses, _ := UnmarshalRunArchiveLosses(body); len(losses) != 1 || q.unread != 1 {
+			t.Fatalf("losses %q, counted %d; want one stated and counted", losses, q.unread)
+		}
+	})
+	t.Run("a run that ended itself", func(t *testing.T) {
+		runID := "ork-ending-own"
+		events, store := helloRun(t, runID)
+		withTaskRow(t, store, runID, 4, orkstackv1.Status_STATUS_SUCCEEDED)
+		events = append(events, closedEvent(int64(len(events)+1), enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED, archiveClosedAt))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(store)
+		q := &endingQueue{}
+		must.OKf(t, NewHistoryArchiver(reader, newLocalArchiver(t)).WithEndingNotifier(q).ArchiveFromHistory(ctx, runID), "archive")
+		if len(q.asked) != 0 {
+			t.Fatalf("queued %v for a run that published its own ending", q.asked)
+		}
+	})
 }
