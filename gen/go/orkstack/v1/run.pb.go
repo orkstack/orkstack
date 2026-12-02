@@ -1798,7 +1798,15 @@ type TaskRun struct {
 	// cleared when the row dispatches, and on any row that starts or ends.
 	// It is in the run's saved state and snapshot only, and a run written
 	// before it reads false.
-	DispatchHeld  bool `protobuf:"varint,38,opt,name=dispatch_held,json=dispatchHeld,proto3" json:"dispatch_held,omitempty"`
+	DispatchHeld bool `protobuf:"varint,38,opt,name=dispatch_held,json=dispatchHeld,proto3" json:"dispatch_held,omitempty"`
+	// follows is, for a run whose tree holds a task identity, the tasks of
+	// this run whose record of success this task needs before it starts, in
+	// the order its needs name them (docs/TASK_IDENTITY.md, "What a task
+	// follows"), as PlanTask.follows previews them, set by GetRun only;
+	// empty for any other read and any other run,
+	// for a task that follows only what the run's start follows, and when the
+	// caller may not read the definition the run pinned or it cannot be read.
+	Follows       []string `protobuf:"bytes,39,rep,name=follows,proto3" json:"follows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2083,6 +2091,13 @@ func (x *TaskRun) GetDispatchHeld() bool {
 		return x.DispatchHeld
 	}
 	return false
+}
+
+func (x *TaskRun) GetFollows() []string {
+	if x != nil {
+		return x.Follows
+	}
+	return nil
 }
 
 // TimingQuantity is one derived duration in one of three states, never
@@ -6618,7 +6633,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12+\n" +
 	"\x11orkflow_namespace\x18\x05 \x01(\tR\x10orkflowNamespace\x12C\n" +
 	"\x0finput_artifacts\x18\x06 \x03(\v2\x1a.orkstack.v1.NamedArtifactR\x0einputArtifacts\x12/\n" +
-	"\x13concurrency_limited\x18\a \x01(\bR\x12concurrencyLimited\"\xf3\f\n" +
+	"\x13concurrency_limited\x18\a \x01(\bR\x12concurrencyLimited\"\x8d\r\n" +
 	"\aTaskRun\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12+\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x13.orkstack.v1.StatusR\x06status\x12\x18\n" +
@@ -6660,7 +6675,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\aadopted\x18# \x01(\bR\aadopted\x12!\n" +
 	"\freading_back\x18$ \x01(\bR\vreadingBack\x12.\n" +
 	"\x06record\x18% \x01(\v2\x16.orkstack.v1.RecordRefR\x06record\x12#\n" +
-	"\rdispatch_held\x18& \x01(\bR\fdispatchHeldB\a\n" +
+	"\rdispatch_held\x18& \x01(\bR\fdispatchHeld\x12\x18\n" +
+	"\afollows\x18' \x03(\tR\afollowsB\a\n" +
 	"\x05_itemJ\x04\b\x02\x10\x03R\x06plugin\"z\n" +
 	"\x0eTimingQuantity\x125\n" +
 	"\bduration\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\bduration\x121\n" +

@@ -981,7 +981,9 @@ is not staged. The artifacts a composed task returns are
 in its record and in its child's outputs record, and count in their results'
 digests.
 
-`orkctl run plan` shows what each task follows. Creating and validating an
+`orkctl run plan` shows what each task follows, and so does each task row of
+the run that `GetRun` answers (`TaskRun.follows`), read from the definition
+it pinned when the caller may read it. Creating and validating an
 Orkflow warn of a task that holds an identity and does not follow an
 approval or a composed task upstream of it (under its join, or through a
 need that may be skipped), and of one directly behind a sleeping task: a

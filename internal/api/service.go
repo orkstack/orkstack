@@ -868,6 +868,9 @@ type Service struct {
 	pausePlan engine.PausePlan
 	// resultsRecordedIndexed is Config.ResultsRecordedIndexed.
 	resultsRecordedIndexed bool
+	// runFollows keeps what each pinned definition's tasks follow, by its
+	// digest: immutable, so a disposable cache (run_follows.go).
+	runFollows followsMemo
 	// forceCancels is cfg.ForceCancels.
 	forceCancels ForceCanceler
 	// definitionByReference is Config.DefinitionByReference, only with
@@ -3255,6 +3258,7 @@ func (s *Service) GetRun(
 		return nil, err
 	}
 	SetRunTiming(run, time.Now())
+	s.applyFollows(ctx, run)
 	s.applyCensusPendingReasons(ctx, run)
 	s.applyLiveQueued(ctx, run)
 	s.applyTaskQueued(ctx, run)

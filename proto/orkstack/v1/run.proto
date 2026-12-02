@@ -285,6 +285,15 @@ message TaskRun {
   // It is in the run's saved state and snapshot only, and a run written
   // before it reads false.
   bool dispatch_held = 38;
+
+  // follows is, for a run whose tree holds a task identity, the tasks of
+  // this run whose record of success this task needs before it starts, in
+  // the order its needs name them (docs/TASK_IDENTITY.md, "What a task
+  // follows"), as PlanTask.follows previews them, set by GetRun only;
+  // empty for any other read and any other run,
+  // for a task that follows only what the run's start follows, and when the
+  // caller may not read the definition the run pinned or it cannot be read.
+  repeated string follows = 39;
 }
 
 // TimingReason is why one timing quantity cannot be known. Each names a cause
