@@ -2592,9 +2592,10 @@ export type DescribeOrkerResult = Message<"orkstack.v1.DescribeOrkerResult"> & {
 
   /**
    * engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine
-   * named for this Orker's credential at its latest check of it, empty when it
-   * named none. The Orker's own report: display only, never a decision.
-   * Not set by this release; set once Orker attestation ships.
+   * named for this Orker's credential at its latest check of it, `none` when
+   * it named none, and empty when this Orker has not checked. The Orker's own
+   * report: display only, never a decision. Not set by this release; set once
+   * Orker attestation ships.
    *
    * @generated from field: string engine_attestor = 50;
    */
@@ -3063,8 +3064,11 @@ export type Orker = Message<"orkstack.v1.Orker"> & {
   /**
    * engine_attestor, principal_id and credential_refused are
    * DescribeOrkerResult's, as this Orker reported them: the Orker's own
-   * report, display only, never a decision. The listing shows `unknown` for an
-   * unset attestor. Not set by this release; set once Orker attestation ships.
+   * report, display only, never a decision. engine_attestor is `kubernetes`,
+   * `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
+   * that reported nothing or another value; empty for an Orker that could not
+   * be asked, which the listing shows as `unknown`. credential_refused is not
+   * set by this release; it is set once Orker attestation ships.
    *
    * @generated from field: string engine_attestor = 22;
    */

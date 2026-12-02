@@ -4697,9 +4697,10 @@ type DescribeOrkerResult struct {
 	// of another is refused NAMESPACE_NOT_SERVED.
 	Namespaces []string `protobuf:"bytes,49,rep,name=namespaces,proto3" json:"namespaces,omitempty"`
 	// engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine
-	// named for this Orker's credential at its latest check of it, empty when it
-	// named none. The Orker's own report: display only, never a decision.
-	// Not set by this release; set once Orker attestation ships.
+	// named for this Orker's credential at its latest check of it, `none` when
+	// it named none, and empty when this Orker has not checked. The Orker's own
+	// report: display only, never a decision. Not set by this release; set once
+	// Orker attestation ships.
 	EngineAttestor string `protobuf:"bytes,50,opt,name=engine_attestor,json=engineAttestor,proto3" json:"engine_attestor,omitempty"`
 	// principal_id is the principal the engine named for this Orker's
 	// credential at that check. The Orker's own report: display only, never a
@@ -5562,8 +5563,11 @@ type Orker struct {
 	MetadataProbes []*MetadataProbe `protobuf:"bytes,21,rep,name=metadata_probes,json=metadataProbes,proto3" json:"metadata_probes,omitempty"`
 	// engine_attestor, principal_id and credential_refused are
 	// DescribeOrkerResult's, as this Orker reported them: the Orker's own
-	// report, display only, never a decision. The listing shows `unknown` for an
-	// unset attestor. Not set by this release; set once Orker attestation ships.
+	// report, display only, never a decision. engine_attestor is `kubernetes`,
+	// `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
+	// that reported nothing or another value; empty for an Orker that could not
+	// be asked, which the listing shows as `unknown`. credential_refused is not
+	// set by this release; it is set once Orker attestation ships.
 	EngineAttestor    string             `protobuf:"bytes,22,opt,name=engine_attestor,json=engineAttestor,proto3" json:"engine_attestor,omitempty"`
 	PrincipalId       string             `protobuf:"bytes,23,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
 	CredentialRefused *CredentialRefused `protobuf:"bytes,24,opt,name=credential_refused,json=credentialRefused,proto3" json:"credential_refused,omitempty"`
