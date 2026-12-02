@@ -279,6 +279,7 @@ var Schema = []Var{
 	{Path: "engine.concurrency.verify_await", Env: "ORK_CONCURRENCY_VERIFY_AWAIT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().VerifyAwait)},
 	{Path: "engine.concurrency.verify_parallel", Env: "ORK_CONCURRENCY_VERIFY_PARALLEL", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().VerifyParallel))},
 	{Path: "engine.concurrency.verify_batch", Env: "ORK_CONCURRENCY_VERIFY_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().VerifyBatch))},
+	{Path: "engine.concurrency.supersede_batch", Env: "ORK_CONCURRENCY_SUPERSEDE_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().SupersedeBatch))},
 	{Path: "engine.concurrency.verify_timeout", Env: "ORK_CONCURRENCY_VERIFY_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().VerifyTimeout)},
 	{Path: "engine.concurrency.task_ack_grace", Env: "ORK_CONCURRENCY_TASK_ACK_GRACE", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().TaskAckGrace)},
 	{Path: "engine.concurrency.task_confirm_batch", Env: "ORK_CONCURRENCY_TASK_CONFIRM_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().TaskConfirmBatch))},

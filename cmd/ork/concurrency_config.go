@@ -32,6 +32,7 @@ func concurrencySettingsFromEnv() (engine.GateTunables, engine.CensusSettings, e
 	errs = append(errs, concurrencyDuration("ORK_CONCURRENCY_VERIFY_AWAIT", "engine.concurrency.verify_await", &t.VerifyAwait))
 	errs = append(errs, concurrencyInt("ORK_CONCURRENCY_VERIFY_PARALLEL", "engine.concurrency.verify_parallel", &t.VerifyParallel))
 	errs = append(errs, concurrencyInt("ORK_CONCURRENCY_VERIFY_BATCH", "engine.concurrency.verify_batch", &t.VerifyBatch))
+	errs = append(errs, concurrencyInt("ORK_CONCURRENCY_SUPERSEDE_BATCH", "engine.concurrency.supersede_batch", &t.SupersedeBatch))
 	errs = append(errs, concurrencyDuration("ORK_CONCURRENCY_VERIFY_TIMEOUT", "engine.concurrency.verify_timeout", &t.VerifyTimeout))
 	errs = append(errs, concurrencyDuration("ORK_CONCURRENCY_TASK_ACK_GRACE", "engine.concurrency.task_ack_grace", &t.TaskAckGrace))
 	errs = append(errs, concurrencyInt("ORK_CONCURRENCY_TASK_CONFIRM_BATCH", "engine.concurrency.task_confirm_batch", &t.TaskConfirmBatch))

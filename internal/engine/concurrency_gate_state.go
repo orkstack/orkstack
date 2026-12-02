@@ -90,17 +90,19 @@ const gateCarryBound = 240 << 10
 // by the acquire that starts it and carried by every continue-as-new, so a
 // gate never reads configuration.
 type GateTunables struct {
-	MaxEntries          int           `json:"max_entries"`
-	MaxTombstones       int           `json:"max_tombstones"`
-	MaxLabels           int           `json:"max_labels"`
-	AcquireTimeout      time.Duration `json:"acquire_timeout"`
-	ClockGrace          time.Duration `json:"clock_grace"`
-	TombstoneMargin     time.Duration `json:"tombstone_margin"`
-	VerifyMinAge        time.Duration `json:"verify_min_age"`
-	VerifyDebounce      time.Duration `json:"verify_debounce"`
-	VerifyAwait         time.Duration `json:"verify_await"`
-	VerifyParallel      int           `json:"verify_parallel"`
-	VerifyBatch         int           `json:"verify_batch"`
+	MaxEntries      int           `json:"max_entries"`
+	MaxTombstones   int           `json:"max_tombstones"`
+	MaxLabels       int           `json:"max_labels"`
+	AcquireTimeout  time.Duration `json:"acquire_timeout"`
+	ClockGrace      time.Duration `json:"clock_grace"`
+	TombstoneMargin time.Duration `json:"tombstone_margin"`
+	VerifyMinAge    time.Duration `json:"verify_min_age"`
+	VerifyDebounce  time.Duration `json:"verify_debounce"`
+	VerifyAwait     time.Duration `json:"verify_await"`
+	VerifyParallel  int           `json:"verify_parallel"`
+	VerifyBatch     int           `json:"verify_batch"`
+	// SupersedeBatch is how many supersedes the gate delivers at once (§6.2).
+	SupersedeBatch      int           `json:"supersede_batch,omitempty"`
 	VerifyTimeout       time.Duration `json:"verify_timeout"`
 	TaskAckGrace        time.Duration `json:"task_ack_grace"`
 	TaskConfirmBatch    int           `json:"task_confirm_batch"`
@@ -164,6 +166,7 @@ func DefaultGateTunables() GateTunables {
 		VerifyAwait:         10 * time.Second,
 		VerifyParallel:      16,
 		VerifyBatch:         64,
+		SupersedeBatch:      50,
 		VerifyTimeout:       30 * time.Second,
 		TaskAckGrace:        2 * time.Minute,
 		TaskConfirmBatch:    8,
@@ -753,7 +756,6 @@ func (g *gateState) placeFor(arrivedAt time.Time, seq int64) int {
 	return len(g.Queue)
 }
 
-
 func (g *gateState) grant(req gateAcquire, now, arrivedAt time.Time, seq int64) gateDecision {
 	g.Holders = append(g.Holders, gateEntry{
 		Run: req.Run, TaskIx: req.TaskIx, SeqBase: req.SeqBase, Limit: req.Limit,
@@ -919,7 +921,14 @@ func (g *gateState) addTomb(t gateTomb, now time.Time) {
 }
 
 // empty reports nothing held or queued.
-func (g *gateState) empty() bool { return len(g.Holders) == 0 && len(g.Queue) == 0 }
+func (g *gateState) empty() bool {
+	return len(g.Holders) == 0 && len(g.Queue) == 0 && len(g.Supersedes) == 0
+}
+
+// dropSupersede forgets a supersede once delivered, or found not to apply.
+func (g *gateState) dropSupersede(s gateSupersede) {
+	g.Supersedes = slices.DeleteFunc(g.Supersedes, func(o gateSupersede) bool { return o == s })
+}
 
 // phaseNow is the phase the gate's attribute should say.
 func (g *gateState) phaseNow() string {
@@ -973,6 +982,7 @@ func (t GateTunables) Check() error {
 	}{
 		{"max_entries", t.MaxEntries}, {"max_tombstones", t.MaxTombstones}, {"max_labels", t.MaxLabels},
 		{"verify_parallel", t.VerifyParallel}, {"verify_batch", t.VerifyBatch}, {"task_confirm_batch", t.TaskConfirmBatch},
+		{"supersede_batch", t.SupersedeBatch},
 	} {
 		if c.v < 1 {
 			return fmt.Errorf("engine.concurrency.%s is %d; it must be at least 1", c.name, c.v)

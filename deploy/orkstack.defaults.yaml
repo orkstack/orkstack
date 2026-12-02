@@ -110,6 +110,7 @@ engine:
     verify_await: 10s  # ork
     verify_parallel: 16  # ork
     verify_batch: 64  # ork
+    supersede_batch: 50  # ork
     verify_timeout: 30s  # ork
     task_ack_grace: 2m  # ork
     task_confirm_batch: 8  # ork
