@@ -80,13 +80,17 @@ func TestSourceAdmission_SecondWriterMustAgree(t *testing.T) {
 	if stands.Build != "b1" || stands.BuiltBy != SourceBuiltBySave || stands.Restarter != "" {
 		t.Fatalf("answered %+v; want the record that stands, not the one asked", stands)
 	}
+	repinned := a
+	repinned.SubjectFormat, repinned.TrustDomain = SubjectFormatSPIFFE, "example.org"
+	if stands, _, err := s.WriteSourceAdmission(ctx, repinned); err != nil || stands.SubjectFormat != SubjectFormatOrk {
+		t.Fatalf("a build after the subject format changed = %+v, %v; want the first record's pins", stands, err)
+	}
 	for name, change := range map[string]func(*SourceAdmission){
 		"table":        func(x *SourceAdmission) { x.Table = x.Table[:1] },
 		"writer":       func(x *SourceAdmission) { x.Writer = "mallory" },
 		"binding":      func(x *SourceAdmission) { x.WriterBinding.Name = "other" },
 		"withdraw-now": func(x *SourceAdmission) { x.WithdrawNow = true },
 		"orkflow":      func(x *SourceAdmission) { x.Orkflow = "other" },
-		"trust domain": func(x *SourceAdmission) { x.TrustDomain = "example.org" },
 	} {
 		other := testSourceAdmission()
 		other.Table = append([]SourceAdmitted(nil), a.Table...)

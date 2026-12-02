@@ -172,6 +172,12 @@ func admitUnavailable(format string, args ...any) SourceAdmitAnswer {
 // declares nothing an identity covers is admitted and writes nothing. It
 // answers admitted, refused with its cause, or unavailable when a read or
 // the write was not answered; nothing is written for a refusal.
+//
+// ask.Declared must be what the spec itself declares (DeclaredFromSpec):
+// SourceStillAllowed takes a spec that declares nothing and has no record
+// as one that was never admitted anything, so a declaration admitted here
+// that the spec does not carry would not be judged again if its record
+// were lost.
 func AdmitSourceSpec(ctx context.Context, r SourceAdmitReads, ask SourceAdmitAsk) SourceAdmitAnswer {
 	derived := ask.BuiltBy != artifacts.SourceBuiltBySave
 	if derived && ask.SaveRecord != nil {

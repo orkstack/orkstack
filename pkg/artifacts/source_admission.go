@@ -226,13 +226,14 @@ func decodeSourceAdmission(raw []byte) (SourceAdmission, RecordAnswer, string) {
 }
 
 // sameAdmission is whether two records of one key admit the same: their
-// table, writer and binding, and everything the mint reads of them (the
-// source's pool and Orkflow, withdraw-now, the subject's format and trust
-// domain), whichever path wrote them, by which build and when.
+// table, writer and binding, and the source's pool, Orkflow and
+// withdraw-now, whichever path wrote them, by which build and when. The
+// subject's format and trust domain are pinned by the first record: a
+// deployment that changed them since keeps that record's, which is the one
+// answered, rather than refusing every later build of the save.
 func sameAdmission(a, b SourceAdmission) bool {
 	return slices.Equal(a.Table, b.Table) && a.Writer == b.Writer && a.WriterBinding == b.WriterBinding &&
-		a.EventSource == b.EventSource && a.Pool == b.Pool && a.Orkflow == b.Orkflow && a.WithdrawNow == b.WithdrawNow &&
-		a.SubjectFormat == b.SubjectFormat && a.TrustDomain == b.TrustDomain
+		a.EventSource == b.EventSource && a.Pool == b.Pool && a.Orkflow == b.Orkflow && a.WithdrawNow == b.WithdrawNow
 }
 
 // WriteSourceAdmission writes a create-only and answers the record that
@@ -251,7 +252,10 @@ func (s *RecordStore) WriteSourceAdmission(ctx context.Context, a SourceAdmissio
 	raw, _ := encodeSourceAdmission(a)
 	err := s.createIn(ctx, key, raw)
 	if err == nil {
-		written, _, _ := decodeSourceAdmission(raw)
+		written, answer, reason := decodeSourceAdmission(raw)
+		if answer != RecordFound {
+			return SourceAdmission{}, true, fmt.Errorf("%w: written and then not read back (%s)", ErrSourceAdmissionInvalid, reason)
+		}
 		return written, true, nil
 	}
 	if !errors.Is(err, errBlobExists) {
