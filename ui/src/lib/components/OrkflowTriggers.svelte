@@ -22,6 +22,7 @@
 	import CliEquivalent from '#lib/components/CliEquivalent.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Principal from '#lib/components/Principal.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -310,6 +311,8 @@ import type { Trigger } from '#lib/gen/orkstack/v1/trigger_service_pb.ts';
 							<p class="mt-1 text-sm text-ink-secondary">{trigger.description}</p>
 						{/if}
 						<p class="mt-1 text-xs text-ink-muted">Created {fmtTimestamp(trigger.createdAt)}</p>
+						<!-- Who bound it, from its binding record and never from whoever reads it: verified only where the record says so. -->
+						<p class="mt-1 text-sm text-ink-secondary" data-testid="trigger-bound-by-{trigger.id}">Bound by {#if trigger.createdBy}<Principal name={trigger.createdBy} verified={trigger.createdByVerified} />{:else}—{/if}</p>
 					</div>
 					<div class="flex shrink-0 items-center gap-2">
 						<CliEquivalent

@@ -16,6 +16,7 @@
 	import CliPopover from '#lib/components/CliPopover.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Principal from '#lib/components/Principal.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
 	import ScheduleFields from '#lib/components/ScheduleFields.svelte';
@@ -304,6 +305,8 @@
 						{#if state === 'paused' && schedule.note}
 							<p class="text-xs text-ink-secondary" data-testid="schedule-row-note-{schedule.name}">{schedule.note}</p>
 						{/if}
+						<!-- Who bound it, from its binding record and never from whoever reads it: verified only where the record says so. -->
+						<p class="text-sm text-ink-secondary" data-testid="schedule-row-bound-by-{schedule.name}">Bound by {#if schedule.createdBy}<Principal name={schedule.createdBy} verified={schedule.createdByVerified} />{:else}—{/if}</p>
 						{#if state === 'unavailable'}
 							<p class="severity-error text-xs">{schedule.unavailableReason}</p>
 						{:else}

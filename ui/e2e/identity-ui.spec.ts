@@ -133,6 +133,18 @@ tasks:
       command: [test, -s, /orkstack/identity/aws/token]
 `;
 
+const PLAIN_ORKFLOW = `apiVersion: orkstack/v1
+kind: Orkflow
+name: plain
+tasks:
+  - id: hello
+    uses: shell
+    network: none
+    with:
+      op: exec
+      command: ['true']
+`;
+
 let keyB = '';
 
 test.beforeAll(async () => {
@@ -345,4 +357,14 @@ test('a binding pinned to a namespace says to which, and goes stale when the nam
 	await page.getByTestId('binding-repin-confirm').click();
 	await expect(page.getByTestId('binding-pinned-pinned-viewers')).toContainText('Pinned to ns_');
 	expect(await page.getByTestId('binding-pinned-pinned-viewers').textContent()).not.toBe(first);
+});
+
+test('a trigger says who bound it, from its binding record and as verified', async ({ page }) => {
+	await call('OrkflowService/ApplyOrkflow', { yaml: PLAIN_ORKFLOW, namespace: 'default' });
+	const { trigger } = await call<{ trigger: { id: string } }>('TriggerService/CreateTrigger', { namespace: 'default', orkflowName: 'plain', name: 'bound' });
+	await signIn(page, '/orkflows/plain?tab=triggers', 'admin@example.test');
+	const bound = page.getByTestId(`trigger-bound-by-${trigger.id}`);
+	await expect(bound).toContainText('Bound by');
+	await expect(bound.locator('[data-principal-mark]')).toHaveText(/^verified/);
+	await shot(page, 'trigger-bound-by.png');
 });
