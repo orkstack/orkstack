@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -306,4 +307,24 @@ func readSpec(body []byte, v any) error {
 		return fmt.Errorf("%w: %v", ErrSpecUnreadable, err)
 	}
 	return nil
+}
+
+// EncodeServiceSpec is spec's canonical bytes and their SHA-256, which
+// names it: the bytes BuildServiceSpec stores.
+func EncodeServiceSpec(spec ServiceSpec) ([]byte, string, error) { return encodeSpec(spec) }
+
+// grantSecretPrefix is a secret source that names a grant of the namespace.
+const grantSecretPrefix = "grant:"
+
+// DeclaresIdentity reports whether the spec declares anything an instance's
+// identity covers (docs/TASK_IDENTITY.md, "An event source's instance"): a
+// secret whose source is a grant. A spec that declares nothing needs no
+// admission record, and an instance of it mints nothing.
+func (s ServiceSpec) DeclaresIdentity() bool {
+	for _, sec := range s.Secrets {
+		if strings.HasPrefix(sec.Source, grantSecretPrefix) {
+			return true
+		}
+	}
+	return false
 }
