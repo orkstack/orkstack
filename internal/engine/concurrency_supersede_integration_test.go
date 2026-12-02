@@ -108,11 +108,11 @@ func TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn(t *te
 	planA.Concurrency.Slots[0].Strategy = engine.ConcurrencyStrategyCancelOldest
 
 	s.start(a, concurrencyDocument("conc-coldcan", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"), planA)
-	first, err := s.client.DescribeWorkflowExecution(ctx, a, "")
+	first, err := describeExecution(s.client, ctx, a, "")
 	must.OKf(t, err, "describe %s", a)
 	firstRun := first.GetWorkflowExecutionInfo().GetExecution().GetRunId()
 	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
-	now, err := s.client.DescribeWorkflowExecution(ctx, a, "")
+	now, err := describeExecution(s.client, ctx, a, "")
 	must.OKf(t, err, "describe %s", a)
 	if now.GetWorkflowExecutionInfo().GetExecution().GetRunId() == firstRun {
 		t.Fatalf("run %s holds in its first generation; the test needs it to have carried on", a)
