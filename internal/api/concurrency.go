@@ -785,9 +785,13 @@ func planStrategy(s orkstackv1.ConcurrencyStrategy) (string, error) {
 		return engine.ConcurrencyStrategyRefuse, nil
 	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_SKIP:
 		return engine.ConcurrencyStrategySkip, nil
+	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_CANCEL_OLDEST:
+		return engine.ConcurrencyStrategyCancelOldest, nil
+	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_REPLACE:
+		return engine.ConcurrencyStrategyReplace, nil
 	}
 	return "", connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, "CONCURRENCY_LIMIT_INVALID", fmt.Errorf(
-		"concurrency.on_limit %s is not one this release holds; create a version with queue, refuse or skip", enumname.Of(s))))
+		"concurrency.on_limit %s is not one this release holds; create a version with queue, refuse, skip, cancel_oldest or replace", enumname.Of(s))))
 }
 
 // fullKeyCheck is §7.1 step 6 for refuse and skip: a key at its limit

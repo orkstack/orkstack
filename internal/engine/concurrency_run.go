@@ -78,6 +78,40 @@ type concRunState struct {
 	// pausable: the run's plan carries Pause, the only way a slot is given
 	// back.
 	pausable bool
+	// supersedes is the supersede channel, registered only when the run's
+	// own limit can be superseded (cancel_oldest or replace, §6.1).
+	supersedes workflow.ReceiveChannel
+}
+
+// supersededError is the ending of a run another superseded (§6): CANCELED
+// RUN_SUPERSEDED, naming who, in the words of its strategy. The superseding
+// run rides its details, for Run.superseded_by.
+func supersededError(by, key, strategy string) error {
+	text := fmt.Sprintf("superseded by run %s under key %s", by, key)
+	if strategy == gateStrategyReplace {
+		text = fmt.Sprintf("replaced in the queue for key %s by run %s", key, by)
+	}
+	return temporal.NewNonRetryableApplicationError(text, RunSupersededCode, nil, by)
+}
+
+// supersededByOf is the run a RUN_SUPERSEDED ending names, "" for any other.
+func supersededByOf(cause error) string {
+	var app *temporal.ApplicationError
+	if !errors.As(cause, &app) || app.Type() != RunSupersededCode || !app.HasDetails() {
+		return ""
+	}
+	var by string
+	if app.Details(&by) != nil {
+		return ""
+	}
+	return by
+}
+
+// supersedesRunSlot reports a supersede of this run's run-level slot.
+func (c *concRunState) supersedesRunSlot(runID string, sup ConcurrencySupersede, seqBase, n int64) bool {
+	slot := c.plan.runSlot()
+	return slot != nil && sup.Gate == slot.GateID && sup.Run == runID && sup.TaskIx == gateRunLevel &&
+		sup.SeqBase == seqBase && sup.N == n
 }
 
 func newConcRunState(plan *ConcurrencyPlan) *concRunState {
@@ -202,7 +236,7 @@ func concEnding(res AcquireConcurrencyResult, slot *ConcurrencySlotPlan) error {
 	case gateAnswerFenced:
 		return runLevelError(RunConcurrencyFencedCode, fmt.Sprintf("the limit on key %s refused a stale or released request from this run", slot.Key))
 	case gateAnswerSuperseded:
-		return runLevelError(RunSupersededCode, fmt.Sprintf("run %s replaced this run on key %s", res.Answer.By, slot.Key))
+		return supersededError(res.Answer.By, slot.Key, res.Answer.Strategy)
 	}
 	return runLevelError(RunConcurrencyUnsupportedCode, fmt.Sprintf("the limit on key %s answered %q, which this release does not know", slot.Key, res.Answer.Answer))
 }
@@ -286,6 +320,18 @@ func (s *runState) waitForRunSlot(ctx workflow.Context, slot *ConcurrencySlotPla
 					"run", s.runID, "gate", slot.GateID, "grant", grant, "seq", ans.Seq)
 			}
 		})
+		var superseded *ConcurrencySupersede
+		if c.supersedes != nil {
+			sel.AddReceive(c.supersedes, func(ch workflow.ReceiveChannel, _ bool) {
+				var sup ConcurrencySupersede
+				ch.Receive(ctx, &sup)
+				if c.supersedesRunSlot(s.runID, sup, req.SeqBase, req.N) {
+					superseded = &sup
+				} else {
+					workflow.GetLogger(ctx).Warn("a queued run ignored a supersede that is not its entry's", "run", s.runID, "supersede", sup)
+				}
+			})
+		}
 		sel.AddFuture(deadline, func(workflow.Future) { timed = true })
 		sel.AddFuture(reassert, func(workflow.Future) { tick = true })
 		sel.AddReceive(ctx.Done(), func(workflow.ReceiveChannel, bool) { canceled = true })
@@ -299,6 +345,8 @@ func (s *runState) waitForRunSlot(ctx workflow.Context, slot *ConcurrencySlotPla
 			return temporal.NewCanceledError()
 		case aborted:
 			return errWaitAborted
+		case superseded != nil:
+			return supersededError(superseded.By, slot.Key, superseded.Strategy)
 		case granted:
 			return s.grantRunSlot(ctx, slot, ans)
 		case timed:
@@ -764,3 +812,21 @@ func supersededClose(details *commonpb.Payloads) (string, bool) {
 // flips it to prove the queued fixture pins the cancel:
 // sleepTimerAfterEmit's precedent.
 var concDeadlineLeftRunning = false
+
+// addSupersedeCase listens, while the run holds its run-level slot, for a
+// supersede of it: one of another slot is logged and left.
+func (s *runState) addSupersedeCase(ctx workflow.Context, selector workflow.Selector, superseded **ConcurrencySupersede) {
+	c := s.conc
+	if c == nil || c.supersedes == nil || c.held == nil {
+		return
+	}
+	selector.AddReceive(c.supersedes, func(ch workflow.ReceiveChannel, _ bool) {
+		var sup ConcurrencySupersede
+		ch.Receive(ctx, &sup)
+		if c.supersedesRunSlot(s.runID, sup, c.seqBase, c.ordinal) {
+			*superseded = &sup
+			return
+		}
+		workflow.GetLogger(ctx).Warn("a run ignored a supersede that is not its slot's", "run", s.runID, "supersede", sup)
+	})
+}

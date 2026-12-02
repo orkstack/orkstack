@@ -225,3 +225,21 @@ func TestRender_CaptionsWhoCanceledByHowItIsKnown(t *testing.T) {
 func collapseSpaces(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
+
+// `run get` names the run that superseded this one, and says nothing of it
+// for a run nobody superseded.
+func TestRenderRun_SaysWhoSupersededTheRun(t *testing.T) {
+	run := &orkstackv1.Run{Id: "ork-old", Status: orkstackv1.Status_STATUS_CANCELED, OrkflowName: "deploy", SupersededBy: "ork-new",
+		Error: &orkstackv1.Error{Code: "RUN_SUPERSEDED", Message: "superseded by run ork-new under key prod"}}
+	var out bytes.Buffer
+	must.OKf(t, renderRun(&out, run), "renderRun")
+	if got := collapseSpaces(detailLine(t, out.String(), "Superseded by:")); got != "Superseded by: ork-new" {
+		t.Fatalf("Superseded by line = %q", got)
+	}
+	run.SupersededBy = ""
+	out.Reset()
+	must.OKf(t, renderRun(&out, run), "renderRun")
+	if strings.Contains(out.String(), "Superseded by") {
+		t.Fatalf("a run nobody superseded shows a Superseded by line:\n%s", out.String())
+	}
+}

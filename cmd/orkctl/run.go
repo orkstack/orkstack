@@ -497,6 +497,9 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 	if by := run.GetCanceledBy(); by != "" {
 		fmt.Fprintf(header, "Canceled by:\t%s  %s\n", assertedName(by), canceledByCaption(run))
 	}
+	if by := run.GetSupersededBy(); by != "" {
+		fmt.Fprintf(header, "Superseded by:\t%s\n", assertedName(by))
+	}
 	for _, line := range pauseLines(run) {
 		fmt.Fprintln(header, line)
 	}

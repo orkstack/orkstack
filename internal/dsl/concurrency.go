@@ -74,7 +74,7 @@ var concurrencyStrategies = map[string]orkstackv1.ConcurrencyStrategy{
 
 // concurrencyStrategyWords are the strategies this release decides, as on_limit
 // writes them; ValidateConcurrency refuses any other.
-var concurrencyStrategyWords = []string{"queue", "refuse", "skip"}
+var concurrencyStrategyWords = []string{"queue", "refuse", "skip", "cancel_oldest", "replace"}
 
 // concurrencyStrategyName is a strategy's DSL name, "" for none.
 func concurrencyStrategyName(s orkstackv1.ConcurrencyStrategy) string {
@@ -221,9 +221,9 @@ func validateLimit(spec *orkstackv1.ConcurrencySpec, at limitSite) error {
 	case spec.GetOnLimit() == orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_UNSPECIFIED:
 		return at.refuse("concurrency.on_limit is unset")
 	default:
-		// The closed set is parsed; a strategy whose deciding gate has not
-		// landed is refused, never read as queue (E88 P3, D6).
-		return at.refuse("concurrency.on_limit: %s is not available yet; this release supports queue, refuse and skip", name)
+		// A strategy this release does not decide is refused, never read as
+		// queue (E88 P3, D6).
+		return at.refuse("concurrency.on_limit: %s is not one this release decides", name)
 	}
 	key := spec.GetKey()
 	if key == "" {

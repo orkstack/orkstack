@@ -915,7 +915,9 @@ var runStateFieldClass = map[string]fieldClass{
 	// Set and taken by one event's emit, never across a switch.
 	"runState.eventResumed": fieldEphemeral, "runState.eventResultsKept": fieldEphemeral,
 	"runState.resumeAdopting": fieldEphemeral,
-	"runState.heldFanOuts":    fieldRestored, "runState.wfArg": fieldRestored, "runState.inputArg": fieldRestored,
+	// Set only as the run ends, superseded (§6): it never crosses a switch.
+	"runState.supersededBy": fieldEphemeral,
+	"runState.heldFanOuts":  fieldRestored, "runState.wfArg": fieldRestored, "runState.inputArg": fieldRestored,
 	"runState.genFirstSeq": fieldRestored,
 	"eachState.expanded":   fieldRestored, "eachState.count": fieldRestored, "eachState.next": fieldRestored,
 	"eachState.settled": fieldRestored, "eachState.limit": fieldRestored, "eachState.stride": fieldRestored,
