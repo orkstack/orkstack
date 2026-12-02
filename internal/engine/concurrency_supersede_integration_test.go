@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
@@ -121,4 +124,69 @@ func TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn(t *te
 	s.holds.let(b)
 	s.mustEnd(b)
 	s.waitGate(gate, "the gate empty", isEmpty)
+}
+
+// stackGateStarter is the stack's starter with one change to what it is
+// given: a run's gates run on the stack's own engine queue, which its engine
+// worker polls, where the API pins task.DefaultQueue for a deployment's one
+// engine queue. Everything else of the submit is the API's own.
+type stackGateStarter struct {
+	*engine.TemporalStarter
+	gateQueue string
+}
+
+func (s stackGateStarter) StartRun(ctx context.Context, runID string, wf *orkstackv1.Orkflow, input *orkstackv1.Payload, plan engine.RunPlan) error {
+	if plan.Concurrency != nil {
+		plan.Concurrency.GateQueue = s.gateQueue
+	}
+	return s.TemporalStarter.StartRun(ctx, runID, wf, input, plan)
+}
+
+// TestIntegration_ConcurrencySupersedingRunsAreSubmittedAtAFullKey: through
+// the API's SubmitRun, with the key's real limit answering its admission, a
+// second cancel_oldest run and a second and third replace run are admitted
+// at a full key, and supersede as their strategies say (§6).
+func TestIntegration_ConcurrencySupersedingRunsAreSubmittedAtAFullKey(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	s := newConcRun(t, ctx, "conc-submit", nil)
+	seam := s.starter.WithNamespaceIndex(true).WithConcurrencyIndex(true)
+	svc := api.NewService(api.Config{
+		Orkflows: engine.NewMemoryOrkflowStore(), Reader: s.reader, Starter: stackGateStarter{TemporalStarter: seam, gateQueue: s.runQueue},
+		RawQueue: s.orkerQueue, Pools: servedPools{}, Capabilities: everyEngineHolds{},
+		ConcurrencyReader: engine.NewTemporalConcurrencyReader(s.client, 10*time.Second),
+	})
+	for _, strategy := range []string{engine.ConcurrencyStrategyCancelOldest, engine.ConcurrencyStrategyReplace} {
+		t.Run(strategy, func(t *testing.T) {
+			name := "sub-" + strings.ReplaceAll(strategy, "_", "-") + "-" + s.stamp
+			doc := strings.Replace(concurrencyDocument(name, "hold"), "  limit: 1\n", "  limit: 1\n  on_limit: "+strategy+"\n", 1)
+			_, err := svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: doc}))
+			must.OKf(t, err, "apply %s", name)
+			submit := func() string {
+				t.Helper()
+				resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: name}))
+				must.OKf(t, err, "SubmitRun %s at a full key", name)
+				return resp.Msg.GetRun().GetId()
+			}
+			first := submit()
+			s.waitFor(first+" holding", func() bool { return s.holds.holding(first) })
+			second := submit()
+			if strategy == engine.ConcurrencyStrategyCancelOldest {
+				s.requireSuperseded(first, second, "superseded by run "+second)
+				s.waitFor(second+" holding", func() bool { return s.holds.holding(second) })
+				s.holds.let(second)
+				s.mustEnd(second)
+				return
+			}
+			gate := engine.GateID("default", "", engine.DefaultRunConcurrencyKey("default", name))
+			s.waitGate(gate, second+" queued", func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{second}) })
+			third := submit()
+			s.requireSuperseded(second, third, "replaced in the queue")
+			s.holds.let(first)
+			s.mustEnd(first)
+			s.waitFor(third+" holding", func() bool { return s.holds.holding(third) })
+			s.holds.let(third)
+			s.mustEnd(third)
+		})
+	}
 }
