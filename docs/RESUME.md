@@ -57,7 +57,12 @@ not ended (`stopped when the run ended`) runs again, unless the task's result
 was saved after all, in which case it is kept. A pin that was open when it
 ended runs again whole, and an awaited task is read from its record. If every
 task had ended and none failed, it failed only to save its state, and nothing
-is left to run (`NOTHING_TO_RESUME`).
+is left to run (`NOTHING_TO_RESUME`). Such a run is archived only once its
+`RUN_FAILED` webhook is queued (`docs/WEBHOOKS.md`, "Duplicates and
+ordering"), so while the webhook registry or the cluster cannot be reached,
+its resume waits (`RESUME_CHECK_UNAVAILABLE`, `ending_unarchived`, naming
+them). It does not wait for ever: the archive sweep archives the run all the
+same at its last pass before the run is deleted, and its resume goes on then.
 
 A run with a `timeout:` gets a fresh one, in full, when its tasks start again:
 the time before that, spent reading results back or waiting for a concurrency

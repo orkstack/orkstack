@@ -288,3 +288,21 @@ func TestResumeRun_AMarkTaken(t *testing.T) {
 		})
 	}
 }
+
+// TestResumeRun_AnEndingWhoseWebhooksCannotBeQueued: an ending archived only
+// once its webhooks are queued waits while they cannot be, and says why, so
+// an operator knows to bring the webhook registry or the cluster back.
+func TestResumeRun_AnEndingWhoseWebhooksCannotBeQueued(t *testing.T) {
+	f := newResumeFixture(t, func(f *resumeFixture) {
+		quickConfirm(f)
+		f.endings.archived = map[uint64]bool{}
+		f.endings.archiveErr = fmt.Errorf("engine: archive run ork-r: %w: registry down", engine.ErrEndingNotQueued)
+	})
+	f.resets(true)
+	_, err := f.confirm(t, nil)
+	r := refusalOf(t, err)
+	if r.GetCause() != "ending_unarchived" || r.GetClass() != orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_WAIT ||
+		!strings.Contains(r.GetMessage(), "webhook") {
+		t.Fatalf("refusal = %v, want a wait that names the webhooks", r)
+	}
+}

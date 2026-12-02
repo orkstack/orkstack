@@ -300,9 +300,9 @@ func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, 
 	}
 	if !lastResort {
 		if err != nil {
-			return fmt.Errorf("engine: archive run %s: queue its ending to its webhooks: %w", run.GetId(), err)
+			return fmt.Errorf("engine: archive run %s: %w: %w", run.GetId(), ErrEndingNotQueued, err)
 		}
-		return fmt.Errorf("engine: archive run %s: its ending could not be queued to webhooks %s", run.GetId(), strings.Join(hooks, ", "))
+		return fmt.Errorf("engine: archive run %s: %w: webhooks %s", run.GetId(), ErrEndingNotQueued, strings.Join(hooks, ", "))
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "archive: a run's ending is archived without its webhooks: their subscriptions could not be read at the last chance",
@@ -317,6 +317,12 @@ func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, 
 	}
 	return nil
 }
+
+// ErrEndingNotQueued is an archive refused because the ending a run did not
+// publish itself could not be queued to its webhooks: their subscriptions
+// could not be read, or a delivery could not be started. A later pass
+// tries again; the last chance archives the run all the same.
+var ErrEndingNotQueued = errors.New("its ending could not be queued to its webhooks")
 
 // What an archive states of an ending it could not queue to its webhooks.
 const (
