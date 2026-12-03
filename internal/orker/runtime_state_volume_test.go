@@ -39,6 +39,30 @@ func TestStateVolumeArgs(t *testing.T) {
 			t.Errorf("%s: the name is not last: %s", x.cli, line)
 		}
 	}
+	// A rootless podman CLI runs the container --userns=keep-id and mounts
+	// the volume in its own user namespace, where the Orker's uid is 0: the
+	// owner it is given is 0, which the container sees as the Orker's uid
+	// (podman.yml run 47028232167 saw uid 1001 shown as 1000). The docker CLI
+	// cannot say keep-id, so behind a rootless socket the uid stays as is.
+	rootless := dialect{cli: CLIPodman, engine: CLIPodman, rootless: true}
+	args, err := stateVolumeArgs(rootless, "ork-state-a1b2", spec, labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.Join(args, " "); !strings.Contains(line, "--opt o=size=1048576,nr_inodes=64,mode=0700,uid=0,gid=0,nosuid,nodev,noexec") {
+		t.Errorf("rootless podman: %s", line)
+	}
+	if err := verifyStateVolume(rootless, `{"type":"tmpfs","device":"tmpfs","o":"size=1048576,nr_inodes=64,mode=0700,uid=0,gid=0,nosuid,nodev,noexec"}`, spec); err != nil {
+		t.Errorf("rootless podman's own volume refused: %v", err)
+	}
+	socket := dialect{cli: CLIDocker, engine: CLIPodman, rootless: true}
+	args, err = stateVolumeArgs(socket, "ork-state-a1b2", spec, labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.Join(args, " "); !strings.Contains(line, "uid=1000,gid=1000") {
+		t.Errorf("the docker CLI behind a rootless socket: %s", line)
+	}
 	for name, call := range map[string]func() error{
 		"no prefix": func() error { _, err := stateVolumeArgs(dockerDialect, "state-1", spec, nil); return err },
 		"a flag":    func() error { _, err := stateVolumeArgs(dockerDialect, "-x", spec, nil); return err },

@@ -121,39 +121,89 @@ func leftBehind(ctx context.Context, t *testing.T, owner string) []string {
 // replays the runtime's event log, which keeps only the most recent events: a
 // busy host's other containers push a long test's events out of it.
 type madeWatch struct {
-	t     *testing.T
-	cli   string
-	cmd   *exec.Cmd
-	lines chan string
-	n     int
+	t      *testing.T
+	cli    string
+	cmd    *exec.Cmd
+	lines  chan string
+	stderr *lockedBuffer
+	n      int
 }
 
-// madeFormat is one event a line: its type, the name of what it made, that
-// container's Orker label and the volume it holds.
-const madeFormat = `{{.Type}}|{{.Actor.Attributes.name}}|{{index .Actor.Attributes "ork.orker"}}|{{index .Actor.Attributes "` + orker.StateHolderLabel + `"}}`
+// lockedBuffer is the events command's stderr, written by exec's copier and
+// read by the test when the stream ends.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
 
-// madeFormatPodman is madeFormat for the podman CLI, whose events have no
-// Actor: a container's name is .Name and its labels are .Attributes, and a
-// network's name is .Network (libpod's NewNetworkEvent).
-const madeFormatPodman = `{{.Type}}|{{if .Network}}{{.Network}}{{else}}{{.Name}}{{end}}|{{index .Attributes "ork.orker"}}|{{index .Attributes "` + orker.StateHolderLabel + `"}}`
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// madeEvent is one event as either CLI writes it in JSON: Docker's names
+// what it made, and holds its labels, under Actor; Podman's has no Actor,
+// and holds a container's name in Name and its labels in Attributes, and a
+// network's name in Network (libpod's NewNetworkEvent).
+type madeEvent struct {
+	Type  string `json:"Type"`
+	Actor struct {
+		Attributes map[string]string `json:"Attributes"`
+	} `json:"Actor"`
+	Name       string            `json:"Name"`
+	Network    string            `json:"Network"`
+	Attributes map[string]string `json:"Attributes"`
+}
+
+// madeLine is one event a line: its type, the name of what it made, that
+// container's Orker label and the volume it holds.
+func madeLine(raw []byte) (string, error) {
+	var e madeEvent
+	if err := json.Unmarshal(raw, &e, json.MatchCaseInsensitiveNames(true)); err != nil {
+		return "", err
+	}
+	labels, name := e.Actor.Attributes, e.Actor.Attributes["name"]
+	if labels == nil {
+		labels, name = e.Attributes, e.Name
+		if e.Network != "" {
+			name = e.Network
+		}
+	}
+	return strings.Join([]string{strings.ToLower(e.Type), name, labels["ork.orker"], labels[orker.StateHolderLabel]}, "|"), nil
+}
 
 func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 	t.Helper()
-	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16)}
-	format := madeFormat
+	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16), stderr: &lockedBuffer{}}
+	// Docker writes an event's JSON for {{json .}}; the podman CLI's
+	// template has no such function over its events, and spells it json.
+	format := "{{json .}}"
 	if w.cli == orker.CLIPodman {
-		format = madeFormatPodman
+		format = "json"
 	}
 	w.cmd = exec.CommandContext(ctx, w.cli, "events", "--filter", "type=container", "--filter", "type=network",
 		"--filter", "event=create", "--format", format)
+	w.cmd.Stderr = w.stderr
 	out, err := w.cmd.StdoutPipe()
 	must.OK(t, err)
 	must.OKf(t, w.cmd.Start(), "follow the runtime's events")
 	go func() {
 		defer close(w.lines)
 		sc := bufio.NewScanner(out)
+		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 		for sc.Scan() {
-			w.lines <- sc.Text()
+			line, err := madeLine(sc.Bytes())
+			if err != nil {
+				line = "unreadable|" + err.Error()
+			}
+			w.lines <- line
 		}
 	}()
 	t.Cleanup(func() { _ = w.cmd.Process.Kill(); _ = w.cmd.Wait() })
@@ -194,7 +244,7 @@ func (w *madeWatch) sentinelWithin(ctx context.Context, seen func(fields []strin
 		select {
 		case line, ok := <-w.lines:
 			if !ok {
-				w.t.Fatal("the runtime's event stream ended before the sentinel")
+				w.t.Fatalf("the runtime's event stream ended before the sentinel: %s", w.stderr.String())
 			}
 			fields := strings.Split(line, "|")
 			if len(fields) >= 2 && fields[0] == "network" && fields[1] == name {
