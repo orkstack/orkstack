@@ -236,6 +236,7 @@ func attest(i *Issuer, c *jwt.Claims, p *Principal) error {
 		}
 		p.ID = ServiceID(i.Name, c.Subject) + "#" + uid
 		p.OrkerID = i.Name + "/" + ns + "/" + name + "/" + uid
+		p.AttestedToken.PodNamespace = ns
 	case AttestsSPIFFE:
 		if _, _, err := parseSPIFFEID(c.Subject, false); err != nil {
 			return fmt.Errorf("%w: sub is no SPIFFE ID: %v", ErrClaims, err)
@@ -253,6 +254,7 @@ func attest(i *Issuer, c *jwt.Claims, p *Principal) error {
 		return fmt.Errorf("%w: the derived Orker id: %v", ErrClaims, err)
 	}
 	p.Attestor, p.attestedSub = i.Attests, c.Subject
+	p.AttestedToken.Issuer, p.AttestedToken.Audience, p.AttestedToken.Life = i.Issuer, c.Audience[0], c.Expiry.Sub(c.IssuedAt)
 	return nil
 }
 

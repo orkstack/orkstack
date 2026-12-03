@@ -47,7 +47,7 @@ func (a *Activities) bootServiceStorage(ctx context.Context, root string) {
 		d.logger().Warn("no memory-backed directory for a service's secrets and conversation (orker.identity.dir); this Orker hosts no service")
 		return
 	}
-	a.services.setStorage(choice.Dir)
+	a.services.setStorageChoice(choice)
 	swaps, err := hostSwaps()
 	d.logger().Info("service storage", "dir", choice.Dir, "host_swaps", swaps)
 	if swaps || err != nil {

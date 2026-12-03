@@ -22,6 +22,8 @@ var accessServiceServed = []string{
 	orkstackv1connect.AccessServiceGetAccessProcedure,
 	orkstackv1connect.AccessServiceListPermissionsProcedure,
 	orkstackv1connect.AccessServiceLowerAuthModeProcedure,
+	orkstackv1connect.AccessServiceRaiseOrkerAttestationProcedure,
+	orkstackv1connect.AccessServiceLowerOrkerAttestationProcedure,
 	orkstackv1connect.AccessServiceCreateRoleProcedure,
 	orkstackv1connect.AccessServiceUpdateRoleProcedure,
 	orkstackv1connect.AccessServiceDeleteRoleProcedure,
@@ -147,6 +149,8 @@ func (h accessHandler) GetAccess(ctx context.Context, _ *connect.Request[orkstac
 		ms := a.ModeRecord.Status()
 		status.RecordedMode, status.ModeRecordEtag = ms.Recorded, ms.ETag
 		status.ModeRecordMissing = ms.Missing
+		status.ModeRecordProblem = ms.Problem
+		status.OrkerAttestationLag = a.ModeRecord.AttestationLag()
 		if !ms.AssertedSafe.IsZero() {
 			status.AssertedSafeFrom = timestamppb.New(ms.AssertedSafe)
 		}

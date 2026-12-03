@@ -20,7 +20,7 @@ type BinderBinding struct {
 // the principal's own binding first (one whose selector names exactly its
 // id), then the first by name. ok is false when none grants.
 func (p *Policy) GrantingBinding(sub *Subject, perm Permission, r Resource) (BinderBinding, bool) {
-	if sub == nil || sub.ID == "" || p.Disabled(sub.ID) {
+	if sub == nil || sub.ID == "" || p.DisabledSubject(sub) {
 		return BinderBinding{}, false
 	}
 	type found struct {

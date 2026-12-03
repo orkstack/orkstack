@@ -118,7 +118,10 @@ const MATCH_WORDS: Record<Exclude<BindingMatch, BindingMatch.UNSPECIFIED>, strin
 	[BindingMatch.SCOPE_DIFFERS]: 'At another scope',
 	[BindingMatch.ROLE_LACKS_PERMISSION]: 'Its role lacks the permission',
 	[BindingMatch.PINNED_ELSEWHERE]: 'Pinned to another incarnation',
-	[BindingMatch.SHARED_ORKER_CREDENTIAL]: 'Its Orkers share one credential'
+	[BindingMatch.SHARED_ORKER_CREDENTIAL]: 'Its Orkers share one credential',
+	[BindingMatch.ORKER_NOT_ATTESTED]: 'Needs an attested Orker',
+	[BindingMatch.ORKER_UNATTESTED_OBSERVED]: 'Granted; enforce would refuse it',
+	[BindingMatch.ATTESTATION_UNKNOWN]: 'Attestation is decided per request'
 };
 
 /** matchWord is why a binding did or did not grant a permission; one this build does not know is named by its number, never left blank. */

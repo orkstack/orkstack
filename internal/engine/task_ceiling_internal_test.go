@@ -114,3 +114,26 @@ func TestShapePeak_IsTheBoundAtTheMaximum(t *testing.T) {
 		t.Errorf("a generation of 100 tasks below the hold line peaks at %d, want 33,402", peak)
 	}
 }
+
+// TestShapeMaxTasksSealed_TheBytesTermOfAnEncryptedRun: an encrypted run's
+// bound (payload-encryption.md section 3) is the least of the events form,
+// which encryption does not change, and the bytes form under the sealed
+// reserve, with each dispatch's input MaxOverhead larger. It is never above
+// the plain bound, and it is quoted beside the plain one.
+func TestShapeMaxTasksSealed_TheBytesTermOfAnEncryptedRun(t *testing.T) {
+	limit, budget := ceilingDefaults()
+	sealed := limit
+	sealed.Reserve = limit.Reserve.Sealed()
+	for _, width := range []int64{1, 15, 250, 500, 1000} {
+		plain := ShapeMaxTasks(limit, budget, width, testPublishReserve)
+		want := min(ShapeMaxTasks(sealed, budget, width, testPublishReserve),
+			shapeMaxTasksBytes(sealed, budget, width, testPublishReserve, SealedDispatchBytes))
+		got := ShapeMaxTasksSealed(limit, budget, width, testPublishReserve)
+		if got != want || got > plain {
+			t.Errorf("W = %d: sealed bound %d, want %d, at most the plain %d", width, got, want, plain)
+		}
+	}
+	if got := ShapeMaxTasksSealed(limit, budget, 500, testPublishReserve); got != 2706 {
+		t.Errorf("the sealed flat-stage bound at the defaults = %d, want the 2,706 docs/DEPLOY.md quotes", got)
+	}
+}

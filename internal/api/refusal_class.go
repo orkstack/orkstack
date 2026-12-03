@@ -170,6 +170,7 @@ var refusalTypes = []refusalRule{
 	}},
 
 	always[*identity.AudienceNotPermittedError]("identity.AudienceNotPermittedError", pauses("IDENTITY_NOT_PERMITTED")),
+	always[*identity.AudienceReservedError]("identity.AudienceReservedError", pauses(identity.ReasonAudienceReserved)),
 	always[*identity.SubjectTooLongError]("identity.SubjectTooLongError", pauses("IDENTITY_SUBJECT_TOO_LONG")),
 	{name: "identity.GrantRefusedError", judge: func(err error) (verdict, bool) {
 		e, ok := errors.AsType[*identity.GrantRefusedError](err)

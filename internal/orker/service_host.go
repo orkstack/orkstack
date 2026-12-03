@@ -46,6 +46,9 @@ type serviceHostState struct {
 	parse *sourcehost.ParseShare
 	// storage is the memory-backed directory services' files are kept in.
 	storage string
+	// storageAuto says auto chose storage: one the host clears is made
+	// again before a service's files are put there.
+	storageAuto bool
 	// stuck are the services' containers that could not be stopped, each with
 	// what discards its files once it is gone.
 	stuck map[ContainerID]func()
@@ -55,7 +58,21 @@ type serviceHostState struct {
 func (s *serviceHostState) setStorage(dir string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.storage = dir
+	s.storage, s.storageAuto = dir, false
+}
+
+// setStorageChoice keeps the boot's choice, and whether auto made it.
+func (s *serviceHostState) setStorageChoice(c *identityStorageChoice) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.storage, s.storageAuto = c.Dir, c.Auto
+}
+
+// storageChoice is the services' storage as remakeStorage reads it.
+func (s *serviceHostState) storageChoice() *identityStorageChoice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &identityStorageChoice{Dir: s.storage, Kind: identityStorageMemory, Auto: s.storageAuto}
 }
 
 // storageDir is where services' files are kept.

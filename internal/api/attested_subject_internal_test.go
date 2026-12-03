@@ -71,6 +71,14 @@ func TestSubjectOf_AttestedPod(t *testing.T) {
 	if s.ID != "service:cluster:"+sa+"#6f1c" {
 		t.Fatalf("the decision's subject id is %q; want the pod's", s.ID)
 	}
+	if s.Attestor != "kubernetes" || s.OrkerID != "cluster/orkstack-gpu/orker-0/6f1c" {
+		t.Fatalf("the decision's subject has attestor %q and Orker %q; want the verified credential's", s.Attestor, s.OrkerID)
+	}
+	if s.TokenIssuer != "https://oidc.prod-east.acme.dev" || s.TokenAudience != "https://ork.acme.dev/orker" ||
+		s.TokenPodNamespace != "orkstack-gpu" || s.TokenLife != 5*time.Minute {
+		t.Fatalf("the decision's subject carries token %q %q %q %s; want what the verified token held",
+			s.TokenIssuer, s.TokenAudience, s.TokenPodNamespace, s.TokenLife)
+	}
 	sel, err := authz.ParseSubject(entry.Subject)
 	if err != nil {
 		t.Fatal(err)

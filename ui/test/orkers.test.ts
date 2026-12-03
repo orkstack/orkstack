@@ -281,3 +281,22 @@ test('providerDeclaration adds an aws provider’s session tags and a vault prov
 	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a', lastResult: create(ProviderResultSchema, { at, ok: false, code: '403' }) }))).toBe('last call: failed (403) at 2026-12-02 10:00 UTC');
 	expect(providerLastCall(create(ProviderInfoSchema, { name: 'a' }))).toBe('');
 });
+
+test('a refused credential is a cause of its own, ranked as the CLI ranks it, never an operator\'s cordon', () => {
+	const credentialRefused = { reason: 'the engine refused this Orker\'s credential at pool build (ORKER_NOT_ATTESTED)' };
+	const storeOutage = { reason: 'object storage unreachable' };
+	const refused = create(OrkerSchema, { orkerId: 'o', cordoned: true, credentialRefused });
+	expect(orkerState(refused)).toBe('credential-refused');
+	expect(orkerStateLabel(orkerState(refused))).toBe('credential refused');
+	expect(operatorCordoned(refused)).toBe(false);
+	// Read from its own field whatever cordoned says.
+	expect(orkerState(create(OrkerSchema, { orkerId: 'o', credentialRefused }))).toBe('credential-refused');
+	// It keeps the pool from counting the Orker, so it ranks before a store outage and an unavailable profile.
+	expect(orkerState(create(OrkerSchema, { orkerId: 'o', cordoned: true, credentialRefused, storeOutage }))).toBe('credential-refused');
+	const unavailable = create(ProfileCordonSchema, { profile: 'p', cause: ProfileCordon_Cause.UNAVAILABLE });
+	expect(orkerState(create(OrkerSchema, { orkerId: 'o', cordoned: true, credentialRefused, profileCordons: [unavailable] }))).toBe('credential-refused');
+	// A drifted profile still ranks first; an operator's cordon wins.
+	const drift = create(ProfileCordonSchema, { profile: 'p', cause: ProfileCordon_Cause.DRIFT });
+	expect(orkerState(create(OrkerSchema, { orkerId: 'o', cordoned: true, credentialRefused, profileCordons: [drift] }))).toBe('profile-drift');
+	expect(orkerState(create(OrkerSchema, { orkerId: 'o', cordoned: true, cordonReason: 'cve', credentialRefused }))).toBe('cordoned');
+});

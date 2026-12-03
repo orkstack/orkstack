@@ -529,8 +529,8 @@ it.
 | `acknowledged_revision` | `int64` | acknowledged_revision is the latest revision written around the API that an admin acknowledged (AcknowledgeAccessRevision). |
 | `mode_record_etag` | `string` | mode_record_etag is the mode record's compare-and-swap token, which LowerAuthModeRequest.record_etag sends back. |
 | `fleet_checked_at` | `google.protobuf.Timestamp` | fleet_checked_at is when the fleet check last read the cluster; engines is what it saw then. Unset before the first check that could read it, and on an engine that runs no fleet check (below enforce). |
-| `mode_record_problem` | `string` | mode_record_problem says in words what is wrong with the mode record as this replica reads it; empty when nothing is. Not set by this release; set once Orker attestation ships. |
-| `orker_attestation_lag` | repeated `string` | orker_attestation_lag are the pools where this replica's Orker attestation differs from the mode record's. Empty in this release; set once Orker attestation ships. |
+| `mode_record_problem` | `string` | mode_record_problem says in words what is wrong with the mode record as this replica reads it; empty when nothing is. |
+| `orker_attestation_lag` | repeated `string` | orker_attestation_lag are the pools where this replica's Orker attestation differs from the mode record's: one only one of them attests, or whose subjects differ. |
 
 ### AccessStep
 
@@ -1676,6 +1676,7 @@ is alive by answering DescribeOrker (§6.5).
 | `identity_supported` | `bool` | identity_supported is whether this Orker serves task identity now: its engine confirmed, within the last ten minutes, that its credential names it and holds identity.token.mint and task.result.commit at its pool, and its storage credential is confirmed scoped. It alone decides. |
 | `identity_unsupported_reason` | `string` | identity_unsupported_reason says why this Orker does not serve task identity, for display and for naming the cause in a refusal; empty while identity_supported. It decides nothing. |
 | `identity_storage` | [`IdentityStorage`](#identitystorage) | identity_storage is where this Orker keeps identity token and credential files: memory-backed storage, or the work root's disk. |
+| `secrets_storage_unavailable_reason` | `string` | secrets_storage_unavailable_reason says why this Orker writes no task's secret, such as "no memory-backed secrets storage" under orker.secrets.dir memory; empty while it can. A task that names a secret fails SECRETS_STORAGE_UNAVAILABLE there. It decides nothing. |
 | `providers` | repeated [`ProviderInfo`](#providerinfo) | providers are the providers this Orker declares (ORK_PROVIDERS), which submit asks every Orker of a pool a task that names one would run on. |
 | `masks_secrets` | `bool` | masks_secrets is whether this Orker masks a task's secrets in its logs (orker.log.mask_secrets). It reads secrets[].unmasked either way. |
 | `metadata_reachable` | repeated `string` | metadata_reachable is every address in metadata_probes that answered. Empty when none did, or when no probe ran (orker.metadata_probe off). |
@@ -1683,9 +1684,9 @@ is alive by answering DescribeOrker (§6.5).
 | `running` | repeated [`RunningAttempt`](#runningattempt) | running lists the attempts this Orker has claimed and not ended, and those whose container it has not removed yet, for the engine's own checks: it is never part of an API answer, so run ids stay in their namespaces. |
 | `running_truncated` | `bool` | running_truncated says running may be short of some: an attempt missing from it then says nothing. |
 | `namespaces` | repeated `string` | namespaces are the namespaces this Orker serves (orker.namespaces), sorted; empty when it serves every namespace. A task or an event-source instance of another is refused NAMESPACE_NOT_SERVED. |
-| `engine_attestor` | `string` | engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine named for this Orker's credential at its latest check of it, `none` when it named none, and empty when this Orker has not checked. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
-| `principal_id` | `string` | principal_id is the principal the engine named for this Orker's credential at that check. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
-| `credential_refused` | [`CredentialRefused`](#credentialrefused) | credential_refused is set while this Orker has cordoned itself because the engine refuses its credential (CredentialRefused); cordoned is true beside it. Not set by this release; set once Orker attestation ships. |
+| `engine_attestor` | `string` | engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine named for this Orker's credential at its latest check of it, `none` when it named none, and empty when this Orker has not checked. The Orker's own report: display only, never a decision. |
+| `principal_id` | `string` | principal_id is the principal the engine named for this Orker's credential at that check. The Orker's own report: display only, never a decision. |
+| `credential_refused` | [`CredentialRefused`](#credentialrefused) | credential_refused is set while this Orker has cordoned itself because the engine refuses its credential (CredentialRefused); cordoned is true beside it. |
 | `each_lines_supported` | `bool` | each_lines_supported is true when this Orker indexes the lines of an artifact a fan-out reads, resolves such an item's span and stages a batch's slice file. Submit refuses a fan-out over lines on a pool where an uncordoned Orker answers false. |
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is what the boot's metadata probe found, one entry per address it asked (docs/DEPLOY.md, "Keeping tasks away from the host's identity"). Empty when orker.metadata_probe is off, and from an Orker built before the probe existed. |
 | `store_scope` | [`StoreScope`](#storescope) | store_scope is this Orker's verdict on its own storage credential, from its scope check (docs/DEPLOY.md, "An Orker's own storage credential"). Unspecified for an Orker that never ran the check (an older build). |
@@ -1835,8 +1836,8 @@ answering replica last saw it.
 | `build_id` | `string` | build_id is the release the engine runs; empty for an unversioned one. |
 | `mode` | `string` | mode is the auth.mode the engine runs in. |
 | `last_seen` | `google.protobuf.Timestamp` |  |
-| `settings_differ` | repeated `string` | settings_differ names the settings every replica must hold alike that this engine holds otherwise than the answering one: `auth.admins`, `auth.orkers`. Empty when they agree, or the engine does not say. |
-| `below_record` | `bool` | below_record is true when this engine says another Orker attestation than the mode record holds. Not set by this release; set once Orker attestation ships. |
+| `settings_differ` | repeated `string` | settings_differ names the settings every replica must hold alike that this engine holds otherwise than the answering one: `auth.admins`, `auth.orkers`, `auth.orker_attestation`. Empty when they agree, or the engine does not say. |
+| `below_record` | `bool` | below_record is true when this engine says another Orker attestation than the mode record holds, or none while the record holds one. |
 
 ### Error
 
@@ -2718,8 +2719,8 @@ No fields.
 | `orker_id` | `string` | orker_id is the one Orker the caller's credential names (its issuer's orker_id_claim, or a service account's or certificate's Orker); empty when it names none. An Orker refuses to boot unless it is its own id. |
 | `image_policy` | [`ImagePolicySelection`](#imagepolicyselection) | image_policy is what the deployment's image policy holds every image to now: require_digest and allowed_registries, and never a signer, which is a namespace's. It is set only for a verified credential, in observe as in enforce, that names an Orker and holds eventsource.host at any scope: the Orker judges its own probe image by it, and the policy is the deployment's whatever the scope. Unset says that the policy was not read, and set and empty that the deployment has none. |
 | `attestor` | `string` | attestor is `kubernetes` or `spiffe` when the caller's credential is an attestor's own token, from a trusted issuer marked `attests:`; empty otherwise. |
-| `orker_refusals` | repeated [`OrkerRefusal`](#orkerrefusal) | orker_refusals are the engine's refusals of this caller as an Orker: a pool at which a binding grants it an Orker's permission that the pool's attestation rule refuses, or one row with no pool when the caller is disabled. The engine's decision, never the Orker's. Not set by this release; set once Orker attestation ships. |
-| `policy_unavailable` | `bool` | policy_unavailable is true when this answer was built from configuration and the last set of disabled principals, because the access document could not be read within its stale limit: it may miss a binding or a disable written meanwhile. Not set by this release; set once Orker attestation ships. |
+| `orker_refusals` | repeated [`OrkerRefusal`](#orkerrefusal) | orker_refusals are the engine's refusals of this caller as an Orker: a pool at which a binding grants it an Orker's permission that the pool's attestation rule refuses, or one row with no pool when the caller is disabled. The engine's decision, never the Orker's. |
+| `policy_unavailable` | `bool` | policy_unavailable is true when this answer was built from configuration and the last set of disabled principals, because the access document could not be read within its stale limit: it may miss a binding or a disable written meanwhile. |
 
 ### GetStatsRequest
 
@@ -2778,6 +2779,7 @@ No fields.
 | `server_time` | `google.protobuf.Timestamp` | server_time is the answering replica's own clock, and is the ONLY observed field in this message. A client comparing it with its own clock is comparing two clocks, which is what makes a skewed replica visible. |
 | `auth_mode` | `string` | auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `identity_issuer` | `string` | identity_issuer is identity.issuer, the task identity issuer; unset when task identity is off (docs/TASK_IDENTITY.md). |
+| `payload_encryption_enabled` | `bool` | payload_encryption_enabled is payload_encryption.enabled: the engines hold the engines' payload keys, so a namespace may select a payload key (docs/PAYLOAD_ENCRYPTION.md). |
 
 ### GetUsageRequest
 
@@ -3968,7 +3970,7 @@ Orker is one execution process, observed live.
 | `profile_cordons` | repeated [`ProfileCordon`](#profilecordon) | profile_cordons are the profile causes that hold the Orker's cordon: cause, profile, reason and since. |
 | `service_host` | [`ServiceHost`](#servicehost) | service_host is what the Orker hosts of services and whether it is fit to, as it answered; unset for an Orker that hosts none. |
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is DescribeOrkerResult's: what this Orker's metadata probe found at boot, empty when none ran. |
-| `attestor` | `string` | attestor (DescribeOrkerResult's engine_attestor), principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. attestor is `kubernetes`, `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker that reported nothing or another value; empty for an Orker that could not be asked, which the listing shows as `unknown`. credential_refused is not set by this release; it is set once Orker attestation ships. |
+| `attestor` | `string` | attestor (DescribeOrkerResult's engine_attestor), principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. attestor is `kubernetes`, `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker that reported nothing or another value; empty for an Orker that could not be asked, which the listing shows as `unknown`. |
 | `principal_id` | `string` |  |
 | `credential_refused` | [`CredentialRefused`](#credentialrefused) |  |
 | `identity_supported` | `bool` | identity_supported is whether this Orker serves task identity now. |
@@ -6669,6 +6671,9 @@ BindingMatch says why a binding did or did not grant a permission.
 | `BINDING_MATCH_ROLE_LACKS_PERMISSION` | 4 | The binding's role does not hold the permission at that scope's kind. |
 | `BINDING_MATCH_PINNED_ELSEWHERE` | 5 | It would have matched by name, and is pinned to an earlier incarnation of the namespace or Orkflow. |
 | `BINDING_MATCH_SHARED_ORKER_CREDENTIAL` | 6 | Its role holds the permission, and the binding is for a credential that Orkers share (orker_ids_any), which names no Orker: it does not grant hosting an event source, which only a named Orker may do. Such a credential serves no task identity either; that is refused where it is used, on the credential itself, and this match is never its answer. |
+| `BINDING_MATCH_ORKER_NOT_ATTESTED` | 7 | Its role holds the permission at a pool an attested: entry of auth.orkers names, and under auth.orker_attestation enforce it grants one of the four Orker-only permissions only to a caller attested by that entry's kind, which the principal is not (ORKER_NOT_ATTESTED). |
+| `BINDING_MATCH_ORKER_UNATTESTED_OBSERVED` | 8 | It granted, and under auth.orker_attestation observe: under enforce the same binding would refuse the principal, which is not attested by the kind its pool's attested: entry names. |
+| `BINDING_MATCH_ATTESTATION_UNKNOWN` | 9 | Its role holds the permission at an attested pool, and the principal is known by its id alone: attestation is decided per request, from the credential, and an id alone cannot show it. |
 
 ### BindingPin
 

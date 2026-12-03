@@ -586,6 +586,16 @@
 					]
 				},
 				{
+					"route": "docs/operate/attest-your-orkers",
+					"title": "Attest your Orkers",
+					"description": "Let each Orker prove who it is with its pod's service-account token or its SPIRE identity, and enforce it at a pool.",
+					"parts": [
+						{
+							"source": "site/content/how-to/attest-your-orkers.md"
+						}
+					]
+				},
+				{
 					"route": "docs/operate/passwords-with-dex",
 					"title": "Sign in with a password",
 					"description": "Let people sign in with a username and password through Dex when you have no identity provider.",

@@ -55,10 +55,57 @@ func (e *AudienceNotPermittedError) Error() string {
 		ReasonNotPermitted, e.Task, e.Audience, e.Namespace, strings.Join(e.Allowed, ", "))
 }
 
-// CheckAudiences refuses the first identity of wf whose audience the
-// namespace's identity policy (allowed) does not allow. It is checked when
-// an Orkflow is created, at every submit, and again at the mint.
-func CheckAudiences(namespace string, allowed []string, wf *orkstackv1.Orkflow) error {
+// ReasonAudienceReserved refuses an identity whose audience is one the
+// deployment keeps for itself (docs/REASONS.md).
+const ReasonAudienceReserved = "IDENTITY_AUDIENCE_RESERVED"
+
+// AudienceReserved reports whether audience is one of reserved: the
+// engine's own auth.public_url and each attesting issuer's audience, which no
+// task token may carry, whatever a namespace allows. Case and one trailing
+// slash are ignored, so a near spelling is refused too: the check refuses
+// more, never less.
+func AudienceReserved(reserved []string, audience string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.TrimSuffix(s, "/")) }
+	for _, r := range reserved {
+		if r != "" && norm(r) == norm(audience) {
+			return true
+		}
+	}
+	return false
+}
+
+// AudienceReservedError is one identity whose audience is reserved.
+type AudienceReservedError struct {
+	Task          string
+	TaskIndex     int
+	Identity      string
+	IdentityIndex int
+	Audience      string
+}
+
+// Field is the definition's path to the audience.
+func (e *AudienceReservedError) Field() string {
+	return fmt.Sprintf("tasks[%d].identities[%d].audience", e.TaskIndex, e.IdentityIndex)
+}
+
+func (e *AudienceReservedError) Error() string {
+	return fmt.Sprintf("%s: task %q asks for audience %q, which this deployment reserves for itself (auth.public_url, or an attesting issuer's audience); a task's token never carries it: name the service the token is for",
+		ReasonAudienceReserved, e.Task, e.Audience)
+}
+
+// CheckAudiences refuses the first identity of wf whose audience is reserved
+// (IDENTITY_AUDIENCE_RESERVED), whatever the policy allows, and then the
+// first whose audience the namespace's identity policy (allowed) does not
+// allow. It is checked when an Orkflow is created, at every submit, and again
+// at the mint, where a reserved audience is refused before a slot is taken.
+func CheckAudiences(namespace string, reserved, allowed []string, wf *orkstackv1.Orkflow) error {
+	for ti, t := range wf.GetTasks() {
+		for ii, id := range t.GetIdentities() {
+			if AudienceReserved(reserved, id.GetAudience()) {
+				return &AudienceReservedError{Task: t.GetId(), TaskIndex: ti, Identity: id.GetName(), IdentityIndex: ii, Audience: id.GetAudience()}
+			}
+		}
+	}
 	for ti, t := range wf.GetTasks() {
 		for ii, id := range t.GetIdentities() {
 			if AudienceAllowed(allowed, id.GetAudience()) {

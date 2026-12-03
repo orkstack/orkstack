@@ -226,6 +226,55 @@ While every Orker of a pool holds this cordon, a new run is still accepted and w
 
 A waiting run has no deadline of its own, because a task's `timeout_seconds` starts with its container. If the store will not come back soon, cancel the runs you no longer want with `orkctl run cancel <run-id>`; the rest start by themselves once it answers.
 
+### A pool's Orkers are cordoned `credential refused`
+
+**Symptom.** `orkctl orker list` shows `cordoned (credential refused)` on the Orkers of a pool. Their log says `this Orker cordoned itself: the engine refused its credential at three checks in a row` and names the engine's reason. New runs for the pool are refused as having no live Orkers, or wait, and runs already accepted stay `PENDING`.
+
+**Cause.** The engine refuses each Orker's credential at its pool, or at every pool, at three periodic checks in a row. The usual causes are a principal disabled with `orkctl admin principal disable`, including `--orker`; an attested token the engine no longer accepts, such as one with the wrong audience or from a retired attestor key; and a pool whose `auth.orkers` entry was removed or narrowed. An outage does not cause it, and neither does an engine that cannot read its access document.
+
+**Confirm.**
+
+```bash
+orkctl orker get <orker-id>                                   # credential refused, its reason and since
+orkctl admin access explain <principal> task.result.commit --pool <pool>
+```
+
+`<principal>` is the principal `orkctl orker get` shows for the Orker. The explanation names the disabled key, or the rule that refuses the credential (`ORKER_NOT_ATTESTED`).
+
+**Fix.** Repair the credential, its audience or its attestor's key set, and the Orker lifts the cordon by itself after three good checks, with no restart. If the principal was disabled on purpose, leave it disabled. To lift an `orker:<id>` disable, run `orkctl admin principal enable --orker <orker-id>`. `orkctl orker uncordon` does not lift this cordon, and says so. If the attestation rule is at fault for the whole deployment, `orkctl admin auth lower --orker-attestation observe` stops refusing, but it lowers the rung for every engine: restart them, and see [AUTHENTICATION.md](./AUTHENTICATION.md), "The Orker attestation". Cancel the runs you no longer want with `orkctl run cancel <run-id>`; the rest start once the Orkers take work again.
+
+### An Orker has no binding, and submit refuses its pool's identity runs
+
+**Symptom.** A run that holds a task identity is refused `POOL_NO_IDENTITY_SUPPORT`, naming an Orker that `orkctl orker list` shows as up and not cordoned. The Orker's log does not say it was refused.
+
+**Cause.** An attested Orker matches no binding of the access document or of `auth.orkers`, or matches only a subject the mode record lacks. This happens after a narrowing, or an edit of `auth.orkers`. No engine's refusal names it, so it is not cordoned. Its permissions are empty, so submit's probe refuses the pool's identity runs until it is bound again or stopped.
+
+**Confirm.** `orkctl admin access explain <principal> identity.token.mint --pool <pool>` shows no binding that grants it.
+
+**Fix.** Restore the binding in `auth.orkers`, or, when the record lacks the subject, run `orkctl admin auth raise --orker-attestation --replace-pool <pool>` after the restart. Or stop the Orker: `orkctl orker drain <orker-id>`, then stop its process.
+
+### A task failed with `ORKER_NOT_ATTESTED`
+
+**Cause.** Under `auth.orker_attestation: enforce`, the Orker that took the task is not attested by the kind the pool's `attested:` entry requires. This is an infrastructure error, so the task's `retry:` policy applies, and a task with no `retry:` fails on that attempt. An Orker still on its static credential can take a task in the window before its next check. Once it fails that check, it cordons itself as described in [DEPLOY.md](./DEPLOY.md), "Removing an Orker safely: cordon and drain".
+
+**Fix.** Find the pool's Orkers that are not attested with `orkctl orker list -F pool=<pool> -F attestor!=kubernetes`. Move each one to its attested credential, or drain and stop it, following [DEPLOY.md](./DEPLOY.md), "Turning Orker attestation on, and off".
+
+### `orkctl admin auth raise --orker-attestation` is refused
+
+**Symptom.** The raise answers `failed_precondition`, naming engines: one that says no `attest=`, one whose `attest=` digest differs from this engine's, one that lacks the `orker-attestation` capability, or one of another deployment. Or it answers `unavailable`, because the presence channel or the workflow channel could not be read.
+
+**Cause.** The raise writes only when every fresh engine of the deployment, and of any deployment that shares the bucket, holds this engine's Orker attestation and build. An engine stopped less than 90 seconds ago is still listed.
+
+**Fix.** For a named engine, restart it on this engine's configuration, or upgrade it first if it predates attestation, then raise again. For `unavailable`, try again in a minute. A raise whose later read fails is put back, and the engine's log says so.
+
+### An attested pool's Orker-only permissions fail `unavailable`
+
+**Symptom.** A mint, a commit, a payload key or an event-source host call at an attested pool fails `unavailable`. Its message says the mode record attests that pool with other subjects than this engine's configuration, or that the record has not been read for more than `auth.policy_stale_limit`. `orkctl admin auth status` shows an `attestation lag:` or a `below record:` line.
+
+**Cause.** Either this engine's `auth.orkers` differs from the record for that pool, which happens when the engine restarts on a configuration that the record does not hold, or the engine has not read the mode record for longer than `auth.policy_stale_limit` (5 minutes by default). A record that lost its member, and that this engine could not write back, causes the same.
+
+**Fix.** Run `orkctl admin auth status` and find the engine that is behind (`below record:`) and the pool that differs (`attestation lag:`). Restart that engine on the configuration the record holds: a narrower one is always safe. If the configuration is the one to keep, run `orkctl admin auth raise --orker-attestation --replace-pool <pool>`. When the record cannot be read, `auth status` reads `record problem:`; repair the record as [AUTHENTICATION.md](./AUTHENTICATION.md), "The mode record", describes.
+
 ### I stopped an Orker and its tasks failed
 
 **Cause.** `SIGTERM` makes an Orker hand its in-flight work back: each running container gets the cancellation sequence and each attempt is reported `ORKER_STOPPED`, while an attempt that had already finished reports its own result. The Orker cordons itself on the signal but does not wait for in-flight work, so an operator who wants that work to finish cordons and drains first ([DEPLOY.md](./DEPLOY.md), "Removing an Orker safely: cordon and drain"). Stopping an Orker that hosts an open pin fails that pin's run with `PIN_HOST_LOST`, and the stop command says so (`cmd/orkctl/orker.go`).

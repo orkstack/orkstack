@@ -164,8 +164,11 @@ func (s *Service) mintRefused(ctx context.Context, msg *orkstackv1.MintAttemptTo
 		return connect.NewError(connect.CodeInternal, errors.New("the mint failed"))
 	}
 	code := connect.CodeFailedPrecondition
-	if m.Unavailable {
+	switch {
+	case m.Unavailable:
 		code = connect.CodeUnavailable
+	case m.Reason == identity.ReasonAudienceReserved:
+		code = connect.CodeInvalidArgument
 	}
 	if m.Audit {
 		s.auditMint(ctx, msg, caller, m.Reason, m.Message)

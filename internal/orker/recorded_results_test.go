@@ -143,6 +143,11 @@ func TestMapCommitAnswer(t *testing.T) {
 			if got.Reason != tc.reason || got.Then != tc.then || got.Refused != tc.refused {
 				t.Fatalf("answer = %+v; want %s, then %d, refused %v", got, tc.reason, tc.then, tc.refused)
 			}
+			// A skew names both builds, the Orker's and the admitting
+			// engine's.
+			if got.Reason == ReasonIdentitySpecSkew && (!strings.Contains(got.Message, `"orker-1"`) || !strings.Contains(got.Message, `"engine-2"`)) {
+				t.Fatalf("a skew's message names %q; want both builds", got.Message)
+			}
 		})
 	}
 }

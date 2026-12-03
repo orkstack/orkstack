@@ -243,12 +243,17 @@ func TestModeStore(t *testing.T) {
 	}
 }
 
-// FuzzModeRecord: an unknown format or mode is refused, never guessed; an
-// accepted record round-trips.
+// FuzzModeRecord: an unknown format, mode or attestation member is refused,
+// never guessed; an accepted record round-trips, its member with it.
 func FuzzModeRecord(f *testing.F) {
 	seed, _ := artifacts.EncodeModeRecord(artifacts.ModeRecord{Mode: artifacts.AuthModeEnforce, RaisedAt: time.Unix(1, 0), UpdatedAt: time.Unix(2, 0)})
 	f.Add(seed)
 	f.Add([]byte(`{"format_version":2,"mode":"enforce"}`))
+	withAttestation, _ := artifacts.EncodeModeRecord(artifacts.ModeRecord{Mode: artifacts.AuthModeEnforce, RaisedAt: time.Unix(1, 0), UpdatedAt: time.Unix(2, 0),
+		OrkerAttestation: &artifacts.OrkerAttestationMember{Rung: artifacts.OrkerAttestationEnforce, Digest: "0123456789abcdef", RaisedAt: time.Unix(3, 0),
+			Pools: map[string][]artifacts.AttestedSubject{"gpu": {{Kind: "spiffe", Subject: "claims:spire:sub=spiffe://d/orker/gpu/*",
+				Issuer: "https://spire.example", Audience: "ork", MaxLifetime: "5m"}}}}})
+	f.Add(withAttestation)
 	f.Fuzz(func(t *testing.T, body []byte) {
 		r, err := artifacts.DecodeModeRecord(body)
 		if err != nil {
@@ -262,7 +267,10 @@ func FuzzModeRecord(f *testing.F) {
 			t.Fatal(err)
 		}
 		r2, err := artifacts.DecodeModeRecord(again)
-		if err != nil || r2.Mode != r.Mode || !r2.RaisedAt.Equal(r.RaisedAt) || !r2.LeftEnforceAt.Equal(r.LeftEnforceAt) {
+		if err != nil || r2.Mode != r.Mode || !r2.RaisedAt.Equal(r.RaisedAt) || !r2.LeftEnforceAt.Equal(r.LeftEnforceAt) ||
+			(r.OrkerAttestation == nil) != (r2.OrkerAttestation == nil) ||
+			r.OrkerAttestation != nil && (r2.OrkerAttestation.Rung != r.OrkerAttestation.Rung || r2.OrkerAttestation.Digest != r.OrkerAttestation.Digest ||
+				len(r2.OrkerAttestation.Pools) != len(r.OrkerAttestation.Pools)) {
 			t.Fatalf("round trip: %+v, %v", r2, err)
 		}
 	})

@@ -141,7 +141,7 @@ var unmarked = map[string]struct {
 }{
 	// The error is typed, and passes through as it is.
 	"poolPlanError":           {16, "each branch is a type the table knows, and the rest is uncertain"},
-	"s.checkIdentityAtSubmit": {1, "identity.AudienceNotPermittedError"},
+	"s.checkIdentityAtSubmit": {2, "identity.AudienceReservedError, identity.AudienceNotPermittedError"},
 	"grantRefusal":            {1, "identity.GrantRefusedError"},
 	"foreignSecretsRefusal":   {1, "engine.ForeignSecretsUnboundedError"},
 	"s.refuseCode":            {1, "engine.AdmissionRefusedError"},

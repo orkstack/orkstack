@@ -130,10 +130,7 @@ func startCANStackWith(t *testing.T, ctx context.Context, label string, versione
 	if beforeRead != nil {
 		activities = activities.WithContinuationHooksForTest(nil, beforeRead)
 	}
-	registerRunActivities(runWorker, activities, s.values)
-	for _, register := range extra {
-		register(runWorker)
-	}
+	registerRunActivities(runWorker, activities, s.values, extra...)
 	orker := worker.New(c, s.orkerQueue, options(worker.Options{
 		DisableRegistrationAliasing:        true,
 		DisableWorkflowWorker:              true,
@@ -200,26 +197,74 @@ var (
 // sets it for the stack it builds.
 var canStackSnapshotWrap func(engine.SnapshotStore) engine.SnapshotStore
 
-// registerRunActivities registers every local activity the run worker hosts,
-// as cmd/ork does.
-func registerRunActivities(w worker.Worker, snapshots *engine.SnapshotActivities, values *memValues) {
-	registerRunActivitiesWith(w, snapshots, values, values)
+// registerRunActivities registers every local activity of a run on w, as
+// `ork` does (engine.RegisterRunActivities), over the stack's snapshots and
+// in-memory values; then extra. A run activity an extra registers (a
+// resume's reads over a real history) takes the place of the stack's own:
+// none is missing and none is registered twice.
+func registerRunActivities(w worker.Worker, snapshots *engine.SnapshotActivities, values *memValues, extra ...func(w worker.Worker)) {
+	registerRunActivitiesWith(w, snapshots, values, values, extra...)
 }
 
 // registerRunActivitiesWith is registerRunActivities with CountEachItems
 // reading each, rather than the in-memory values.
-func registerRunActivitiesWith(w worker.Worker, snapshots *engine.SnapshotActivities, values *memValues, each engine.EachValuesReader) {
-	w.RegisterActivityWithOptions(snapshots.WriteSnapshot, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
-	w.RegisterActivityWithOptions(snapshots.WriteSnapshotOrOverlay, activity.RegisterOptions{Name: engine.ActivityWriteSnapshotOrOverlay})
-	w.RegisterActivityWithOptions(snapshots.WriteFailedRunSnapshot, activity.RegisterOptions{Name: engine.ActivityWriteFailedRunSnapshot})
-	w.RegisterActivityWithOptions(snapshots.WriteEventSegment, activity.RegisterOptions{Name: engine.ActivityWriteEventSegment})
-	w.RegisterActivityWithOptions(snapshots.WriteSwitchSnapshot, activity.RegisterOptions{Name: engine.ActivityWriteSwitchSnapshot})
-	w.RegisterActivityWithOptions(snapshots.WriteCheckpoint, activity.RegisterOptions{Name: engine.ActivityWriteCheckpoint})
-	w.RegisterActivityWithOptions(snapshots.ReadContinuationChunk, activity.RegisterOptions{Name: engine.ActivityReadContinuationChunk})
-	w.RegisterActivityWithOptions(engine.NewEachActivities(each).CountEachItems, activity.RegisterOptions{Name: engine.ActivityCountEachItems})
-	compose := engine.NewComposeActivities(&memComposeStore{memValues: values})
-	w.RegisterActivityWithOptions(compose.RenderComposedValues, activity.RegisterOptions{Name: engine.ActivityRenderComposedValues})
-	w.RegisterActivityWithOptions(compose.StoreComposedValues, activity.RegisterOptions{Name: engine.ActivityStoreComposedValues})
+func registerRunActivitiesWith(w worker.Worker, snapshots *engine.SnapshotActivities, values *memValues, each engine.EachValuesReader, extra ...func(w worker.Worker)) {
+	compose := &memComposeStore{memValues: values}
+	parts := engine.RunActivities{
+		Snapshots: snapshots, Each: engine.NewEachActivities(each), Resume: engine.NewResumeActivities(nil, compose),
+		Compose: engine.NewComposeActivities(compose), Claims: engine.NewArtifactClaimActivities(nil, nil),
+		ValueRecords: engine.NewValueRecordActivities(nil), Resolutions: engine.NewResolutionReadActivities(nil),
+	}
+	names := &runActivityNames{}
+	if err := engine.RegisterRunActivities(names, parts); err != nil {
+		panic(err)
+	}
+	overrides := &runOverrides{Worker: w, runNames: names.set, fns: map[string]any{}}
+	for _, register := range extra {
+		register(overrides)
+	}
+	if err := engine.RegisterRunActivities(substituted{w: w, fns: overrides.fns}, parts); err != nil {
+		panic(err)
+	}
+}
+
+// runActivityNames records the names engine.RegisterRunActivities registers.
+type runActivityNames struct{ set map[string]bool }
+
+func (r *runActivityNames) RegisterActivityWithOptions(_ any, o activity.RegisterOptions) {
+	if r.set == nil {
+		r.set = map[string]bool{}
+	}
+	r.set[o.Name] = true
+}
+
+// runOverrides is the worker an extra registers on: a run activity it
+// registers is kept to replace the stack's, anything else is registered.
+type runOverrides struct {
+	worker.Worker
+	runNames map[string]bool
+	fns      map[string]any
+}
+
+func (r *runOverrides) RegisterActivityWithOptions(a any, o activity.RegisterOptions) {
+	if r.runNames[o.Name] {
+		r.fns[o.Name] = a
+		return
+	}
+	r.Worker.RegisterActivityWithOptions(a, o)
+}
+
+// substituted registers on w, an extra's activity in place of the stack's.
+type substituted struct {
+	w   worker.Worker
+	fns map[string]any
+}
+
+func (s substituted) RegisterActivityWithOptions(a any, o activity.RegisterOptions) {
+	if fn, ok := s.fns[o.Name]; ok {
+		a = fn
+	}
+	s.w.RegisterActivityWithOptions(a, o)
 }
 
 // plan is the stack's routing plan with a history limit and, when budget is

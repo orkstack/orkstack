@@ -116,6 +116,11 @@ type Authenticator struct {
 	// Attested are auth.orkers' attested: subjects: an attesting issuer's
 	// token whose sub matches none is refused; nil refuses every one.
 	Attested AttestedSubjects
+	// RecordedAttested is the subjects the mode record's Orker attestation
+	// lists for an attesting issuer (e63-design.md §5); nil lists none. A
+	// sub only the record lists is refused unavailable: this engine is
+	// behind the record, which is the engine's fault, not the caller's.
+	RecordedAttested func(issuer string) []authz.Selector
 
 	// BodyTimeout replaces AssertionBodyTimeout when set.
 	BodyTimeout time.Duration
@@ -290,6 +295,10 @@ func (a *Authenticator) Authenticate(ctx context.Context, req Request) (*Princip
 	}
 	if p.Attestor != "" {
 		if err := matchAttested(a.Attested, p); err != nil {
+			if a.RecordedAttested != nil && matchAttested(AttestedSubjects{p.Issuer: a.RecordedAttested(p.Issuer)}, p) == nil {
+				return nil, &Refusal{Unavailable: true, Err: fmt.Errorf(
+					"sub %q is attested by the mode record and not by this engine's auth.orkers: this engine is behind the record; restart it on the configuration the record holds", p.attestedSub)}
+			}
 			return nil, &Refusal{Err: err}
 		}
 		return p, nil

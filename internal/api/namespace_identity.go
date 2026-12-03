@@ -259,10 +259,14 @@ func (s *Service) checkIdentityPolicy(ctx context.Context, ns *orkstackv1.Namesp
 	if err != nil {
 		return policyReadError(ns.GetName(), err)
 	}
-	if err := identity.CheckAudiences(ns.GetName(), p.Audiences, wf); err != nil {
+	if err := identity.CheckAudiences(ns.GetName(), s.reservedAudiences, p.Audiences, wf); err != nil {
 		var refused *identity.AudienceNotPermittedError
 		if errors.As(err, &refused) {
 			return connect.NewError(connect.CodeInvalidArgument, &validationFieldError{Field: refused.Field(), Err: err})
+		}
+		var reserved *identity.AudienceReservedError
+		if errors.As(err, &reserved) {
+			return connect.NewError(connect.CodeInvalidArgument, &validationFieldError{Field: reserved.Field(), Err: err})
 		}
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}

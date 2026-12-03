@@ -135,6 +135,10 @@ func (h authHandler) GetSignin(ctx context.Context, _ *connect.Request[orkstackv
 		out.CsrfToken = v.CSRF
 	}
 	policy, unavailable := h.svc.access.policy(ctx)
+	// An answer built from configuration alone, past the document's stale
+	// limit, may miss a binding or a disable: the Orker counts nothing of it
+	// toward its self-cordon (e63-design.md §4.3).
+	out.PolicyUnavailable = unavailable
 	if unavailable {
 		h.svc.logger.Warn("whoami: the access document could not be read; the answer may show fewer bindings than the caller holds",
 			"principal", p.ID)
@@ -143,6 +147,9 @@ func (h authHandler) GetSignin(ctx context.Context, _ *connect.Request[orkstackv
 		return connect.NewResponse(out), nil
 	}
 	out.AccessRevision = policy.Revision
+	for _, refused := range policy.OrkerRefusals(subjectOf(p)) {
+		out.OrkerRefusals = append(out.OrkerRefusals, &orkstackv1.OrkerRefusal{Pool: refused.Pool, Reason: refused.Reason})
+	}
 	byScope := map[string]*orkstackv1.ScopedPermissions{}
 	for _, held := range policy.Holdings(subjectOf(p)) {
 		out.Bindings = append(out.Bindings, explainedProto(held.Binding))

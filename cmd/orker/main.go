@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -201,6 +202,9 @@ type config struct {
 	// refused at boot.
 	identity    orker.IdentityConfig
 	identityErr error
+	// secretsDir is orker.secrets.dir; secretsDirErr a value refused.
+	secretsDir    string
+	secretsDirErr error
 }
 
 // TaskLogExportVar turns on the OTel log export path for a task's
@@ -237,6 +241,7 @@ func loadConfig() config {
 	storeWatch, storeWatchErr := envStoreWatch()
 	storeScope, storeScopeErr := envStoreScope()
 	identity, identityErr := orker.IdentityConfigFromEnv(os.Getenv)
+	secretsDir, secretsDirErr := orker.SecretsDirFromEnv(os.Getenv)
 	stopGrace, stopGraceErr := orker.ParseStopGrace(env(orker.StopGraceVar, ""))
 	usageSampleInterval, usageSampleErr := orker.ParseUsageSampleInterval(env(orker.UsageSampleIntervalVar, ""))
 	usageLogInterval, usageLogErr := orker.ParseUsageLogInterval(env(orker.UsageLogIntervalVar, ""))
@@ -296,6 +301,8 @@ func loadConfig() config {
 		engine:                   orker.EngineSettingsFromEnv(os.Getenv),
 		identity:                 identity,
 		identityErr:              identityErr,
+		secretsDir:               secretsDir,
+		secretsDirErr:            secretsDirErr,
 	}
 	c.sourceHost, c.sourceHostErr = orker.SourceHostSettingsFromEnv(os.Getenv, c.engine.URL)
 	return c
@@ -870,10 +877,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if cfg.identityErr != nil {
 		return cfg.identityErr
 	}
+	if cfg.secretsDirErr != nil {
+		return cfg.secretsDirErr
+	}
 	if cfg.storeScopeErr != nil {
 		return cfg.storeScopeErr
 	}
 
+	cfg.engine.Pool = cfg.pool // the boot check refuses a pool the engine refuses this Orker
 	credentialOrker, err := checkEngineCredential(ctx, cfg.engine, logger)
 	if err != nil {
 		return err
@@ -1474,7 +1485,10 @@ func checkEngineCredential(ctx context.Context, s orker.EngineSettings, logger *
 		return "", fmt.Errorf("orker.engine: the engine at %s did not accept this Orker's credential (%s): %w", s.URL, s.Method, err)
 	}
 	logger.Info("the engine verified this Orker's credential", "principal", who.GetPrincipalId(), "method", who.GetMethod(),
-		"orker_id", who.GetOrkerId(), "bindings", len(who.GetBindings()))
+		"orker_id", who.GetOrkerId(), "bindings", len(who.GetBindings()), "attestor", who.GetAttestor())
+	if err := checkAttestor(s, who, logger); err != nil {
+		return "", err
+	}
 	return who.GetOrkerId(), nil
 }
 
@@ -1510,8 +1524,16 @@ func orkerPolicy(cfg config, tcfg telemetry.Config) orker.SecurityPolicy {
 	for _, path := range tcfg.Sinks.SourceFiles() {
 		paths = append(paths, orker.OwnPath{Path: path, Why: "its telemetry credentials"})
 	}
+	// Where it keeps identity files and tasks' secrets: other attempts'
+	// secrets are never a task's source.
+	paths = append(paths, orker.StorageOwnPaths(os.Getenv("XDG_RUNTIME_DIR"), cfg.identity.Dir, cfg.secretsDir)...)
 	for _, path := range cfg.engine.CredentialFiles() {
 		paths = append(paths, orker.OwnPath{Path: path, Why: "its credential to the engine"})
+	}
+	if cfg.engine.Attestor != "" && cfg.engine.TokenFile != "" {
+		// An attestor projects its token into a directory of its own and swaps
+		// it there by a link: the whole directory is the Orker's.
+		paths = append(paths, orker.OwnPath{Path: filepath.Dir(cfg.engine.TokenFile), Why: "its attested token's directory"})
 	}
 	for _, f := range cfg.keyFiles {
 		if f.Path != "" {
@@ -1611,6 +1633,7 @@ func orkerOptions(
 		// (docs/DEPLOY.md, "Keeping tasks away from the host's identity").
 		MetadataProbe: cfg.metadataProbe,
 		Identity:      identityOptions(cfg),
+		SecretsDir:    cfg.secretsDir,
 		// What this Orker offers tasks by name; Boot refuses a kind this
 		// build does not implement.
 		Profiles: cfg.profiles,

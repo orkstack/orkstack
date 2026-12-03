@@ -79,6 +79,8 @@ type admissionOptions struct {
 	pools engine.PoolProbe
 	// resultsRecordedIndexed is boot's answer for OrkflowResultsRecorded.
 	resultsRecordedIndexed bool
+	// reserved is the engine's reserved audiences.
+	reserved []string
 }
 
 func newAdmissionWorld(t *testing.T, o admissionOptions) *admissionWorld {
@@ -119,6 +121,7 @@ func newAdmissionWorld(t *testing.T, o admissionOptions) *admissionWorld {
 		t.Fatal(err)
 	}
 	svc := api.NewService(api.Config{
+		ReservedAudiences:      o.reserved,
 		RunContexts:            runContexts,
 		Orkflows:               orkflows,
 		Runs:                   engine.NewRunStore(),

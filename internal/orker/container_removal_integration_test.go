@@ -421,6 +421,8 @@ type heldOrkerSpec struct {
 	WorkRoot string             `json:"work_root"`
 	StoreDir string             `json:"store_dir"`
 	Input    stablejson.RawJSON `json:"input"`
+	// SecretsDir is orker.secrets.dir; "" keeps secrets in the work root.
+	SecretsDir string `json:"secrets_dir,omitempty"`
 }
 
 // runHeldOrker is the child: it boots an Orker as a deployment does, claiming
@@ -450,6 +452,7 @@ func runHeldOrker(path string) int {
 	activities := orker.NewActivitiesWithOptions(store, orker.Options{
 		Runtime: orker.NewDockerRuntime(), OrkerID: spec.OrkerID, WorkRoot: spec.WorkRoot,
 		Commits: artifacts.NewMemoryCommitStore(), Refs: artifacts.MemoryRefPredictor{},
+		SecretsDir: spec.SecretsDir,
 	})
 	ctx := context.Background()
 	if err := activities.Boot(ctx); err != nil {
@@ -480,9 +483,16 @@ func removalWorkRoot(t *testing.T, name string) string {
 // themselves as they are in a crash. exited closes when the child has ended.
 func spawnHeldOrker(t *testing.T, orkerID, workRoot string, in *orkstackv1.ExecuteTaskInput) (kill func(), exited <-chan struct{}, output *boundedOutput) {
 	t.Helper()
+	return spawnHeldOrkerWith(t, heldOrkerSpec{OrkerID: orkerID, WorkRoot: workRoot}, in)
+}
+
+// spawnHeldOrkerWith is spawnHeldOrker with the rest of spec's settings.
+func spawnHeldOrkerWith(t *testing.T, spec heldOrkerSpec, in *orkstackv1.ExecuteTaskInput) (kill func(), exited <-chan struct{}, output *boundedOutput) {
+	t.Helper()
 	encoded, err := protojson.Marshal(in)
 	must.OK(t, err)
-	body, err := stablejson.Marshal(heldOrkerSpec{OrkerID: orkerID, WorkRoot: workRoot, StoreDir: t.TempDir(), Input: encoded})
+	spec.StoreDir, spec.Input = t.TempDir(), encoded
+	body, err := stablejson.Marshal(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +528,13 @@ func spawnHeldOrker(t *testing.T, orkerID, workRoot string, in *orkstackv1.Execu
 // container is running.
 func startHeldOrker(ctx context.Context, t *testing.T, orkerID, workRoot string, in *orkstackv1.ExecuteTaskInput) (container string, kill func()) {
 	t.Helper()
-	kill, exited, output := spawnHeldOrker(t, orkerID, workRoot, in)
+	return startHeldOrkerWith(ctx, t, heldOrkerSpec{OrkerID: orkerID, WorkRoot: workRoot}, in)
+}
+
+// startHeldOrkerWith is startHeldOrker with the rest of spec's settings.
+func startHeldOrkerWith(ctx context.Context, t *testing.T, spec heldOrkerSpec, in *orkstackv1.ExecuteTaskInput) (container string, kill func()) {
+	t.Helper()
+	kill, exited, output := spawnHeldOrkerWith(t, spec, in)
 	waitCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	for {

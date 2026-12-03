@@ -11,8 +11,8 @@ import (
 
 // The settings of an Orker's task identity (docs/DEPLOY.md §1).
 const (
-	// IdentityDirVar is orker.identity.dir: auto, workroot or an absolute
-	// path, where identity token and credential files are made.
+	// IdentityDirVar is orker.identity.dir: auto, memory, workroot or an
+	// absolute path, where identity token and credential files are made.
 	IdentityDirVar = "ORK_ORKER_IDENTITY_DIR"
 	// IdentitySetupBudgetVar is orker.identity.setup_budget: how long an
 	// attempt asks for its first tokens before it fails.
@@ -73,8 +73,8 @@ func DefaultIdentityConfig() IdentityConfig {
 // Validate refuses a setting outside its range, naming it, at boot.
 func (c IdentityConfig) Validate() error {
 	switch {
-	case c.Dir != "auto" && c.Dir != "workroot" && !filepath.IsAbs(c.Dir):
-		return fmt.Errorf("%s=%q: want auto, workroot or an absolute path", IdentityDirVar, c.Dir)
+	case c.Dir != "auto" && c.Dir != "memory" && c.Dir != "workroot" && !filepath.IsAbs(c.Dir):
+		return fmt.Errorf("%s=%q: want auto, memory, workroot or an absolute path", IdentityDirVar, c.Dir)
 	case c.RetryMin < 100*time.Millisecond || c.RetryMin > identityRetryCap:
 		return fmt.Errorf("%s=%s: want 100ms to %s", IdentityRetryMinVar, c.RetryMin, identityRetryCap)
 	case c.SetupBudget < c.RetryMin || c.SetupBudget > time.Hour:

@@ -212,3 +212,41 @@ func TestFleetReport_KeepsTheLastReportWhenAReadFails(t *testing.T) {
 		t.Fatal("a nil report listed engines")
 	}
 }
+
+// TestFleetReport_NamesEnginesBelowTheRecord: each peer's attest= is
+// compared with this engine's own (settings_differ auth.orker_attestation)
+// and with the mode record's (below_record); an engine that says none is
+// below a record that holds a member, and nothing is below a record that
+// holds none (e63-design.md §5).
+func TestFleetReport_NamesEnginesBelowTheRecord(t *testing.T) {
+	const recorded, other = "0123456789abcdef", "fedcba9876543210"
+	self := selfDesc
+	self.AttestDigest = recorded
+	same, differing, none := self, self, self
+	differing.AttestDigest, none.AttestDigest = other, ""
+	presence := &fakePresence{engines: []engine.EnginePresence{
+		described("1@self@", same), described("2@other@", differing), described("3@old@", none),
+	}}
+	f, logs, _ := fleetFixture(presence, &fakeChecker{})
+	f.Self = self
+	f.RecordedAttestDigest = func() string { return recorded }
+	f.Check(context.Background())
+	var rows []string
+	for _, e := range f.Engines() {
+		rows = append(rows, e.GetId()+" "+strings.Join(e.GetSettingsDiffer(), "+")+" "+map[bool]string{true: "below", false: "-"}[e.GetBelowRecord()])
+	}
+	if want := []string{"2@other@ auth.orker_attestation below", "3@old@  below"}; !reflect.DeepEqual(rows, want) {
+		t.Fatalf("engines = %q, want %q", rows, want)
+	}
+	if !strings.Contains(logs.String(), "mode record") || !strings.Contains(logs.String(), "3@old@") {
+		t.Errorf("engines below the record were not logged: %s", logs.String())
+	}
+	// A record with no member: nothing is below it.
+	f.RecordedAttestDigest = func() string { return "" }
+	f.Check(context.Background())
+	for _, e := range f.Engines() {
+		if e.GetBelowRecord() {
+			t.Fatalf("%s is below a record with no member", e.GetId())
+		}
+	}
+}

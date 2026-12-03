@@ -98,12 +98,18 @@ const CapabilityWorkloadIdentity = "workload-identity"
 // where this build would not.
 const CapabilityRunTemplateRoots = "run-template-roots"
 
+// CapabilityOrkerAttestation is what `orkctl admin auth raise
+// --orker-attestation` asks of every process that polls the engine's own
+// channel: a build without it neither reads the mode record's attestation
+// member nor holds itself to it (e63-design.md §5).
+const CapabilityOrkerAttestation = "orker-attestation"
+
 // EngineCapabilities is what this build can run, in the order it advertises
 // them. A later stage appends its own token; a token is never removed while a
 // release that relies on it may still poll.
 var EngineCapabilities = []string{CapabilityEachItems10k, CapabilityDefinitionRef, CapabilitySnapshotOverlay,
 	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency, CapabilityWorkloadIdentity,
-	CapabilityRunTemplateRoots}
+	CapabilityRunTemplateRoots, CapabilityOrkerAttestation}
 
 // capabilitySuffix separates a process's SDK identity from what it advertises.
 const capabilitySuffix = " ork-caps="

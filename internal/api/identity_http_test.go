@@ -195,3 +195,16 @@ func TestIssuerRoutes_NothingBeforeTheFirstRead(t *testing.T) {
 		t.Fatalf("GetIssuer = %v, %v", resp.Msg, err)
 	}
 }
+
+// TestGetSystemInfo_PayloadEncryption: an engine says whether payload
+// encryption is enabled, from its own configuration.
+func TestGetSystemInfo_PayloadEncryption(t *testing.T) {
+	s := newAccessService(t)
+	for _, on := range []bool{false, true} {
+		s.system.PayloadEncryptionEnabled = on
+		resp, err := s.GetSystemInfo(context.Background(), connect.NewRequest(&orkstackv1.GetSystemInfoRequest{}))
+		if err != nil || resp.Msg.GetPayloadEncryptionEnabled() != on {
+			t.Fatalf("enabled %t: %v, %v", on, resp.Msg.GetPayloadEncryptionEnabled(), err)
+		}
+	}
+}

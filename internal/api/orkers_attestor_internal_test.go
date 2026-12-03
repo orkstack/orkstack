@@ -45,3 +45,13 @@ func TestOrkerRow_CarriesTheAttestor(t *testing.T) {
 			row.GetAttestor(), row.GetPrincipalId())
 	}
 }
+
+// TestOrkerRow_CarriesTheCredentialCordon: an Orker cordoned because the
+// engine refuses its credential says so on its row, beside its cordon.
+func TestOrkerRow_CarriesTheCredentialCordon(t *testing.T) {
+	refused := &orkstackv1.CredentialRefused{Reason: "the engine refuses this Orker's credential at pool \"gpu\": not attested (ORKER_NOT_ATTESTED)"}
+	row := orkerRow(engine.OrkerPresence{Identity: "o1"}, &orkstackv1.DescribeOrkerResult{OrkerId: "o1", Cordoned: true, CredentialRefused: refused}, nil)
+	if !row.GetCordoned() || row.GetCredentialRefused().GetReason() != refused.GetReason() {
+		t.Fatalf("row %v; want the credential cordon carried", row)
+	}
+}

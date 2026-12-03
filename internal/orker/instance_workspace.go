@@ -47,6 +47,11 @@ func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost
 		return nil, instanceFail(eventsources.ReasonServiceHostUnfit, "%s", unfitNoStorage)
 	}
 	d.identityDirMu.Lock()
+	if err := d.remakeStorage(a.services.storageChoice()); err != nil {
+		d.identityDirMu.Unlock()
+		d.logger().Warn("this Orker's storage for services is not usable", "error", err)
+		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's storage is not usable: %s", errorKind(err))
+	}
 	own, made, err := ensureOwnIdentityDir(storage, d.OrkerID, false)
 	d.identityDirMu.Unlock()
 	if err != nil {

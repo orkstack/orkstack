@@ -528,12 +528,16 @@ var Schema = []Var{
 	{Path: "orker.engine.ca_file", Env: orker.EngineCAFileVar, Binaries: usesOrker, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "the system's roots"},
 	{Path: "orker.engine.auth.method", Env: orker.EngineAuthMethodVar, Binaries: usesOrker, Kind: KindString, Default: EmptyDefault, DerivedNote: "token_file, service_account or mtls"},
 	{Path: "orker.engine.auth.service_account", Env: orker.EngineAuthServiceAccountVar, Binaries: usesOrker, Kind: KindString, Default: EmptyDefault},
+	{Path: "orker.engine.auth.attestor", Env: orker.EngineAuthAttestorVar, Binaries: usesOrker, Kind: KindString, Default: EmptyDefault, DerivedNote: "the credential's attestor is not checked"},
 	{Path: "orker.engine.auth.token_file", Env: orker.EngineAuthTokenFileVar, Binaries: usesOrker, Kind: KindString, File: true, Default: EmptyDefault},
 	{Path: "orker.engine.auth.cert_file", Env: orker.EngineAuthCertFileVar, Binaries: usesOrker, Kind: KindString, File: true, Default: EmptyDefault},
 	{Path: "orker.engine.auth.key_file", Env: orker.EngineAuthKeyFileVar, Binaries: usesOrker, Kind: KindString, File: true, Default: EmptyDefault},
 	// orker.identity.* and orker.log.mask_grace are an Orker's task identity
 	// settings (docs/TASK_IDENTITY.md, "On the Orker").
 	{Path: "orker.identity.dir", Env: orker.IdentityDirVar, Binaries: usesOrker, Kind: KindString, Default: orker.DefaultIdentityDir},
+	// orker.secrets.dir is where attempts' secrets lie, never on disk
+	// (docs/DEPLOY.md, "Secrets on disk").
+	{Path: "orker.secrets.dir", Env: orker.SecretsDirVar, Binaries: usesOrker, Kind: KindString, Default: orker.DefaultSecretsDir},
 	{Path: "orker.identity.setup_budget", Env: orker.IdentitySetupBudgetVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultIdentitySetupBudget)},
 	{Path: "orker.identity.retry_min", Env: orker.IdentityRetryMinVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultIdentityRetryMin)},
 	{Path: "orker.identity.max_concurrent", Env: orker.IdentityMaxConcurrentVar, Binaries: usesOrker, Kind: KindInt, Default: formatInt(orker.DefaultIdentityMaxConcurrent)},
@@ -552,6 +556,7 @@ var Schema = []Var{
 	{Path: "auth.issuers", Env: "ORK_AUTH_ISSUERS", Binaries: usesOrk, Kind: KindDocument, File: true, FileField: "jwks_file", FileSourceField: "source", Default: EmptyDefault, DerivedNote: "no trusted issuer"},
 	{Path: "auth.admins", Env: "ORK_AUTH_ADMINS", Binaries: usesOrk, Kind: KindList, Default: EmptyDefault},
 	{Path: "auth.orkers", Env: "ORK_AUTH_ORKERS", Binaries: usesOrk, Kind: KindDocument, Default: EmptyDefault, DerivedNote: "no Orker bound by configuration"},
+	{Path: "auth.orker_attestation", Env: "ORK_AUTH_ORKER_ATTESTATION", Binaries: usesOrk, Kind: KindString, Default: "off"},
 	{Path: "auth.break_glass_key_file", Env: "ORK_AUTH_BREAK_GLASS_KEY_FILE", Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "break-glass off"},
 	// auth.signin.* is web sign-in (docs/AUTHENTICATION.md, "Sign-in for the
 	// web UI"): the key set that seals its cookie and records, and its limits.
@@ -587,6 +592,12 @@ var Schema = []Var{
 	{Path: "identity.results.commit_wait", Env: "ORK_IDENTITY_RESULTS_COMMIT_WAIT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultCommitWait)},
 	{Path: "identity.issuance.records", Env: "ORK_IDENTITY_ISSUANCE_RECORDS", Binaries: usesOrk, Kind: KindString, Default: identity.IssuanceRequired},
 	{Path: "identity.unscoped_orkers", Env: "ORK_IDENTITY_UNSCOPED_ORKERS", Binaries: usesOrk, Kind: KindString, Default: identity.UnscopedRefuse},
+
+	// payload_encryption.* is payload encryption, the engine's side
+	// (docs/PAYLOAD_ENCRYPTION.md): off unless enabled, and then with the
+	// engines' payload keys.
+	{Path: "payload_encryption.enabled", Env: "ORK_PAYLOAD_ENCRYPTION_ENABLED", Binaries: usesOrk, Kind: KindBool, Default: formatBool(false)},
+	{Path: "payload_encryption.engine_key_files", Env: "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", Binaries: usesOrk, Kind: KindList, File: true, Default: EmptyDefault, DerivedNote: "no engines' payload key"},
 }
 
 // byEnv indexes Schema by environment variable name, built once at init so

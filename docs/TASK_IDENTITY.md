@@ -360,7 +360,13 @@ pattern equal to it or one whose trailing `*` matches any rest; a policy that
 lists none allows none. An Orkflow whose task asks for an audience its
 namespace does not allow is refused `IDENTITY_NOT_PERMITTED` when it is
 created, naming the field, and again at submit, for every Orkflow the run
-composes too, and at the mint. With `identities_current_only`, only the
+composes too, and at the mint. Some audiences no policy can allow: the
+engine's `auth.public_url`, the audience of every other credential, and each
+attesting issuer's, the Orkers' own. A task asking for one is refused
+`IDENTITY_AUDIENCE_RESERVED` at those same three points, at the mint before
+its attempt's slot is taken; case and one trailing slash are ignored. A
+broad pattern that covers one, `https://ork.acme.dev/*`, is not refused when
+written. With `identities_current_only`, only the
 version an Orkflow's current pointer names may hold identities. A run
 whose tree holds an identity is refused `IDENTITY_STORE_UNSCOPED` at submit
 while any live Orker's storage credential is not confirmed scoped, unless
@@ -761,6 +767,23 @@ with nothing it reports about itself: the mint decides every token from
 the cluster's record of who holds the attempt and the caller's verified
 permissions ([The mint](#the-mint)).
 
+### What a stolen Orker gets
+
+A stolen Orker can ask the engine for tokens only as long as its credential
+is accepted. Under `auth.orker_attestation: enforce`, at an attested pool, a
+static credential (a service-account key or a static token) gets no mint,
+no commit, no payload key and no event-source host there, and fails
+`ORKER_NOT_ATTESTED`. An attested credential copied off its host works until
+its token expires, which is `max_lifetime` plus the clock skew: 11 minutes as
+recommended, 61 at most. Deleting its pod does not end that. Tokens already
+minted for tasks live to their own expiry. To stop a stolen Orker at once,
+disable its principal, or `orker:<Orker id>` for every credential that names
+it ([ACCESS.md](ACCESS.md), "Changing it"). Its Orker id, and so its tokens,
+belong to one pod, so a copy of a dead pod's token does not speak for its
+successor. Attestation does not change the Orker's Temporal credential or its
+storage credential. [SECURITY_MODEL.md](SECURITY_MODEL.md), "Attested
+Orkers", gives the bounds in full.
+
 ## On the Orker
 
 An attempt of a task that declares an identity asks the engine for its
@@ -832,9 +855,12 @@ digest it admitted.
   `auto`, the first of `$XDG_RUNTIME_DIR/orkstack` and
   `/dev/shm/orkstack-<uid>` that is memory-backed, the Orker's own at
   `0700` and readable from a probe container, else the work root, logged at
-  warning. `DescribeOrker` reports `identity_storage` as `memory` or `disk`.
-  A boot removes what an earlier process under the same Orker id left
-  there. Memory-backed storage can still be written to swap: encrypt or
+  warning. Under `memory`, the same candidates and never the work root: an
+  Orker that finds none serves no task identity ("no memory-backed identity
+  storage"). `DescribeOrker` reports `identity_storage` as `memory` or
+  `disk`, or nothing when `memory` found none. A boot removes what an earlier process under the same Orker id
+  left there, and each use holds the directory to the boot's checks again,
+  making one the host cleared again where its parent is still memory-backed. Memory-backed storage can still be written to swap: encrypt or
   disable swap on Orker hosts.
 
 ## What was issued

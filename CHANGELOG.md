@@ -30,11 +30,15 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Added
 
+- New `orker.identity.dir: memory` keeps identity tokens and credentials on memory-backed storage only; an Orker that finds none serves no task identity instead of writing them to disk ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration))
+- New `payload_encryption.enabled` and `engine_key_files` ready engines for payload encryption; it needs `ORK_BUILD_ID`, enforce and an issuer, and no namespace can encrypt yet ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#turning-it-on))
 - `orkctl release status` and Admin → Releases count runs that use task identity, and `promote`/`rollback` to a release that lacks it are refused while one is open (`--abandon-identity-runs`) ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#rolling-back-past-task-identity))
 - An Orker can authenticate with its pod's service-account token or a SPIRE JWT-SVID, from a trusted issuer marked `attests:` and an `auth.orkers` entry marked `attested:` ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#attested-orkers)).
 - A grant can list the event sources whose instances may use it, each with the Orkflow it binds: `event_sources:` in an automation document, or `orkctl namespace update --grant-event-source` ([PROVIDERS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROVIDERS.md#grants))
 - `orkctl event-source tokens NAME [--instance N]` lists the identity tokens a source's instances were issued, fifty records a page, never a token ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#an-event-sources-instance))
 - New setting `identity.token.instance_max_ttl` (2h) caps an event source instance's identity token; boot refuses one below `identity.token.min_ttl` ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration))
+- `auth.orker_attestation: enforce` lets only attested Orkers mint, commit or host sources at an `attested:` pool (`observe` reports first); no task may ask for the engine's or Orkers' audience ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#attested-orkers)).
+- An Orker the engine refuses at its pool stops taking tasks until the engine accepts its credential again, and does not start if refused at boot; `orker.engine.auth.attestor` checks it is attested ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#attested-orkers)).
 - Child runs continue their parent's trace, each run has an `ork.run` span, and task.json's `trace` key is now part of the activity contract ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
 - On a versioned deployment, `ork.pool.release.backlog.tasks` and `.age` show each pool's waiting tasks by release, so a stranded release is told from demand ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#a-pools-backlog-as-metrics)).
 - Added GPU profiles: a host-native Orker can give tasks exclusive GPU units through CDI with `devices:` and `resources.gpu`; tested on AMD and Intel GPUs. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#running-a-gpu-orker))
@@ -161,6 +165,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Changed
 
+- **BREAKING:** task secrets are never written to disk: `orker.secrets.dir` (default `memory`) keeps them on tmpfs, and an Orker with none fails a task that names a secret `SECRETS_STORAGE_UNAVAILABLE` ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration)).
 - **BREAKING:** an API request's `traceparent` is now a link, not its parent: each request starts its own trace; set `telemetry.trust_inbound_trace` to keep joining the caller's ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
 - **BREAKING:** evidence bundles are now `schema_version` 3, and `orkctl run evidence verify` reads only that: verify an older bundle with the orkctl that exported it ([RUN_EVIDENCE.md](https://github.com/orkstack/orkstack/blob/main/docs/RUN_EVIDENCE.md#versions)).
 - **BREAKING:** a webhook scoped to an Orkflow hears only the namespace's own, not another's shared one of that name; drop the name and read the payload's new `orkflowNamespace` to hear it ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#scope)).
@@ -229,6 +234,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - Any Orker can write results every namespace reads: give each trust zone its own deployment and bucket, and set `ORK_ORKER_NAMESPACES` so an honest Orker refuses other namespaces' tasks ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#trust-zones-a-deployment-per-zone)).
 - An oversized or undecodable attempt record now reads as a placeholder (`ATTEMPT_RECORD_OVER_BOUND`, `ATTEMPT_RECORD_UNREADABLE`) instead of failing the listing, and exports without its bytes ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#invariants-the-layout-carries)).
 - The six first-party activity images now carry OpenSSL 3.5.9-r1, which fixes CVE-2026-88823, CVE-2026-95691, CVE-2026-95692 and CVE-2026-107496.
+- The six first-party activity images now carry BusyBox 1.37.0-r32, which fixes CVE-2026-140044.
 
 ## [0.3.1] - 2026-11-12
 

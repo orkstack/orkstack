@@ -301,8 +301,12 @@ type GetSystemInfoResponse struct {
 	// identity_issuer is identity.issuer, the task identity issuer; unset when
 	// task identity is off (docs/TASK_IDENTITY.md).
 	IdentityIssuer string `protobuf:"bytes,11,opt,name=identity_issuer,json=identityIssuer,proto3" json:"identity_issuer,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// payload_encryption_enabled is payload_encryption.enabled: the engines
+	// hold the engines' payload keys, so a namespace may select a payload key
+	// (docs/PAYLOAD_ENCRYPTION.md).
+	PayloadEncryptionEnabled bool `protobuf:"varint,12,opt,name=payload_encryption_enabled,json=payloadEncryptionEnabled,proto3" json:"payload_encryption_enabled,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetSystemInfoResponse) Reset() {
@@ -410,6 +414,13 @@ func (x *GetSystemInfoResponse) GetIdentityIssuer() string {
 		return x.IdentityIssuer
 	}
 	return ""
+}
+
+func (x *GetSystemInfoResponse) GetPayloadEncryptionEnabled() bool {
+	if x != nil {
+		return x.PayloadEncryptionEnabled
+	}
+	return false
 }
 
 type GetRetentionPolicyRequest struct {
@@ -2451,7 +2462,7 @@ var File_orkstack_v1_system_service_proto protoreflect.FileDescriptor
 const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\n" +
 	" orkstack/v1/system_service.proto\x12\vorkstack.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/activity.proto\x1a\x18orkstack/v1/filter.proto\x1a\x1eorkstack/v1/image_policy.proto\x1a\x1borkstack/v1/retention.proto\x1a\x15orkstack/v1/run.proto\"\x16\n" +
-	"\x14GetSystemInfoRequest\"\xd4\x03\n" +
+	"\x14GetSystemInfoRequest\"\x92\x04\n" +
 	"\x15GetSystemInfoResponse\x12%\n" +
 	"\x0eengine_version\x18\x01 \x01(\tR\rengineVersion\x12\x1d\n" +
 	"\n" +
@@ -2466,7 +2477,8 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"serverTime\x12\x1b\n" +
 	"\tauth_mode\x18\n" +
 	" \x01(\tR\bauthMode\x12'\n" +
-	"\x0fidentity_issuer\x18\v \x01(\tR\x0eidentityIssuer\"\x1b\n" +
+	"\x0fidentity_issuer\x18\v \x01(\tR\x0eidentityIssuer\x12<\n" +
+	"\x1apayload_encryption_enabled\x18\f \x01(\bR\x18payloadEncryptionEnabled\"\x1b\n" +
 	"\x19GetRetentionPolicyRequest\"\xd0\x01\n" +
 	"\x1aGetRetentionPolicyResponse\x124\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1c.orkstack.v1.RetentionPolicyR\x06policy\x12@\n" +

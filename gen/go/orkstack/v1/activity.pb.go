@@ -4674,6 +4674,11 @@ type DescribeOrkerResult struct {
 	// identity_storage is where this Orker keeps identity token and
 	// credential files: memory-backed storage, or the work root's disk.
 	IdentityStorage IdentityStorage `protobuf:"varint,46,opt,name=identity_storage,json=identityStorage,proto3,enum=orkstack.v1.IdentityStorage" json:"identity_storage,omitempty"`
+	// secrets_storage_unavailable_reason says why this Orker writes no task's
+	// secret, such as "no memory-backed secrets storage" under
+	// orker.secrets.dir memory; empty while it can. A task that names a
+	// secret fails SECRETS_STORAGE_UNAVAILABLE there. It decides nothing.
+	SecretsStorageUnavailableReason string `protobuf:"bytes,53,opt,name=secrets_storage_unavailable_reason,json=secretsStorageUnavailableReason,proto3" json:"secrets_storage_unavailable_reason,omitempty"`
 	// providers are the providers this Orker declares (ORK_PROVIDERS), which
 	// submit asks every Orker of a pool a task that names one would run on.
 	Providers []*ProviderInfo `protobuf:"bytes,34,rep,name=providers,proto3" json:"providers,omitempty"`
@@ -4699,16 +4704,15 @@ type DescribeOrkerResult struct {
 	// engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine
 	// named for this Orker's credential at its latest check of it, `none` when
 	// it named none, and empty when this Orker has not checked. The Orker's own
-	// report: display only, never a decision. Not set by this release; set once
-	// Orker attestation ships.
+	// report: display only, never a decision.
 	EngineAttestor string `protobuf:"bytes,50,opt,name=engine_attestor,json=engineAttestor,proto3" json:"engine_attestor,omitempty"`
 	// principal_id is the principal the engine named for this Orker's
 	// credential at that check. The Orker's own report: display only, never a
-	// decision. Not set by this release; set once Orker attestation ships.
+	// decision.
 	PrincipalId string `protobuf:"bytes,51,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
 	// credential_refused is set while this Orker has cordoned itself because the
 	// engine refuses its credential (CredentialRefused); cordoned is true beside
-	// it. Not set by this release; set once Orker attestation ships.
+	// it.
 	CredentialRefused *CredentialRefused `protobuf:"bytes,52,opt,name=credential_refused,json=credentialRefused,proto3" json:"credential_refused,omitempty"`
 	// each_lines_supported is true when this Orker indexes the lines of an
 	// artifact a fan-out reads, resolves such an item's span
@@ -4993,6 +4997,13 @@ func (x *DescribeOrkerResult) GetIdentityStorage() IdentityStorage {
 		return x.IdentityStorage
 	}
 	return IdentityStorage_IDENTITY_STORAGE_UNSPECIFIED
+}
+
+func (x *DescribeOrkerResult) GetSecretsStorageUnavailableReason() string {
+	if x != nil {
+		return x.SecretsStorageUnavailableReason
+	}
+	return ""
 }
 
 func (x *DescribeOrkerResult) GetProviders() []*ProviderInfo {
@@ -5566,8 +5577,7 @@ type Orker struct {
 	// the Orker's own report, display only, never a decision. attestor is `kubernetes`,
 	// `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
 	// that reported nothing or another value; empty for an Orker that could not
-	// be asked, which the listing shows as `unknown`. credential_refused is not
-	// set by this release; it is set once Orker attestation ships.
+	// be asked, which the listing shows as `unknown`.
 	Attestor          string             `protobuf:"bytes,22,opt,name=attestor,proto3" json:"attestor,omitempty"`
 	PrincipalId       string             `protobuf:"bytes,23,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
 	CredentialRefused *CredentialRefused `protobuf:"bytes,24,opt,name=credential_refused,json=credentialRefused,proto3" json:"credential_refused,omitempty"`
@@ -8311,7 +8321,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"storeError\x12/\n" +
 	"\x13unrecorded_upstream\x18\x0f \x01(\tR\x12unrecordedUpstreamB\n" +
 	"\n" +
-	"\b_ordinal\"\xac\x13\n" +
+	"\b_ordinal\"\xf9\x13\n" +
 	"\x13DescribeOrkerResult\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12\x19\n" +
 	"\bbuild_id\x18\x02 \x01(\tR\abuildId\x12\x12\n" +
@@ -8347,7 +8357,8 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x0fprofile_cordons\x18\x1c \x03(\v2\x1a.orkstack.v1.ProfileCordonR\x0eprofileCordons\x12-\n" +
 	"\x12identity_supported\x18! \x01(\bR\x11identitySupported\x12>\n" +
 	"\x1bidentity_unsupported_reason\x18- \x01(\tR\x19identityUnsupportedReason\x12G\n" +
-	"\x10identity_storage\x18. \x01(\x0e2\x1c.orkstack.v1.IdentityStorageR\x0fidentityStorage\x127\n" +
+	"\x10identity_storage\x18. \x01(\x0e2\x1c.orkstack.v1.IdentityStorageR\x0fidentityStorage\x12K\n" +
+	"\"secrets_storage_unavailable_reason\x185 \x01(\tR\x1fsecretsStorageUnavailableReason\x127\n" +
 	"\tproviders\x18\" \x03(\v2\x19.orkstack.v1.ProviderInfoR\tproviders\x12#\n" +
 	"\rmasks_secrets\x18# \x01(\bR\fmasksSecrets\x12-\n" +
 	"\x12metadata_reachable\x18$ \x03(\tR\x11metadataReachable\x122\n" +

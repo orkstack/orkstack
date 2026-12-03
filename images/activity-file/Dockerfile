@@ -17,7 +17,10 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # libcrypto3 and libssl3: 3.5.9-r1 fixes CVE-2026-88823, CVE-2026-95691,
 # CVE-2026-95692 and CVE-2026-107496, and the same base still ships 3.5.9-r0.
 # Drop them once the pinned base carries 3.5.9-r1.
-RUN apk add --no-cache 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' jq
+# busybox, busybox-binsh and ssl_client: 1.37.0-r32 fixes CVE-2026-140044, and
+# the same base still ships 1.37.0-r31. Drop them once the pinned base carries
+# 1.37.0-r32.
+RUN apk add --no-cache 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' jq
 
 COPY entry.sh /usr/local/bin/entry.sh
 RUN chmod 0555 /usr/local/bin/entry.sh

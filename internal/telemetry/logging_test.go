@@ -126,3 +126,20 @@ func TestTraceAttrsWithSpan(t *testing.T) {
 		t.Fatalf("TraceAttrs = %v, want 2 attrs", attrs)
 	}
 }
+
+// TestNewLocalLogger_StaysOnTheHost: the local logger keeps the configured
+// encoding and floor, and reaches no exporter, even where logs are exported:
+// it is for records that must leave on no sink.
+func TestNewLocalLogger_StaysOnTheHost(t *testing.T) {
+	var buf bytes.Buffer
+	logger := NewLocalLogger(Config{LogFormat: LogFormatJSON, LogLevel: slog.LevelWarn, LogsExporter: ExporterOTLP}, &buf)
+	logger.Info("below the floor")
+	logger.Warn("kept", "run_id", "r1")
+	out := buf.String()
+	if strings.Contains(out, "below the floor") || !strings.Contains(out, `"msg":"kept"`) {
+		t.Fatalf("local logger wrote %q, want only the Warn, as JSON", out)
+	}
+	if _, fans := logger.Handler().(*fanoutHandler); fans {
+		t.Fatal("the local logger fans out to an exporter")
+	}
+}

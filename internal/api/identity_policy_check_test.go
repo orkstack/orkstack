@@ -58,3 +58,27 @@ func TestCheckIdentityPolicy(t *testing.T) {
 		t.Fatalf("no policy store: err = %v, want refused (no store holds no policy)", err)
 	}
 }
+
+// TestCheckIdentityPolicy_ReservedAudience: at create, an identity asking for
+// a reserved audience (auth.public_url or an attesting issuer's) is
+// IDENTITY_AUDIENCE_RESERVED on its field, invalid_argument, though the
+// namespace allows it. Case and one trailing slash are ignored
+// (e63-design.md seam 7).
+func TestCheckIdentityPolicy_ReservedAudience(t *testing.T) {
+	ns := &orkstackv1.Namespace{Name: "payments"}
+	allows := &stubPolicies{policy: artifacts.NamespacePolicy{Audiences: []string{"https://ork.acme.dev/*"}}}
+	s := &Service{namespacePolicies: allows, reservedAudiences: []string{"https://ork.acme.dev/orker"}}
+	for _, audience := range []string{"https://ork.acme.dev/orker", "HTTPS://ork.acme.dev/Orker/"} {
+		wf := &orkstackv1.Orkflow{Name: "deploy", Tasks: []*orkstackv1.Task{{Id: "apply", Identities: []*orkstackv1.IdentityRef{{Name: "t", Audience: audience}}}}}
+		err := s.checkIdentityPolicy(context.Background(), ns, wf)
+		var field *validationFieldError
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "IDENTITY_AUDIENCE_RESERVED") ||
+			!errors.As(err, &field) || field.Field != "tasks[0].identities[0].audience" {
+			t.Errorf("%s: err = %v", audience, err)
+		}
+	}
+	ok := &orkstackv1.Orkflow{Name: "deploy", Tasks: []*orkstackv1.Task{{Id: "apply", Identities: []*orkstackv1.IdentityRef{{Name: "t", Audience: "https://ork.acme.dev/api"}}}}}
+	if err := s.checkIdentityPolicy(context.Background(), ns, ok); err != nil {
+		t.Fatalf("an audience the pattern allows and nothing reserves: %v", err)
+	}
+}

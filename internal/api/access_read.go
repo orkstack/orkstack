@@ -34,12 +34,15 @@ const (
 )
 
 var explainMatch = map[authz.Match]orkstackv1.BindingMatch{
-	authz.MatchGranted:               orkstackv1.BindingMatch_BINDING_MATCH_GRANTED,
-	authz.MatchSubjectDiffers:        orkstackv1.BindingMatch_BINDING_MATCH_SUBJECT_DIFFERS,
-	authz.MatchScopeDiffers:          orkstackv1.BindingMatch_BINDING_MATCH_SCOPE_DIFFERS,
-	authz.MatchRoleLacksPermission:   orkstackv1.BindingMatch_BINDING_MATCH_ROLE_LACKS_PERMISSION,
-	authz.MatchPinnedElsewhere:       orkstackv1.BindingMatch_BINDING_MATCH_PINNED_ELSEWHERE,
-	authz.MatchSharedOrkerCredential: orkstackv1.BindingMatch_BINDING_MATCH_SHARED_ORKER_CREDENTIAL,
+	authz.MatchGranted:                 orkstackv1.BindingMatch_BINDING_MATCH_GRANTED,
+	authz.MatchSubjectDiffers:          orkstackv1.BindingMatch_BINDING_MATCH_SUBJECT_DIFFERS,
+	authz.MatchScopeDiffers:            orkstackv1.BindingMatch_BINDING_MATCH_SCOPE_DIFFERS,
+	authz.MatchRoleLacksPermission:     orkstackv1.BindingMatch_BINDING_MATCH_ROLE_LACKS_PERMISSION,
+	authz.MatchPinnedElsewhere:         orkstackv1.BindingMatch_BINDING_MATCH_PINNED_ELSEWHERE,
+	authz.MatchSharedOrkerCredential:   orkstackv1.BindingMatch_BINDING_MATCH_SHARED_ORKER_CREDENTIAL,
+	authz.MatchOrkerNotAttested:        orkstackv1.BindingMatch_BINDING_MATCH_ORKER_NOT_ATTESTED,
+	authz.MatchOrkerUnattestedObserved: orkstackv1.BindingMatch_BINDING_MATCH_ORKER_UNATTESTED_OBSERVED,
+	authz.MatchAttestationUnknown:      orkstackv1.BindingMatch_BINDING_MATCH_ATTESTATION_UNKNOWN,
 }
 
 func explainedProto(e authz.Explained) *orkstackv1.ExplainedBinding {
@@ -89,12 +92,23 @@ func (h accessHandler) ExplainAccess(ctx context.Context, req *connect.Request[o
 			out.GrantedBy = explainedProto(*ex.GrantedBy)
 			out.Explanation = fmt.Sprintf("%s holds %s at %s by binding %q (%s at %s)",
 				sub.ID, perm, res.String(), ex.GrantedBy.Binding, ex.GrantedBy.Role, ex.GrantedBy.Scope)
+			switch ex.GrantedBy.Match {
+			case authz.MatchOrkerUnattestedObserved:
+				out.Explanation += fmt.Sprintf("; it would be refused under enforce (auth.orker_attestation): %s requires an Orker attested as its attested: entry says, and %s is not",
+					res.String(), sub.ID)
+			case authz.MatchAttestationUnknown:
+				out.Explanation += "; attestation is decided per request, from the credential; an id alone cannot show it"
+			}
 		} else {
 			out.Explanation = fmt.Sprintf("every authenticated principal holds %s", perm)
 		}
 	case errors.As(ex.Err, &denied) && denied.Reason == authz.ReasonPrincipalDisabled:
 		out.Decision, out.Reason = orkstackv1.AccessDecision_ACCESS_DECISION_DENIED, explainDisabled
 		out.Explanation = fmt.Sprintf("%s is disabled: it holds nothing, whatever its bindings grant", sub.ID)
+	case errors.As(ex.Err, &denied) && denied.Reason == authz.ReasonOrkerNotAttested:
+		out.Decision, out.Reason = orkstackv1.AccessDecision_ACCESS_DECISION_DENIED, authz.ReasonOrkerNotAttested
+		out.Explanation = fmt.Sprintf("%s requires an Orker attested as its attested: entry of auth.orkers says for %s (auth.orker_attestation enforce), and %s is not",
+			res.String(), perm, sub.ID)
 	case denied != nil:
 		out.Decision, out.Reason = orkstackv1.AccessDecision_ACCESS_DECISION_DENIED, explainNoBinding
 		out.Explanation = fmt.Sprintf("no binding grants %s %s at %s; groups and claims are not known from a principal id, "+

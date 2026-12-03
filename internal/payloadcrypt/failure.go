@@ -61,6 +61,18 @@ type keylessError struct{ err error }
 func (e *keylessError) Error() string { return e.err.Error() }
 func (e *keylessError) Unwrap() error { return e.err }
 
+// marked reports whether the boundary marked err: with a run's key (or
+// Unsealed()), or as a keyless run's ending. The failure converter of a
+// process that seals withholds an error that is neither.
+func marked(err error) bool {
+	switch err.(type) {
+	case *keyedError, *keylessError:
+		return true
+	}
+	// A key anywhere in the chain seals the whole failure.
+	return keyedWithScope(err) != nil
+}
+
 // Keyless marks err as a keyless run's ending. It counts only as the
 // outermost wrapper: Keyless deep inside another error exempts nothing.
 func Keyless(err error) error {

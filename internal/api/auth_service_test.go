@@ -194,3 +194,39 @@ func policyTold(t *testing.T, h authHandler, ctx context.Context, mode, id, orke
 	must.OK(t, err)
 	return resp.Msg.GetImagePolicy()
 }
+
+// TestGetSignin_OrkerRefusals: GetSignin tells an Orker each pool at which
+// the engine refuses it its Orker-only permissions, a decision built apart
+// from its holdings (e63-design.md §4.3): under enforce, a static Orker of an
+// attested pool reads ORKER_NOT_ATTESTED for that pool and holds none of the
+// four there; the attested pod reads none and holds them.
+func TestGetSignin_OrkerRefusals(t *testing.T) {
+	s, _ := accessWriter(t)
+	h := authHandler{svc: s}
+	configured, err := authz.CompileConfiguration(authz.Configuration{OrkerAttestation: authz.AttestationEnforce, Orkers: []authz.OrkerEntry{
+		{Subject: "claims:cluster:sub=system:serviceaccount:gpu:orker", Pool: "gpu", Attested: "kubernetes"},
+		{Subject: "serviceaccount:orker-static", Pool: "gpu"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := artifacts.NewAccessStoreOn(artifacts.NewMemoryCAS())
+	s.access = &AccessControl{Mode: authn.ModeEnforce, Configured: configured,
+		Policies: NewPolicyCache(store, PolicyCacheOptions{Configured: configured})}
+	static := authn.WithPrincipal(authn.WithMode(t.Context(), authn.ModeEnforce), &authn.Principal{Kind: authn.KindService,
+		ID: "serviceaccount:orker-static", Method: authn.MethodServiceAccount, Issuer: "serviceaccount", OrkerID: "edge-1"})
+	resp, err := h.GetSignin(static, connect.NewRequest(&orkstackv1.GetSigninRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := resp.Msg.GetOrkerRefusals(); len(r) != 1 || r[0].GetPool() != "gpu" || r[0].GetReason() != authz.ReasonOrkerNotAttested {
+		t.Fatalf("a static Orker of an attested pool is told %v", r)
+	}
+	for _, sp := range resp.Msg.GetPermissions() {
+		if sp.GetScope() == "pool:gpu" && slices.Contains(sp.GetPermissions(), string(authz.PermIdentityTokenMint)) {
+			t.Fatal("a refused Orker is told it holds identity.token.mint at its pool")
+		}
+	}
+	if resp.Msg.GetPolicyUnavailable() {
+		t.Fatal("policy_unavailable with a document read")
+	}
+}

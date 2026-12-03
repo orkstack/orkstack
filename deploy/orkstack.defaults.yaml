@@ -302,6 +302,7 @@ orker:
     auth:
       method: ""  # orker; token_file, service_account or mtls
       service_account: ""  # orker
+      attestor: ""  # orker; the credential's attestor is not checked
       token_file: ""  # orker
       cert_file: ""  # orker
       key_file: ""  # orker
@@ -311,6 +312,8 @@ orker:
     retry_min: 5s  # orker
     max_concurrent: 8  # orker
     max_clock_skew: 2m  # orker
+  secrets:
+    dir: memory  # orker
   providers:
     call_timeout: 15s  # orker
     max_concurrent: 8  # orker
@@ -363,6 +366,7 @@ auth:
   # issuers: {}  # ork; no trusted issuer
   admins: []  # ork
   # orkers: {}  # ork; no Orker bound by configuration
+  orker_attestation: off  # ork
   break_glass_key_file: ""  # ork; break-glass off
   signin:
     key_files: []  # ork; no sign-in
@@ -401,3 +405,7 @@ identity:
   issuance:
     records: required  # ork
   unscoped_orkers: refuse  # ork
+
+payload_encryption:
+  enabled: false  # ork
+  engine_key_files: []  # ork; no engines' payload key

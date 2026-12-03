@@ -170,7 +170,7 @@ func TestOrkerUncordon_SaysAProfileStillHolds(t *testing.T) {
 }
 
 // TestOrkerState_NamesEveryCauseInTheUIsOrder: a stopping Orker wins, then the
-// operator, then a profile's cause, then a store outage, each in the words
+// operator, then a profile's cause, then a refused credential, then a store outage, each in the words
 // Admin → Pools stamps.
 func TestOrkerState_NamesEveryCauseInTheUIsOrder(t *testing.T) {
 	t.Parallel()
@@ -178,6 +178,7 @@ func TestOrkerState_NamesEveryCauseInTheUIsOrder(t *testing.T) {
 		return &orkstackv1.ProfileCordon{Cause: c, Profile: "p"}
 	}
 	outage := &orkstackv1.StoreOutage{Reason: "object storage unreachable"}
+	refused := &orkstackv1.CredentialRefused{Reason: "ORKER_NOT_ATTESTED"}
 	drift, unavailable := orkstackv1.ProfileCordon_CAUSE_DRIFT, orkstackv1.ProfileCordon_CAUSE_UNAVAILABLE
 	tests := []struct {
 		name string
@@ -197,6 +198,11 @@ func TestOrkerState_NamesEveryCauseInTheUIsOrder(t *testing.T) {
 		{"operator and outage", &orkstackv1.Orker{Cordoned: true, CordonReason: "x", StoreOutage: outage}, "cordoned (operator; object storage unreachable)"},
 		{"outage", &orkstackv1.Orker{Cordoned: true, StoreOutage: outage}, "cordoned (object storage unreachable)"},
 		{"a cause with cordoned unset", &orkstackv1.Orker{ProfileCordons: []*orkstackv1.ProfileCordon{pc(drift)}}, "cordoned (profile drifted)"},
+		{"credential refused alone", &orkstackv1.Orker{Cordoned: true, CredentialRefused: refused}, "cordoned (credential refused)"},
+		{"credential refused, cordoned unset", &orkstackv1.Orker{CredentialRefused: refused}, "cordoned (credential refused)"},
+		{"drift, credential refused and outage", &orkstackv1.Orker{Cordoned: true, StoreOutage: outage, CredentialRefused: refused,
+			ProfileCordons: []*orkstackv1.ProfileCordon{pc(drift)}}, "cordoned (profile drifted; credential refused; object storage unreachable)"},
+		{"operator and credential refused", &orkstackv1.Orker{Cordoned: true, CordonReason: "x", CredentialRefused: refused}, "cordoned (operator; credential refused)"},
 		{"stopping over a drift", &orkstackv1.Orker{Cordoned: true, Stopping: &orkstackv1.OrkerStopping{}, ProfileCordons: []*orkstackv1.ProfileCordon{pc(drift)}}, "stopping"},
 	}
 	for _, tt := range tests {

@@ -131,7 +131,9 @@ func TestBootIdentityStorage(t *testing.T) {
 		t.Fatalf("an Orker that serves no identity reported %v", got)
 	}
 
-	for _, id := range []string{"", ".", "..", "a/b"} {
+	// An attested id's slashes are named by its digest (identityDirName);
+	// a backslash or NUL names nothing.
+	for _, id := range []string{"", ".", "..", "a\\b", "a\x00b"} {
 		keep := filepath.Join(dir, "keep")
 		if err := os.WriteFile(keep, nil, 0o600); err != nil {
 			t.Fatal(err)
@@ -227,5 +229,35 @@ func TestErrorKind(t *testing.T) {
 	}
 	if got := errorKind(errors.New("/secret/path: boom")); strings.Contains(got, "/secret") {
 		t.Fatalf("= %q", got)
+	}
+}
+
+// TestEnsureOwnIdentityDir_AnAttestedOrkerID: an attested Orker's id holds
+// slashes (<entry>/<namespace>/<pod>/<uid>), so its directory is named by a
+// digest of the id, one segment under dir: two pods never share one, the same
+// id finds its own again, and a static id keeps its directory (found by the
+// first §9.3 run, 2026-12-02).
+func TestEnsureOwnIdentityDir_AnAttestedOrkerID(t *testing.T) {
+	dir := mkdirAll(t, filepath.Join(t.TempDir(), "ids"))
+	pod := "cluster/orkstack-gpu/orker-0/5a68dc91-c7af-44d5-a80e-91f21f81c0c9"
+	own, made, err := ensureOwnIdentityDir(dir, pod, false)
+	if err != nil || !made || filepath.Dir(own) != dir || !strings.HasPrefix(filepath.Base(own), "attested-") {
+		t.Fatalf("= %q, %v, %v; want one directory under %s named attested-…", own, made, err, dir)
+	}
+	if again, made, err := ensureOwnIdentityDir(dir, pod, false); err != nil || made || again != own {
+		t.Fatalf("again: %q, made %v, %v", again, made, err)
+	}
+	other, _, err := ensureOwnIdentityDir(dir, "cluster/orkstack-gpu/orker-1/6b79", false)
+	if err != nil || other == own {
+		t.Fatalf("another pod: %q, %v; shares %q", other, err, own)
+	}
+	static, _, err := ensureOwnIdentityDir(dir, "orker-a", false)
+	if err != nil || static != filepath.Join(dir, "orker-a") {
+		t.Fatalf("a static id: %q, %v", static, err)
+	}
+	for _, bad := range []string{"", ".", "..", "a\\b", "a\x00b"} {
+		if _, _, err := ensureOwnIdentityDir(dir, bad, false); err == nil {
+			t.Errorf("%q named a directory", bad)
+		}
 	}
 }

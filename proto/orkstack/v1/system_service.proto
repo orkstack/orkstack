@@ -179,6 +179,11 @@ message GetSystemInfoResponse {
   // identity_issuer is identity.issuer, the task identity issuer; unset when
   // task identity is off (docs/TASK_IDENTITY.md).
   string identity_issuer = 11;
+
+  // payload_encryption_enabled is payload_encryption.enabled: the engines
+  // hold the engines' payload keys, so a namespace may select a payload key
+  // (docs/PAYLOAD_ENCRYPTION.md).
+  bool payload_encryption_enabled = 12;
 }
 
 message GetRetentionPolicyRequest {}

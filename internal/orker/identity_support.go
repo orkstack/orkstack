@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/task"
 )
@@ -55,6 +57,9 @@ func judgeIdentitySupport(who *orkstackv1.GetSigninResponse, orkerID, pool strin
 	case who.GetOrkerId() != orkerID:
 		return false, fmt.Sprintf("this Orker's credential names Orker %q, not %q", who.GetOrkerId(), orkerID)
 	}
+	if r := refusalAt(who, pool); r != nil {
+		return false, refusalSentence(r)
+	}
 	for _, perm := range identityPermissions {
 		if !holdsAt(who, perm, pool) {
 			return false, fmt.Sprintf("this Orker's credential does not hold %s at pool %q", perm, pool)
@@ -64,6 +69,30 @@ func judgeIdentitySupport(who *orkstackv1.GetSigninResponse, orkerID, pool strin
 		return false, "this Orker's storage credential is not confirmed scoped"
 	}
 	return true, ""
+}
+
+// refusalAt is the engine's refusal of this Orker at pool, or at every pool,
+// nil when it refuses it at neither (e63-design.md §4.3).
+func refusalAt(who *orkstackv1.GetSigninResponse, pool string) *orkstackv1.OrkerRefusal {
+	for _, r := range who.GetOrkerRefusals() {
+		if r.GetPool() == "" || r.GetPool() == pool {
+			return r
+		}
+	}
+	return nil
+}
+
+// refusalSentence says an engine's refusal of this Orker's credential.
+func refusalSentence(r *orkstackv1.OrkerRefusal) string {
+	where := fmt.Sprintf("at pool %q", r.GetPool())
+	if r.GetPool() == "" {
+		where = "at every pool"
+	}
+	why := r.GetReason()
+	if why == "ORKER_NOT_ATTESTED" {
+		why = "not attested (ORKER_NOT_ATTESTED)"
+	}
+	return fmt.Sprintf("the engine refuses this Orker's credential %s: %s", where, why)
 }
 
 // holdsAt reports a permission held at pool, or at the deployment.
@@ -88,6 +117,9 @@ type IdentitySupport struct {
 	orkerID string
 	pool    string
 	scope   func() orkstackv1.StoreScope
+	// storage says why this Orker's identity storage serves no identity,
+	// "" when it does; nil is none to ask.
+	storage func() string
 	logger  *slog.Logger
 	onLost  func()
 	now     func() time.Time
@@ -107,6 +139,93 @@ type IdentitySupport struct {
 	// dateSaid is what the last check found of the engine\'s Date while
 	// unfit for the clock, for the reason Report gives.
 	dateSaid string
+
+	// cordon, when set, is cordoned for a refused credential
+	// (CordonOnRefusal); refusedRun and goodRun count the checks in a row of
+	// each kind, an outage counting neither.
+	cordon     *Cordon
+	refusedRun int
+	goodRun    int
+	// answered is the latest answer the engine gave, kept across checks the
+	// engine did not answer, for what DescribeOrker reports.
+	answered *orkstackv1.GetSigninResponse
+}
+
+// credentialChecksInARow is how many periodic checks in a row cordon this
+// Orker for a refused credential, and lift it again (e63-design.md §4.3).
+const credentialChecksInARow = 3
+
+// Credential is what the engine named of this Orker's credential at its
+// latest answered check: the attestor, none when it named none, and the
+// principal; answered is false before any check was answered (e63-design.md
+// §4.3, seam 5). The Orker's own report: display only, never a decision.
+func (s *IdentitySupport) Credential() (attestor, principal string, answered bool) {
+	if s == nil {
+		return "", "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answered == nil {
+		return "", "", false
+	}
+	attestor = s.answered.GetAttestor()
+	if attestor == "" {
+		attestor = "none"
+	}
+	return attestor, s.answered.GetPrincipalId(), true
+}
+
+// CordonOnRefusal makes the check cordon c while the engine refuses this
+// Orker's credential at its pool.
+func (s *IdentitySupport) CordonOnRefusal(c *Cordon) {
+	s.mu.Lock()
+	s.cordon = c
+	s.mu.Unlock()
+}
+
+// countCredential counts one check's outcome toward the credential-refused
+// cause: a refusal (unauthenticated, or a refusal of this pool or of every
+// pool) or a good answer. An outage, and an answer the engine built without
+// its access document, count nothing. The caller holds the lock; what it
+// returns is logged outside it.
+func (s *IdentitySupport) countCredential(who *orkstackv1.GetSigninResponse, err error, now time.Time) (cordoned, lifted bool, why string) {
+	if s.cordon == nil {
+		return false, false, ""
+	}
+	switch {
+	case err != nil && connect.CodeOf(err) == connect.CodeUnauthenticated:
+		why = "the engine refuses this Orker's credential: " + err.Error()
+	case err != nil, who == nil:
+		return false, false, ""
+	case who.GetPolicyUnavailable():
+		// An outage of the engine's access document counts neither way;
+		// say so, since nothing else does on this side.
+		s.logger.Warn("the engine answered from configuration alone (its access document is unreadable), so this check counts neither for nor against this Orker's credential")
+		return false, false, ""
+	case who.GetOrkerId() != s.orkerID:
+		// An answer for another Orker, or none, says nothing of this one's
+		// credential: it lifts no cordon (judgeIdentitySupport refuses it).
+		return false, false, ""
+	default:
+		if r := refusalAt(who, s.pool); r != nil {
+			why = refusalSentence(r)
+		}
+	}
+	if why == "" {
+		s.refusedRun, s.goodRun = 0, s.goodRun+1
+		if s.goodRun >= credentialChecksInARow && s.cordon.CredentialRefused() != nil {
+			s.cordon.ClearCredentialRefused()
+			return false, true, ""
+		}
+		return false, false, ""
+	}
+	s.goodRun, s.refusedRun = 0, s.refusedRun+1
+	if s.refusedRun >= credentialChecksInARow {
+		first := s.cordon.CredentialRefused() == nil
+		s.cordon.SetCredentialRefused(why, now)
+		return first, false, why
+	}
+	return false, false, ""
 }
 
 // datedWhoamier is a Whoamier that also says the time the engine answered
@@ -215,7 +334,11 @@ func (s *IdentitySupport) Step(ctx context.Context) {
 	// is held to the midpoint, so a slow answer adds no skew of its own.
 	mid := sent.Add(received.Sub(sent) / 2)
 	s.mu.Lock()
+	cordoned, lifted, why := s.countCredential(who, err, received)
 	s.last, s.lastAt = who, received
+	if who != nil {
+		s.answered = who
+	}
 	// An Orker unfit for its clock checks it against the engine's: an
 	// answer whose Date is within the bound, plus the header's resolution,
 	// restores it. A missing or unreadable Date is no evidence.
@@ -231,6 +354,12 @@ func (s *IdentitySupport) Step(ctx context.Context) {
 	}
 	off, said := s.clockOff, s.dateSaid
 	s.mu.Unlock()
+	switch {
+	case cordoned:
+		s.logger.Error("this Orker cordoned itself: the engine refused its credential at three checks in a row", "why", why)
+	case lifted:
+		s.logger.Info("this Orker lifted its credential cordon: the engine accepted its credential at three checks in a row")
+	}
 	switch {
 	case wasOff && !off:
 		s.logger.Info("this Orker's clock agrees with the engine's again", "engine_date", date)
@@ -264,6 +393,11 @@ func (s *IdentitySupport) Report() (bool, string) {
 		who = nil
 	}
 	supported, reason := judgeIdentitySupport(who, s.orkerID, s.pool, scope)
+	if supported && s.storage != nil {
+		if why := s.storage(); why != "" {
+			supported, reason = false, why
+		}
+	}
 	if supported && s.clockOff {
 		supported, reason = false, fmt.Sprintf("%d mints in a row were issued at a time beyond orker.identity.max_clock_skew of this Orker's clock", identityClockSkewsUnfit)
 		if s.dateSaid != "" {

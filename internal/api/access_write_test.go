@@ -526,3 +526,64 @@ func TestAccessWrite_AnUnreadableNamespaceIsUnavailable(t *testing.T) {
 		t.Fatalf("PlanAccess = %v; want unavailable", err)
 	}
 }
+
+// TestSetPrincipalDisabled_OrkerKey: orker:<id> is written through its own
+// branch: a valid Orker id is disabled, whether or not any Orker of the
+// inventory has it; an invalid id and the caller's own Orker id are refused,
+// and nothing is written (e63-design.md §3.3, §9.2).
+func TestSetPrincipalDisabled_OrkerKey(t *testing.T) {
+	s, h := accessWriter(t)
+	// ops is an admin whose credential also names an Orker, so only the
+	// orker: branch can refuse its own key.
+	configured, err := authz.CompileConfiguration(authz.Configuration{Admins: []string{"serviceaccount:ops"},
+		Orkers: []authz.OrkerEntry{{Subject: "serviceaccount:orker-*", Pool: "main"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.access.Configured = configured
+	s.access.Policies.configured = configured
+	disabled := func() []string {
+		t.Helper()
+		resp, err := h.GetAccess(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.GetAccessRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg.GetDocument().GetDisabled()
+	}
+	set := func(ctx context.Context, id string) error {
+		etag, _ := etagOf(t, h)
+		_, err := h.SetPrincipalDisabled(ctx, connect.NewRequest(&orkstackv1.SetPrincipalDisabledRequest{PrincipalId: id, Disabled: true, Etag: etag}))
+		return err
+	}
+	self := authn.WithPrincipal(authn.WithMode(context.Background(), authn.ModeEnforce),
+		&authn.Principal{Kind: authn.KindService, ID: "serviceaccount:ops", Issuer: "serviceaccount", OrkerID: "cluster/gpu/orker-0/u1"})
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		id   string
+	}{
+		{"empty", asAlice(authn.ModeEnforce), "orker:"},
+		{"whitespace", asAlice(authn.ModeEnforce), "orker:edge 1"},
+		{"too long", asAlice(authn.ModeEnforce), "orker:" + strings.Repeat("a", 201)},
+		{"the caller's own", self, "orker:cluster/gpu/orker-0/u1"},
+	} {
+		if err := set(tc.ctx, tc.id); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v; want invalid_argument", tc.name, err)
+		}
+	}
+	if got := disabled(); len(got) != 0 {
+		t.Fatalf("a refused id was written: %v", got)
+	}
+	for _, id := range []string{"orker:edge-1", "orker:cluster/gpu/orker-1/u2"} {
+		if err := set(asAlice(authn.ModeEnforce), id); err != nil {
+			t.Fatalf("disabling %s: %v", id, err)
+		}
+	}
+	// The caller's own key is refused; another Orker's is not.
+	if err := set(self, "orker:edge-2"); err != nil {
+		t.Fatalf("an Orker caller disabling another Orker: %v", err)
+	}
+	if got := disabled(); !slices.Equal(got, []string{"orker:edge-1", "orker:cluster/gpu/orker-1/u2", "orker:edge-2"}) {
+		t.Fatalf("disabled = %v", got)
+	}
+}

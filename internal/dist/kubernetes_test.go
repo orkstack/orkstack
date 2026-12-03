@@ -225,6 +225,28 @@ func TestKubernetesOrker_EngineAndOrkerShareTheWorkRootAndTheSocket(t *testing.T
 	}
 }
 
+// TestKubernetesOrker_EngineAndOrkerShareShmInMemory: tasks' secrets lie
+// only on memory, under /dev/shm (orker.secrets.dir memory), and the engine
+// binds them by that path, so /dev/shm is one memory emptyDir in both
+// containers.
+func TestKubernetesOrker_EngineAndOrkerShareShmInMemory(t *testing.T) {
+	t.Parallel()
+	for _, shape := range kubernetesShapes {
+		pod, engine, orker := orkerDeployment(t, shape)
+		for _, c := range []k8sContainer{engine, orker} {
+			if got, ok := mountOf(c, "shm"); !ok || got != "/dev/shm" {
+				t.Errorf("%s: the %s mounts the shm volume at %q, want /dev/shm", shape, c.Name, got)
+			}
+		}
+		if v, ok := volumeOf(pod, "shm"); !ok || v.EmptyDir == nil || v.EmptyDir["medium"] != "Memory" {
+			t.Errorf("%s: the shm volume is not an emptyDir of medium Memory: %+v", shape, v)
+		}
+		if _, set := envOf(orker, "ORK_ORKER_SECRETS_DIR"); set {
+			t.Errorf("%s: the orker sets ORK_ORKER_SECRETS_DIR; the base relies on its memory default under the shared /dev/shm", shape)
+		}
+	}
+}
+
 // TestKubernetesOrker_TheEngineIsANativeSidecarThatOutlivesTheOrker: the
 // engine starts, and answers, before the Orker's boot probe runs, and stops
 // after the Orker has cancelled its tasks; the pod's grace is longer than a

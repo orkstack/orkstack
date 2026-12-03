@@ -124,3 +124,25 @@ func TestLoadConfig_OrkflowMaxTasksWithoutContinuation(t *testing.T) {
 		t.Fatalf("an explicit 5,000 at max_events 256,000 = %d (%v), want it accepted", cfg.orkflowMaxTasks, cfg.limitsErr)
 	}
 }
+
+// TestLoadConfig_OrkflowMaxTasksWithPayloadEncryption: with payload
+// encryption on, X is the sealed bound (engine.ShapeMaxTasksSealed, 2,706 at
+// the defaults), so the default N warns, naming payload encryption; and a
+// ceiling above the size measured encrypted warns that the deployment runs
+// unmeasured until the task soak has run encrypted. At or below both,
+// nothing is said.
+func TestLoadConfig_OrkflowMaxTasksWithPayloadEncryption(t *testing.T) {
+	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENABLED", "true")
+	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", writePayloadKey(t, 7))
+	cfg := loadConfig()
+	if cfg.limitsErr != nil || cfg.taskCeiling.flatBound != 2706 {
+		t.Fatalf("encrypted defaults: X = %d (%v), want 2,706", cfg.taskCeiling.flatBound, cfg.limitsErr)
+	}
+	requireWarning(t, cfg, "above 2706", "payload encryption", "may stop RUN_HISTORY_LIMIT")
+	requireWarning(t, cfg, "payload encryption", fmt.Sprintf("above %d", engine.EncryptedMeasuredMaxTasks), "runs unmeasured")
+	t.Setenv("ORK_ORKFLOW_MAX_TASKS", fmt.Sprint(engine.EncryptedMeasuredMaxTasks))
+	cfg = loadConfig()
+	if cfg.limitsErr != nil || len(cfg.taskCeiling.warnings) != 0 {
+		t.Fatalf("at the encrypted measured size: %q (%v), want no warning", cfg.taskCeiling.warnings, cfg.limitsErr)
+	}
+}

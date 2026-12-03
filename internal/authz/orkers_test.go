@@ -107,7 +107,7 @@ func TestOrkerIDsAny_HostsNoEventSource(t *testing.T) {
 				} else if e, err := authz.Authorize(authz.Request{Action: authz.Action(authz.PermTaskResultCommit), Subject: sub, Resource: at, Policy: p}); err == nil {
 					recorded = *e.Granted
 				}
-				if _, err := authz.ByBinding(p, subject, recorded, perm, at); (err == nil) != want {
+				if _, err := authz.ByBinding(p, sub, recorded, perm, at); (err == nil) != want {
 					t.Errorf("ByBinding %s: %v", perm, err)
 				}
 				binder := authz.BinderBinding{Name: recorded.Name, Selector: recorded.Subject, Role: recorded.Role, Scope: recorded.Scope}

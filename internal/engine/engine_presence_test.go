@@ -20,7 +20,7 @@ import (
 )
 
 var describedEnforcing = EngineDescription{Mode: "enforce", ClaimTTL: 24 * time.Hour,
-	AdminsDigest: ConfigDigest([]string{"user:corp:a"}), OrkersDigest: ConfigDigest(nil),
+	AdminsDigest: ConfigDigest([]string{"user:corp:a"}), OrkersDigest: ConfigDigest(nil), AttestDigest: ConfigDigest([]string{"rung=off"}),
 	Deployment: "orkstack", BuildID: "2026.11.14-a1b2"}
 
 // TestEngineDescription_TravelsInTheIdentity: an engine's description rides
@@ -36,7 +36,7 @@ func TestEngineDescription_TravelsInTheIdentity(t *testing.T) {
 		t.Fatalf("%q lost a capability beside its description", identity)
 	}
 	if want := []string{"mode=enforce", "claim-ttl=24h0m0s", "admins=" + describedEnforcing.AdminsDigest,
-		"orkers=" + describedEnforcing.OrkersDigest, "deployment=orkstack", "build=2026.11.14-a1b2"}; !reflect.DeepEqual(describedEnforcing.Tokens(), want) {
+		"orkers=" + describedEnforcing.OrkersDigest, "attest=" + describedEnforcing.AttestDigest, "deployment=orkstack", "build=2026.11.14-a1b2"}; !reflect.DeepEqual(describedEnforcing.Tokens(), want) {
 		t.Fatalf("tokens = %q, want %q", describedEnforcing.Tokens(), want)
 	}
 	for _, c := range append(slices.Clone(EngineCapabilities), CapabilityAuthnEnforce) {
@@ -55,6 +55,7 @@ func TestEngineDescription_LeavesOutWhatCannotTravel(t *testing.T) {
 		{ClaimTTL: -time.Second},
 		{AdminsDigest: "ABCDEF0123456789"},
 		{OrkersDigest: "short"},
+		{AttestDigest: "9C1E03B7A4D2F851"},
 		{Deployment: "has space"},
 		{Deployment: "a,b"},
 		{BuildID: strings.Repeat("x", 101)},
@@ -155,6 +156,17 @@ func TestObserveEngines_ListsThisDeploymentsFreshEngines(t *testing.T) {
 	}
 	if engines[0].Description != describedEnforcing || engines[1].Description != asserted || engines[2].Description != (EngineDescription{}) {
 		t.Fatalf("descriptions = %+v", engines)
+	}
+	// Every deployment's fresh engines, for the attestation raise, which
+	// refuses one that shares the bucket (e63-design.md §5).
+	all, err := cluster.ObserveEnginesOfEveryDeployment(context.Background())
+	must.OK(t, err)
+	var allIDs []string
+	for _, e := range all {
+		allIDs = append(allIDs, e.Identity[:strings.Index(e.Identity, " ")])
+	}
+	if want := []string{"1@a@", "2@b@", "4@d@", "5@e@"}; !reflect.DeepEqual(allIDs, want) {
+		t.Fatalf("every deployment's engines = %q, want %q", allIDs, want)
 	}
 	if got, by := LargestClaimTTL(engines); got != 48*time.Hour || !strings.HasPrefix(by, "2@b@ ") {
 		t.Fatalf("LargestClaimTTL = %s by %q, want 48h by 2@b@", got, by)

@@ -44,7 +44,11 @@ func (s *Service) checkIdentityAtSubmit(ctx context.Context, ns *orkstackv1.Name
 	if err != nil {
 		return nil, policyReadError(ns.GetName(), err)
 	}
-	if err := identity.CheckAudiences(ns.GetName(), p.Audiences, wf); err != nil {
+	if err := identity.CheckAudiences(ns.GetName(), s.reservedAudiences, p.Audiences, wf); err != nil {
+		var reserved *identity.AudienceReservedError
+		if errors.As(err, &reserved) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	if p.IdentitiesCurrentOnly {

@@ -627,6 +627,16 @@ Orker, because the shared directory would not be there. Retrying elsewhere with
 an empty `/orkstack/shared` would be a silently wrong result, which §14 ranks
 below explicit failure.
 
+An Orker also calls the engine's API, for an attempt it holds and for
+nothing else: to ask for that attempt's identity tokens and to have its
+result recorded (§4.1). The engine signs tokens with keys no Orker holds,
+only for a run an engine admitted and only to a caller that may ask at the
+pool that admission gives the task. No token enters a Temporal payload. An
+Orker with no engine configured runs every other run's tasks as before,
+and a run that needs the engine is refused on its pool at submit. While
+a task that holds an identity runs, the engine's API must stay reachable
+within the life of a token.
+
 The Orker is responsible for:
 
 ```text
@@ -698,8 +708,9 @@ and the fixed reservation `docs/DEPLOY.md` states.
 
 Every Orker of a pool has the same settings — caps, default request,
 capacity, `max_concurrent`, secret schemes and floor, `env` allow-list,
-registry credentials, runtime, pin hosting, declared providers, profiles,
-stop grace, log masking, the namespaces it serves, whether a secret may be a task's result — so a run never fails because of
+registry credentials, runtime, pin hosting, declared providers, the engine it asks for identities and its budget for asking, profiles,
+stop grace, log masking, the metadata probe, the namespaces it serves, whether a secret may be a task's result,
+the attestor of its engine credential — so a run never fails because of
 which Orker took a task. Where they differ, a task fails explicitly with its
 own reason. A committed result is never refused for any of them but the
 namespaces an Orker serves (`orker.namespaces`), which it checks before it
@@ -853,6 +864,16 @@ Task identity exists only where callers are authenticated (`auth.mode:
 enforce`); a deployment that uses it is expected to reach the cluster with a
 credential. Elsewhere the engine issues no token: a token's subject is only
 as trustworthy as the permissions that produce it.
+
+A deployment may require, pool by pool, that an Orker's credential for
+the engine be attested: a short-lived token that an attestor the
+deployment trusts (the Kubernetes API server for a pod, a SPIRE server
+for a node and workload) issued for where the Orker runs. At such a pool
+only an attested Orker may ask for identities, record results or host
+event sources. OrkStack signs no Orker credential and runs no attestor;
+SPIRE, where used, is the deployment's own. What an Orker reports about
+its own credential is for display and may refuse a submission, never
+allow a request: only the engine's verification of the request decides.
 
 With `auth.mode: enforce` every request is authenticated and every RPC
 requires a permission (`docs/ACCESS.md`). Roles and bindings are one document
@@ -1118,6 +1139,19 @@ internal never appears on any of those surfaces.
   one attempt of a task that declares one (`identities:`), naming its
   namespace, Orkflow, task and run. The **issuer** is the URL
   (`identity.issuer`) relying parties fetch its public keys from.
+- **Provider** means a credential and secret system the deployment
+  declared by name (`ORK_PROVIDERS`): of a type compiled into OrkStack
+  (`aws`, `vault`), or a **provider image**, an OCI image under the
+  provider profile of the Orker Service Contract. Its name is a
+  secret-source scheme.
+- **Grant** means a named entry of a namespace that lets the tasks of
+  listed Orkflows, and the instances of listed event sources, act as one
+  principal of one provider (an AWS role, a Vault auth role). A task names
+  a grant, never the principal, and an Orkflow another namespace shared
+  may use only a grant that lists it.
+- **Credential** means a named bundle of files a provider issued to one
+  attempt, with a lifetime, which the Orker keeps fresh. A secret is one
+  value, resolved once.
 - **Force cancel** means an operator's cancel that ends a run by Temporal
   termination only after an ordinary cancel and a stated grace (at least the
   run's longest task cancellation grace plus 30 seconds) in which the run
@@ -1230,6 +1264,7 @@ internal never appears on any of those surfaces.
   | profile drift | the Orker, when a profile no longer matches what it audited, or the GPU host lock directory was replaced | a restart | no |
   | profile unavailable | the Orker, when a profile's devices or units are absent, or the GPU host lock is held by another process, or fewer usable GPU units than a task may hold, or the container engine starting none of a gpu profile's unit probes, three passes in a row | the Orker, after consecutive good checks, or once the lock is held or the units are back, or once one starts | yes |
   | stuck service | the Orker, when a service container it stopped is not gone a minute after SIGKILL | the Orker, once the container is gone | no |
+  | credential refused | the Orker, after consecutive checks in which the engine refused its credential or listed its pool among those it refuses it at | the Orker, after consecutive good checks | no |
 
   An event-source instance is the one thing in flight a cordon does not
   leave alone: an operator's cordon and the stopping cordon stop it and hand
@@ -1989,11 +2024,31 @@ includes:
   missing bucket, a timeout), each runs every other task, is given no
   identity and is never paused by the check; an unclear answer never
   turns "reaches" into "scoped";
+- an engine lost between a run's start and the record of it: another
+  engine writes the record from the start's own input, and the run holds
+  its identity; a workflow started under an admitted ID by anything else,
+  before the engine's start, obtains none;
+- under `enforce`, one principal's idempotency key is never answered
+  with, taken by, or acted on for another's submission;
+- a credential dropped before a task could read it, equal to the one the
+  task is reading, unmasks nothing;
+- a run id an engine admitted, started by something else before its real
+  start or after its run ended, obtains no identity, with every record
+  still in the store;
 - an Orker asking for an identity of an attempt another Orker holds is
   refused and recorded;
 - the identity signing key rotated while tasks run: no request for a token
   fails for good, tokens of both keys verify until the old one is retired,
-  and a retired key signs nothing more on any replica.
+  and a retired key signs nothing more on any replica;
+- a run that carries on between two tasks that hold identities;
+- a binding removed on one replica is refused by every other within the
+  refresh interval, and an open stream of its principal is closed; a
+  replica that cannot refresh its access document fails closed and
+  recovers by itself;
+- a canary value for each kind of secret material is found in no Temporal
+  history, no object, no log and no exported telemetry of its run;
+- Temporal reached over mutual TLS, with the client certificate replaced
+  while a run is in flight.
 
 Scale and soak tests leave the per-merge proof only through
 `scripts/proof-nightly-tests.txt`, and Playwright specs through its spec-side
@@ -2057,7 +2112,12 @@ images a release of the commit publishes. A vulnerability whose vulnerable
 code the module reaches, a high or critical JavaScript advisory, or a fixed
 high or critical vulnerability in an image fails that run like any other
 nightly failure; the fix is to bump the module, package or base image to the
-version the report names. It runs the README's Quickstart on a clone of the
+version the report names. `make vuln` also scans `test/tools/temporal-authz`, a
+test tool no release publishes and no binary links, report-only: its findings
+are printed and fail nothing while GO-2026-6974 cannot be fixed there (every
+released Temporal server needs `otel/log` v0.20, which holds OpenTelemetry at
+1.46), and it fails like the module again once the server moves to `otel/log`
+v1 (decided 2026-12-03). It runs the README's Quickstart on a clone of the
 commit (`scripts/quickstart-smoke.sh`) as a job of its own too, because no
 proof runs the getting-started path: a stack that no longer builds or starts
 from a clone fails that run like any other nightly failure. It holds every

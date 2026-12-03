@@ -146,10 +146,7 @@ func (f *fcStack) startPoisoned(name string) *chaosReplica {
 		defer f.mu.Unlock()
 		f.poisonedTasks[runID]++
 	}})
-	registerRunActivities(w, engine.NewSnapshotActivities(f.store), f.values)
-	for _, register := range f.steps().extra {
-		register(w)
-	}
+	registerRunActivities(w, engine.NewSnapshotActivities(f.store), f.values, f.steps().extra...)
 	must.OKf(f.t, w.Start(), "start poisoned replica %s", name)
 	r := &chaosReplica{name: name, client: c, worker: w, store: f.store, reader: f.reader}
 	f.t.Cleanup(r.stop)

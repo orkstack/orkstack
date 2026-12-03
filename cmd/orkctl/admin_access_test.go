@@ -30,6 +30,13 @@ func accessEngine(t *testing.T) func(args ...string) (string, string, int) {
 // over a document holding bindings.
 func accessEngineAs(t *testing.T, caller *authn.Principal, bindings ...*orkstackv1.Binding) func(args ...string) (string, string, int) {
 	t.Helper()
+	return accessEngineWith(t, caller, nil, bindings...)
+}
+
+// accessEngineWith is accessEngineAs whose service configure may change, such
+// as to wire an Orker inventory.
+func accessEngineWith(t *testing.T, caller *authn.Principal, configure func(*api.Config), bindings ...*orkstackv1.Binding) func(args ...string) (string, string, int) {
+	t.Helper()
 	t.Setenv(serverEnvVar, "")
 	t.Setenv(principalEnvVar, "")
 	t.Setenv(configEnvVar, t.TempDir()+"/config.json")
@@ -40,8 +47,12 @@ func accessEngineAs(t *testing.T, caller *authn.Principal, bindings ...*orkstack
 			t.Fatal(err)
 		}
 	}
-	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
-		AuditStore: artifacts.NewMemoryAuditStore()})
+	cfg := api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
+		AuditStore: artifacts.NewMemoryAuditStore()}
+	if configure != nil {
+		configure(&cfg)
+	}
+	svc := api.NewService(cfg)
 	admins, err := authz.CompileConfiguration(authz.Configuration{Admins: []string{"user:corp:root"}})
 	if err != nil {
 		t.Fatal(err)
@@ -229,5 +240,35 @@ func TestShorterWindow(t *testing.T) {
 		if got := shorterWindow(asked); got != want {
 			t.Errorf("shorterWindow(%v) = %q, want %q", asked, got, want)
 		}
+	}
+}
+
+// TestPrincipalDisable_OrkerNotListed: disable --orker writes orker:<id>; when
+// no Orker of the inventory has the id it warns on stderr, naming it, and
+// writes it all the same, since a stopped Orker's token still lives. Control:
+// a listed id writes with no warning (e63-design.md §3.3, §9.2).
+func TestPrincipalDisable_OrkerNotListed(t *testing.T) {
+	run := accessEngineWith(t, &authn.Principal{Kind: authn.KindUser, ID: "user:corp:root", Issuer: "corp", Method: authn.MethodJWT},
+		func(cfg *api.Config) { cfg.Fleet = credentialRefusedFleet() })
+	const warning = "no Orker of the inventory has this id; it disables only a credential that names it"
+	out, errOut, code := run("admin", "principal", "disable", "--orker", "orker-ref")
+	if code != 0 || !strings.Contains(out, "disabled orker:orker-ref") || strings.Contains(errOut, warning) {
+		t.Fatalf("a listed Orker = %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	out, errOut, code = run("admin", "principal", "disable", "--orker", "orker-gone")
+	if code != 0 || !strings.Contains(out, "disabled orker:orker-gone") || !strings.Contains(errOut, `"orker-gone"`) || !strings.Contains(errOut, warning) {
+		t.Fatalf("an Orker the inventory lacks = %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if out, errOut, code = run("admin", "principal", "enable", "--orker", "orker-gone"); code != 0 || !strings.Contains(out, "enabled orker:orker-gone") || errOut != "" {
+		t.Fatalf("enable --orker = %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if _, errOut, code = run("admin", "principal", "disable", "--orker", "x", "user:corp:mallory"); code == 0 || !strings.Contains(errOut, "--orker") {
+		t.Fatalf("a principal and --orker together = %d %q; want a refusal naming --orker", code, errOut)
+	}
+}
+
+func TestDisabledOrkerPrefix_IsAuthzs(t *testing.T) {
+	if disabledOrkerPrefix != authz.DisabledOrkerPrefix {
+		t.Fatalf("orkctl writes %q; the engine reads %q", disabledOrkerPrefix, authz.DisabledOrkerPrefix)
 	}
 }

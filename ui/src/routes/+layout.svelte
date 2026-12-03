@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { shallowWrite } from '#lib/shallowWrite.ts';
 	import type { Run } from '#lib/gen/orkstack/v1/run_pb.ts';
 	import '../app.css';
-	import { goto, invalidateAll, replaceState } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { onMount, tick, untrack, type Component } from 'svelte';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
@@ -153,17 +154,20 @@
 		// write the page makes meanwhile (a task chosen on the run page), and
 		// replace the address with this effect's bare URL, dropping it.
 		if (remembered === null || remembered === DEFAULT_NAMESPACE) {
-			// page.state is read untracked: replaceState gives the page a new
-			// state object, and a shallow write leaves page.url bare, so an
-			// effect that tracked it would write again, endlessly.
-			replaceState(withNamespace(url.pathname + url.search, DEFAULT_NAMESPACE), untrack(() => page.state)).catch(() => {
+			// page.state is read inside shallowWrite, outside this effect, so a
+			// write's new state object never runs it again.
+			// Built from the address as it stands when it lands, after any write
+			// the page made meanwhile (shallowWrite), so it adds `ns` and keeps
+			// the rest.
+			shallowWrite((current) => withNamespace(current.pathname + current.search, DEFAULT_NAMESPACE)).catch(() => {
 				// replaceState rejects before the router is initialised. The URL
 				// then stays bare, which still reads `default`; the next
 				// navigation writes it.
 			});
 			return;
 		}
-		void goto(withNamespace(url.pathname + url.search, remembered), {
+		// From the address bar, not page.url, which a shallow write leaves behind.
+		void goto(withNamespace(location.pathname + location.search, remembered), {
 			replace: true,
 			invalidateAll: true,
 			reset: false

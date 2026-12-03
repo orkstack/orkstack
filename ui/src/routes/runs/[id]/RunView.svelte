@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { shallowWrite } from '#lib/shallowWrite.ts';
 	import { shortVersion, versionTip } from '#lib/version.ts';
 	import { copyText, MANUAL_COPY_MESSAGE, selectByTestid } from '#lib/clipboard.ts';
 	import { pollWhileVisible } from '#lib/visibility.ts';
 	import { rememberRecent } from '#lib/palette/recent.ts';
 	import { eventSourceClient } from '#lib/clients/eventSources.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { goto, invalidateAll, replaceState } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { chainListHref, childrenListHref } from '#lib/compose.ts';
 	import { sleepWakeAt, wakesWords } from '#lib/sleeps.ts';
@@ -1544,7 +1545,7 @@
 		selectedItemByTask[taskId] = item ?? null;
 		selectedTask = taskId;
 		selectionCleared = false;
-		shallow(writeHref({ task: taskId, attempt: 0, item }));
+		shallow({ task: taskId, attempt: 0, item });
 		if (item !== undefined) void refreshAttempts(taskId, item);
 	}
 	// A deep-linked item's timeline is read once, as if its panel had been
@@ -1566,7 +1567,7 @@
 		return `/runs/${encodeURIComponent(data.runId)}?${params.toString()}`;
 	}
 	function setTaskAttempt(taskId: string, attempt: number | null, item?: number): void {
-		shallow(writeHref({ task: taskId, attempt: attempt ?? 0, item }));
+		shallow({ task: taskId, attempt: attempt ?? 0, item });
 	}
 	// The pin requests handed to each task's log pane, newest nonce last.
 	//
@@ -1734,8 +1735,16 @@
 	// follow. replaceState lands its write asynchronously, so the tick moves
 	// once the address bar has.
 	let shallowTick = $state(0);
-	function shallow(href: string): void {
-		void replaceState(href, page.state).then(() => {
+	// Each write is built from the address as it stands when it lands, after
+	// any other write in flight (shallowWrite), so none undoes another.
+	function shallow(next: Parameters<typeof writeHref>[0]): void {
+		// A write that waited while the reader moved to another page is not
+		// this page's to make.
+		const build = (current: URL) => {
+			const href = writeHref(next);
+			return new URL(href, current).pathname === current.pathname ? href : null;
+		};
+		void shallowWrite(build).catch(() => {}).then(() => {
 			shallowTick++;
 		});
 	}
@@ -1824,14 +1833,14 @@
 		else {
 			selectedTask = taskId;
 			selectionCleared = false;
-			shallow(writeHref({ task: taskId, attempt: 0 }));
+			shallow({ task: taskId, attempt: 0 });
 		}
 		void bringIntoView(taskId);
 	}
 	function clearSelection(): void {
 		selectedTask = '';
 		selectionCleared = true;
-		shallow(writeHref({ clear: true }));
+		shallow({ clear: true });
 	}
 	// A row's name: pressing the chosen task lets it go; pressing the task the
 	// page chose by itself makes it the reader's choice.
@@ -1842,7 +1851,7 @@
 		else {
 			selectedTask = taskId;
 			selectionCleared = false;
-			shallow(writeHref({ task: taskId, attempt: 0 }));
+			shallow({ task: taskId, attempt: 0 });
 		}
 		void tick().then(() => {
 			const after = cardOf(taskId)?.getBoundingClientRect().top;
@@ -2513,7 +2522,7 @@
 		event.preventDefault();
 		selectedTask = task.id;
 		selectionCleared = false;
-		shallow(writeHref({ task: task.id, attempt: task.attempt }));
+		shallow({ task: task.id, attempt: task.attempt });
 		void tick().then(() => {
 			const log = document.querySelector<HTMLElement>(`[data-testid="task-log-${CSS.escape(task.id)}"]`);
 			log?.scrollIntoView({ block: 'center' });

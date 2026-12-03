@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -113,7 +114,7 @@ func TestAccessRevisions_HistoryFollowsTheChainFromTheHead(t *testing.T) {
 // has a value of its own on the wire, and none is left for nothing.
 func TestExplainMatch_NamesEveryOne(t *testing.T) {
 	named := map[orkstackv1.BindingMatch]authz.Match{}
-	for m := authz.MatchGranted; m <= authz.MatchSharedOrkerCredential; m++ {
+	for m := authz.MatchGranted; m <= authz.MatchAttestationUnknown; m++ {
 		on, ok := explainMatch[m]
 		if _, twice := named[on]; !ok || on == orkstackv1.BindingMatch_BINDING_MATCH_UNSPECIFIED || twice {
 			t.Errorf("match %d is %v on the wire", m, on)
@@ -122,5 +123,49 @@ func TestExplainMatch_NamesEveryOne(t *testing.T) {
 	}
 	if want := len(orkstackv1.BindingMatch_name) - 1; len(named) != want || len(explainMatch) != want {
 		t.Errorf("%d of %d values are answered, by %d rows", len(named), want, len(explainMatch))
+	}
+}
+
+// TestExplainAccess_AttestedPool: ExplainAccess says the rule of an attested
+// pool in words: under enforce a static Orker is denied ORKER_NOT_ATTESTED;
+// under observe it is allowed and told enforce would refuse it; a pod known
+// by its id alone is explained as its issuer attests it, beside "an id alone
+// cannot show it", never "not attested" (e63-design.md §3.3, §4.2).
+func TestExplainAccess_AttestedPool(t *testing.T) {
+	explain := func(mode authz.AttestationMode, principal string) *orkstackv1.ExplainAccessResponse {
+		t.Helper()
+		s, h := accessWriter(t)
+		configured, err := authz.CompileConfiguration(authz.Configuration{Admins: []string{"user:corp:alice"}, OrkerAttestation: mode,
+			Orkers: []authz.OrkerEntry{
+				{Subject: "claims:cluster:sub=system:serviceaccount:gpu:orker", Pool: "gpu", Attested: "kubernetes"},
+				{Subject: "serviceaccount:orker-static", Pool: "gpu"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.access.Configured = configured
+		s.access.Policies.configured = configured
+		resp, err := h.ExplainAccess(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.ExplainAccessRequest{
+			PrincipalId: principal, Permission: string(authz.PermTaskResultCommit), Pool: "gpu"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	denied := explain(authz.AttestationEnforce, "serviceaccount:orker-static")
+	if denied.GetDecision() != orkstackv1.AccessDecision_ACCESS_DECISION_DENIED || denied.GetReason() != authz.ReasonOrkerNotAttested ||
+		!strings.Contains(denied.GetExplanation(), "attested") {
+		t.Errorf("enforce, static = %v", denied)
+	}
+	observed := explain(authz.AttestationObserve, "serviceaccount:orker-static")
+	if observed.GetDecision() != orkstackv1.AccessDecision_ACCESS_DECISION_ALLOWED ||
+		observed.GetGrantedBy().GetMatch() != orkstackv1.BindingMatch_BINDING_MATCH_ORKER_UNATTESTED_OBSERVED ||
+		!strings.Contains(observed.GetExplanation(), "would be refused under enforce") {
+		t.Errorf("observe, static = %v", observed)
+	}
+	byID := explain(authz.AttestationEnforce, "service:cluster:system:serviceaccount:gpu:orker#u1")
+	if byID.GetDecision() != orkstackv1.AccessDecision_ACCESS_DECISION_ALLOWED ||
+		byID.GetGrantedBy().GetMatch() != orkstackv1.BindingMatch_BINDING_MATCH_ATTESTATION_UNKNOWN ||
+		!strings.Contains(byID.GetExplanation(), "an id alone cannot show it") || strings.Contains(byID.GetExplanation(), "not attested") {
+		t.Errorf("enforce, a pod by id = %v", byID)
 	}
 }

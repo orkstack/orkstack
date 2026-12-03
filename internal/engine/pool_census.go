@@ -215,15 +215,16 @@ func (c *poolCensus) askAgain(ctx context.Context) bool {
 // profile cause has its own end.
 func pausedForStoreOutage(o *orkstackv1.DescribeOrkerResult) bool {
 	return o.GetStoreOutage() != nil && o.GetCordonReason() == "" && o.GetStopping() == nil &&
-		len(o.GetProfileCordons()) == 0
+		len(o.GetProfileCordons()) == 0 && o.GetCredentialRefused() == nil
 }
 
 // keepsPoolLive says every cause that holds this Orker's cordon keeps its pool
 // live: a store outage, the Orker's own stop and an unavailable profile do; an
-// operator's cordon, a profile drift and a profile cause this engine cannot
-// read do not (AGENTS.md §7, Cordon).
+// operator's cordon, a profile drift, a profile cause this engine cannot
+// read and a refused credential do not (AGENTS.md §7, Cordon; e63-design.md
+// §4.3).
 func keepsPoolLive(o *orkstackv1.DescribeOrkerResult) bool {
-	if o.GetCordonReason() != "" {
+	if o.GetCordonReason() != "" || o.GetCredentialRefused() != nil {
 		return false
 	}
 	live := o.GetStoreOutage() != nil || o.GetStopping() != nil

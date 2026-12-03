@@ -22,7 +22,7 @@ import { shellQuote } from './runDetail';
 // (cmd/orkctl/orker.go): an Orker that could not be asked is unreachable,
 // never idle, and none of its numbers are drawn.
 
-export type OrkerState = 'ready' | 'cordoned' | 'profile-drift' | 'profile-out' | 'store-outage' | 'profile-unavailable' | 'stopping' | 'unreachable';
+export type OrkerState = 'ready' | 'cordoned' | 'profile-drift' | 'profile-out' | 'credential-refused' | 'store-outage' | 'profile-unavailable' | 'stopping' | 'unreachable';
 
 /**
  * An operator's cordon holds: it always carries a reason. An Orker of a release
@@ -31,14 +31,18 @@ export type OrkerState = 'ready' | 'cordoned' | 'profile-drift' | 'profile-out' 
  */
 export function operatorCordoned(orker: Orker): boolean {
 	if (!orker.cordoned) return false;
-	return orker.cordonReason !== '' || (!orker.storeOutage && !orker.stopping && orker.profileCordons.length === 0);
+	return (
+		orker.cordonReason !== '' ||
+		(!orker.storeOutage && !orker.stopping && orker.profileCordons.length === 0 && !orker.credentialRefused)
+	);
 }
 
 /**
  * The row's one state: a stopping Orker never takes work again, so it wins;
  * then an operator's cordon; then a drifted profile, which only a restart
- * ends and which takes the pool out of service on this Orker; then a store
- * outage and an unavailable profile, which both end by themselves. Each
+ * ends and which takes the pool out of service on this Orker; then a refused
+ * credential, which also keeps the pool from counting it and lifts by itself;
+ * then a store outage and an unavailable profile, which both end by themselves. Each
  * cause the state does not name keeps its own sentence on the row.
  */
 export function orkerState(orker: Orker): OrkerState {
@@ -47,6 +51,7 @@ export function orkerState(orker: Orker): OrkerState {
 	if (operatorCordoned(orker)) return 'cordoned';
 	const profile = profileState(orker);
 	if (profile && profile !== 'profile-unavailable') return profile;
+	if (orker.credentialRefused) return 'credential-refused';
 	if (orker.storeOutage) return 'store-outage';
 	return profile ?? 'ready';
 }
@@ -65,6 +70,7 @@ export function profileState(orker: Orker): 'profile-drift' | 'profile-out' | 'p
 }
 
 const STATE_LABELS: Partial<Record<OrkerState, string>> = {
+	'credential-refused': 'credential refused',
 	'store-outage': 'object storage unreachable',
 	'profile-drift': 'profile drifted',
 	'profile-out': 'profile out of service',

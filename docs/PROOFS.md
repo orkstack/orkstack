@@ -835,7 +835,13 @@ whose vulnerable code the module can reach, and a new one fails the run, which
 is a regression on `main` like any red nightly (§6). The fix is to bump the module it names to the fixed
 version (an exact one, §11.1 of `AGENTS.md`) and prove that change like any
 other; `go tool govulncheck -show verbose ./...` lists the ones the code cannot
-reach, which fail nothing.
+reach, which fail nothing. The one exception is `test/tools/temporal-authz`, a
+test tool no release publishes and no binary links: `make vuln` scans it
+report-only, printing its findings in full and failing only when the scan
+cannot run, while GO-2026-6974 stays open there (every released Temporal
+server needs `go.opentelemetry.io/otel/log` v0.20, which holds OpenTelemetry
+at 1.46; the fix is in 1.47). It fails like the main module again once the
+Temporal server moves to `otel/log` v1 (the Makefile's `vuln` says so).
 `vuln-js` and `vuln-images` are the vulnerability scan's other two lanes, each
 independent of the proof like `vuln`, and each reads an advisory database over
 the network, so neither is in any proof. `vuln-js` runs `bun audit` over
