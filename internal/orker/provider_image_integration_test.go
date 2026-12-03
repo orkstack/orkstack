@@ -222,7 +222,7 @@ func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 			return w
 		}
 	}
-	t.Fatal("the runtime's event stream carried none of its sentinels within a minute")
+	t.Fatalf("the runtime's event stream carried none of its sentinels within a minute: %s", w.stderr.String())
 	return nil
 }
 
@@ -232,7 +232,7 @@ func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 func (w *madeWatch) sentinel(ctx context.Context, seen func(fields []string)) {
 	w.t.Helper()
 	if !w.sentinelWithin(ctx, seen, time.Minute) {
-		w.t.Fatal("the runtime's event stream carried no sentinel within a minute")
+		w.t.Fatalf("the runtime's event stream carried no sentinel within a minute: %s", w.stderr.String())
 	}
 }
 
