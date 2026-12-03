@@ -503,15 +503,32 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 			t.Fatalf("the canary on %s has no address", netName)
 		}
 	}
-	// The ways to the stand-in: the host's address, and the runtime's own
-	// name for the host where it has one, the one way a rootless engine's
-	// containers have to a port the host publishes.
+	// The ways out, of which the provider's network must reach at least one,
+	// as TestIntegration_ServiceNetwork_ReachesOutNotSideways asks: the
+	// stand-in's published port at the host's address (which Podman's strict
+	// isolation may close to another network), a listener of the host
+	// itself (which a host firewall may close), and that listener at the
+	// runtime's own name for the host where it has one, the one way a
+	// rootless engine's containers have to the host.
+	hostListener, err := net.Listen("tcp", "0.0.0.0:0")
+	must.OKf(t, err, "listen on the host")
+	t.Cleanup(func() { _ = hostListener.Close() })
+	go func() {
+		for {
+			c, err := hostListener.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	hostPort := fmt.Sprint(hostListener.Addr().(*net.TCPAddr).Port)
 	hostIP := hostAddress(t)
-	ways := []string{hostIP + ":" + port}
+	ways := []string{hostIP + ":" + port, hostIP + ":" + hostPort}
 	alias, err := rt.HostAlias(ctx)
 	must.OKf(t, err, "the runtime's name for the host")
 	if alias != "" {
-		ways = append(ways, alias+":"+port)
+		ways = append(ways, alias+":"+hostPort)
 	}
 
 	uses := providerFixture(ctx, t, owner)
@@ -531,7 +548,7 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	must.OK(t, s.Close(ctx))
 	got := string(v.Bytes)
 	if !slices.ContainsFunc(ways, func(w string) bool { return strings.Contains(got, w+" open") }) {
-		t.Fatalf("the stand-in the host publishes was reached by none of %q (the control):\n%s", ways, got)
+		t.Fatalf("no way out was reached from the provider's network, of %q (the control):\n%s", ways, got)
 	}
 	if !strings.Contains(got, canaryIP+":8081 closed") {
 		t.Fatalf("a container on the default network was reached from the provider's own network:\n%s", got)
