@@ -73,9 +73,12 @@ type MintRequest struct {
 	Namespace, RunID, TaskID string
 	Item                     artifacts.Item
 	// Scopes are the resume scopes the attempt says it was dispatched under.
-	Scopes          Scopes
-	Attempt         int32
-	TaskSpecSHA256  string
+	Scopes         Scopes
+	Attempt        int32
+	TaskSpecSHA256 string
+	// SpecMembers are the task's member digests as the Orker computed them,
+	// which a refusal names the differing ones of.
+	SpecMembers     map[string]string
 	AdmissionSHA256 string
 	Tokens          []TokenAsk
 }
@@ -150,6 +153,9 @@ var publicSentences = map[string]string{
 	ReasonRequiredResultNotRecorded: "a task this one follows has no result on record",
 	// The commit's own (commit_record.go).
 	ReasonCommitIdentityMismatch: "the result is not of the attempt the request names",
+	// A run key's release (key_release.go).
+	ReasonPayloadKeyUnavailable: "a fact the key's release needs could not be read; ask again",
+	ReasonPayloadKeyNotAdmitted: "the run is not an encrypted run an engine admitted",
 }
 
 func refuse(reason string, audit bool, format string, args ...any) *MintError {
@@ -312,7 +318,7 @@ func (m *Minter) Issue(ctx context.Context, a Admitted, req MintRequest, caller 
 	}
 	// Steps 4 to 6a: the attempt, the start, the binding, what it follows.
 	held, err := checkAttempt(ctx, attemptChecks{Describe: m.Describe, Starts: m.Starts, Follows: m.Follows}, adm,
-		attemptOf(req.Namespace, req.RunID, req.TaskID, req.AdmissionSHA256, req.Item, req.Scopes), req.Attempt, req.TaskSpecSHA256, caller)
+		attemptOf(req.Namespace, req.RunID, req.TaskID, req.AdmissionSHA256, req.Item, req.Scopes), req.Attempt, req.TaskSpecSHA256, req.SpecMembers, caller)
 	if err != nil {
 		return Issued{}, err
 	}

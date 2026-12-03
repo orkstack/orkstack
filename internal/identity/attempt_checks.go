@@ -92,7 +92,7 @@ type heldAttempt struct {
 // task's spec digest is the admitted one; and each task the admission
 // says this one follows has its record (a build without that check
 // refuses an admission that names any).
-func checkAttempt(ctx context.Context, ck attemptChecks, adm artifacts.Admission, c attemptCoords, attempt int32, taskSpecSHA256 string, caller Caller) (heldAttempt, error) {
+func checkAttempt(ctx context.Context, ck attemptChecks, adm artifacts.Admission, c attemptCoords, attempt int32, taskSpecSHA256 string, specMembers map[string]string, caller Caller) (heldAttempt, error) {
 	// Step 4: the attempt.
 	facts, err := ck.Describe(ctx, c.RunID)
 	if errors.Is(err, ErrNoSuchExecution) {
@@ -118,7 +118,7 @@ func checkAttempt(ctx context.Context, ck attemptChecks, adm artifacts.Admission
 		return heldAttempt{}, start.unavailableMint()
 	}
 	// Step 6: the task binding.
-	if why, ok := CheckBinding(adm, c.TaskID, taskSpecSHA256); !ok {
+	if why, ok := CheckBinding(adm, c.TaskID, taskSpecSHA256, specMembers); !ok {
 		e := refuse(ReasonTaskNotAsAdmitted, true, "%s", why)
 		e.EngineBuild = adm.EngineBuild
 		return heldAttempt{}, e

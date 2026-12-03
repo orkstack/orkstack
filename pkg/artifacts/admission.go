@@ -23,6 +23,11 @@ const (
 	// MaxAttemptSlots is the most slots one task or one item may have: the
 	// upper bound of identity.attempts.max.
 	MaxAttemptSlots = 256
+	// SpecMemberCount and SpecMemberPrefixLen are a task's spec digest's
+	// members, and the hex digits of each an admission keeps
+	// (AdmittedTask.SpecMembers).
+	SpecMemberCount     = 11
+	SpecMemberPrefixLen = 8
 	// MaxAdmissionBytes bounds one admission record: it holds the 4,000
 	// tasks an Orkflow may declare by default. A larger table is
 	// IDENTITY_TABLE_TOO_LARGE.
@@ -186,9 +191,19 @@ type AdmittedIdentity struct {
 // slots and deadline are pinned for a task that holds one, and the item
 // maximum for every fan-out, since the engine records each item's result.
 type AdmittedTask struct {
-	Set             int    `json:"set,omitzero"`
-	Pool            string `json:"pool"`
-	SpecSHA256      string `json:"spec_sha256"`
+	Set        int    `json:"set,omitzero"`
+	Pool       string `json:"pool"`
+	SpecSHA256 string `json:"spec_sha256"`
+	// SpecMembers are the first SpecMemberPrefixLen hex digits of each of
+	// the SpecMemberCount member digests SpecSHA256 is made of, in their
+	// order (internal/task.IdentitySpecMembers), as one string. SpecSHA256
+	// alone decides whether a dispatched task is the one admitted; these
+	// prefixes only explain a refusal, naming the members that differ, and a
+	// prefix two members share by chance leaves that member unnamed, never a
+	// task bound. They are explanatory only: the refusal shows the Orker which
+	// members differ, and no confidentiality rests on them. Empty in a record
+	// written before they were.
+	SpecMembers     string `json:"spec_members,omitzero"`
 	IdentitySlots   int32  `json:"identity_slots,omitzero"`
 	AttemptDeadline int32  `json:"attempt_deadline_seconds,omitzero"`
 	MaxItems        int32  `json:"max_items,omitzero"`
@@ -569,6 +584,9 @@ func checkAdmittedTask(id string, t AdmittedTask, sets int, grants map[string]Gr
 	}
 	if !lowerHex64(t.SpecSHA256) {
 		return "its spec digest is not a SHA-256"
+	}
+	if m := t.SpecMembers; m != "" && (len(m) != SpecMemberCount*SpecMemberPrefixLen || !lowerHex(m)) {
+		return fmt.Sprintf("its spec members are not %d hex digits of each of %d members", SpecMemberPrefixLen, SpecMemberCount)
 	}
 	if t.Set < 0 || t.Set > sets || t.MaxItems < 0 {
 		return "it names no set, or a negative item maximum"

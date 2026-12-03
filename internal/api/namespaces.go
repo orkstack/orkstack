@@ -457,6 +457,7 @@ func (s *Service) GetNamespace(
 	}
 	ns = proto.Clone(ns).(*orkstackv1.Namespace)
 	fillPolicy(ns, policy, s.identityAttemptsMaxExtra)
+	s.fillPayloadKeyState(ns)
 	ns.Identity.NamespaceId = id
 	if proto.Size(ns.Identity) == 0 {
 		ns.Identity = nil

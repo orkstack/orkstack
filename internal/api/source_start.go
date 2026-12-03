@@ -287,6 +287,10 @@ func (s *Service) writeMessageObjects(ctx context.Context, runID string, sub sub
 func startBounded(ctx context.Context, runID string, sub submission) error {
 	ctx, cancel := context.WithTimeout(ctx, runStartTimeout)
 	defer cancel()
+	if sub.sealing != nil {
+		_, err := sub.sealing.start(ctx, sub.binding.Starter, runID, sub.startDefinition(), sub.input, sub.plan)
+		return err
+	}
 	return sub.binding.Starter.StartRun(ctx, runID, sub.startDefinition(), sub.input, sub.plan)
 }
 

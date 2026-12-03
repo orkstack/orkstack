@@ -36,6 +36,9 @@ const (
 	// AttemptServiceCommitResultProcedure is the fully-qualified name of the AttemptService's
 	// CommitResult RPC.
 	AttemptServiceCommitResultProcedure = "/orkstack.v1.AttemptService/CommitResult"
+	// AttemptServiceGetPayloadKeyProcedure is the fully-qualified name of the AttemptService's
+	// GetPayloadKey RPC.
+	AttemptServiceGetPayloadKeyProcedure = "/orkstack.v1.AttemptService/GetPayloadKey"
 )
 
 // AttemptServiceClient is a client for the orkstack.v1.AttemptService service.
@@ -48,6 +51,12 @@ type AttemptServiceClient interface {
 	// already recorded is answered as it is. Needs task.result.commit at the
 	// task's pool, asked once the run's admission names the pool.
 	CommitResult(context.Context, *connect.Request[v1.CommitResultRequest]) (*connect.Response[v1.CommitResultResponse], error)
+	// GetPayloadKey gives an Orker the key of an encrypted run whose task it
+	// holds, to open the task's input and seal its result
+	// (docs/PAYLOAD_ENCRYPTION.md). Released against the run's admission, only
+	// for an attempt the caller holds. Needs payload.key.use. The key appears
+	// in no log, audit record or error.
+	GetPayloadKey(context.Context, *connect.Request[v1.GetPayloadKeyRequest]) (*connect.Response[v1.GetPayloadKeyResponse], error)
 }
 
 // NewAttemptServiceClient constructs a client for the orkstack.v1.AttemptService service. By
@@ -67,17 +76,29 @@ func NewAttemptServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(attemptServiceMethods.ByName("CommitResult")),
 			connect.WithClientOptions(opts...),
 		),
+		getPayloadKey: connect.NewClient[v1.GetPayloadKeyRequest, v1.GetPayloadKeyResponse](
+			httpClient,
+			baseURL+AttemptServiceGetPayloadKeyProcedure,
+			connect.WithSchema(attemptServiceMethods.ByName("GetPayloadKey")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // attemptServiceClient implements AttemptServiceClient.
 type attemptServiceClient struct {
-	commitResult *connect.Client[v1.CommitResultRequest, v1.CommitResultResponse]
+	commitResult  *connect.Client[v1.CommitResultRequest, v1.CommitResultResponse]
+	getPayloadKey *connect.Client[v1.GetPayloadKeyRequest, v1.GetPayloadKeyResponse]
 }
 
 // CommitResult calls orkstack.v1.AttemptService.CommitResult.
 func (c *attemptServiceClient) CommitResult(ctx context.Context, req *connect.Request[v1.CommitResultRequest]) (*connect.Response[v1.CommitResultResponse], error) {
 	return c.commitResult.CallUnary(ctx, req)
+}
+
+// GetPayloadKey calls orkstack.v1.AttemptService.GetPayloadKey.
+func (c *attemptServiceClient) GetPayloadKey(ctx context.Context, req *connect.Request[v1.GetPayloadKeyRequest]) (*connect.Response[v1.GetPayloadKeyResponse], error) {
+	return c.getPayloadKey.CallUnary(ctx, req)
 }
 
 // AttemptServiceHandler is an implementation of the orkstack.v1.AttemptService service.
@@ -90,6 +111,12 @@ type AttemptServiceHandler interface {
 	// already recorded is answered as it is. Needs task.result.commit at the
 	// task's pool, asked once the run's admission names the pool.
 	CommitResult(context.Context, *connect.Request[v1.CommitResultRequest]) (*connect.Response[v1.CommitResultResponse], error)
+	// GetPayloadKey gives an Orker the key of an encrypted run whose task it
+	// holds, to open the task's input and seal its result
+	// (docs/PAYLOAD_ENCRYPTION.md). Released against the run's admission, only
+	// for an attempt the caller holds. Needs payload.key.use. The key appears
+	// in no log, audit record or error.
+	GetPayloadKey(context.Context, *connect.Request[v1.GetPayloadKeyRequest]) (*connect.Response[v1.GetPayloadKeyResponse], error)
 }
 
 // NewAttemptServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -105,10 +132,18 @@ func NewAttemptServiceHandler(svc AttemptServiceHandler, opts ...connect.Handler
 		connect.WithSchema(attemptServiceMethods.ByName("CommitResult")),
 		connect.WithHandlerOptions(opts...),
 	)
+	attemptServiceGetPayloadKeyHandler := connect.NewUnaryHandler(
+		AttemptServiceGetPayloadKeyProcedure,
+		svc.GetPayloadKey,
+		connect.WithSchema(attemptServiceMethods.ByName("GetPayloadKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/orkstack.v1.AttemptService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AttemptServiceCommitResultProcedure:
 			attemptServiceCommitResultHandler.ServeHTTP(w, r)
+		case AttemptServiceGetPayloadKeyProcedure:
+			attemptServiceGetPayloadKeyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -120,4 +155,8 @@ type UnimplementedAttemptServiceHandler struct{}
 
 func (UnimplementedAttemptServiceHandler) CommitResult(context.Context, *connect.Request[v1.CommitResultRequest]) (*connect.Response[v1.CommitResultResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.AttemptService.CommitResult is not implemented"))
+}
+
+func (UnimplementedAttemptServiceHandler) GetPayloadKey(context.Context, *connect.Request[v1.GetPayloadKeyRequest]) (*connect.Response[v1.GetPayloadKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.AttemptService.GetPayloadKey is not implemented"))
 }

@@ -86,7 +86,7 @@ func (p *runPayloads) holdStart(started *historypb.WorkflowExecutionStartedEvent
 	if err == nil {
 		err = p.sameTree(key.Field, field)
 		if err == nil {
-			err = startIsTheRuns(payloadcrypt.NewScope(key.Key, p.own), key.Field.Namespace, started.GetMemo(), started)
+			_, err = startIsTheRuns(payloadcrypt.NewScope(key.Key, p.own), key.Field.Namespace, started.GetMemo(), started)
 		}
 	}
 	if p.keyless = err; err != nil {

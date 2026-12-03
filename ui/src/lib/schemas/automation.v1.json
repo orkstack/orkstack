@@ -361,6 +361,21 @@
             },
             "identities_current_only": {
               "type": "boolean"
+            },
+            "payload_encryption": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "principal": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
             }
           },
           "type": "object"

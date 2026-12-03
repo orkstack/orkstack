@@ -16,6 +16,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -190,6 +191,55 @@ func (s *TemporalStarter) StartRunExecution(
 	input *orkstackv1.Payload,
 	plan RunPlan,
 ) (string, error) {
+	return s.startRun(ctx, runID, plan, nil, []any{runID, wf, input, plan}, wf)
+}
+
+// SealedStart is what a sealed run is started with beside its plan: the
+// scope of its tree's key for its own run id, and the memo field that
+// carries that key wrapped under an engines' key.
+type SealedStart struct {
+	Scope *payloadcrypt.Scope
+	Memo  payloadcrypt.KeyMemo
+}
+
+// ErrSealedStartMismatch is a sealed start whose plan, memo and key do not
+// name the same run and keys: nothing is started.
+var ErrSealedStartMismatch = errors.New("engine: a sealed start whose plan, memo and key disagree")
+
+// StartSealedRunExecution is StartRunExecution for a run of a sealed tree:
+// each of its four start arguments is sealed under its tree's key for its
+// own run id, and its memo carries the key's wrap. Its plan must name the
+// memo's data and engines' keys, and the scope must be the run's own.
+func (s *TemporalStarter) StartSealedRunExecution(
+	ctx context.Context,
+	runID string,
+	wf *orkstackv1.Orkflow,
+	input *orkstackv1.Payload,
+	plan RunPlan,
+	sealed SealedStart,
+) (string, error) {
+	pk := plan.PayloadKey
+	switch {
+	case !sealed.Scope.Sealed() || sealed.Scope.Context() != payloadcrypt.RunContext(runID):
+		return "", fmt.Errorf("start run %s: a key that is not this run's: %w", runID, ErrSealedStartMismatch)
+	case pk == nil:
+		return "", fmt.Errorf("start run %s: a plan that names no payload key: %w", runID, ErrSealedStartMismatch)
+	case pk.DataKeyID != sealed.Memo.DataKeyID || pk.EngineKeyID != sealed.Memo.EngineKeyID || sealed.Memo.Kind != payloadcrypt.KindRun:
+		return "", fmt.Errorf("start run %s: the plan's payload key is not its memo's: %w", runID, ErrSealedStartMismatch)
+	}
+	args := []any{runID, wf, input, plan}
+	for i := range args {
+		args[i] = payloadcrypt.Seal(sealed.Scope, args[i])
+	}
+	return s.startRun(ctx, runID, plan, &sealed.Memo, args, wf)
+}
+
+// startRun starts RunWorkflow with args, its memo carrying field when the
+// run is sealed.
+func (s *TemporalStarter) startRun(ctx context.Context, runID string, plan RunPlan, field *payloadcrypt.KeyMemo, args []any, wf *orkstackv1.Orkflow) (string, error) {
+	if field == nil && plan.PayloadKey != nil {
+		return "", fmt.Errorf("start run %s: a plan that names a payload key, started without it: %w", runID, ErrSealedStartMismatch)
+	}
 	options := client.StartWorkflowOptions{
 		ID:                                       runID,
 		TaskQueue:                                s.queue,
@@ -200,11 +250,13 @@ func (s *TemporalStarter) StartRunExecution(
 	// Stamped just before the start, so it is never later than the
 	// execution's own start time, which is the run's created_at.
 	options.Memo = RunStartMemoAt(wf, plan, time.Now())
+	if field != nil {
+		options.Memo[payloadcrypt.MemoField] = *field
+	}
 	if attrs := RunStartSearchAttributes(wf, plan, s.namespaceIndexed, s.originIndexed); len(attrs) > 0 {
 		options.TypedSearchAttributes = temporal.NewSearchAttributes(attrs...)
 	}
-	run, err := s.client.ExecuteWorkflow(ctx, options,
-		RunWorkflowType, runID, wf, input, plan)
+	run, err := s.client.ExecuteWorkflow(ctx, options, RunWorkflowType, args...)
 	if err != nil {
 		var alreadyStarted *serviceerror.WorkflowExecutionAlreadyStarted
 		if errors.As(err, &alreadyStarted) {
@@ -306,6 +358,11 @@ func RunStartSearchAttributes(
 	// a continuation keeps what its first start stamped.
 	if plan.Identity != nil && plan.Identity.Indexed {
 		attrs = append(attrs, task.SearchKeyOrkflowResultsRecorded.ValueSet("true"))
+	}
+	// A sealed run names the engines' key its memo's wrap was made with, so
+	// open sealed runs can be counted by key with an index read.
+	if plan.PayloadKey != nil && plan.PayloadKey.Indexed {
+		attrs = append(attrs, task.SearchKeyOrkflowPayloadEngineKey.ValueSet(plan.PayloadKey.EngineKeyID))
 	}
 	return attrs
 }

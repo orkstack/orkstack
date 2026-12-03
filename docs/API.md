@@ -92,6 +92,7 @@ Defined in `proto/orkstack/v1/attempt_service.proto`.
 | Method | Request | Response | Description |
 |---|---|---|---|
 | `CommitResult` | [`CommitResultRequest`](#commitresultrequest) | [`CommitResultResponse`](#commitresultresponse) | CommitResult records an attempt's result for a run whose results the engine records: the engine writes the manifest the Orker hands it, create-only, where no Orker may write, for an attempt the caller holds, at the pool the run was admitted with for the task, dispatched as it was admitted. With preflight set it only asks, and writes nothing. A result already recorded is answered as it is. Needs task.result.commit at the task's pool, asked once the run's admission names the pool. |
+| `GetPayloadKey` | [`GetPayloadKeyRequest`](#getpayloadkeyrequest) | [`GetPayloadKeyResponse`](#getpayloadkeyresponse) | GetPayloadKey gives an Orker the key of an encrypted run whose task it holds, to open the task's input and seal its result (docs/PAYLOAD_ENCRYPTION.md). Released against the run's admission, only for an attempt the caller holds. Needs payload.key.use. The key appears in no log, audit record or error. |
 
 ### AuditService
 
@@ -1691,6 +1692,7 @@ is alive by answering DescribeOrker (§6.5).
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is what the boot's metadata probe found, one entry per address it asked (docs/DEPLOY.md, "Keeping tasks away from the host's identity"). Empty when orker.metadata_probe is off, and from an Orker built before the probe existed. |
 | `store_scope` | [`StoreScope`](#storescope) | store_scope is this Orker's verdict on its own storage credential, from its scope check (docs/DEPLOY.md, "An Orker's own storage credential"). Unspecified for an Orker that never ran the check (an older build). |
 | `store_scope_detail` | `string` | store_scope_detail is the last round's result: the first prefix the credential reached, or the store's code for an unclear answer. It never holds a credential. |
+| `payload_encryption_supported` | `bool` | payload_encryption_supported is true when this Orker can run a task of an encrypted run: it asks the engine for the run's key and seals the result. Submit refuses an encrypted run on a pool where an uncordoned Orker answers false, naming the Orker and its build. |
 | `store_scope_confirmed_at` | `google.protobuf.Timestamp` | store_scope_confirmed_at is when a round of the scope check last ended scoped; unset when none has. |
 | `results_scope` | [`ResultsScope`](#resultsscope) | results_scope is what the check's results request found: whether this credential may write every namespace's results or only named ones. It decides nothing. |
 | `service_host` | [`ServiceHost`](#servicehost) | service_host is set from E90; unset until it lands (v0.4.0 proto batch). |
@@ -2649,6 +2651,21 @@ No fields.
 |---|---|---|
 | `orkflow` | [`Orkflow`](#orkflow) |  |
 | `orkflow_id` | `string` | orkflow_id is the Orkflow's immutable id: one deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). Empty when none was made yet. Opaque: nothing parses it. Output only. |
+
+### GetPayloadKeyRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the run's namespace; empty for the namespace the run's key is bound to, which an Orker that reads only a run id from a sealed payload sends. |
+| `run_id` | `string` |  |
+
+### GetPayloadKeyResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `key` | `bytes` | key is the run's key. |
+| `algorithm` | `string` | algorithm is the sealing the key serves: AES-256-GCM. |
+| `keep_seconds` | `int64` | keep_seconds is how long the Orker may keep the key in memory. |
 
 ### GetRetentionPolicyRequest
 
@@ -3877,6 +3894,7 @@ nothing else (docs/TASK_IDENTITY.md).
 | `attempts_extra` | optional `int32` | attempts_extra is how many attempts past a task's own retries may hold its identity, inside the deployment's identity.attempts.max_extra. Unset takes the deployment's identity.attempts.extra. |
 | `namespace_id` | `string` | namespace_id is the namespace's immutable id: a namespace deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). `default` is always `ns_default`. Empty when none was made yet: one is made on first need, never by a read. Opaque: nothing parses it, and no request takes it where it takes a name. Output only. |
 | `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only, and only where identity is answered: by GetNamespace and by an UpdateNamespace that changes the policy, never by ListNamespaces, CreateNamespace or an update of the document alone. |
+| `payload_encryption` | [`PayloadEncryption`](#payloadencryption) | payload_encryption selects the key this namespace's runs are encrypted under in the execution cluster (docs/PAYLOAD_ENCRYPTION.md). Unset: its runs are not encrypted. Setting it needs payload_encryption.enabled and a key the deployment's payload_encryption.allowed_keys lists. |
 
 ### NamespaceIdentityRevision
 
@@ -4228,6 +4246,23 @@ Payload is the structured JSON-compatible data passed between tasks.
 | Field | Type | Description |
 |---|---|---|
 | `data` | `google.protobuf.Struct` |  |
+
+### PayloadEncryption
+
+PayloadEncryption is a namespace's payload key: a key at a provider the
+engine reaches as the namespace's key user, and, output only, whether it
+admits new runs now.
+
+| Field | Type | Description |
+|---|---|---|
+| `provider` | `string` | provider is a declared provider of type `aws` or `vault`. |
+| `principal` | `string` | principal is the role there the engine acts as for this namespace's key. |
+| `key` | `string` | key is the key at the provider: a KMS key's id, alias or ARN, or a Transit mount and key name (`transit/ork-payments`). |
+| `current_key_id` | `string` | current_key_id is the id of the data key an engine derives new runs' keys from now; empty before the first. Output only. |
+| `current_key_since` | `google.protobuf.Timestamp` | current_key_since is when that data key was made. Output only. |
+| `state` | [`PayloadKeyState`](#payloadkeystate) | state is whether the key admits new runs now. Output only. |
+| `state_code` | `string` | state_code is the provider's code when the key does not admit new runs. Output only. |
+| `state_since` | `google.protobuf.Timestamp` | state_since is since when the state has held. Output only. |
 
 ### PendingOrkflow
 
@@ -5285,6 +5320,10 @@ Run is one execution of an Orkflow.
 | `traceparent` | `string` | traceparent is the W3C trace context the run was started in, whose span is its run span's parent; for a child run that is its parent's run span. Only a read of the run carries it: a response to a submit or a cancel, and a webhook body, do not. Empty when the submission was not traced. |
 | `last_failure` | [`Error`](#error) | last_failure is, for a run that ended without recording its own ending, the last failure it did record: the error of the task it failed at. Where the run was already failing, it is that original reason. Unset for every other run. |
 | `results_recorded` | `bool` | results_recorded is whether the engine records this run's results: the run, or a run of its tree, holds a task identity. It is what ListRuns' `results_recorded` filter matches. A run, and a row of a list, says it from the run's own start whether or not the cluster indexes the filter's mark; the filter itself needs that index. |
+| `payload_encrypted` | `bool` | payload_encrypted is whether the run's payloads are sealed under its namespace's key (docs/PAYLOAD_ENCRYPTION.md), from its own start. Output only. |
+| `payload_key_state` | [`PayloadKeyState`](#payloadkeystate) | payload_key_state is, for an encrypted run, whether this engine can have its key now: ADMITS when it can, NOT_ANSWERING or REFUSED when its provider or the key store could not give it. Unspecified for a run that is not encrypted. Output only. |
+| `payload_key_detail` | `string` | payload_key_detail is the provider's code for a key that could not be had; empty otherwise. It never holds a key. Output only. |
+| `payload_key_since` | `google.protobuf.Timestamp` | payload_key_since is when payload_key_state last changed, as this engine saw it. Output only. |
 
 ### RunArtifact
 
@@ -7316,6 +7355,17 @@ PauseTransition is what one event did to a run's pause.
 | `PAUSE_TRANSITION_ENDED_TIMED_OUT` | 5 | ENDED_TIMED_OUT: the terminal event of a run whose pause expired. |
 | `PAUSE_TRANSITION_ENDED_RUN_ENDED` | 6 | ENDED_RUN_ENDED: the terminal event of a run that ended while paused. |
 | `PAUSE_TRANSITION_CAUSES_CHANGED` | 7 | CAUSES_CHANGED: RUN_PAUSED; still paused, with its causes changed. |
+
+### PayloadKeyState
+
+PayloadKeyState is whether a namespace's payload key admits new runs.
+
+| Value | Number | Description |
+|---|---|---|
+| `PAYLOAD_KEY_STATE_UNSPECIFIED` | 0 |  |
+| `PAYLOAD_KEY_STATE_ADMITS` | 1 | ADMITS: the key admits new runs. |
+| `PAYLOAD_KEY_STATE_NOT_ANSWERING` | 2 | NOT_ANSWERING: its provider is not answering; new runs are refused until it does. |
+| `PAYLOAD_KEY_STATE_REFUSED` | 3 | REFUSED: its provider refused the key; new runs are refused. |
 
 ### PlanOutcome
 

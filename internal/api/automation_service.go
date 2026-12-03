@@ -280,7 +280,13 @@ func (s *Service) validNamespaceForPlan(ctx context.Context, spec, stored *orkst
 		}
 	}
 	if spec.GetIdentity() != nil {
-		if err := s.checkPlannedPolicy(spec); err != nil {
+		var current *artifacts.PayloadKey
+		if stored != nil {
+			if p, err := s.namespacePolicy(ctx, stored); err == nil {
+				current = p.PayloadKey
+			}
+		}
+		if err := s.checkPlannedPolicy(spec, current); err != nil {
 			if rerr := refuse("settings.identity", err); rerr != nil {
 				return rerr
 			}

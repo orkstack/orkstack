@@ -60,6 +60,7 @@ func policyOf(id *orkstackv1.NamespaceIdentity) artifacts.NamespacePolicy {
 		}
 	}
 	p.IdentitiesCurrentOnly = id.GetIdentitiesCurrentOnly()
+	p.PayloadKey = payloadKeyOf(id.GetPayloadEncryption())
 	if id.AttemptsExtra != nil {
 		v := id.GetAttemptsExtra()
 		p.AttemptsExtra = &v
@@ -71,7 +72,8 @@ func policyOf(id *orkstackv1.NamespaceIdentity) artifacts.NamespacePolicy {
 // them and whenever.
 func samePolicy(a, b artifacts.NamespacePolicy) bool {
 	if !slices.Equal(a.Audiences, b.Audiences) || a.IdentitiesCurrentOnly != b.IdentitiesCurrentOnly ||
-		(a.AttemptsExtra == nil) != (b.AttemptsExtra == nil) || (a.AttemptsExtra != nil && *a.AttemptsExtra != *b.AttemptsExtra) {
+		(a.AttemptsExtra == nil) != (b.AttemptsExtra == nil) || (a.AttemptsExtra != nil && *a.AttemptsExtra != *b.AttemptsExtra) ||
+		(a.PayloadKey == nil) != (b.PayloadKey == nil) || (a.PayloadKey != nil && *a.PayloadKey != *b.PayloadKey) {
 		return false
 	}
 	return maps.EqualFunc(a.Grants, b.Grants, func(x, y artifacts.Grant) bool {
@@ -103,6 +105,10 @@ func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy, attemptsE
 		}
 	}
 	id.IdentitiesCurrentOnly = p.IdentitiesCurrentOnly
+	id.PayloadEncryption = nil
+	if k := p.PayloadKey; k != nil {
+		id.PayloadEncryption = &orkstackv1.PayloadEncryption{Provider: k.Provider, Principal: k.Principal, Key: k.Key}
+	}
 	id.AttemptsExtra = p.AttemptsExtra
 	id.AttemptsExtraMax = int32(attemptsExtraMax)
 	id.Revision = p.Generation
@@ -173,6 +179,14 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 			"namespace %q: attempts_extra %d is above the deployment's identity.attempts.max_extra (%d)",
 			stored.GetName(), *asked.AttemptsExtra, s.identityAttemptsMaxExtra))
 	}
+	// A key left as it is is not held to allowed_keys again, so a key the
+	// deployment stopped listing does not block the rest of the policy; it
+	// makes no new data key (PayloadDataKeys.Allowed).
+	if asked.PayloadKey != nil && (current.PayloadKey == nil || *asked.PayloadKey != *current.PayloadKey) {
+		if err := s.checkPayloadKey(stored.GetName(), asked.PayloadKey); err != nil {
+			return nil, false, err
+		}
+	}
 	var ifGeneration int64
 	if etag := next.GetIdentity().GetEtag(); etag != "" {
 		if ifGeneration, err = strconv.ParseInt(etag, 10, 64); err != nil || ifGeneration < 1 {
@@ -212,10 +226,18 @@ func policyReadError(namespace string, err error) error {
 // checkPlannedPolicy refuses, before anything is written, a policy an
 // update would refuse: attempts_extra over identity.attempts.max_extra, or
 // a policy the store cannot hold.
-func (s *Service) checkPlannedPolicy(spec *orkstackv1.Namespace) error {
+//
+// current is the namespace's payload key now: one the plan leaves as it is
+// is not held to allowed_keys again, as an update does not.
+func (s *Service) checkPlannedPolicy(spec *orkstackv1.Namespace, current *artifacts.PayloadKey) error {
 	p := policyOf(spec.GetIdentity())
 	if p.AttemptsExtra != nil && int(*p.AttemptsExtra) > s.identityAttemptsMaxExtra {
 		return fmt.Errorf("attempts_extra %d is above the deployment's identity.attempts.max_extra (%d)", *p.AttemptsExtra, s.identityAttemptsMaxExtra)
+	}
+	if p.PayloadKey != nil && (current == nil || *p.PayloadKey != *current) {
+		if err := s.checkPayloadKey(spec.GetName(), p.PayloadKey); err != nil {
+			return err
+		}
 	}
 	return artifacts.CheckNamespacePolicy(p)
 }

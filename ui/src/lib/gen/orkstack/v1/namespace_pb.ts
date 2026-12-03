@@ -2,8 +2,8 @@
 // @generated from file orkstack/v1/namespace.proto (package orkstack.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { TelemetryPolicy } from "./telemetry_pb";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/namespace.proto.
  */
 export const file_orkstack_v1_namespace: GenFile = /*@__PURE__*/
-  fileDesc("ChtvcmtzdGFjay92MS9uYW1lc3BhY2UucHJvdG8SC29ya3N0YWNrLnYxIvQECglOYW1lc3BhY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIyCgZsYWJlbHMYAyADKAsyIi5vcmtzdGFjay52MS5OYW1lc3BhY2UuTGFiZWxzRW50cnkSFAoMZGVmYXVsdF9wb29sGAQgASgJEhUKDWFsbG93ZWRfcG9vbHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgIIAEoCRIwCg1ydW5fcmV0ZW50aW9uGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi8KCXRlbGVtZXRyeRgKIAEoCzIcLm9ya3N0YWNrLnYxLlRlbGVtZXRyeVBvbGljeRIoCgRob2xkGAsgASgLMhoub3Jrc3RhY2sudjEuTmFtZXNwYWNlSG9sZBITCgttYXhfcnVubmluZxgMIAEoBRIXCg9hbGxvd2VkX3NlY3JldHMYDSADKAkSGQoRcmVxdWlyZV9zaWduZWRfYnkYDiABKAkSIwoGYnVkZ2V0GA8gASgLMhMub3Jrc3RhY2sudjEuQnVkZ2V0EhkKEWZhaXJfc2hhcmVfd2VpZ2h0GBAgASgBEjAKCGlkZW50aXR5GBEgASgLMh4ub3Jrc3RhY2sudjEuTmFtZXNwYWNlSWRlbnRpdHkaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJKCg1OYW1lc3BhY2VIb2xkEg4KBnJlYXNvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAibgoGQnVkZ2V0EhMKC2NwdV9zZWNvbmRzGAEgASgDEhMKC2dpYl9zZWNvbmRzGAIgASgDEikKBnBlcmlvZBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIPCgdlbmZvcmNlGAQgASgIIpwBCgRQb29sEgwKBG5hbWUYASABKAkSGAoQbGl2ZV9vcmtlcl9jb3VudBgCIAEoBRISCgppc19kZWZhdWx0GAQgASgIEi0KCWxhc3Rfc2VlbhgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoSdW5hdmFpbGFibGVfcmVhc29uGAYgASgJSgQIAxAEUgdwbHVnaW5zIsgCChFOYW1lc3BhY2VJZGVudGl0eRIRCglhdWRpZW5jZXMYASADKAkSOgoGZ3JhbnRzGAIgAygLMioub3Jrc3RhY2sudjEuTmFtZXNwYWNlSWRlbnRpdHkuR3JhbnRzRW50cnkSHwoXaWRlbnRpdGllc19jdXJyZW50X29ubHkYAyABKAgSDAoEZXRhZxgEIAEoCRIQCghyZXZpc2lvbhgFIAEoAxIbCg5hdHRlbXB0c19leHRyYRgHIAEoBUgAiAEBEhQKDG5hbWVzcGFjZV9pZBgGIAEoCRIaChJhdHRlbXB0c19leHRyYV9tYXgYCCABKAUaQQoLR3JhbnRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIub3Jrc3RhY2sudjEuR3JhbnQ6AjgBQhEKD19hdHRlbXB0c19leHRyYSKbAQoFR3JhbnQSEAoIcHJvdmlkZXIYASABKAkSEQoJcHJpbmNpcGFsGAIgASgJEhAKCG9ya2Zsb3dzGAMgAygJEhQKDGN1cnJlbnRfb25seRgEIAEoCBIPCgdvcmlnaW5zGAUgAygJEjQKDWV2ZW50X3NvdXJjZXMYBiADKAsyHS5vcmtzdGFjay52MS5HcmFudEV2ZW50U291cmNlIjMKEEdyYW50RXZlbnRTb3VyY2USDgoGc291cmNlGAEgASgJEg8KB29ya2Zsb3cYAiABKAlCqgEKD2NvbS5vcmtzdGFjay52MUIOTmFtZXNwYWNlUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_orkstack_v1_telemetry]);
+  fileDesc("ChtvcmtzdGFjay92MS9uYW1lc3BhY2UucHJvdG8SC29ya3N0YWNrLnYxIvQECglOYW1lc3BhY2USDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIyCgZsYWJlbHMYAyADKAsyIi5vcmtzdGFjay52MS5OYW1lc3BhY2UuTGFiZWxzRW50cnkSFAoMZGVmYXVsdF9wb29sGAQgASgJEhUKDWFsbG93ZWRfcG9vbHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgIIAEoCRIwCg1ydW5fcmV0ZW50aW9uGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi8KCXRlbGVtZXRyeRgKIAEoCzIcLm9ya3N0YWNrLnYxLlRlbGVtZXRyeVBvbGljeRIoCgRob2xkGAsgASgLMhoub3Jrc3RhY2sudjEuTmFtZXNwYWNlSG9sZBITCgttYXhfcnVubmluZxgMIAEoBRIXCg9hbGxvd2VkX3NlY3JldHMYDSADKAkSGQoRcmVxdWlyZV9zaWduZWRfYnkYDiABKAkSIwoGYnVkZ2V0GA8gASgLMhMub3Jrc3RhY2sudjEuQnVkZ2V0EhkKEWZhaXJfc2hhcmVfd2VpZ2h0GBAgASgBEjAKCGlkZW50aXR5GBEgASgLMh4ub3Jrc3RhY2sudjEuTmFtZXNwYWNlSWRlbnRpdHkaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJKCg1OYW1lc3BhY2VIb2xkEg4KBnJlYXNvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAibgoGQnVkZ2V0EhMKC2NwdV9zZWNvbmRzGAEgASgDEhMKC2dpYl9zZWNvbmRzGAIgASgDEikKBnBlcmlvZBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIPCgdlbmZvcmNlGAQgASgIIpwBCgRQb29sEgwKBG5hbWUYASABKAkSGAoQbGl2ZV9vcmtlcl9jb3VudBgCIAEoBRISCgppc19kZWZhdWx0GAQgASgIEi0KCWxhc3Rfc2VlbhgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoSdW5hdmFpbGFibGVfcmVhc29uGAYgASgJSgQIAxAEUgdwbHVnaW5zIoQDChFOYW1lc3BhY2VJZGVudGl0eRIRCglhdWRpZW5jZXMYASADKAkSOgoGZ3JhbnRzGAIgAygLMioub3Jrc3RhY2sudjEuTmFtZXNwYWNlSWRlbnRpdHkuR3JhbnRzRW50cnkSHwoXaWRlbnRpdGllc19jdXJyZW50X29ubHkYAyABKAgSDAoEZXRhZxgEIAEoCRIQCghyZXZpc2lvbhgFIAEoAxIbCg5hdHRlbXB0c19leHRyYRgHIAEoBUgAiAEBEhQKDG5hbWVzcGFjZV9pZBgGIAEoCRIaChJhdHRlbXB0c19leHRyYV9tYXgYCCABKAUSOgoScGF5bG9hZF9lbmNyeXB0aW9uGAkgASgLMh4ub3Jrc3RhY2sudjEuUGF5bG9hZEVuY3J5cHRpb24aQQoLR3JhbnRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIub3Jrc3RhY2sudjEuR3JhbnQ6AjgBQhEKD19hdHRlbXB0c19leHRyYSKGAgoRUGF5bG9hZEVuY3J5cHRpb24SEAoIcHJvdmlkZXIYASABKAkSEQoJcHJpbmNpcGFsGAIgASgJEgsKA2tleRgDIAEoCRIWCg5jdXJyZW50X2tleV9pZBgEIAEoCRI1ChFjdXJyZW50X2tleV9zaW5jZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoFc3RhdGUYBiABKA4yHC5vcmtzdGFjay52MS5QYXlsb2FkS2V5U3RhdGUSEgoKc3RhdGVfY29kZRgHIAEoCRIvCgtzdGF0ZV9zaW5jZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimwEKBUdyYW50EhAKCHByb3ZpZGVyGAEgASgJEhEKCXByaW5jaXBhbBgCIAEoCRIQCghvcmtmbG93cxgDIAMoCRIUCgxjdXJyZW50X29ubHkYBCABKAgSDwoHb3JpZ2lucxgFIAMoCRI0Cg1ldmVudF9zb3VyY2VzGAYgAygLMh0ub3Jrc3RhY2sudjEuR3JhbnRFdmVudFNvdXJjZSIzChBHcmFudEV2ZW50U291cmNlEg4KBnNvdXJjZRgBIAEoCRIPCgdvcmtmbG93GAIgASgJKpYBCg9QYXlsb2FkS2V5U3RhdGUSIQodUEFZTE9BRF9LRVlfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhQQVlMT0FEX0tFWV9TVEFURV9BRE1JVFMQARIjCh9QQVlMT0FEX0tFWV9TVEFURV9OT1RfQU5TV0VSSU5HEAISHQoZUEFZTE9BRF9LRVlfU1RBVEVfUkVGVVNFRBADQqoBCg9jb20ub3Jrc3RhY2sudjFCDk5hbWVzcGFjZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_orkstack_v1_telemetry]);
 
 /**
  * Namespace is a tenant of one OrkStack deployment: a scope that owns orkflow
@@ -548,6 +548,16 @@ export type NamespaceIdentity = Message<"orkstack.v1.NamespaceIdentity"> & {
    * @generated from field: int32 attempts_extra_max = 8;
    */
   attemptsExtraMax: number;
+
+  /**
+   * payload_encryption selects the key this namespace's runs are encrypted
+   * under in the execution cluster (docs/PAYLOAD_ENCRYPTION.md). Unset: its
+   * runs are not encrypted. Setting it needs payload_encryption.enabled and
+   * a key the deployment's payload_encryption.allowed_keys lists.
+   *
+   * @generated from field: orkstack.v1.PayloadEncryption payload_encryption = 9;
+   */
+  payloadEncryption?: PayloadEncryption | undefined;
 };
 
 /**
@@ -556,6 +566,81 @@ export type NamespaceIdentity = Message<"orkstack.v1.NamespaceIdentity"> & {
  */
 export const NamespaceIdentitySchema: GenMessage<NamespaceIdentity> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_namespace, 4);
+
+/**
+ * PayloadEncryption is a namespace's payload key: a key at a provider the
+ * engine reaches as the namespace's key user, and, output only, whether it
+ * admits new runs now.
+ *
+ * @generated from message orkstack.v1.PayloadEncryption
+ */
+export type PayloadEncryption = Message<"orkstack.v1.PayloadEncryption"> & {
+  /**
+   * provider is a declared provider of type `aws` or `vault`.
+   *
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * principal is the role there the engine acts as for this namespace's key.
+   *
+   * @generated from field: string principal = 2;
+   */
+  principal: string;
+
+  /**
+   * key is the key at the provider: a KMS key's id, alias or ARN, or a
+   * Transit mount and key name (`transit/ork-payments`).
+   *
+   * @generated from field: string key = 3;
+   */
+  key: string;
+
+  /**
+   * current_key_id is the id of the data key an engine derives new runs'
+   * keys from now; empty before the first. Output only.
+   *
+   * @generated from field: string current_key_id = 4;
+   */
+  currentKeyId: string;
+
+  /**
+   * current_key_since is when that data key was made. Output only.
+   *
+   * @generated from field: google.protobuf.Timestamp current_key_since = 5;
+   */
+  currentKeySince?: Timestamp | undefined;
+
+  /**
+   * state is whether the key admits new runs now. Output only.
+   *
+   * @generated from field: orkstack.v1.PayloadKeyState state = 6;
+   */
+  state: PayloadKeyState;
+
+  /**
+   * state_code is the provider's code when the key does not admit new runs.
+   * Output only.
+   *
+   * @generated from field: string state_code = 7;
+   */
+  stateCode: string;
+
+  /**
+   * state_since is since when the state has held. Output only.
+   *
+   * @generated from field: google.protobuf.Timestamp state_since = 8;
+   */
+  stateSince?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.PayloadEncryption.
+ * Use `create(PayloadEncryptionSchema)` to create a new message.
+ */
+export const PayloadEncryptionSchema: GenMessage<PayloadEncryption> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_namespace, 5);
 
 /**
  * Grant is a principal a namespace's tasks may act as, through a provider,
@@ -619,7 +704,7 @@ export type Grant = Message<"orkstack.v1.Grant"> & {
  * Use `create(GrantSchema)` to create a new message.
  */
 export const GrantSchema: GenMessage<Grant> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace, 5);
+  messageDesc(file_orkstack_v1_namespace, 6);
 
 /**
  * GrantEventSource is one event source a grant admits.
@@ -647,5 +732,45 @@ export type GrantEventSource = Message<"orkstack.v1.GrantEventSource"> & {
  * Use `create(GrantEventSourceSchema)` to create a new message.
  */
 export const GrantEventSourceSchema: GenMessage<GrantEventSource> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_namespace, 6);
+  messageDesc(file_orkstack_v1_namespace, 7);
+
+/**
+ * PayloadKeyState is whether a namespace's payload key admits new runs.
+ *
+ * @generated from enum orkstack.v1.PayloadKeyState
+ */
+export enum PayloadKeyState {
+  /**
+   * @generated from enum value: PAYLOAD_KEY_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * ADMITS: the key admits new runs.
+   *
+   * @generated from enum value: PAYLOAD_KEY_STATE_ADMITS = 1;
+   */
+  ADMITS = 1,
+
+  /**
+   * NOT_ANSWERING: its provider is not answering; new runs are refused until
+   * it does.
+   *
+   * @generated from enum value: PAYLOAD_KEY_STATE_NOT_ANSWERING = 2;
+   */
+  NOT_ANSWERING = 2,
+
+  /**
+   * REFUSED: its provider refused the key; new runs are refused.
+   *
+   * @generated from enum value: PAYLOAD_KEY_STATE_REFUSED = 3;
+   */
+  REFUSED = 3,
+}
+
+/**
+ * Describes the enum orkstack.v1.PayloadKeyState.
+ */
+export const PayloadKeyStateSchema: GenEnum<PayloadKeyState> = /*@__PURE__*/
+  enumDesc(file_orkstack_v1_namespace, 0);
 

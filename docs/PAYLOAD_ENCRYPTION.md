@@ -21,6 +21,39 @@ in the engine and hold for every run today.
   `identity.issuer` (the engine logs in to a namespace's key provider as an
   identity it issues).
 
+A namespace selects its key in its identity policy
+(`Namespace.identity.payload_encryption`: a `provider` of type `aws` or
+`vault`, the `principal` the engine acts as there, and the `key`). Only a key
+the deployment's `payload_encryption.allowed_keys` lists can be selected: each
+entry is a provider, a principal pattern and a key pattern, separated by
+spaces, with `*` as the one wildcard, which never crosses `/`. Empty allows
+none. Clearing the key is always allowed. Once a key is selected, every new
+run of the namespace is started encrypted ("When a run is accepted"), and a
+schedule's fire of the namespace is refused until a fire can start its run
+encrypted; runs already accepted keep running as they started.
+
+An engine reaches a namespace's key as the namespace's key user: it signs
+itself a ten-minute token with its issuer, subject
+`ork:namespace:<ns>:payload-keys` (in SPIFFE form `…/ns/<ns>/payload-keys`),
+the provider's audience and the namespace's id, and logs in with it as a
+task does. Let the key's policy and the role's trust name that one subject,
+exactly: a pattern such as `ork:namespace:<ns>:*` would also admit the
+namespace's tasks, and `ork:namespace:*:payload-keys` every namespace's key
+user. Vault's Transit binds a data key to nothing but its key: give each
+namespace a Transit key and a role of its own, the role reaching only that
+key. An entry of `payload_encryption.allowed_keys` that is removed refuses
+new runs of a namespace that selects it at once (its key shows as refused,
+`KeyNotAllowed`), though the namespace's policy keeps naming it until it is
+changed.
+At KMS each data key is bound to the namespace by the encryption context
+`ork:namespace=<ns>`. An engine makes one data key per namespace and keeps it
+for `payload_encryption.rotate_every`; it stores the wrapped form under
+`metadata/identity/payload-keys/` before using it ([STORAGE.md](./STORAGE.md)).
+A provider that fails is asked again no sooner than a delay that doubles from
+5 s to 60 s, or 5 min after three refusals in 30 s. The namespace's
+`payload_encryption` then shows whether its key admits new runs, the
+provider's code, and since when.
+
 With it on, an engine's own activity whose error carries no run's key has
 that error withheld from the cluster's history: its type and reason code stay,
 and its text is in the engine's log (`an activity failed; its error is
@@ -45,6 +78,67 @@ provider after the run is accepted.
 It is not a boundary against whoever administers the deployment: the
 engines' payload key is the deployment's own secret, like its signing key
 and its bucket, and an engine decrypts what it reads.
+
+### When a run is accepted
+
+A submit, a run started again, a trigger and an event source's message all
+decide a run's sealing in the same place, before anything is minted:
+
+- Every engine process that could take the run's workflow tasks or its event
+  publishes must have payload encryption on and hold an engines' key this
+  engine holds. The run's key is wrapped under the first of this engine's
+  keys that all of them hold. Otherwise the submit is refused
+  `ENGINES_NO_PAYLOAD_ENCRYPTION`, which names no process: the engine's log
+  does. An engine advertises `payload-encryption` and one
+  `payload-key-<id>` per key file on the engines' presence.
+- Every uncordoned Orker of every pool the run, or a run it composes, runs a
+  container on must say it can run a task of an encrypted run
+  (`payload_encryption_supported`): it gets the run's key from an engine.
+  Otherwise the submit is refused `POOL_NO_PAYLOAD_ENCRYPTION`, naming the
+  Orker and its build.
+- The engine then has the namespace's data key, which is where the provider
+  is asked. A provider that cannot be asked refuses the submit
+  `PAYLOAD_KEY_UNAVAILABLE` (`unavailable`); one that says no refuses it
+  `PAYLOAD_KEY_REFUSED`.
+- The run is started with its four start arguments sealed for its own id,
+  its memo carrying its key wrapped, and, where the cluster indexes it,
+  `OrkflowPayloadEngineKey` naming the engines' key. A sealed run is never
+  started in plaintext: a schedule's fire of an encrypting namespace is
+  refused until a fire can hand its run's start on sealed.
+
+A stored data key is opened only as its namespace's own: the record must
+name the namespace's current id and the provider, principal and key it
+selects now, and that key must still be allowed.
+
+## How an Orker gets a run's key
+
+An Orker asks the engine for the key of a run whose task it holds
+(`AttemptService.GetPayloadKey`, with the namespace and the run's id). The
+engine answers only:
+
+1. in `auth.mode: enforce`, to a credential that names one Orker;
+2. while the cluster shows that Orker holding a started attempt of the open
+   run, otherwise `ATTEMPT_NOT_HELD`;
+3. for a run whose memo carries a key the engine can open and whose own
+   start is sealed for it, otherwise `PAYLOAD_KEY_NOT_ADMITTED`;
+4. for a run whose start names an admission on record and is the run that
+   admission was written for, otherwise `PAYLOAD_KEY_NOT_ADMITTED`; a
+   missing start record is never written from a request for a key;
+5. to a caller with `payload.key.use` at the pool the admission gives the
+   task it holds, never at the channel the attempt is seen on, otherwise a
+   permission denial.
+
+A fact that could not be read is `PAYLOAD_KEY_UNAVAILABLE`: ask again. No
+key provider is asked. A permission denial at step 5 writes one
+`payload.key.refused` audit record, under the run's namespace; a refusal
+before the caller's permission is known tells it the reason only and is
+logged, as the mint's are. Every request spends from the caller's own
+bounds, granted or refused. The key appears in no log, audit record or
+error. An Orker asks again inside two minutes only while the answer may
+change (the engine could not answer, `ATTEMPT_NOT_HELD`,
+`PAYLOAD_KEY_UNAVAILABLE`); every other refusal fails the attempt
+`PAYLOAD_KEY_NOT_ADMITTED` at once, not retried. The answer says how long the Orker may keep the key after its last
+attempt in the run's tree ends (an hour).
 
 ## What is encrypted, and what stays plaintext
 
@@ -101,9 +195,9 @@ An evidence bundle of such a run names each gap, as for any gap
 
 ## What is still to come
 
-Before a namespace can encrypt its runs: the key providers a namespace selects from; an
-Orker's way to get a run's key; signals sealed by the API; the cluster
-codec endpoint; the namespace page's key panel; a webhook subscription's
+Before payload encryption is ready to turn on: a schedule's fire that
+starts its run encrypted; signals sealed by the API; whether a live run's key
+can be had, shown on the run; the cluster codec endpoint; the namespace page's key panel; a webhook subscription's
 acknowledgement that it receives encrypted runs' data in plaintext; and the
 task ceiling measured with encryption on, which a deployment that encrypts
 runs above the reduced-ceiling size will be told it runs unmeasured until.

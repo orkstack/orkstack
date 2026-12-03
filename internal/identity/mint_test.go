@@ -10,12 +10,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -565,5 +567,44 @@ func TestMint_ARefusedAudienceSpendsNoSlot(t *testing.T) {
 	w.minter.ReservedAudiences = nil
 	if _, err := w.mint(w.request()); err != nil {
 		t.Fatalf("the same attempt, its slot unspent: %v", err)
+	}
+}
+
+// TestMint_NamesTheMembersThatDiffer: a task dispatched otherwise than it
+// was admitted is refused TASK_NOT_AS_ADMITTED, and what the Orker is told
+// names the members that differ and the admitting engine's build, from the
+// member digests its request carries and those the admission kept.
+func TestMint_NamesTheMembersThatDiffer(t *testing.T) {
+	w := newMintWorld(t)
+	members := map[string]string{}
+	for _, name := range task.IdentitySpecMembers {
+		members[name] = strings.Repeat("1", 64)
+	}
+	adm := w.adm
+	row := adm.Tasks["build"]
+	row.SpecMembers = SpecMemberPrefixes(members)
+	adm.Tasks = map[string]artifacts.AdmittedTask{"build": row}
+	req := w.request()
+	req.AdmissionSHA256 = w.write(adm)
+	w.starts.chains["ork-1"] = found(artifacts.Chain{FirstExecutionID: "e1", AdmissionSHA256: req.AdmissionSHA256})
+	members["image"], members["secrets"] = strings.Repeat("2", 64), strings.Repeat("2", 64)
+	req.TaskSpecSHA256, req.SpecMembers = otherSHA, members
+	_, err := w.mint(req)
+	var m *MintError
+	if !errors.As(err, &m) || m.Reason != ReasonTaskNotAsAdmitted {
+		t.Fatalf("err = %v; want %s", err, ReasonTaskNotAsAdmitted)
+	}
+	public := m.Public()
+	for _, want := range []string{ReasonTaskNotAsAdmitted, "image, secrets differ", `"` + adm.EngineBuild + `"`} {
+		if !strings.Contains(public, want) {
+			t.Errorf("the Orker is told %q; want %q in it", public, want)
+		}
+	}
+	if strings.Contains(public, "env") {
+		t.Errorf("the Orker is told %q, naming a member that is the same", public)
+	}
+	// It names members and builds, never a digest of the admitted task.
+	if regexp.MustCompile(`[0-9a-f]{12,}`).MatchString(public) {
+		t.Errorf("the Orker is told %q, which holds a digest", public)
 	}
 }

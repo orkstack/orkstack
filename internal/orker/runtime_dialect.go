@@ -426,21 +426,46 @@ func (x dialect) cgroupLeaf(id, parent, seg string) bool {
 	return seg == "docker-"+id+".scope" || (parent == "docker" && seg == id)
 }
 
-// stateVolumeMount spells a provider session's state volume as a --mount:
-// by name, never copying the image's files at the destination into it (the
-// docker CLI's volume-nocopy, the podman CLI's nocopy), and read-only where
-// asked.
-func (x dialect) stateVolumeMount(v StateVolumeMount) string {
-	mount := "type=volume,source=" + v.Name + ",destination=" + v.Destination
-	if x.cli == CLIPodman {
-		mount += ",nocopy"
-	} else {
-		mount += ",volume-nocopy"
+// stateVolumeFlags spells a provider session's state volume for the
+// container's create: by name, never copying the image's files at the
+// destination into it, with nothing on it executable, and read-only where
+// asked. Docker takes a --mount with volume-nocopy, and keeps the volume's
+// own noexec, nosuid and nodev. A Podman engine is given -v, through either
+// CLI: its --mount knows no nocopy ("nocopy: invalid mount option", podman
+// 5.7), and it mounts a named volume into the container with flags of its
+// own, dropping the volume's noexec (podman.yml, run 47008073427), so they
+// are stated on the container's mount. The docker CLI parses -v's options
+// only to tell a bind from a volume, ignores those it does not know, and
+// hands the string as written to the engine, which reads it as podman's
+// own -v. A destination holds no ':' or ',' (dockerContainerFlags).
+func (x dialect) stateVolumeFlags(v StateVolumeMount) []string {
+	if x.engine == CLIPodman {
+		opts := "nocopy,noexec,nosuid,nodev"
+		if v.ReadOnly {
+			opts += ",ro"
+		}
+		return []string{"--volume", v.Name + ":" + v.Destination + ":" + opts}
 	}
+	mount := "type=volume,source=" + v.Name + ",destination=" + v.Destination + ",volume-nocopy"
 	if v.ReadOnly {
 		mount += ",readonly"
 	}
-	return mount
+	return []string{"--mount", mount}
+}
+
+// stateVolumeOwner is the owner a state volume's tmpfs is given, as the
+// engine reads it. A rootless podman CLI mounts the volume in its own user
+// namespace, where the Orker's uid is 0, and runs the container
+// --userns=keep-id (runAsOrkerFlags), which shows that 0 to the container as
+// the Orker's uid; given the Orker's uid itself, the mount would be owned by
+// another (podman.yml run 47028232167: uid 1001 shown as 1000). Every other
+// shape, the docker CLI behind a rootless socket included, maps the
+// container's uid as the volume's, so it stays the Orker's.
+func (x dialect) stateVolumeOwner(spec StateVolumeSpec) StateVolumeSpec {
+	if x.cli == CLIPodman && x.rootless {
+		spec.UID, spec.GID = 0, 0
+	}
+	return spec
 }
 
 // answerTmpfsOptions spells a service's answer filesystem for this CLI. The

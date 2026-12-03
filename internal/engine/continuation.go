@@ -1002,7 +1002,7 @@ var runStateFieldClass = map[string]fieldClass{
 // included. A child run, or a run a fire started, has a parent and no chain
 // record.
 func (s *runState) chainAdmission() string {
-	if s.plan.Identity == nil {
+	if s.plan.AdmissionSHA256() == "" {
 		return ""
 	}
 	kind := ""
@@ -1013,5 +1013,5 @@ func (s *runState) chainAdmission() string {
 	case orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_PARENT_RUN.String(), orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE.String():
 		return ""
 	}
-	return s.plan.Identity.AdmissionSHA256
+	return s.plan.AdmissionSHA256()
 }

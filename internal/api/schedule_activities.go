@@ -118,6 +118,11 @@ func (a *ScheduleActivities) prepareScheduledRun(
 		reason, err := a.fireError(err)
 		return nil, reason, err
 	}
+	// A fire hands its run's start on sealed (sealed_start), which this
+	// build does not yet: a sealed tree is never started in plaintext.
+	if sub.sealing != nil {
+		return nil, connect.CodeFailedPrecondition.String(), refusedFire("the namespace encrypts its runs' payloads, and this engine cannot yet hand a fire its run's start sealed")
+	}
 
 	// The pending run is NOT saved: a scheduled run's pending window is
 	// served from the child's own start event, and a process-memory row

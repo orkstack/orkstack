@@ -2024,14 +2024,35 @@ includes:
   missing bucket, a timeout), each runs every other task, is given no
   identity and is never paused by the check; an unclear answer never
   turns "reaches" into "scoped";
+- a schedule created on the cluster by anything but the API, and a
+  schedule or trigger whose binder may no longer submit its Orkflow, or
+  whose Orkflow now asks for identities its binder never saw, start no
+  run that holds an identity; a run already admitted is untouched; a fire
+  racing an update of its schedule is never refused for it;
 - an engine lost between a run's start and the record of it: another
   engine writes the record from the start's own input, and the run holds
   its identity; a workflow started under an admitted ID by anything else,
   before the engine's start, obtains none;
+- a submission whose claim's answer or start's answer is lost ends with
+  one run or with none, and never with an idempotency key that names a
+  run no replica can find; a later submission under the key starts the
+  same run ID, and two starts of it, however far apart, yield one run;
+  a retry under the key of a run that finished and was retired is
+  answered with that run and starts nothing, whatever its namespace's
+  retention; a retry that cannot read the cluster or the archive is told
+  so and starts nothing; a key claimed by an earlier release is answered
+  as that release answered it;
+- a run submitted under a key whose first task is delayed, that carries
+  on into a new history, or that is reset on the cluster, completes: no
+  clock ends it;
 - under `enforce`, one principal's idempotency key is never answered
   with, taken by, or acted on for another's submission;
 - a credential dropped before a task could read it, equal to the one the
   task is reading, unmasks nothing;
+- one anomalous answer to an Orker's storage check, and a check that
+  stays unclear for hours, end no attempt in flight;
+- a composed child that holds an identity, under a parent that holds
+  none, obtains it;
 - a run id an engine admitted, started by something else before its real
   start or after its run ended, obtains no identity, with every record
   still in the store;

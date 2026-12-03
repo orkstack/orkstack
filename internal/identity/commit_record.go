@@ -32,9 +32,11 @@ type CommitRequest struct {
 	Namespace, RunID, TaskID string
 	Item                     artifacts.Item
 	// Scopes are the resume scopes the attempt says it was dispatched under.
-	Scopes          Scopes
-	Attempt         int32
-	TaskSpecSHA256  string
+	Scopes         Scopes
+	Attempt        int32
+	TaskSpecSHA256 string
+	// SpecMembers are the task's member digests as the Orker computed them.
+	SpecMembers     map[string]string
 	AdmissionSHA256 string
 	// CommitKey is the commit key the attempt's input named, under
 	// metadata/commits/.
@@ -93,7 +95,7 @@ type Recorded struct {
 func (r *Recorder) Record(ctx context.Context, a Admitted, req CommitRequest, caller Caller) (Recorded, error) {
 	c := attemptOf(req.Namespace, req.RunID, req.TaskID, req.AdmissionSHA256, req.Item, req.Scopes)
 	held, err := checkAttempt(ctx, attemptChecks{Describe: r.Describe, Starts: r.Starts, Follows: r.Follows}, a.Admission, c,
-		req.Attempt, req.TaskSpecSHA256, caller)
+		req.Attempt, req.TaskSpecSHA256, req.SpecMembers, caller)
 	if err != nil {
 		return Recorded{}, err
 	}

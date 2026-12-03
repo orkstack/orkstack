@@ -924,6 +924,7 @@ var unauditedWrites = map[string]string{
 	// (identity.token.refused): one a token, never one a refresh's call.
 	orkstackv1connect.IdentityServiceMintAttemptTokensProcedure: "a mint records what it issued, and audits a refusal itself",
 	orkstackv1connect.AttemptServiceCommitResultProcedure:       "a commit is itself a record, and audits a refusal itself",
+	orkstackv1connect.AttemptServiceGetPayloadKeyProcedure:      "a key release audits a refusal itself (payload.key.refused), and records no key",
 
 	orkstackv1connect.EventSourceHostServiceConfirmInstanceProcedure:         "an attempt's confirm record is its own",
 	orkstackv1connect.EventSourceHostServiceReportInstanceProcedure:          "an instance's state, not an action of anyone's",

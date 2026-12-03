@@ -109,7 +109,7 @@ func forgedMarkerEngine(t *testing.T, s *resumeStack, orkerID, pool string) (fun
 	// (engine.NewIdentityChecks, which cmd/ork's mint and CommitResult use);
 	// only the definition's pinned image is not read, since the test stores
 	// no definition, and pins nothing.
-	checks := engine.NewIdentityChecks(s.records, s.control, identity.DefaultAdmissionCacheBytes)
+	checks := engine.NewIdentityChecks(s.records, s.control, identity.DefaultAdmissionCacheBytes, nil)
 	recorder := checks.Recorder(s.records, func(context.Context, artifacts.Admission, string) (string, error) { return "", nil },
 		"forged-marker", time.Now)
 	starts := checks.Starts

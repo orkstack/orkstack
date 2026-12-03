@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -120,8 +121,14 @@ func TestPromote_RefusedWhileScheduleFollowsCurrent(t *testing.T) {
 // reference it passes, so a start never outgrows the bound the submit held:
 // the smallest child that no longer fits is refused naming the reserve.
 func TestSubmit_ChildStartHeadroomReserved(t *testing.T) {
+	// Every fixture stamps its definitions at one instant: a stored
+	// definition's createdAt rides each child's plan, and protojson writes
+	// a timestamp's fraction in 0, 3, 6 or 9 digits by its trailing zeros,
+	// so a clock that fell on a whole microsecond made one plan 3 bytes
+	// shorter than the next and moved the boundary under the search.
+	stamped := time.Date(2026, 12, 3, 4, 33, 31, 357084470, time.UTC)
 	submit := func(padBytes int) error {
-		f := newComposeFixture(t)
+		f := newComposeFixture(t, func(cfg *api.Config) { cfg.Now = func() time.Time { return stamped } })
 		f.mustApply(t, strings.Replace(artifactChildYAML, "        - fit\n",
 			"        - fit\n        - "+strings.Repeat("x", padBytes)+"\n", 1))
 		f.mustApply(t, artifactParentYAML("    artifacts:\n      dataset: build/dataset.tar\n", ""))
@@ -136,10 +143,15 @@ func TestSubmit_ChildStartHeadroomReserved(t *testing.T) {
 	}
 	for refused-fits > 1 {
 		mid := (fits + refused) / 2
-		if submit(mid) == nil {
+		switch err := submit(mid); {
+		case err == nil:
 			fits = mid
-		} else {
+		case strings.Contains(err.Error(), "PLAN_TOO_LARGE"), strings.Contains(err.Error(), "over the"):
 			refused = mid
+		default:
+			// Only the plan's bound may narrow the search: any other
+			// refusal would leave the boundary wrong and say nothing.
+			t.Fatalf("a pad of %d was refused for another reason than its size: %v", mid, err)
 		}
 	}
 	err := submit(refused)

@@ -19,6 +19,13 @@ service AttemptService {
   // already recorded is answered as it is. Needs task.result.commit at the
   // task's pool, asked once the run's admission names the pool.
   rpc CommitResult(CommitResultRequest) returns (CommitResultResponse);
+
+  // GetPayloadKey gives an Orker the key of an encrypted run whose task it
+  // holds, to open the task's input and seal its result
+  // (docs/PAYLOAD_ENCRYPTION.md). Released against the run's admission, only
+  // for an attempt the caller holds. Needs payload.key.use. The key appears
+  // in no log, audit record or error.
+  rpc GetPayloadKey(GetPayloadKeyRequest) returns (GetPayloadKeyResponse);
 }
 
 message CommitResultRequest {
@@ -62,4 +69,21 @@ message CommitResultResponse {
   // input_artifacts is set on a preflight's answer, as
   // MintAttemptTokensResponse.input_artifacts is.
   repeated ArtifactRef input_artifacts = 4;
+}
+
+message GetPayloadKeyRequest {
+  // namespace is the run's namespace; empty for the namespace the run's key
+  // is bound to, which an Orker that reads only a run id from a sealed
+  // payload sends.
+  string namespace = 1;
+  string run_id = 2;
+}
+
+message GetPayloadKeyResponse {
+  // key is the run's key.
+  bytes key = 1;
+  // algorithm is the sealing the key serves: AES-256-GCM.
+  string algorithm = 2;
+  // keep_seconds is how long the Orker may keep the key in memory.
+  int64 keep_seconds = 3;
 }

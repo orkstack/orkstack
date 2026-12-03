@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/orker"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
@@ -100,40 +101,30 @@ func TestIntegration_SecretsStorage_AKilledOrkersSecretLiesOnMemoryAndGoesAtItsB
 	}
 }
 
-// TestIntegration_SecretsStorage_AFinishedAttemptLeavesNothing: while a task
-// that reads its secret runs, the secret lies on memory under the root; once
-// it exits it has succeeded, and its directory there went with it.
-func TestIntegration_SecretsStorage_AFinishedAttemptLeavesNothing(t *testing.T) {
-	requireDocker(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	root := memorySecretsRoot(t)
-	id := proof.OrkerID("secrets-memory-done")
-	workRoot := removalWorkRoot(t, "secrets-memory-done")
-	const secret = "read-once-and-gone"
-	// It runs long enough to be seen running, and no longer.
-	in := secretInput(t, "secrets-done", secret, "/bin/sh", "-c",
-		`[ "$(cat /orkstack/input/secrets/db)" = "`+secret+`" ] && sleep 5 && echo '{}' > /orkstack/output/values.json`)
-	activities, logged := bootWithSecrets(ctx, t, id, workRoot, root)
-	type outcome struct {
-		exit int32
-		err  error
-	}
-	done := make(chan outcome, 1)
+// attemptOutcome is how one Execute ended.
+type attemptOutcome struct {
+	exit int32
+	err  error
+}
+
+// runSeeingSecret starts in on activities and returns once its secret has
+// been seen whole on memory under <root>/<id>, so a test of what is left
+// afterwards cannot pass on an attempt that never put it there. done
+// delivers how the attempt ended.
+func runSeeingSecret(ctx context.Context, t *testing.T, activities *orker.Activities, in *orkstackv1.ExecuteTaskInput,
+	root, id, secret string, logged *bytes.Buffer) <-chan attemptOutcome {
+	t.Helper()
+	done := make(chan attemptOutcome, 1)
 	go func() {
 		result, err := activities.Dispatcher().Execute(ctx, in)
-		done <- outcome{result.GetExitCode(), err}
+		done <- attemptOutcome{result.GetExitCode(), err}
 	}()
-	// Mid-run: the secret on memory, under this Orker's own directory.
-	var seen bool
-	for !seen {
+	for {
 		held, _ := filepath.Glob(filepath.Join(root, id, "*", "secrets", "db"))
 		if len(held) == 1 {
-			got, err := os.ReadFile(held[0])
-			seen = err == nil && string(got) == secret
-		}
-		if seen {
-			break
+			if got, err := os.ReadFile(held[0]); err == nil && string(got) == secret {
+				return done
+			}
 		}
 		select {
 		case o := <-done:
@@ -143,20 +134,68 @@ func TestIntegration_SecretsStorage_AFinishedAttemptLeavesNothing(t *testing.T) 
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	o := <-done
-	if o.err != nil || o.exit != 0 {
-		t.Fatalf("the attempt failed: %v, exit %d\n%s", o.err, o.exit, logged)
-	}
+}
+
+// requireNothingLeft holds <root>/<id> to holding nothing but the boot's
+// own mark that the directory is this Orker's.
+func requireNothingLeft(t *testing.T, root, id, how string) {
+	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(root, id))
 	must.OK(t, err)
 	var left []string
 	for _, e := range entries {
-		// The boot's own mark that the directory is this Orker's.
 		if e.Name() != ".orkstack-identity" {
 			left = append(left, e.Name())
 		}
 	}
 	if len(left) != 0 {
-		t.Fatalf("a finished attempt left %v in secrets storage", left)
+		t.Fatalf("%s attempt left %v in secrets storage", how, left)
+	}
+}
+
+// TestIntegration_SecretsStorage_AnAttemptLeavesNothingHoweverItEnds: while
+// a task that reads its secret runs, the secret lies on memory under the
+// root; once the attempt ends, whether it succeeded, failed, or was
+// cancelled (what a stop does to an attempt past the Orker's stop grace, and
+// what Temporal's cancellation does), its directory there went with it.
+func TestIntegration_SecretsStorage_AnAttemptLeavesNothingHoweverItEnds(t *testing.T) {
+	requireDocker(t)
+	for _, c := range []struct {
+		name, script string
+		cancel       bool
+		succeeds     bool
+	}{
+		// Each runs long enough to be seen running.
+		{name: "succeeded", script: `sleep 5 && echo '{}' > /orkstack/output/values.json`, succeeds: true},
+		{name: "failed", script: `sleep 5 && exit 1`},
+		{name: "cancelled", script: `while :; do sleep 1; done`, cancel: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			defer cancel()
+			root := memorySecretsRoot(t)
+			id := proof.OrkerID("secrets-memory-" + c.name)
+			workRoot := removalWorkRoot(t, "secrets-memory-"+c.name)
+			const secret = "read-once-and-gone"
+			in := secretInput(t, "secrets-"+c.name, secret, "/bin/sh", "-c",
+				`[ "$(cat /orkstack/input/secrets/db)" = "`+secret+`" ] && `+c.script)
+			activities, logged := bootWithSecrets(ctx, t, id, workRoot, root)
+			attemptCtx, stop := context.WithCancel(ctx)
+			defer stop()
+			done := runSeeingSecret(attemptCtx, t, activities, in, root, id, secret, logged)
+			if c.cancel {
+				stop()
+			}
+			var o attemptOutcome
+			select {
+			case o = <-done:
+			case <-ctx.Done():
+				t.Fatalf("the attempt never ended: %v\n%s", ctx.Err(), logged)
+			}
+			if ok := o.err == nil && o.exit == 0; ok != c.succeeds {
+				t.Fatalf("the attempt ended %v, exit %d; want success %v\n%s", o.err, o.exit, c.succeeds, logged)
+			}
+			requireNothingLeft(t, root, id, "a "+c.name)
+		})
 	}
 }

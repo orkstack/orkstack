@@ -595,8 +595,12 @@ func connectTemporal(ctx context.Context, cfg config, sinks *telemetry.Sinks, lo
 	// With payload encryption the engines' keys open what a run's memo
 	// wraps; without, nothing is sealed and nothing is opened.
 	temporalOptions = engine.ClientOptions(temporalOptions, cfg.payload.engineKeys())
-	temporalOptions.Identity = engine.EngineIdentityWith(sdkIdentity(),
-		append(cfg.auth.capabilities(), described.Tokens()...)...)
+	// An engine with payload encryption says so, and names each engines' key
+	// it holds, so a submit admits a run sealed only under a key every
+	// process that could read it holds.
+	caps := append(cfg.auth.capabilities(), described.Tokens()...)
+	caps = append(caps, engine.PayloadEncryptionCapabilities(cfg.payload.engineKeys())...)
+	temporalOptions.Identity = engine.EngineIdentityWith(sdkIdentity(), caps...)
 	if dialing != nil {
 		dialing(temporalOptions)
 	}
@@ -1380,7 +1384,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	}
 	// Payload encryption's required attribute is asked for once its setting
 	// is wired (E105); until then no engine needs it.
-	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{})
+	// With payload encryption on, the engines' key attribute is required:
+	// open sealed runs are counted by it (docs/PAYLOAD_ENCRYPTION.md).
+	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{PayloadEncryption: cfg.payload.enabled})
 	if err != nil {
 		return err
 	}
@@ -2175,14 +2181,18 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	} else {
 		logger.Warn("the run archive cannot be listed for a restore reconcile; ReconcileRestore answers FAILED_PRECONDITION")
 	}
-	minter, checks, issuedRecords, err := newMinter(ctx, cfg, issuer, temporalClient, namespaces, incarnations)
+	minter, checks, issuedRecords, err := newMinter(ctx, cfg, issuer, temporalClient, namespaces, incarnations, runKeys)
 	if err != nil {
 		return err
 	}
+	// A run's key is released to an Orker that holds an attempt of it by the
+	// mint's own checks, where both task identity and payload encryption are
+	// on (docs/PAYLOAD_ENCRYPTION.md).
+	keyRelease := payloadKeyRelease(checks, runKeys)
 	// A switch of an admitted root run completes its chain record, as a
 	// mint does, before the run's first history can be let go.
 	if issuedRecords != nil {
-		snapshotActivities.WithChainCompleter(chainCompleter(issuedRecords, temporalClient))
+		snapshotActivities.WithChainCompleter(chainCompleter(issuedRecords, temporalClient, runKeys))
 	}
 	var issued api.IssuedLister
 	if issuedRecords != nil {
@@ -2279,26 +2289,37 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		Incarnations:             incarnations,
 		NamespacePolicies:        incarnations,
 		IdentityAttemptsMaxExtra: cfg.identity.attemptsMaxExtra,
-		IdentityAttemptsExtra:    cfg.identity.attemptsExtra,
-		IdentityAttemptsMax:      cfg.identity.attemptsMax,
-		IdentityTokenTTL:         cfg.identity.tokenTTL.Default,
-		IdentityAdmissions:       admissionRecords(issuedRecords),
-		Providers:                cfg.providers,
-		SessionTags:              cfg.sessionTags,
-		AwaitRecords:             awaitRecords(minter, issuedRecords),
-		AwaitChecks:              awaitChecks(minter),
-		RecordedResults:          recordedResults(issuedRecords),
-		ComposedRecords:          composedRecords(valuesRecorder),
-		ClockSkew:                cfg.auth.clockSkew,
-		EngineBuild:              engineBuild(cfg.deployment.BuildID),
-		Issuer:                   issuer,
-		ServeDiscovery:           cfg.identity.serveDiscovery,
-		EnginePresence:           releases,
-		AuditStore:               auditStore,
-		AuditCounter:             auditInstruments,
-		Notifier:                 runNotifier,
-		Logger:                   logger,
-		System:                   system,
+		PayloadEncryptionEnabled: cfg.payload.enabled,
+		AllowedPayloadKeys:       cfg.payload.allowedKeys,
+		// The namespaces' wrapped data keys, beside the other identity
+		// records (metadata/identity/payload-keys).
+		PayloadKeyStore:    resumeRecords,
+		PayloadKeyRotation: cfg.payload.rotateEvery,
+		// The engines' keys a sealed run's key is wrapped under, and whether
+		// a sealed run is stamped with the key's id.
+		PayloadEngineKeys:       cfg.payload.engineKeys(),
+		PayloadEngineKeyIndexed: index.PayloadEngineKey,
+		PayloadKeyRelease:       keyRelease,
+		IdentityAttemptsExtra:   cfg.identity.attemptsExtra,
+		IdentityAttemptsMax:     cfg.identity.attemptsMax,
+		IdentityTokenTTL:        cfg.identity.tokenTTL.Default,
+		IdentityAdmissions:      admissionRecords(issuedRecords),
+		Providers:               cfg.providers,
+		SessionTags:             cfg.sessionTags,
+		AwaitRecords:            awaitRecords(minter, issuedRecords),
+		AwaitChecks:             awaitChecks(minter),
+		RecordedResults:         recordedResults(issuedRecords),
+		ComposedRecords:         composedRecords(valuesRecorder),
+		ClockSkew:               cfg.auth.clockSkew,
+		EngineBuild:             engineBuild(cfg.deployment.BuildID),
+		Issuer:                  issuer,
+		ServeDiscovery:          cfg.identity.serveDiscovery,
+		EnginePresence:          releases,
+		AuditStore:              auditStore,
+		AuditCounter:            auditInstruments,
+		Notifier:                runNotifier,
+		Logger:                  logger,
+		System:                  system,
 		// Retention backs SystemService's
 		// GetRetentionPolicy/UpdateRetentionPolicy, and also validates a
 		// namespace's own run_retention against the ceiling

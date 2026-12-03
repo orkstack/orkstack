@@ -22,6 +22,7 @@ import (
 	"github.com/orkstack/orkstack/internal/held"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/listfilter"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/task"
@@ -253,6 +254,29 @@ type Config struct {
 	// granted mint issued. nil answers it unimplemented.
 	IssuedRecords IssuedLister
 
+	// PayloadEncryptionEnabled is payload_encryption.enabled, and
+	// AllowedPayloadKeys payload_encryption.allowed_keys: whether a namespace
+	// may select a payload key, and which (docs/PAYLOAD_ENCRYPTION.md).
+	PayloadEncryptionEnabled bool
+	AllowedPayloadKeys       AllowedPayloadKeys
+	// PayloadDataKeys are this engine's data keys of each namespace; nil
+	// when payload encryption is off.
+	PayloadDataKeys *PayloadDataKeys
+	// PayloadKeyStore keeps the wrapped data keys, and PayloadKeyRotation is
+	// payload_encryption.rotate_every; with encryption on and an issuer,
+	// NewService builds PayloadDataKeys over them when none is given.
+	PayloadKeyStore    PayloadKeyStore
+	PayloadKeyRotation time.Duration
+	// PayloadEngineKeys are the engines' payload keys this engine holds; a
+	// sealed run's key is wrapped under one of them for its memo. Nil when
+	// payload encryption is off.
+	PayloadEngineKeys *payloadcrypt.EngineKeys
+	// PayloadEngineKeyIndexed is whether boot found OrkflowPayloadEngineKey
+	// usable, so a sealed run is stamped with its engines' key id.
+	PayloadEngineKeyIndexed bool
+	// PayloadKeyRelease is the checks of a run key's release to an Orker
+	// (GetPayloadKey); nil releases none.
+	PayloadKeyRelease *identity.KeyRelease
 	// IdentityAttemptsMaxExtra is identity.attempts.max_extra: the most a
 	// namespace's policy may set as attempts_extra.
 	IdentityAttemptsMaxExtra int
@@ -761,6 +785,7 @@ type Service struct {
 	namespacePolicies        NamespacePolicyStore
 	minter                   *identity.Minter
 	mintLimits               *identity.MintLimits
+	keyLimits                *identity.MintLimits
 	mintObserver             identity.MintObserver
 	recorder                 *identity.Recorder
 	commitLimits             *identity.MintLimits
@@ -775,6 +800,12 @@ type Service struct {
 	sessionTags              map[string]artifacts.SessionTagging
 	identityAdmissions       AdmissionRecords
 	providers                provider.Set
+	payloadEncryptionEnabled bool
+	allowedPayloadKeys       AllowedPayloadKeys
+	payloadDataKeys          *PayloadDataKeys
+	payloadEngineKeys        *payloadcrypt.EngineKeys
+	payloadEngineKeyIndexed  bool
+	keyRelease               *identity.KeyRelease
 	awaitRecords             AwaitRecords
 	recordedResults          RecordedResults
 	composedRecords          ComposedRecords
@@ -1003,6 +1034,12 @@ func NewService(cfg Config) *Service {
 		observer:                 cfg.Observer,
 		identityAdmissions:       cfg.IdentityAdmissions,
 		providers:                cfg.Providers,
+		payloadEncryptionEnabled: cfg.PayloadEncryptionEnabled,
+		allowedPayloadKeys:       cfg.AllowedPayloadKeys,
+		payloadDataKeys:          cfg.PayloadDataKeys,
+		payloadEngineKeys:        cfg.PayloadEngineKeys,
+		payloadEngineKeyIndexed:  cfg.PayloadEngineKeyIndexed,
+		keyRelease:               cfg.PayloadKeyRelease,
 		awaitRecords:             cfg.AwaitRecords,
 		recordedResults:          cfg.RecordedResults,
 		composedRecords:          cfg.ComposedRecords,
@@ -1050,6 +1087,7 @@ func NewService(cfg Config) *Service {
 		namespacePolicies:        cfg.NamespacePolicies,
 		minter:                   cfg.Minter,
 		mintLimits:               identity.NewMintLimits(cfg.Now),
+		keyLimits:                identity.NewMintLimits(cfg.Now),
 		mintObserver:             cfg.MintObserver,
 		recorder:                 cfg.Recorder,
 		identityCommitWait:       cfg.IdentityCommitWait,
@@ -1175,6 +1213,9 @@ func NewService(cfg Config) *Service {
 		// One generator serves the whole process, so its nonce covers every
 		// Service wired inside it.
 		svc.newRunID = engine.NewRunID
+	}
+	if svc.payloadDataKeys == nil {
+		svc.payloadDataKeys = svc.newPayloadDataKeys(cfg.PayloadKeyStore, cfg.PayloadKeyRotation)
 	}
 	return svc
 }
@@ -2020,6 +2061,9 @@ type submission struct {
 	// admission is the tree's admissions as prepare decided them, nil for a
 	// tree that holds no identity; admitRun writes them for each candidate.
 	admission *admissionTree
+	// sealing is how the tree is sealed, nil for a tree that is not
+	// (payload_submit.go).
+	sealing *payloadSealing
 }
 
 // startDefinition is the definition the run's start carries.
@@ -2215,6 +2259,13 @@ func (s *Service) prepareWith(
 	if err != nil {
 		return submission{}, err
 	}
+	// Whether the tree is sealed: its namespace selects a payload key, with
+	// payload encryption on. Read once, here; the rest of the sealing is
+	// planPayloadKey's.
+	payloadKey, err := s.payloadKeyOfNamespace(ctx, ns)
+	if err != nil {
+		return submission{}, err
+	}
 	if holds {
 		if err := s.checkStoreScopedForIdentity(ctx); err != nil {
 			return submission{}, err
@@ -2259,6 +2310,13 @@ func (s *Service) prepareWith(
 	// asked the same in planChildren.
 	if holds {
 		if err := resolver.CheckIdentitySupport(ctx, ns, planned, needs); err != nil {
+			return submission{}, poolPlanError(err)
+		}
+	}
+	// An encrypted run runs only where every Orker of every pool it runs a
+	// container on can get its key; each child it plans is asked the same.
+	if payloadKey != nil {
+		if err := resolver.CheckPayloadEncryptionSupport(ctx, ns, planned); err != nil {
 			return submission{}, poolPlanError(err)
 		}
 	}
@@ -2309,6 +2367,7 @@ func (s *Service) prepareWith(
 	if err := s.planChildren(ctx, composeRequest{
 		ns: ns, resolver: resolver, allowEmpty: msg.GetAllowEmptyPool(),
 		sel: sel, namespaceIndexed: nsIdx, originIndexed: orIdx, noCache: msg.GetNoCache(), holdsIdentity: holds, rootOrigin: originWord(origin),
+		sealed: payloadKey != nil,
 	}, planned, &plan, 0, nil); err != nil {
 		return submission{}, err
 	}
@@ -2326,6 +2385,14 @@ func (s *Service) prepareWith(
 		return submission{}, err
 	}
 	if err := s.planConcurrency(ctx, ns, planned, &plan, msg, origin, claim, binding.Starter); err != nil {
+		return submission{}, err
+	}
+	// The tree's key, where its namespace selects one: the engines asked
+	// whether all of them can read it, and the namespace's data key had,
+	// which is where the provider is asked (planPayloadKey). Before
+	// anything is minted, so a refusal leaves nothing behind.
+	sealing, err := s.planPayloadKey(ctx, payloadKey, planned, &plan, binding.Starter)
+	if err != nil {
 		return submission{}, err
 	}
 	// The snapshot-overlay policy, a run-tree limit like those
@@ -2367,7 +2434,7 @@ func (s *Service) prepareWith(
 	// identity is admitted under each candidate id before its key is
 	// claimed (admission_submit.go). Its plans carry a placeholder digest
 	// while they are measured.
-	admission, err := s.prepareAdmission(ctx, ns, planned, &plan, origin, binder, holds)
+	admission, err := s.prepareAdmission(ctx, ns, planned, &plan, origin, binder, holds, sealing != nil)
 	if err != nil {
 		return submission{}, err
 	}
@@ -2415,6 +2482,7 @@ func (s *Service) prepareWith(
 		definitionObject: definitionObject,
 		runContextObject: runContextObject,
 		admission:        admission,
+		sealing:          sealing,
 	}, nil
 }
 
@@ -2677,6 +2745,12 @@ func poolPlanError(err error) error {
 	// that holds one (POOL_NO_IDENTITY_SUPPORT).
 	var noIdentity *engine.PoolNoIdentitySupportError
 	if errors.As(err, &noIdentity) {
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	// A pool one of whose Orkers cannot run a task of an encrypted run
+	// (POOL_NO_PAYLOAD_ENCRYPTION).
+	var noPayload *engine.PoolNoPayloadEncryptionError
+	if errors.As(err, &noPayload) {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	// A pool one of whose Orkers does not declare a provider a task of the

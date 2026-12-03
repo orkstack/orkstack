@@ -101,7 +101,7 @@ func (a *Activities) bootIdentityStorage(ctx context.Context, root string) error
 		d.logger().Warn("identity storage: " + choice.Warning)
 	}
 	if choice.Dir != "" {
-		reapIdentityLeftovers(choice.Dir, d.logger())
+		reapIdentityLeftovers(choice.Dir, d.OrkerID, d.logger())
 		if _, _, err := ensureOwnIdentityDir(choice.Dir, d.OrkerID, true); err != nil {
 			return fmt.Errorf("orker.identity.dir: %w", err)
 		}
@@ -187,14 +187,25 @@ func identityDirName(orkerID string) (string, error) {
 	case strings.Contains(orkerID, "/"):
 		sum := sha256.Sum256([]byte(orkerID))
 		return "attested-" + hex.EncodeToString(sum[:16]), nil
+	case strings.HasPrefix(orkerID, identityTempPrefix):
+		// A sibling's boot would take this Orker's directory for one of
+		// its own temporary ones (ownIdentityTemp) and remove it.
+		return "", fmt.Errorf("this Orker's id %q begins as a temporary directory's name (%s) and cannot name a directory", orkerID, identityTempPrefix)
 	}
 	return orkerID, nil
 }
 
+// identityTempPrefix begins the temporary name a directory of identity
+// files is made under before it is renamed into place.
+const identityTempPrefix = ".ork-identity-new-"
+
 // makeOwnIdentityDir makes own with its marker under a temporary name in
-// dir, then renames it into place.
+// dir, then renames it into place. The temporary name carries own's, so
+// that a sibling Orker sharing dir, which reaps only its own
+// (reapIdentityLeftovers), never removes it mid-make: an id is at most 200
+// bytes (task.MaxOrkerID), so the name stays within a filesystem's 255.
 func makeOwnIdentityDir(dir, own string) error {
-	tmp, err := os.MkdirTemp(dir, ".ork-identity-new-*")
+	tmp, err := os.MkdirTemp(dir, identityTempPrefix+filepath.Base(own)+".*")
 	if err != nil {
 		return fmt.Errorf("make a directory under %s: %w", dir, err)
 	}
@@ -212,17 +223,44 @@ func makeOwnIdentityDir(dir, own string) error {
 	return nil
 }
 
-// reapIdentityLeftovers removes the temporary directories a crash between
-// makeOwnIdentityDir's two steps left in dir. Only names it makes are
-// matched, and the boot holds the identity lock.
-func reapIdentityLeftovers(dir string, logger *slog.Logger) {
-	leftovers, err := filepath.Glob(filepath.Join(dir, ".ork-identity-new-*"))
+// reapIdentityLeftovers removes the temporary directories a crash of this
+// Orker between makeOwnIdentityDir's two steps left in dir: only those named
+// for orkerID's own directory, which the boot's identity lock keeps any
+// other live process from making. dir is shared by every Orker of the host,
+// so a sibling's, which may be mid-make this moment, is never touched.
+func reapIdentityLeftovers(dir, orkerID string, logger *slog.Logger) {
+	name, err := identityDirName(orkerID)
 	if err != nil {
 		return
 	}
-	for _, left := range leftovers {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !ownIdentityTemp(e.Name(), name) {
+			continue
+		}
+		left := filepath.Join(dir, e.Name())
 		if err := removeSealedTree(left); err != nil && logger != nil {
 			logger.Warn("identity storage: a directory a crash left could not be removed", "path", left, "error", err)
 		}
 	}
+}
+
+// ownIdentityTemp is whether entry is a temporary name makeOwnIdentityDir
+// made for the directory called name: the prefix, exactly name, a dot and
+// the digits os.MkdirTemp adds. A name that merely begins with name (a
+// sibling "a-b" beside "a") never matches.
+func ownIdentityTemp(entry, name string) bool {
+	rest, ok := strings.CutPrefix(entry, identityTempPrefix+name+".")
+	if !ok || rest == "" {
+		return false
+	}
+	for _, c := range rest {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }

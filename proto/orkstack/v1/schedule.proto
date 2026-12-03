@@ -444,4 +444,22 @@ message ScheduledRunPreparation {
 
   // fire_record_retry is set from E88; unset until it lands (v0.4.0 proto batch).
   google.protobuf.Duration fire_record_retry = 8;
+
+  // sealed_start is set when the fired run is encrypted: its start, already
+  // sealed under the run's own key. orkflow, input and plan are then unset,
+  // and run holds only the run's id and what its memo says. The whole
+  // preparation stays within the 256 KiB payload bound, or the fire is
+  // refused, by name.
+  SealedRunStart sealed_start = 9;
+}
+
+// SealedRunStart is an encrypted run's start as its fire is handed it.
+message SealedRunStart {
+  // arguments are the run's start arguments, each a payload sealed for the
+  // run, in its binary encoding.
+  repeated bytes arguments = 1;
+  // key_memo is the run's memo field that carries its key, wrapped.
+  bytes key_memo = 2;
+  // engine_key_id is the id of the engines' key the wrap was made with.
+  string engine_key_id = 3;
 }

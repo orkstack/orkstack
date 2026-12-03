@@ -271,6 +271,15 @@ func (c *EngineClient) CommitResult(ctx context.Context, req *orkstackv1.CommitR
 	return resp.Msg, nil
 }
 
+// GetPayloadKey asks for the key of a run whose task this Orker holds.
+func (c *EngineClient) GetPayloadKey(ctx context.Context, req *orkstackv1.GetPayloadKeyRequest) (*orkstackv1.GetPayloadKeyResponse, error) {
+	resp, err := c.attempts.GetPayloadKey(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 // WhoamiDated is Whoami, with the time the engine answered at from its
 // answer's Date header: zero when the header was missing or unreadable.
 func (c *EngineClient) WhoamiDated(ctx context.Context) (*orkstackv1.GetSigninResponse, time.Time, error) {

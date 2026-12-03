@@ -76,6 +76,12 @@ type ExecutionStarter interface {
 	StartRunExecution(ctx context.Context, runID string, wf *orkstackv1.Orkflow, input *orkstackv1.Payload, plan RunPlan) (string, error)
 }
 
+// SealedStarter starts a run of a sealed tree sealed
+// (TemporalStarter.StartSealedRunExecution).
+type SealedStarter interface {
+	StartSealedRunExecution(ctx context.Context, runID string, wf *orkstackv1.Orkflow, input *orkstackv1.Payload, plan RunPlan, sealed SealedStart) (string, error)
+}
+
 // ErrNoBinding reports a namespace no binding serves.
 var ErrNoBinding = errors.New("no binding serves this namespace")
 

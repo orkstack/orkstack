@@ -902,6 +902,12 @@ func (s *identityStack) activityFailures(id string) []string {
 // forgeDispatch schedules task of run id with the input run like gave its own,
 // made id's.
 func (s *identityStack) forgeDispatch(id, like, task string) {
+	s.forgeDispatchWith(id, like, task, nil)
+}
+
+// forgeDispatchWith is forgeDispatch, with the input changed by change, when
+// set, before it is scheduled.
+func (s *identityStack) forgeDispatchWith(id, like, task string, change func(*orkstackv1.ExecuteTaskInput)) {
 	s.t.Helper()
 	plan := func(run string) string {
 		start := s.historyOf(run)[0].GetWorkflowExecutionStartedEventAttributes().GetInput().GetPayloads()
@@ -925,6 +931,9 @@ func (s *identityStack) forgeDispatch(id, like, task string) {
 	made := strings.NewReplacer(like, id, plan(like), plan(id)).Replace(string(raw))
 	in = &orkstackv1.ExecuteTaskInput{}
 	must.OK(s.t, protojson.Unmarshal([]byte(made), in))
+	if change != nil {
+		change(in)
+	}
 	input, err := engine.DataConverter().ToPayloads(in)
 	must.OK(s.t, err)
 	s.forgeTask(id, &commandpb.Command{CommandType: enums.COMMAND_TYPE_SCHEDULE_ACTIVITY_TASK,

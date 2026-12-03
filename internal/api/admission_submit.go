@@ -98,20 +98,22 @@ type passedArtifact struct {
 func placeholderAdmission() string { return strings.Repeat("0", 64) }
 
 // prepareAdmission decides the admissions of a tree that holds an
-// identity, and nil for one that holds none. It reads the namespace's
+// identity or is sealed, and nil for any other: a sealed tree is an admitted
+// tree, whose record GetPayloadKey releases its key against, and whose
+// digest its plans' PayloadKey carries where they carry no Identity. It reads the namespace's
 // policy and ids, and refuses before anything is minted: an engine with no
 // issuer, a task whose attempts would pass identity.attempts.max. Each plan
 // of the tree is given a placeholder digest, so the plan's size is measured
 // with it.
 func (s *Service) prepareAdmission(ctx context.Context, ns *orkstackv1.Namespace, planned *orkstackv1.Orkflow,
-	plan *engine.RunPlan, origin *orkstackv1.RunOrigin, binder *artifacts.AdmittedBinder, holds bool) (*admissionTree, error) {
-	if !holds {
+	plan *engine.RunPlan, origin *orkstackv1.RunOrigin, binder *artifacts.AdmittedBinder, holds, sealed bool) (*admissionTree, error) {
+	if !holds && !sealed {
 		return nil, nil
 	}
 	if s.issuer == nil || s.identityAdmissions == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"%s: Orkflow %s@%s holds a task identity, and this engine issues none (identity.issuer is unset)",
-			reasonIdentityOff, planned.GetName(), planned.GetVersion()))
+			"%s: Orkflow %s@%s %s, and this engine issues none (identity.issuer is unset)",
+			reasonIdentityOff, planned.GetName(), planned.GetVersion(), admittedWhy(holds)))
 	}
 	// The mode the API enforces with (AccessControl.Mode, what its middleware
 	// gives every request), read here for a submit, a fire and a trigger
@@ -119,9 +121,9 @@ func (s *Service) prepareAdmission(ctx context.Context, ns *orkstackv1.Namespace
 	// refuse: it issues no token outside enforce.
 	if mode := s.enforcedMode(); mode != authn.ModeEnforce {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"%s: Orkflow %s@%s holds a task identity, and this engine does not enforce authentication (auth.mode is %s): "+
-				"a token is issued only for a run its callers were authenticated for",
-			reasonIdentityNotEnforced, planned.GetName(), planned.GetVersion(), mode))
+			"%s: Orkflow %s@%s %s, and this engine does not enforce authentication (auth.mode is %s): "+
+				"a run is admitted only for callers that were authenticated",
+			reasonIdentityNotEnforced, planned.GetName(), planned.GetVersion(), admittedWhy(holds), mode))
 	}
 	policy, err := s.namespacePolicy(ctx, ns)
 	if err != nil {
@@ -150,7 +152,7 @@ func (s *Service) prepareAdmission(ctx context.Context, ns *orkstackv1.Namespace
 		SpecVersion:   int(task.IdentitySpecVersion),
 		ValueRecords:  artifacts.RecordFormat,
 	}
-	root, err := s.admittedRunOf(ctx, grantsIn{ns: ns, policy: policy, rootOrigin: originWord(origin)}, common, planned, plan, nil)
+	root, err := s.admittedRunOf(ctx, grantsIn{ns: ns, policy: policy, rootOrigin: originWord(origin), identity: holds}, common, planned, plan, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +202,9 @@ func (s *Service) admittedRunOf(ctx context.Context, in grantsIn, common artifac
 	if err := checkAdmissionTemplate(a); err != nil {
 		return nil, err
 	}
-	plan.Identity = IdentityPlanOf(a, placeholderAdmission(), s.resultsRecordedIndexed)
+	if err := s.pinAdmission(plan, in.identity, a, placeholderAdmission()); err != nil {
+		return nil, err
+	}
 	run := &admittedRun{template: a, plan: plan}
 	for _, t := range wf.GetTasks() {
 		entry := plan.Children[t.GetId()]
@@ -295,7 +299,7 @@ func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra, tokenTTL
 		if t.GetAwait() != nil || t.GetSleep() != nil || t.GetOrkflow() != nil {
 			continue
 		}
-		digest, _, err := task.IdentitySpecDigest(task.IdentitySpecVersion, task.IdentitySpecOfTask(t, engine.IdentityGrants(t, grants)))
+		digest, members, err := task.IdentitySpecDigest(task.IdentitySpecVersion, task.IdentitySpecOfTask(t, engine.IdentityGrants(t, grants)))
 		if err != nil {
 			return nil, nil, notAdmissible(fmt.Errorf("task %q: %w", t.GetId(), err))
 		}
@@ -303,7 +307,7 @@ func admittedTasks(wf *orkstackv1.Orkflow, plan *engine.RunPlan, extra, tokenTTL
 		if pool == "" {
 			pool = task.DefaultPool
 		}
-		row := artifacts.AdmittedTask{Pool: pool, SpecSHA256: digest, MaxItems: t.GetEach().GetMaxItems(), Inputs: slices.Clone(t.GetInputArtifacts())}
+		row := artifacts.AdmittedTask{Pool: pool, SpecSHA256: digest, SpecMembers: identity.SpecMemberPrefixes(members), MaxItems: t.GetEach().GetMaxItems(), Inputs: slices.Clone(t.GetInputArtifacts())}
 		if identity.TaskHoldsIdentity(t) {
 			slots, err := identity.Slots(int(t.GetRetry().GetMaximumAttempts()), int(extra), attemptsMax)
 			var over *identity.AttemptsOverLimitError
@@ -338,6 +342,10 @@ type grantsIn struct {
 	ns         *orkstackv1.Namespace
 	policy     artifacts.NamespacePolicy
 	rootOrigin string
+	// identity is a tree that holds an identity: its plans carry their
+	// admission as Identity. A sealed tree that holds none carries it on
+	// its PayloadKey, and its results are not recorded by the engine.
+	identity bool
 }
 
 // admittedSet is t's identities as the admission holds them. An identity
@@ -442,7 +450,10 @@ func (s *Service) admitRun(ctx context.Context, sub *submission, runID string, s
 		if b.run == sub.admission.root {
 			plan = &sub.plan
 		}
-		plan.Identity = IdentityPlanOf(b.admission, b.sha256Hex, s.resultsRecordedIndexed)
+		if err := s.pinAdmission(plan, plan.Identity != nil, b.admission, b.sha256Hex); err != nil {
+			s.deleteAdmissions(ctx, records)
+			return nil, err
+		}
 	}
 	return records, nil
 }
@@ -548,7 +559,7 @@ const chainWriteBound = 5 * time.Second
 // logged and nothing more: whichever engine first needs the record writes
 // it from the start itself (docs/TASK_IDENTITY.md, "The start").
 func (s *Service) completeChain(ctx context.Context, sub submission, runID, executionID string) {
-	if sub.plan.Identity == nil || s.identityAdmissions == nil {
+	if sub.plan.AdmissionSHA256() == "" || s.identityAdmissions == nil {
 		return
 	}
 	if executionID == "" {
@@ -558,7 +569,7 @@ func (s *Service) completeChain(ctx context.Context, sub submission, runID, exec
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), chainWriteBound)
 	defer cancel()
 	err := s.identityAdmissions.CompleteChain(work, artifacts.ResolveNamespace(sub.namespace), runID,
-		artifacts.Chain{FirstExecutionID: executionID, AdmissionSHA256: sub.plan.Identity.AdmissionSHA256})
+		artifacts.Chain{FirstExecutionID: executionID, AdmissionSHA256: sub.plan.AdmissionSHA256()})
 	switch {
 	case err == nil:
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
@@ -635,10 +646,35 @@ func checkAdmissionTemplate(a artifacts.Admission) error {
 // record's ids and starter add to the template it measures.
 const admissionHeadroom = 1 << 10
 
+// admittedWhy is why a tree is admitted, for a refusal's words.
+func admittedWhy(holds bool) string {
+	if holds {
+		return "holds a task identity"
+	}
+	return "runs in a namespace whose payloads are encrypted"
+}
+
 // unadmittedPlan says whether plan would start an admitted run before its
 // record was written: the placeholder prepare measured with is still there.
 func unadmittedPlan(plan engine.RunPlan) bool {
-	return plan.Identity != nil && plan.Identity.AdmissionSHA256 == placeholderAdmission()
+	return plan.AdmissionSHA256() == placeholderAdmission()
+}
+
+// pinAdmission puts a's digest on plan: as its Identity for a tree that
+// holds an identity, else on its PayloadKey, which a sealed tree's plan
+// always has.
+func (s *Service) pinAdmission(plan *engine.RunPlan, identity bool, a artifacts.Admission, sha256Hex string) error {
+	if identity {
+		plan.Identity = IdentityPlanOf(a, sha256Hex, s.resultsRecordedIndexed)
+		return nil
+	}
+	if plan.PayloadKey == nil {
+		// An admitted run whose plan could carry no digest would start
+		// unadmitted: never.
+		return notAdmissible(fmt.Errorf("run %s's plan has neither an identity nor a payload key to name its admission by", a.RunID))
+	}
+	plan.PayloadKey.AdmissionSHA256 = sha256Hex
+	return nil
 }
 
 // enforcedMode is the authentication mode this engine's API enforces with:

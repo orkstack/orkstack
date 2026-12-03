@@ -99,8 +99,19 @@ func openInput[T runInput](ctx context.Context, keys TaskKeys, raw converter.Raw
 			return none, nil, payloadFailure(keys, ReasonPayloadEncryptionNotConfigured,
 				"this task's run is encrypted, and this Orker has no way to get its key")
 		}
+		// A sealed input is bound to its run: an attempt scheduled by any other
+		// workflow is refused before anything of it is opened.
+		if activity.IsActivity(ctx) && activity.GetInfo(ctx).WorkflowExecution.ID != c.ID {
+			return none, nil, payloadFailure(keys, ReasonPayloadUnreadable, "the task input is sealed for another run than the one that scheduled it")
+		}
 		key, err := keys.KeyFor(ctx, c)
+		if err != nil && activity.IsActivity(ctx) {
+			// The failure's words are fixed; the cause is the operator's.
+			activity.GetLogger(ctx).Warn("the key of this task's run could not be had", "run_id", c.ID, "error", err)
+		}
 		switch {
+		case errors.Is(err, ErrPayloadKeyNotAdmitted):
+			return none, nil, payloadFailure(keys, ReasonPayloadKeyNotAdmitted, "the engine refused this task's run key, and would again")
 		case errors.Is(err, payloadcrypt.ErrKeyless):
 			// The run can never be opened: no attempt will change that.
 			return none, nil, payloadFailure(keys, ReasonPayloadUnreadable, "this task's run has no key that opens it")
@@ -108,11 +119,6 @@ func openInput[T runInput](ctx context.Context, keys TaskKeys, raw converter.Raw
 			// The source's own words stay out of the failure, which no key
 			// seals here: they may quote what it read.
 			return none, nil, payloadFailure(keys, ReasonPayloadKeyUnavailable, "the key of this task's run could not be had")
-		}
-		// A sealed input is bound to its run: an attempt scheduled by any other
-		// workflow is refused before anything of it is opened.
-		if activity.IsActivity(ctx) && activity.GetInfo(ctx).WorkflowExecution.ID != c.ID {
-			return none, nil, payloadFailure(keys, ReasonPayloadUnreadable, "the task input is sealed for another run than the one that scheduled it")
 		}
 		scope = payloadcrypt.NewScope(key, c)
 		if p, err = scope.Open(p); err != nil {

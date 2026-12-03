@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"reflect"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -267,5 +269,34 @@ func TestEngineReplicas_CountsDistinctIdentitiesRegardlessOfCapsSuffix(t *testin
 func TestEngineCapabilities_SayOrkerAttestation(t *testing.T) {
 	if !slices.Contains(EngineCapabilities, CapabilityOrkerAttestation) || CapabilityOrkerAttestation != "orker-attestation" {
 		t.Fatalf("EngineCapabilities = %v; want %q", EngineCapabilities, "orker-attestation")
+	}
+}
+
+// An engine with payload encryption advertises it and each engines' key it
+// holds, so a submit can ask the fleet for both; one without advertises
+// neither.
+func TestPayloadEncryptionCapabilities_TheCapabilityAndEachKey(t *testing.T) {
+	a, err := payloadcrypt.NewKey(bytes.Repeat([]byte{1}, payloadcrypt.KeySize))
+	must.OK(t, err)
+	b, err := payloadcrypt.NewKey(bytes.Repeat([]byte{2}, payloadcrypt.KeySize))
+	must.OK(t, err)
+	keys, err := payloadcrypt.NewEngineKeys(a, b)
+	must.OK(t, err)
+	got := PayloadEncryptionCapabilities(keys)
+	want := []string{CapabilityPayloadEncryption, "payload-key-" + a.ID(), "payload-key-" + b.ID()}
+	if !slices.Equal(got, want) {
+		t.Fatalf("capabilities = %q, want %q", got, want)
+	}
+	if PayloadKeyCapability(a.ID()) != want[1] {
+		t.Fatalf("PayloadKeyCapability = %q", PayloadKeyCapability(a.ID()))
+	}
+	identity := EngineIdentityWith("1@host@", got...)
+	for _, token := range want {
+		if !slices.Contains(IdentityCapabilities(identity), token) {
+			t.Fatalf("identity %q does not advertise %q", identity, token)
+		}
+	}
+	if PayloadEncryptionCapabilities(nil) != nil {
+		t.Fatal("an engine without payload keys advertises payload encryption")
 	}
 }

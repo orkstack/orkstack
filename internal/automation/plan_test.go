@@ -672,3 +672,57 @@ func TestIdentity_AGrantsEventSources(t *testing.T) {
 		}
 	}
 }
+
+// A document selects the namespace's payload key under identity, the plan
+// carries it, export writes it back, a changed key compares unequal, and an
+// entry missing a key or naming another is refused.
+func TestIdentity_APayloadKey(t *testing.T) {
+	doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
+		"  identity:\n    payload_encryption:\n      provider: aws\n      principal: arn:aws:iam::1:role/keys\n" +
+		"      key: arn:aws:kms:eu-west-1:1:key/k1\n"
+	live := Live{Namespace: &orkstackv1.Namespace{Name: "payments", Etag: "e1",
+		Identity: &orkstackv1.NamespaceIdentity{NamespaceId: "ns_1", Etag: "3", Revision: 3}}}
+	steps, issues := plan(t, doc, live, false)
+	requireNoErrors(t, issues)
+	var pe *orkstackv1.PayloadEncryption
+	for _, s := range steps {
+		if p := s.GetUpdateNamespace().GetNamespace().GetIdentity().GetPayloadEncryption(); p != nil {
+			pe = p
+		}
+	}
+	if pe.GetProvider() != "aws" || pe.GetPrincipal() != "arn:aws:iam::1:role/keys" || pe.GetKey() != "arn:aws:kms:eu-west-1:1:key/k1" {
+		t.Fatalf("payload_encryption = %+v", pe)
+	}
+	ns := &orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{PayloadEncryption: pe}}
+	raw, err := yaml.Marshal(exportIdentity(ns))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported := string(raw); !strings.Contains(exported, "payload_encryption:") || !strings.Contains(exported, "key: arn:aws:kms:eu-west-1:1:key/k1") {
+		t.Fatalf("exported:\n%s", exported)
+	}
+	if !strings.Contains(renderIdentity(ns), "payload key aws:arn:aws:iam::1:role/keys arn:aws:kms:eu-west-1:1:key/k1") {
+		t.Fatalf("rendering %q does not name the payload key", renderIdentity(ns))
+	}
+	other := &orkstackv1.NamespaceIdentity{PayloadEncryption: &orkstackv1.PayloadEncryption{Provider: "aws", Principal: pe.GetPrincipal(), Key: "k2"}}
+	if identityKey(ns.GetIdentity()) == identityKey(other) {
+		t.Fatal("two payload keys that differ compare equal")
+	}
+	// The state the server reports is not the policy: it changes no plan.
+	stated := &orkstackv1.NamespaceIdentity{PayloadEncryption: &orkstackv1.PayloadEncryption{Provider: "aws", Principal: pe.GetPrincipal(), Key: pe.GetKey(),
+		CurrentKeyId: "pk_1", State: orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS}}
+	if identityKey(ns.GetIdentity()) != identityKey(stated) {
+		t.Fatal("a payload key's reported state changes the policy's comparison")
+	}
+	for _, bad := range []string{
+		"      provider: aws\n      principal: p\n",
+		"      provider: aws\n      principal: p\n      key: k\n      state: ADMITS\n",
+		"      aws\n",
+	} {
+		doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
+			"  identity:\n    payload_encryption:\n" + bad
+		if _, issues := Parse([]byte(doc)); !HasErrors(issues) {
+			t.Errorf("%q was read", bad)
+		}
+	}
+}

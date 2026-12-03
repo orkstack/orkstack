@@ -249,6 +249,124 @@ func (x *CommitResultResponse) GetInputArtifacts() []*ArtifactRef {
 	return nil
 }
 
+type GetPayloadKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the run's namespace; empty for the namespace the run's key
+	// is bound to, which an Orker that reads only a run id from a sealed
+	// payload sends.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	RunId         string `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPayloadKeyRequest) Reset() {
+	*x = GetPayloadKeyRequest{}
+	mi := &file_orkstack_v1_attempt_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPayloadKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPayloadKeyRequest) ProtoMessage() {}
+
+func (x *GetPayloadKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_attempt_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPayloadKeyRequest.ProtoReflect.Descriptor instead.
+func (*GetPayloadKeyRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_attempt_service_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetPayloadKeyRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GetPayloadKeyRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+type GetPayloadKeyResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// key is the run's key.
+	Key []byte `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// algorithm is the sealing the key serves: AES-256-GCM.
+	Algorithm string `protobuf:"bytes,2,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
+	// keep_seconds is how long the Orker may keep the key in memory.
+	KeepSeconds   int64 `protobuf:"varint,3,opt,name=keep_seconds,json=keepSeconds,proto3" json:"keep_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPayloadKeyResponse) Reset() {
+	*x = GetPayloadKeyResponse{}
+	mi := &file_orkstack_v1_attempt_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPayloadKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPayloadKeyResponse) ProtoMessage() {}
+
+func (x *GetPayloadKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_attempt_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPayloadKeyResponse.ProtoReflect.Descriptor instead.
+func (*GetPayloadKeyResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_attempt_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetPayloadKeyResponse) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+func (x *GetPayloadKeyResponse) GetAlgorithm() string {
+	if x != nil {
+		return x.Algorithm
+	}
+	return ""
+}
+
+func (x *GetPayloadKeyResponse) GetKeepSeconds() int64 {
+	if x != nil {
+		return x.KeepSeconds
+	}
+	return 0
+}
+
 var File_orkstack_v1_attempt_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_attempt_service_proto_rawDesc = "" +
@@ -279,9 +397,17 @@ const file_orkstack_v1_attempt_service_proto_rawDesc = "" +
 	"\x06commit\x18\x01 \x01(\v2\x16.orkstack.v1.CommitRefR\x06commit\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\x127\n" +
 	"\bexisting\x18\x03 \x01(\v2\x1b.orkstack.v1.ActivityCommitR\bexisting\x12A\n" +
-	"\x0finput_artifacts\x18\x04 \x03(\v2\x18.orkstack.v1.ArtifactRefR\x0einputArtifacts2e\n" +
+	"\x0finput_artifacts\x18\x04 \x03(\v2\x18.orkstack.v1.ArtifactRefR\x0einputArtifacts\"K\n" +
+	"\x14GetPayloadKeyRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x15\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\"j\n" +
+	"\x15GetPayloadKeyResponse\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\fR\x03key\x12\x1c\n" +
+	"\talgorithm\x18\x02 \x01(\tR\talgorithm\x12!\n" +
+	"\fkeep_seconds\x18\x03 \x01(\x03R\vkeepSeconds2\xbd\x01\n" +
 	"\x0eAttemptService\x12S\n" +
-	"\fCommitResult\x12 .orkstack.v1.CommitResultRequest\x1a!.orkstack.v1.CommitResultResponseB\xaf\x01\n" +
+	"\fCommitResult\x12 .orkstack.v1.CommitResultRequest\x1a!.orkstack.v1.CommitResultResponse\x12V\n" +
+	"\rGetPayloadKey\x12!.orkstack.v1.GetPayloadKeyRequest\x1a\".orkstack.v1.GetPayloadKeyResponseB\xaf\x01\n" +
 	"\x0fcom.orkstack.v1B\x13AttemptServiceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -296,25 +422,29 @@ func file_orkstack_v1_attempt_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_attempt_service_proto_rawDescData
 }
 
-var file_orkstack_v1_attempt_service_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_orkstack_v1_attempt_service_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_orkstack_v1_attempt_service_proto_goTypes = []any{
-	(*CommitResultRequest)(nil),  // 0: orkstack.v1.CommitResultRequest
-	(*CommitResultResponse)(nil), // 1: orkstack.v1.CommitResultResponse
-	nil,                          // 2: orkstack.v1.CommitResultRequest.SpecMembersEntry
-	(*ActivityCommit)(nil),       // 3: orkstack.v1.ActivityCommit
-	(*CommitRef)(nil),            // 4: orkstack.v1.CommitRef
-	(*ArtifactRef)(nil),          // 5: orkstack.v1.ArtifactRef
+	(*CommitResultRequest)(nil),   // 0: orkstack.v1.CommitResultRequest
+	(*CommitResultResponse)(nil),  // 1: orkstack.v1.CommitResultResponse
+	(*GetPayloadKeyRequest)(nil),  // 2: orkstack.v1.GetPayloadKeyRequest
+	(*GetPayloadKeyResponse)(nil), // 3: orkstack.v1.GetPayloadKeyResponse
+	nil,                           // 4: orkstack.v1.CommitResultRequest.SpecMembersEntry
+	(*ActivityCommit)(nil),        // 5: orkstack.v1.ActivityCommit
+	(*CommitRef)(nil),             // 6: orkstack.v1.CommitRef
+	(*ArtifactRef)(nil),           // 7: orkstack.v1.ArtifactRef
 }
 var file_orkstack_v1_attempt_service_proto_depIdxs = []int32{
-	2, // 0: orkstack.v1.CommitResultRequest.spec_members:type_name -> orkstack.v1.CommitResultRequest.SpecMembersEntry
-	3, // 1: orkstack.v1.CommitResultRequest.commit:type_name -> orkstack.v1.ActivityCommit
-	4, // 2: orkstack.v1.CommitResultResponse.commit:type_name -> orkstack.v1.CommitRef
-	3, // 3: orkstack.v1.CommitResultResponse.existing:type_name -> orkstack.v1.ActivityCommit
-	5, // 4: orkstack.v1.CommitResultResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
+	4, // 0: orkstack.v1.CommitResultRequest.spec_members:type_name -> orkstack.v1.CommitResultRequest.SpecMembersEntry
+	5, // 1: orkstack.v1.CommitResultRequest.commit:type_name -> orkstack.v1.ActivityCommit
+	6, // 2: orkstack.v1.CommitResultResponse.commit:type_name -> orkstack.v1.CommitRef
+	5, // 3: orkstack.v1.CommitResultResponse.existing:type_name -> orkstack.v1.ActivityCommit
+	7, // 4: orkstack.v1.CommitResultResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
 	0, // 5: orkstack.v1.AttemptService.CommitResult:input_type -> orkstack.v1.CommitResultRequest
-	1, // 6: orkstack.v1.AttemptService.CommitResult:output_type -> orkstack.v1.CommitResultResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
+	2, // 6: orkstack.v1.AttemptService.GetPayloadKey:input_type -> orkstack.v1.GetPayloadKeyRequest
+	1, // 7: orkstack.v1.AttemptService.CommitResult:output_type -> orkstack.v1.CommitResultResponse
+	3, // 8: orkstack.v1.AttemptService.GetPayloadKey:output_type -> orkstack.v1.GetPayloadKeyResponse
+	7, // [7:9] is the sub-list for method output_type
+	5, // [5:7] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name
 	5, // [5:5] is the sub-list for extension extendee
 	0, // [0:5] is the sub-list for field type_name
@@ -334,7 +464,7 @@ func file_orkstack_v1_attempt_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_attempt_service_proto_rawDesc), len(file_orkstack_v1_attempt_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

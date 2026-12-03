@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
@@ -129,3 +130,23 @@ func TestPayloadEncryption_TheEngineDialsWithItsKeys(t *testing.T) {
 }
 
 const payloadCanary = "canary-pk-w1"
+
+// payload_encryption.rotate_every and allowed_keys: a duration of at least a
+// minute (24 h by default), and the entries a namespace may select its key
+// from (none by default); each refusal names its setting.
+func TestPayloadEncryptionFromEnv_RotationAndAllowedKeys(t *testing.T) {
+	c, err := payloadEncryptionFromEnv(envOf(map[string]string{}))
+	if err != nil || c.rotateEvery != 24*time.Hour || len(c.allowedKeys) != 0 {
+		t.Fatalf("defaults = %v, %d keys, %v; want 24h and none", c.rotateEvery, len(c.allowedKeys), err)
+	}
+	c, err = payloadEncryptionFromEnv(envOf(map[string]string{"ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY": "6h",
+		"ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS": "kms arn:aws:iam::1:role/ork-* alias/ork-*, transit ork-* transit/ork-*"}))
+	if err != nil || c.rotateEvery != 6*time.Hour || !c.allowedKeys.Allows("transit", "ork-a", "transit/ork-a") {
+		t.Fatalf("= %v, %v, %v", c.rotateEvery, c.allowedKeys, err)
+	}
+	for env, raw := range map[string]string{"ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY": "30s", "ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS": "kms only-two"} {
+		if _, err := payloadEncryptionFromEnv(envOf(map[string]string{env: raw})); err == nil || !strings.Contains(err.Error(), env) {
+			t.Errorf("%s=%q = %v, want a refusal naming it", env, raw, err)
+		}
+	}
+}

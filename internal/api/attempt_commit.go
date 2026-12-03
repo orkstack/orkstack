@@ -143,7 +143,7 @@ func (s *Service) CommitResult(ctx context.Context, req *connect.Request[orkstac
 
 func commitRequestOf(msg *orkstackv1.CommitResultRequest) identity.CommitRequest {
 	r := identity.CommitRequest{Namespace: artifacts.ResolveNamespace(msg.GetNamespace()), RunID: msg.GetRunId(), TaskID: msg.GetTaskId(),
-		Attempt: msg.GetAttempt(), TaskSpecSHA256: msg.GetTaskSpecSha256(), AdmissionSHA256: msg.GetAdmissionSha256(),
+		Attempt: msg.GetAttempt(), TaskSpecSHA256: msg.GetTaskSpecSha256(), SpecMembers: msg.GetSpecMembers(), AdmissionSHA256: msg.GetAdmissionSha256(),
 		CommitKey: msg.GetCommitKey(), Commit: msg.GetCommit(), Preflight: msg.GetPreflight(),
 		Scopes: identity.Scopes{Resume: msg.GetResumeScope(), Root: msg.GetRootScope()}}
 	if msg.Item != nil {
