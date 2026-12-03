@@ -128,6 +128,28 @@ type madeWatch struct {
 	lines  chan string
 	stderr *lockedBuffer
 	n      int
+	// exited is closed once the events command has been waited for; stop
+	// is closed when the test is done with the stream.
+	exited   chan struct{}
+	waitOnce sync.Once
+	stop     chan struct{}
+}
+
+// wait waits, once, for the events command, so that what it wrote to
+// stderr has been copied; it reports whether that happened within d.
+func (w *madeWatch) wait(d time.Duration) bool {
+	w.waitOnce.Do(func() {
+		go func() {
+			_ = w.cmd.Wait()
+			close(w.exited)
+		}()
+	})
+	select {
+	case <-w.exited:
+		return true
+	case <-time.After(d):
+		return false
+	}
 }
 
 // lockedBuffer is the events command's stderr, written by exec's copier and
@@ -182,7 +204,8 @@ func madeLine(raw []byte) (string, error) {
 
 func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 	t.Helper()
-	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16), stderr: &lockedBuffer{}}
+	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16), stderr: &lockedBuffer{},
+		exited: make(chan struct{}), stop: make(chan struct{})}
 	// Docker writes an event's JSON for {{json .}}; the podman CLI's
 	// template has no such function over its events, and spells it json.
 	format := "{{json .}}"
@@ -205,15 +228,35 @@ func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 		defer close(w.lines)
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+		unreadable := false
 		for sc.Scan() {
 			line, err := madeLine(sc.Bytes())
 			if err != nil {
+				// The first event that does not read is said with the
+				// stream's stderr, where every failure of the watch shows it.
+				if !unreadable {
+					unreadable = true
+					fmt.Fprintf(w.stderr, "\n(an event did not read: %v: %s)", err, sc.Bytes())
+				}
 				line = "unreadable|" + err.Error()
 			}
-			w.lines <- line
+			select {
+			case w.lines <- line:
+			case <-w.stop:
+				return
+			}
 		}
 	}()
-	t.Cleanup(func() { _ = w.cmd.Process.Signal(syscall.SIGTERM); _ = w.cmd.Wait() })
+	t.Cleanup(func() {
+		close(w.stop)
+		_ = w.cmd.Process.Signal(syscall.SIGTERM)
+		if !w.wait(15 * time.Second) {
+			// A CLI that does not stop on SIGTERM is killed; WaitDelay then
+			// bounds the wait whatever still holds its pipes.
+			_ = w.cmd.Process.Kill()
+			w.wait(15 * time.Second)
+		}
+	})
 	// The stream is followed once it carries a sentinel made after it began.
 	// The CLI subscribes some time after it starts, so a sentinel made too
 	// soon is never seen: one is made every half second until one is.
@@ -251,6 +294,7 @@ func (w *madeWatch) sentinelWithin(ctx context.Context, seen func(fields []strin
 		select {
 		case line, ok := <-w.lines:
 			if !ok {
+				w.wait(10 * time.Second) // its stderr, copied
 				w.t.Fatalf("the runtime's event stream ended before the sentinel: %s", w.stderr.String())
 			}
 			fields := strings.Split(line, "|")
@@ -462,9 +506,12 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 }
 
 // TestIntegration_ProviderImage_OwnNetwork: the fixture on a network of its
-// own reaches the host's routed address, where a stand-in listens, and not a
-// container on the runtime's default network, which stands for the task's
-// own. (control: the stand-in answers in the same operation.)
+// own reaches a way out to the host (a stand-in's published port, a listener
+// of the host itself, or that listener at the runtime's name for the host),
+// and not a canary container on the runtime's default network, which stands
+// for the task's own, or, where that network gives a container no address,
+// on a network of the test's. (controls: a way out answers in the same
+// operation, and the canary is seen listening from its own network first.)
 func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	requireDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
@@ -484,10 +531,12 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	standIn := run("run", "-d", "--label", "ork.test="+owner, "-p", "0.0.0.0::8080", orker.BindProbeImage, "nc", "-lk", "-p", "8080", "-e", "true")
 	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", standIn).Run() })
 	canary := run("run", "-d", "--label", "ork.test="+owner, orker.BindProbeImage, "nc", "-lk", "-p", "8081", "-e", "true")
-	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", canary).Run() })
+	defaultCanary := canary
+	t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", defaultCanary).Run() })
 	_, port, err := net.SplitHostPort(strings.Fields(run("port", standIn, "8080/tcp"))[0])
 	must.OK(t, err)
 	canaryIP := run("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", canary)
+	var canaryNet []string // the --network a container beside the canary needs
 	if canaryIP == "" {
 		// A rootless engine's default network gives a container no address
 		// of its own (TestIntegration_ServiceNetwork_ReachesOutNotSideways
@@ -497,11 +546,21 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 		run("network", "create", "--label", "ork.test="+owner, netName)
 		t.Cleanup(func() { _ = exec.Command(cli, "network", "rm", "-f", netName).Run() })
 		canary = run("run", "-d", "--label", "ork.test="+owner, "--network", netName, orker.BindProbeImage, "nc", "-lk", "-p", "8081", "-e", "true")
-		t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", canary).Run() })
+		netCanary := canary
+		t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", netCanary).Run() })
 		canaryIP = run("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", canary)
 		if canaryIP == "" {
 			t.Fatalf("the canary on %s has no address", netName)
 		}
+		canaryNet = []string{"--network", netName}
+	}
+	// The canary's control: from its own network it answers, so a closed
+	// answer from the provider's is the network's, not a canary not yet
+	// listening.
+	ask := append(append([]string{"run", "--rm", "--label", "ork.test=" + owner}, canaryNet...), orker.BindProbeImage, "sh", "-c",
+		`for i in $(seq 1 50); do nc -z -w 1 `+canaryIP+` 8081 && echo open && exit 0; sleep 0.2; done; echo closed`)
+	if got := run(ask...); got != "open" {
+		t.Fatalf("the canary %s:8081 does not answer from its own network: %s", canaryIP, got)
 	}
 	// The ways out, of which the provider's network must reach at least one,
 	// as TestIntegration_ServiceNetwork_ReachesOutNotSideways asks: the
