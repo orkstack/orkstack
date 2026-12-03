@@ -305,6 +305,9 @@ func newHostRig(t *testing.T) *hostRig {
 		Conn: sourcehost.NewHostConn(func() (orkstackv1connect.EventSourceHostServiceClient, func()) { return r.engine, func() {} })})
 	r.a.answers = func(int, string) (*servicehost.AnswerDir, error) { return servicehost.OpenAnswerDir(answer) }
 	r.a.services.setAnswerFS(true)
+	if err := os.Chmod(memory, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	r.a.services.setStorage(memory)
 	r.fit()
 	return r

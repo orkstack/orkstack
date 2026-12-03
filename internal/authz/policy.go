@@ -59,6 +59,21 @@ type Subject struct {
 	// a claims: binding's sub= reads it. Empty for every other principal,
 	// whose sub is its id's (e63-design.md §3.3).
 	AttestedSub string
+	// Attestor is the attestor whose own token the caller's credential was
+	// (kubernetes or spiffe), empty for every other caller; OrkerID the one
+	// Orker its credential names. Both come from the verified credential,
+	// never from the request (e63-design.md §4.2, §3.3).
+	Attestor string
+	OrkerID  string
+	// TokenIssuer, TokenAudience, TokenPodNamespace and TokenLife are what an
+	// attested caller's token held (its iss, its one audience, a pod's
+	// namespace, exp − iat), which the mode record's subjects are compared
+	// with (e63-design.md §5); zero for every other caller.
+	TokenIssuer, TokenAudience, TokenPodNamespace string
+	TokenLife                                     time.Duration
+	// FromID is a subject built from a principal id alone (SubjectFromID),
+	// with no credential: whether it is attested is unknown.
+	FromID bool
 }
 
 // Resource is what a request acts on, as narrow as the request names it. An
@@ -434,6 +449,10 @@ type Binding struct {
 	// subject's credential (attested:), empty for every other binding; shown
 	// on the Access page, never stored.
 	Attested string
+	// attestation is the rung of auth.orker_attestation configuration
+	// compiled an auth.orkers binding under; the policy reads it from its
+	// attested bindings.
+	attestation AttestationMode
 }
 
 // ConfigAdminsRule is the rule a decision admitted by auth.admins records.
@@ -460,6 +479,9 @@ type Policy struct {
 	// configOnly is a policy past its document's stale limit: only the
 	// principals configuration names are served, catalog.read included.
 	configOnly bool
+	// attestation is auth.orker_attestation, read from configuration's
+	// attested bindings: off when there are none.
+	attestation AttestationMode
 }
 
 // allBindings yields the document's bindings and then configuration's,
@@ -489,11 +511,108 @@ func (p *Policy) Bindings() []Binding {
 // disabled whatever configuration grants it.
 func (p *Policy) ConfigurationOnly() *Policy {
 	return &Policy{Revision: p.Revision, ReadAt: p.ReadAt, roles: map[string]map[Permission]bool{},
-		configured: slices.Clone(p.configured), disabled: p.disabled, configOnly: true}
+		configured: slices.Clone(p.configured), disabled: p.disabled, configOnly: true, attestation: p.attestation}
 }
 
 // Disabled reports whether id is under `disabled`.
 func (p *Policy) Disabled(id string) bool { return p.disabled[id] }
+
+// DisabledOrkerPrefix begins a disabled entry that names an Orker id rather
+// than a principal: orker:<id> refuses every principal whose credential
+// names that Orker (e63-design.md §3.3). No principal kind has this prefix.
+const DisabledOrkerPrefix = "orker:"
+
+// DisabledSubject reports whether a disabled entry names sub by any of its
+// keys (e63-design.md §3.3): its id; for an attested principal, its
+// account's id, its id without the pod's uid, so one entry disables every
+// pod of an account; and, for a principal whose credential names an Orker,
+// orker:<its Orker id>, which reaches a static Orker too.
+func (p *Policy) DisabledSubject(sub *Subject) bool {
+	if sub == nil {
+		return false
+	}
+	if p.disabled[sub.ID] {
+		return true
+	}
+	if sub.Attestor != "" {
+		if account, _, ok := strings.Cut(sub.ID, "#"); ok && p.disabled[account] {
+			return true
+		}
+	}
+	return sub.OrkerID != "" && p.disabled[DisabledOrkerPrefix+sub.OrkerID] && !p.configuredAdmin(sub)
+}
+
+// configuredAdmin reports a principal a binding of configuration makes
+// admin (auth.admins): orker:<id> never disables it, so an Orker id its
+// credential names cannot lock out the way back (security review M2).
+func (p *Policy) configuredAdmin(sub *Subject) bool {
+	for _, b := range p.configured {
+		if b.Role != RoleAdmin {
+			continue
+		}
+		for _, sel := range b.Subjects {
+			if sel.Matches(sub) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isOrkerPermission reports one of the four permissions only an Orker
+// holds, which an attested pool's rule decides.
+func isOrkerPermission(perm Permission) bool { return slices.Contains(orkerPermissions, perm) }
+
+// IsOrkerPermission reports one of the four permissions only an Orker holds
+// (identity.token.mint, task.result.commit, payload.key.use,
+// eventsource.host), which an attested pool's rule governs.
+func IsOrkerPermission(perm Permission) bool { return isOrkerPermission(perm) }
+
+// attestedAt reports whether an auth.orkers entry that says attested: names
+// r's pool, compared as a binding's scope covers it.
+func (p *Policy) attestedAt(r Resource) bool {
+	if r.Pool == "" {
+		return false
+	}
+	for _, b := range p.configured {
+		if b.Attested != "" && b.Scope.Kind == ScopePool && b.Scope.covers(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// attestationRefuses is e63-design.md §4.2's rule for one binding: at an
+// attested pool, one of the four Orker-only permissions is granted by b only
+// to a caller attested by the kind b's attested: entry names. It says what
+// the rule decides, whatever the rung: grants applies it under enforce, and
+// OrkerUnattested reports it under observe.
+func (p *Policy) attestationRefuses(b Binding, perm Permission, r Resource, sub *Subject) bool {
+	if !isOrkerPermission(perm) || !p.attestedAt(r) {
+		return false
+	}
+	return sub == nil || sub.Attestor == "" || b.Attested != sub.Attestor
+}
+
+// OrkerUnattested reports whether sub is granted perm at r only because the
+// rule of an attested pool is not enforced: some binding grants it, and none
+// would under enforce. It feeds the observe rung's count and ExplainAccess.
+func (p *Policy) OrkerUnattested(sub *Subject, perm Permission, r Resource) bool {
+	if p == nil || sub == nil || !isOrkerPermission(perm) || !p.attestedAt(r) {
+		return false
+	}
+	granted, attested := false, false
+	for b := range p.allBindings {
+		if _, ok := p.grantsBy(b, perm, r, sub); !ok {
+			continue
+		}
+		granted = true
+		if !p.attestationRefuses(b, perm, r, sub) {
+			attested = true
+		}
+	}
+	return granted && !attested
+}
 
 // RolePermissions is a role's permissions, built-in or custom. The map is
 // the policy's own: callers only read it.
@@ -534,7 +653,22 @@ type Configuration struct {
 	BreakGlass bool
 	// Orkers are auth.orkers: subjects that hold the orker role at a pool.
 	Orkers []OrkerEntry
+	// OrkerAttestation is auth.orker_attestation: whether an attested:
+	// entry's pool refuses its Orker-only permissions to a caller that is
+	// not attested by that entry's kind (enforce), only says so (observe),
+	// or neither (off, the default).
+	OrkerAttestation AttestationMode
 }
+
+// AttestationMode is auth.orker_attestation's rung (e63-design.md §5).
+type AttestationMode string
+
+// The rungs of auth.orker_attestation.
+const (
+	AttestationOff     AttestationMode = "off"
+	AttestationObserve AttestationMode = "observe"
+	AttestationEnforce AttestationMode = "enforce"
+)
 
 // OrkerEntry is one auth.orkers entry: a subject bound to the orker role at
 // a pool by configuration, optionally for any Orker id the request's attempt
@@ -589,7 +723,8 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 		seenOrker[o] = true
 		name := fmt.Sprintf("%s/%d", ConfigOrkersRule, i)
 		out = append(out, Binding{Name: name, Role: RoleOrker, Scope: Scope{Kind: ScopePool, Pool: o.Pool},
-			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true, Attested: o.Attested})
+			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true, Attested: o.Attested,
+			attestation: c.OrkerAttestation})
 	}
 	if len(c.Admins) == 0 {
 		return out, nil
@@ -621,6 +756,11 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 func Compile(doc *orkstackv1.AccessDocument, configured []Binding, readAt time.Time) (*Policy, error) {
 	p := &Policy{ReadAt: readAt, roles: map[string]map[Permission]bool{}, disabled: map[string]bool{},
 		configured: slices.Clone(configured)}
+	for _, b := range configured {
+		if b.Attested != "" && b.attestation != "" {
+			p.attestation = b.attestation
+		}
+	}
 	if doc == nil {
 		return p, nil
 	}
@@ -900,4 +1040,65 @@ func (p *Policy) PinsWithin(namespace string) bool {
 		}
 	}
 	return false
+}
+
+// OrkerRefusal is one pool at which the engine refuses an Orker its
+// Orker-only permissions, and why; an empty Pool is every pool.
+type OrkerRefusal struct {
+	Pool   string
+	Reason string
+}
+
+// OrkerRefusals is what the engine refuses sub as an Orker, which GetSignin
+// tells it (e63-design.md §4.3): one every-pool row when a disabled entry
+// names it by any key; otherwise, under auth.orker_attestation enforce, a row
+// per attested pool at which a binding matching sub grants one of the four
+// and the rule refuses it. An Orker that matches no binding gets no row: it
+// holds nothing, and its empty permissions say so.
+func (p *Policy) OrkerRefusals(sub *Subject) []OrkerRefusal {
+	if p == nil || sub == nil || sub.ID == "" {
+		return nil
+	}
+	if p.DisabledSubject(sub) {
+		return []OrkerRefusal{{Reason: ReasonPrincipalDisabled}}
+	}
+	if p.attestation != AttestationEnforce {
+		return nil
+	}
+	var out []OrkerRefusal
+	seen := map[string]bool{}
+	for b := range p.allBindings {
+		if b.Scope.Kind != ScopePool || seen[b.Scope.Pool] {
+			continue
+		}
+		r := Resource{Pool: b.Scope.Pool}
+		for _, perm := range orkerPermissions {
+			if _, ok := p.grantsBy(b, perm, r, sub); ok && p.attestationRefuses(b, perm, r, sub) && !p.grantedOtherwise(sub, perm, r) {
+				seen[b.Scope.Pool] = true
+				out = append(out, OrkerRefusal{Pool: b.Scope.Pool, Reason: ReasonOrkerNotAttested})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// grantedOtherwise reports whether some binding grants sub perm at r under
+// the rule: a refused binding beside an admitting one refuses nothing.
+func (p *Policy) grantedOtherwise(sub *Subject, perm Permission, r Resource) bool {
+	for b := range p.allBindings {
+		if _, ok := p.grants(b, perm, r, sub); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Attestation is the policy's auth.orker_attestation rung: off when
+// configuration names no attested: entry.
+func (p *Policy) Attestation() AttestationMode {
+	if p == nil || p.attestation == "" {
+		return AttestationOff
+	}
+	return p.attestation
 }

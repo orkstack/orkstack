@@ -683,6 +683,46 @@ the engine logs every Orker that is not
 ([DEPLOY.md](DEPLOY.md), "An Orker's own storage credential"). The check is a
 report: the store enforces the policy, an operator configures it.
 
+### Attested Orkers
+
+Under `auth.orker_attestation: enforce`, the four Orker-only permissions at
+an attested pool go only to an Orker its attestor vouches for
+([AUTHENTICATION.md](AUTHENTICATION.md), "Attested Orkers"). That bounds a
+stolen credential at the pool:
+
+- A static credential there (a service-account key or a static token) gets no
+  mint, commit, payload key or event-source host, and is refused
+  `ORKER_NOT_ATTESTED`.
+- An attested credential copied off its host works until its token expires:
+  `max_lifetime` plus the clock skew, 11 minutes as recommended and 61 at most.
+  Deleting its pod does not end it. Disabling its principal, or
+  `orker:<Orker id>`, ends it at the next request at every replica, and the
+  Orker cordons itself within three checks ([ACCESS.md](ACCESS.md), "Changing
+  it").
+- On a node, root can read every projected token of its pods. On a SPIRE node
+  it can usually impersonate any workload the agent attests. Either exposes
+  every attested Orker on that node, and the pools they serve.
+- Attestation does not touch the Temporal credential, which a stolen Orker
+  still holds, or the storage credential. Tokens already minted for tasks
+  live to their own expiry.
+
+The bound depends on controls the deployment holds, which
+[PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md), "Gateway and identity",
+lists. Kubernetes RBAC must keep `serviceaccounts/token`, `pods/exec`,
+`pods/ephemeralcontainers` and `nodes/proxy`, and pod creation in the Orker
+namespaces, to the operator. Pod Security Admission `restricted` (or
+`baseline`) must apply to every namespace that can reach an Orker node, and
+taints must keep other pods off those nodes. SPIRE registration entries,
+including cluster-scoped `ClusterSPIFFEID` resources, and SPIRE server
+administration are the operator's too. A right to create a pod with an Orker
+pool's service account, or to write a registration entry under its prefix, is
+the right to become that Orker while it stands.
+
+Attestation does not close two more things. Two processes holding one
+credential at once cannot be told apart without a lock, which OrkStack does
+not use. And tokens already minted live to their expiry, whatever is
+disabled afterwards.
+
 ### The principal is verified or asserted, and says which
 
 Outside `asserted` mode the principal is the identity OrkStack verified, and

@@ -109,6 +109,8 @@ spec:
               mountPath: /var/lib/orkstack/engine
             - name: engine-data
               mountPath: /var/lib/docker
+            - name: shm
+              mountPath: /dev/shm
       containers:
         - name: orker
           image: orker
@@ -189,6 +191,12 @@ spec:
             - name: task-secrets
               mountPath: /etc/orkstack/task-secrets
               readOnly: true
+            # Tasks' secrets are written only to memory, under
+            # /dev/shm/orkstack-secrets-<uid> (orker.secrets.dir memory), and
+            # the engine binds them by that path, so /dev/shm is one volume
+            # in both containers.
+            - name: shm
+              mountPath: /dev/shm
       volumes:
         # Task workspaces: ephemeral execution directories (AGENTS.md §5).
         - name: work
@@ -203,6 +211,12 @@ spec:
         - name: engine-data
           emptyDir:
             sizeLimit: 20Gi
+        # The Orker's and the engine's /dev/shm: memory, where tasks' secrets
+        # lie while their attempts run.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
         # The values tasks may name as secrets, for the Orker alone: each key
         # of the operator's orkstack-task-secrets Secret is a file here. It is
         # optional, so the pod starts before that Secret exists.

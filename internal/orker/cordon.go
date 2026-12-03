@@ -78,6 +78,10 @@ type Cordon struct {
 	// the container is gone, and the next boot sets it again when its reap
 	// cannot remove one.
 	stuck *CordonCause
+	// credential is the credential-refused cause (e63-design.md §4.3): the
+	// engine refused this Orker's credential at its pool at three periodic
+	// checks in a row. It holds until three good checks in a row.
+	credential *CordonCause
 	// changed is closed and replaced whenever the last cause clears, so a
 	// blocked slot reservation wakes without polling.
 	changed chan struct{}
@@ -176,7 +180,44 @@ func (c *Cordon) Stopping() (StoppingCause, bool) {
 
 // held reports whether any cause holds. The caller holds the lock.
 func (c *Cordon) held() bool {
-	return c.operator != nil || c.outage != nil || c.stopping != nil || c.profiles != nil || c.stuck != nil
+	return c.operator != nil || c.outage != nil || c.stopping != nil || c.profiles != nil || c.stuck != nil || c.credential != nil
+}
+
+// SetCredentialRefused holds the cordon because the engine refuses this
+// Orker's credential at its pool; setting it again replaces the reason and
+// keeps the first since.
+func (c *Cordon) SetCredentialRefused(reason string, since time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.credential != nil {
+		c.credential.Reason = reason
+		return
+	}
+	c.credential = &CordonCause{Reason: reason, Since: since}
+}
+
+// ClearCredentialRefused ends the credential-refused cause; no other cause
+// is touched.
+func (c *Cordon) ClearCredentialRefused() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.credential == nil {
+		return
+	}
+	c.credential = nil
+	c.wakeIfClear()
+}
+
+// CredentialRefused is the credential-refused cause, nil when it does not
+// hold.
+func (c *Cordon) CredentialRefused() *CordonCause {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.credential == nil {
+		return nil
+	}
+	cause := *c.credential
+	return &cause
 }
 
 // SetServiceStuck sets the stuck-service cause; setting it again keeps its
@@ -236,6 +277,8 @@ func (c *Cordon) State() (bool, string, time.Time) {
 		return true, c.profiles.Reason, c.profiles.Since
 	case c.stuck != nil:
 		return true, c.stuck.Reason, c.stuck.Since
+	case c.credential != nil:
+		return true, c.credential.Reason, c.credential.Since
 	case c.stopping != nil:
 		return true, stoppingReason, c.stopping.Since
 	}

@@ -43,6 +43,9 @@ type AuthCounter interface {
 	// CountStreamClosed counts an open stream or socket closed by a
 	// re-check: reason is denied, disabled, unavailable or expired.
 	CountStreamClosed(ctx context.Context, reason string)
+	// CountOrkerUnattested counts one Orker-only permission granted under
+	// auth.orker_attestation observe that enforce would refuse at pool.
+	CountOrkerUnattested(ctx context.Context, pool, permission string)
 }
 
 // AccessControl is authentication's and authorization's state on one
@@ -62,6 +65,12 @@ type AccessControl struct {
 	Signins *authn.Signins
 	// ModeRecord is this engine's side of the mode record.
 	ModeRecord *ModeGuard
+	// AttestFleet is what RaiseOrkerAttestation reads of the fleet, and
+	// Deployment this engine's ORK_DEPLOYMENT_NAME; AttestWait waits between
+	// its second and third read (a timer when nil).
+	AttestFleet AttestationFleet
+	Deployment  string
+	AttestWait  func(ctx context.Context, d time.Duration) error
 	// Fleet reports the engines seen and those that do not enforce.
 	Fleet   *FleetReport
 	Counter AuthCounter
@@ -70,6 +79,8 @@ type AccessControl struct {
 
 	denials *denialLimiter
 	once    sync.Once
+	// unattested dedupes the observe rung's log lines.
+	unattested unattestedLog
 	// rechecked, when set, is told after every re-check of an open stream:
 	// a test's positive control that the watcher ran.
 	rechecked func(err error)
@@ -124,7 +135,9 @@ func subjectOf(p *authn.Principal) *authz.Subject {
 		return nil
 	}
 	return &authz.Subject{ID: p.ID, Kind: string(p.Kind), Issuer: p.Issuer, Groups: p.Groups, Claims: p.Claims,
-		AttestedSub: p.AttestedSub()}
+		AttestedSub: p.AttestedSub(), Attestor: string(p.Attestor), OrkerID: p.OrkerID,
+		TokenIssuer: p.AttestedToken.Issuer, TokenAudience: p.AttestedToken.Audience,
+		TokenPodNamespace: p.AttestedToken.PodNamespace, TokenLife: p.AttestedToken.Life}
 }
 
 // admission is one request's decision: each check's resource, kept so a

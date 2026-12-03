@@ -2,6 +2,8 @@ package orker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -112,7 +114,8 @@ func (a *Activities) bootIdentityStorage(ctx context.Context, root string) error
 // identityStorageReport is what DescribeOrker says of a choice.
 func identityStorageReport(choice *identityStorageChoice) orkstackv1.IdentityStorage {
 	switch {
-	case choice == nil:
+	case choice == nil, choice.Kind == identityStorageNone:
+		// None at all: memory-only found none, and serves no identity.
 		return orkstackv1.IdentityStorage_IDENTITY_STORAGE_UNSPECIFIED
 	case choice.Kind == identityStorageMemory:
 		return orkstackv1.IdentityStorage_IDENTITY_STORAGE_MEMORY
@@ -138,10 +141,11 @@ const identityDirMarker = ".orkstack-identity"
 // The directory and its marker appear together, by one rename, so no crash
 // leaves one without the other.
 func ensureOwnIdentityDir(dir, orkerID string, reap bool) (own string, made bool, err error) {
-	if orkerID == "" || orkerID == "." || orkerID == ".." || strings.ContainsAny(orkerID, "/\\\x00") {
-		return "", false, fmt.Errorf("this Orker's id %q cannot name a directory under %s", orkerID, dir)
+	name, err := identityDirName(orkerID)
+	if err != nil {
+		return "", false, fmt.Errorf("%w under %s", err, dir)
 	}
-	own = filepath.Join(dir, orkerID)
+	own = filepath.Join(dir, name)
 	info, err := os.Lstat(own)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -169,6 +173,22 @@ func ensureOwnIdentityDir(dir, orkerID string, reap bool) (own string, made bool
 		return "", false, fmt.Errorf("remove what an earlier process of this Orker left in %s: %w", own, err)
 	}
 	return own, true, makeOwnIdentityDir(dir, own)
+}
+
+// identityDirName is the one path segment an Orker's identity directory is
+// named by: its id, or, for an attested Orker's id, whose slashes make it a
+// path (<entry>/<namespace>/<pod>/<uid>, e63-design.md §3.3), "attested-" and
+// a digest of the id, as an attempt's directory names its owner
+// (attemptOwner). A static id never holds a slash, so it keeps its name.
+func identityDirName(orkerID string) (string, error) {
+	switch {
+	case orkerID == "" || orkerID == "." || orkerID == ".." || strings.ContainsAny(orkerID, "\\\x00"):
+		return "", fmt.Errorf("this Orker's id %q cannot name a directory", orkerID)
+	case strings.Contains(orkerID, "/"):
+		sum := sha256.Sum256([]byte(orkerID))
+		return "attested-" + hex.EncodeToString(sum[:16]), nil
+	}
+	return orkerID, nil
 }
 
 // makeOwnIdentityDir makes own with its marker under a temporary name in

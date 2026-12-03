@@ -144,6 +144,7 @@ var publicSentences = map[string]string{
 	ReasonAttemptNotHeld:    "the caller does not hold this attempt",
 	ReasonAttemptsExhausted: "every attempt that may hold the task's identities is spent",
 	ReasonAttemptExpired:    "the attempt outlived its deadline",
+	ReasonAudienceReserved:  "the audience is reserved for this deployment",
 	ReasonRevoked:           "the namespace no longer allows what the run was admitted with",
 	// What a task follows (follows_check.go).
 	ReasonRequiredResultNotRecorded: "a task this one follows has no result on record",
@@ -221,7 +222,10 @@ type Minter struct {
 	Issuer  string
 	// Deployment is ORK_DEPLOYMENT_NAME.
 	Deployment string
-	TTL        TTLBounds
+	// ReservedAudiences are the audiences no task token may carry:
+	// auth.public_url and each attesting issuer's (e63-design.md seam 7).
+	ReservedAudiences []string
+	TTL               TTLBounds
 	// Skew is auth.clock_skew, the slack past an attempt's deadline.
 	Skew time.Duration
 	// RecordIssuance is identity.issuance.records: required writes the
@@ -320,6 +324,12 @@ func (m *Minter) Issue(ctx context.Context, a Admitted, req MintRequest, caller 
 		return Issued{}, refuse(ReasonRevoked, true, "namespace %q is gone", req.Namespace)
 	case err != nil:
 		return Issued{}, unavailableMint("namespace %q's identity policy could not be read: %v", req.Namespace, err)
+	}
+	// Seam 7: a reserved audience, before any slot is spent.
+	for _, id := range a.Identities {
+		if AudienceReserved(m.ReservedAudiences, id.Audience) {
+			return Issued{}, refuse(ReasonAudienceReserved, true, "audience %q is reserved for this deployment", id.Audience)
+		}
 	}
 	// Step 6b: the attempt cap.
 	now := m.Now().UTC()

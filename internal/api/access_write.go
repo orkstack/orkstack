@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -15,6 +16,7 @@ import (
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -666,6 +668,19 @@ func (h accessHandler) mayDisable(ctx context.Context, cur *authz.Policy, id str
 	}
 	if p := authn.FromContext(ctx); p != nil && p.ID == id {
 		return refuse("it is the caller; another admin disables it")
+	}
+	// orker:<id> disables every credential that names that Orker
+	// (e63-design.md §3.3). It names no principal, so it never reaches
+	// SubjectFromID or auth.admins: an admin is a person, and the key
+	// matches only a principal that carries an Orker id.
+	if orkerID, ok := strings.CutPrefix(id, authz.DisabledOrkerPrefix); ok {
+		if err := task.ValidOrkerID(orkerID); err != nil {
+			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("principal %q names no Orker: %w", id, err))
+		}
+		if p := authn.FromContext(ctx); p != nil && p.OrkerID == orkerID {
+			return refuse("it names the caller's own Orker; another admin disables it")
+		}
+		return nil
 	}
 	sub, err := authz.SubjectFromID(id)
 	if err != nil {

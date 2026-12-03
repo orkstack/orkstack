@@ -21,8 +21,8 @@ import (
 // and nothing dispatches to it. Its poller list is the deployment's engines,
 // and each says what the fleet report and the mode record's lowering need to
 // know of it in the identity it polls with, beside its capabilities: its
-// mode, its idempotency key's life, the digests of its auth.admins and
-// auth.orkers, its deployment and its build. Nothing is registered and
+// mode, its idempotency key's life, the digests of its auth.admins,
+// auth.orkers and Orker attestation, its deployment and its build. Nothing is registered and
 // nothing is stored; the cluster forgets a process minutes after it is gone,
 // as it forgets an Orker on ork-orkers.
 
@@ -39,6 +39,7 @@ const (
 	describeClaimTTL   = "claim-ttl"
 	describeAdmins     = "admins"
 	describeOrkers     = "orkers"
+	describeAttest     = "attest"
 	describeDeployment = "deployment"
 	describeBuild      = "build"
 )
@@ -66,8 +67,12 @@ type EngineDescription struct {
 	ClaimTTL     time.Duration // engine.idempotency_ttl
 	AdminsDigest string        // ConfigDigest of auth.admins; set only when the mode authenticates
 	OrkersDigest string        // ConfigDigest of auth.orkers; likewise
-	Deployment   string        // ORK_DEPLOYMENT_NAME
-	BuildID      string        // ORK_BUILD_ID; empty on an unversioned engine
+	// AttestDigest is the digest of the mode record's Orker attestation
+	// member as this engine compiles it (authn.CompileAttestationMember),
+	// said at every rung, off included; empty from a release before E63b.
+	AttestDigest string
+	Deployment   string // ORK_DEPLOYMENT_NAME
+	BuildID      string // ORK_BUILD_ID; empty on an unversioned engine
 }
 
 // Tokens are d's tokens, in a fixed order. A claim life past
@@ -84,6 +89,7 @@ func (d EngineDescription) Tokens() []string {
 	add(describeClaimTTL, min(d.ClaimTTL, MaxDescribedClaimTTL).String(), d.ClaimTTL > 0)
 	add(describeAdmins, d.AdminsDigest, validDigest(d.AdminsDigest))
 	add(describeOrkers, d.OrkersDigest, validDigest(d.OrkersDigest))
+	add(describeAttest, d.AttestDigest, validDigest(d.AttestDigest))
 	add(describeDeployment, d.Deployment, true)
 	add(describeBuild, d.BuildID, true)
 	return out
@@ -138,6 +144,9 @@ func ParseEngineDescription(identity string) EngineDescription {
 	}
 	if v, ok := one(describeOrkers); ok && validDigest(v) {
 		d.OrkersDigest = v
+	}
+	if v, ok := one(describeAttest); ok && validDigest(v) {
+		d.AttestDigest = v
 	}
 	d.Deployment, _ = one(describeDeployment)
 	d.BuildID, _ = one(describeBuild)
@@ -225,6 +234,17 @@ var _ EnginePresenceReader = (*TemporalReleaseCluster)(nil)
 // another deployment is skipped, and one that names none (a release that
 // does not say) is listed. A failed describe is an error.
 func (c *TemporalReleaseCluster) ObserveEngines(ctx context.Context) ([]EnginePresence, error) {
+	return c.observeEngines(ctx, false)
+}
+
+// ObserveEnginesOfEveryDeployment is ObserveEngines with another
+// deployment's engines listed too: a deployment that shares the bucket
+// reads the same mode record (e63-design.md §5).
+func (c *TemporalReleaseCluster) ObserveEnginesOfEveryDeployment(ctx context.Context) ([]EnginePresence, error) {
+	return c.observeEngines(ctx, true)
+}
+
+func (c *TemporalReleaseCluster) observeEngines(ctx context.Context, everyDeployment bool) ([]EnginePresence, error) {
 	described, err := c.describeChannel(ctx, task.EnginesQueue, enumspb.TASK_QUEUE_TYPE_ACTIVITY, false)
 	if err != nil {
 		return nil, c.fail(ReleaseOpRead, "describe the engines' presence channel", "", err)
@@ -237,7 +257,7 @@ func (c *TemporalReleaseCluster) ObserveEngines(ctx context.Context) ([]EnginePr
 		}
 		identity := poller.GetIdentity()
 		d := ParseEngineDescription(identity)
-		if d.Deployment != "" && d.Deployment != c.deployment {
+		if !everyDeployment && d.Deployment != "" && d.Deployment != c.deployment {
 			continue
 		}
 		seen := now

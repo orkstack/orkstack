@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -66,6 +67,12 @@ func TestMapMintAnswer(t *testing.T) {
 				t.Fatal("an answer with no message")
 			}
 		})
+	}
+	// A skew names both builds, the Orker's and the admitting engine's: what
+	// tells an operator which release disagrees.
+	if got := mapMintAnswer(refusal(connect.CodeFailedPrecondition, "TASK_NOT_AS_ADMITTED", "b-engine"), build); !strings.Contains(got.Message, `"`+build+`"`) ||
+		!strings.Contains(got.Message, `"b-engine"`) {
+		t.Fatalf("a skew's message names %q; want both builds", got.Message)
 	}
 	// A wrapped refusal is read through its wrapping.
 	if got := mapMintAnswer(fmt.Errorf("mint: %w", refusal(connect.CodeFailedPrecondition, "IDENTITY_REVOKED", "")), build); got.Reason != "IDENTITY_REVOKED" {

@@ -2,6 +2,7 @@ package payloadcrypt
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -155,5 +156,84 @@ func TestEngineKeys_WrapKey(t *testing.T) {
 				t.Fatalf("WrapKey = %v, %v; want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A key file whose contents changed under the same configured path is a
+// different key, with a different id: a run wrapped under the old one shows
+// as a missing engines' key naming the old id, never opens under the new
+// bytes as a wrong key.
+func TestLoadEngineKeys_AKeyFileThatChangedIsAMissingKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "engine.key")
+	write := func(fill byte) {
+		t.Helper()
+		if err := os.WriteFile(path, bytes.Repeat([]byte{fill}, KeySize), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(7)
+	before, err := LoadEngineKeys([]string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := NewKey(bytes.Repeat([]byte{9}, KeySize))
+	engine, _ := before.Get(before.IDs()[0])
+	_, memo, err := NewRunTree(context.Background(), NewStaticDataKeys("pk", data), engine, "default", "ns_d", "ork-r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(8)
+	after, err := LoadEngineKeys([]string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.IDs()[0] == before.IDs()[0] {
+		t.Fatal("a key file whose bytes changed kept its id")
+	}
+	_, err = memo.Open(after, "")
+	if !errors.Is(err, ErrEngineKeyMissing) || !strings.Contains(err.Error(), before.IDs()[0]) {
+		t.Fatalf("Open = %v, want a missing engines' key naming %s", err, before.IDs()[0])
+	}
+}
+
+// An engines' payload key opens every run's key, so a file that anyone but
+// its owner may read is refused; a link to an owner-only file is read, as a
+// mounted secret is.
+func TestLoadKeyFile_RefusesAFileOthersMayRead(t *testing.T) {
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		mode    os.FileMode
+		refused bool
+	}{
+		"owner only":       {mode: 0o600},
+		"owner read only":  {mode: 0o400},
+		"group may read":   {mode: 0o640, refused: true},
+		"anyone may read":  {mode: 0o644, refused: true},
+		"anyone may write": {mode: 0o602, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(dir, strings.ReplaceAll(name, " ", "-"))
+			if err := os.WriteFile(p, bytes.Repeat([]byte{5}, KeySize), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(p, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			_, err := LoadKeyFile(p)
+			if tc.refused != (err != nil) || (tc.refused && !strings.Contains(err.Error(), "readable by its owner only")) {
+				t.Fatalf("mode %o: %v, refused %t", tc.mode, err, tc.refused)
+			}
+		})
+	}
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, bytes.Repeat([]byte{6}, KeySize), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadKeyFile(link); err != nil {
+		t.Fatalf("a link to an owner-only key: %v", err)
 	}
 }

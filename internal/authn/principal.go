@@ -61,6 +61,18 @@ type Principal struct {
 	// Expires is when the credential stops being valid; zero when it does
 	// not say. An open stream is closed then.
 	Expires time.Time
+	// AttestedToken is what an attested token held, which the mode record's
+	// subjects are compared with (e63-design.md §5); zero for every other
+	// credential.
+	AttestedToken AttestedToken
+}
+
+// AttestedToken is what an attesting issuer's verified token held.
+type AttestedToken struct {
+	Issuer       string        // the token's iss, the issuer's URL
+	Audience     string        // its one audience
+	PodNamespace string        // a kubernetes pod's namespace; empty for an SVID
+	Life         time.Duration // exp − iat
 }
 
 // AttestedSub is the sub of a principal verified through an attesting

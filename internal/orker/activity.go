@@ -118,6 +118,10 @@ type Options struct {
 	// engine (orker.engine.url); nil, it serves no identity and chooses no
 	// identity storage.
 	Identity *IdentityConfig
+	// SecretsDir is orker.secrets.dir: memory or an absolute path, where
+	// attempts' secrets lie. "" keeps them in each attempt's work root: an
+	// embedder's or a test's; the orker binary always sets it.
+	SecretsDir string
 	// Profiles is orker.profiles (profiles.go): what this Orker offers tasks
 	// by name. Boot refuses a profile of a kind this build does not
 	// implement.
@@ -237,7 +241,9 @@ type Activities struct {
 	// storageProbe is where the boot looks for memory-backed storage
 	// (hostIdentityStorage; a test's directories).
 	storageProbe func(readable func(ctx context.Context, dir string) error) identityStorageProbe
-	metadata     atomic.Pointer[[]MetadataFinding]
+	// secretsDir is orker.secrets.dir (Options.SecretsDir).
+	secretsDir string
+	metadata   atomic.Pointer[[]MetadataFinding]
 	// identityLock is held for the process's lifetime once Boot claims this
 	// Orker's identity, so no second live Orker can reap by the same label.
 	identityLock *os.File
@@ -289,6 +295,15 @@ type Activities struct {
 // WatchIdentitySupport records the self-check DescribeOrker reports and
 // dispatch asks of a task that holds an identity.
 func (a *Activities) WatchIdentitySupport(s *IdentitySupport) *IdentitySupport {
+	s.CordonOnRefusal(a.cordon)
+	s.mu.Lock()
+	s.storage = func() string {
+		if c := a.dispatcher.identityStorage.Load(); c != nil && c.Kind == identityStorageNone {
+			return noMemoryStorage
+		}
+		return ""
+	}
+	s.mu.Unlock()
 	a.dispatcher.identity.Store(s)
 	return s
 }
@@ -391,6 +406,7 @@ func NewActivitiesWithOptions(store artifacts.Store, opts Options) *Activities {
 		sourceHost:     opts.SourceHost,
 		metadataProbe:  opts.MetadataProbe,
 		identityConfig: opts.Identity,
+		secretsDir:     opts.SecretsDir,
 		profiles:       newProfileState(opts.Profiles, opts.Build).withProbe(opts.ReleaseProbe, opts.Logger),
 		build:          opts.Build,
 		reachImage:     newReachImageSource(opts.SourceHost.ProbeImage, opts.ReleaseProbe, opts.Logger),
@@ -744,9 +760,17 @@ func (a *Activities) DescribeOrker(ctx context.Context) (*orkstackv1.DescribeOrk
 	}
 	if id := a.dispatcher.identity.Load(); id != nil {
 		result.IdentitySupported, result.IdentityUnsupportedReason = id.Report()
+		if attestor, principal, answered := id.Credential(); answered {
+			result.EngineAttestor, result.PrincipalId = attestor, principal
+		}
+	}
+	if c := a.cordon.CredentialRefused(); c != nil {
+		result.Cordoned = true
+		result.CredentialRefused = &orkstackv1.CredentialRefused{Reason: c.Reason, Since: timestamppb.New(c.Since)}
 	}
 	result.Providers = a.dispatcher.describeProviders()
 	result.IdentityStorage = identityStorageReport(a.dispatcher.identityStorage.Load())
+	result.SecretsStorageUnavailableReason = a.dispatcher.secretsStorageUnavailable()
 	a.describeMetadata(result)
 	a.describeServiceHost(result)
 	a.profiles.report(result)
@@ -1414,7 +1438,16 @@ func (a *Activities) Boot(ctx context.Context) error {
 	// task's container, and only under the identity lock: the choice reaps
 	// what an earlier process under this id left, which a live peer's would
 	// otherwise be (identity_probe.go).
+	// A test's probe, set on the Activities, is what each attempt's
+	// remakeStorage reads too, so boot and use judge one host.
+	if a.storageProbe != nil && a.dispatcher.storageProbe == nil {
+		probe := a.storageProbe
+		a.dispatcher.storageProbe = func() identityStorageProbe { return probe(nil) }
+	}
 	if err := a.bootIdentityStorage(ctx, root); err != nil {
+		return err
+	}
+	if err := a.bootSecretsStorage(ctx, root); err != nil {
 		return err
 	}
 	a.bootServiceStorage(ctx, root)

@@ -26,6 +26,10 @@ func TestKeepsPoolLive_ProfileCauses(t *testing.T) {
 		"outage beside drift":           {&orkstackv1.DescribeOrkerResult{Cordoned: true, StoreOutage: outage, ProfileCordons: []*orkstackv1.ProfileCordon{drift}}, false, false},
 		"outage alone":                  {&orkstackv1.DescribeOrkerResult{Cordoned: true, StoreOutage: outage}, true, true},
 		"operator beside unavailable":   {&orkstackv1.DescribeOrkerResult{Cordoned: true, CordonReason: "patch", ProfileCordons: []*orkstackv1.ProfileCordon{unavailable}}, false, false},
+		// The credential-refused cause, like an operator's, keeps no pool live
+		// (e63-design.md §4.3), beside an outage too.
+		"credential refused alone":         {&orkstackv1.DescribeOrkerResult{Cordoned: true, CredentialRefused: &orkstackv1.CredentialRefused{Reason: "x"}}, false, false},
+		"outage beside credential refused": {&orkstackv1.DescribeOrkerResult{Cordoned: true, StoreOutage: outage, CredentialRefused: &orkstackv1.CredentialRefused{Reason: "x"}}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := keepsPoolLive(tc.o); got != tc.live {

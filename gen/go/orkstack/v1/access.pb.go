@@ -220,6 +220,19 @@ const (
 	// credential serves no task identity either; that is refused where it is
 	// used, on the credential itself, and this match is never its answer.
 	BindingMatch_BINDING_MATCH_SHARED_ORKER_CREDENTIAL BindingMatch = 6
+	// Its role holds the permission at a pool an attested: entry of
+	// auth.orkers names, and under auth.orker_attestation enforce it grants
+	// one of the four Orker-only permissions only to a caller attested by
+	// that entry's kind, which the principal is not (ORKER_NOT_ATTESTED).
+	BindingMatch_BINDING_MATCH_ORKER_NOT_ATTESTED BindingMatch = 7
+	// It granted, and under auth.orker_attestation observe: under enforce the
+	// same binding would refuse the principal, which is not attested by the
+	// kind its pool's attested: entry names.
+	BindingMatch_BINDING_MATCH_ORKER_UNATTESTED_OBSERVED BindingMatch = 8
+	// Its role holds the permission at an attested pool, and the principal
+	// is known by its id alone: attestation is decided per request, from the
+	// credential, and an id alone cannot show it.
+	BindingMatch_BINDING_MATCH_ATTESTATION_UNKNOWN BindingMatch = 9
 )
 
 // Enum value maps for BindingMatch.
@@ -232,15 +245,21 @@ var (
 		4: "BINDING_MATCH_ROLE_LACKS_PERMISSION",
 		5: "BINDING_MATCH_PINNED_ELSEWHERE",
 		6: "BINDING_MATCH_SHARED_ORKER_CREDENTIAL",
+		7: "BINDING_MATCH_ORKER_NOT_ATTESTED",
+		8: "BINDING_MATCH_ORKER_UNATTESTED_OBSERVED",
+		9: "BINDING_MATCH_ATTESTATION_UNKNOWN",
 	}
 	BindingMatch_value = map[string]int32{
-		"BINDING_MATCH_UNSPECIFIED":             0,
-		"BINDING_MATCH_GRANTED":                 1,
-		"BINDING_MATCH_SUBJECT_DIFFERS":         2,
-		"BINDING_MATCH_SCOPE_DIFFERS":           3,
-		"BINDING_MATCH_ROLE_LACKS_PERMISSION":   4,
-		"BINDING_MATCH_PINNED_ELSEWHERE":        5,
-		"BINDING_MATCH_SHARED_ORKER_CREDENTIAL": 6,
+		"BINDING_MATCH_UNSPECIFIED":               0,
+		"BINDING_MATCH_GRANTED":                   1,
+		"BINDING_MATCH_SUBJECT_DIFFERS":           2,
+		"BINDING_MATCH_SCOPE_DIFFERS":             3,
+		"BINDING_MATCH_ROLE_LACKS_PERMISSION":     4,
+		"BINDING_MATCH_PINNED_ELSEWHERE":          5,
+		"BINDING_MATCH_SHARED_ORKER_CREDENTIAL":   6,
+		"BINDING_MATCH_ORKER_NOT_ATTESTED":        7,
+		"BINDING_MATCH_ORKER_UNATTESTED_OBSERVED": 8,
+		"BINDING_MATCH_ATTESTATION_UNKNOWN":       9,
 	}
 )
 
@@ -1338,10 +1357,11 @@ type EngineSeen struct {
 	LastSeen *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
 	// settings_differ names the settings every replica must hold alike that
 	// this engine holds otherwise than the answering one: `auth.admins`,
-	// `auth.orkers`. Empty when they agree, or the engine does not say.
+	// `auth.orkers`, `auth.orker_attestation`. Empty when they agree, or the
+	// engine does not say.
 	SettingsDiffer []string `protobuf:"bytes,5,rep,name=settings_differ,json=settingsDiffer,proto3" json:"settings_differ,omitempty"`
 	// below_record is true when this engine says another Orker attestation than
-	// the mode record holds. Not set by this release; set once Orker attestation ships.
+	// the mode record holds, or none while the record holds one.
 	BelowRecord   bool `protobuf:"varint,6,opt,name=below_record,json=belowRecord,proto3" json:"below_record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1465,11 +1485,11 @@ type AccessStatus struct {
 	// and on an engine that runs no fleet check (below enforce).
 	FleetCheckedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=fleet_checked_at,json=fleetCheckedAt,proto3" json:"fleet_checked_at,omitempty"`
 	// mode_record_problem says in words what is wrong with the mode record as
-	// this replica reads it; empty when nothing is. Not set by this release;
-	// set once Orker attestation ships.
+	// this replica reads it; empty when nothing is.
 	ModeRecordProblem string `protobuf:"bytes,14,opt,name=mode_record_problem,json=modeRecordProblem,proto3" json:"mode_record_problem,omitempty"`
 	// orker_attestation_lag are the pools where this replica's Orker attestation
-	// differs from the mode record's. Empty in this release; set once Orker attestation ships.
+	// differs from the mode record's: one only one of them attests, or whose
+	// subjects differ.
 	OrkerAttestationLag []string `protobuf:"bytes,15,rep,name=orker_attestation_lag,json=orkerAttestationLag,proto3" json:"orker_attestation_lag,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
@@ -1741,7 +1761,7 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\x0eAccessDecision\x12\x1f\n" +
 	"\x1bACCESS_DECISION_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACCESS_DECISION_ALLOWED\x10\x01\x12\x1a\n" +
-	"\x16ACCESS_DECISION_DENIED\x10\x02*\x84\x02\n" +
+	"\x16ACCESS_DECISION_DENIED\x10\x02*\xfe\x02\n" +
 	"\fBindingMatch\x12\x1d\n" +
 	"\x19BINDING_MATCH_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15BINDING_MATCH_GRANTED\x10\x01\x12!\n" +
@@ -1749,7 +1769,10 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\x1bBINDING_MATCH_SCOPE_DIFFERS\x10\x03\x12'\n" +
 	"#BINDING_MATCH_ROLE_LACKS_PERMISSION\x10\x04\x12\"\n" +
 	"\x1eBINDING_MATCH_PINNED_ELSEWHERE\x10\x05\x12)\n" +
-	"%BINDING_MATCH_SHARED_ORKER_CREDENTIAL\x10\x06*\xc6\x01\n" +
+	"%BINDING_MATCH_SHARED_ORKER_CREDENTIAL\x10\x06\x12$\n" +
+	" BINDING_MATCH_ORKER_NOT_ATTESTED\x10\a\x12+\n" +
+	"'BINDING_MATCH_ORKER_UNATTESTED_OBSERVED\x10\b\x12%\n" +
+	"!BINDING_MATCH_ATTESTATION_UNKNOWN\x10\t*\xc6\x01\n" +
 	"\x10AccessObjectKind\x12\"\n" +
 	"\x1eACCESS_OBJECT_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACCESS_OBJECT_KIND_ROLE\x10\x01\x12\x1e\n" +

@@ -354,12 +354,9 @@ func (s *chaosStack) startReplica(name string, o replicaOptions) *chaosReplica {
 	w := worker.New(c, s.runQueue, options)
 	engine.RegisterWorkflows(w)
 	if o.eachValues != nil {
-		registerRunActivitiesWith(w, activities, s.values, o.eachValues)
+		registerRunActivitiesWith(w, activities, s.values, o.eachValues, o.extra...)
 	} else {
-		registerRunActivities(w, activities, s.values)
-	}
-	for _, register := range o.extra {
-		register(w)
+		registerRunActivities(w, activities, s.values, o.extra...)
 	}
 	must.OKf(s.t, w.Start(), "start replica %s", name)
 	r := &chaosReplica{name: name, client: c, worker: w, store: store,

@@ -3,7 +3,9 @@ package payloadcrypt
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"sync/atomic"
 
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/activity"
@@ -123,6 +125,13 @@ func (a *activityInbound) ExecuteActivity(ctx context.Context, in *interceptor.E
 	out, err := a.Next.ExecuteActivity(ctx, in)
 	info := activity.GetInfo(ctx)
 	if !info.IsLocalActivity {
+		// Its own boundary marks its error; one nothing marked is withheld
+		// from the cluster, and its text is kept here, in this process's log.
+		if err != nil && !marked(err) {
+			errorLog().Warn("an activity failed; its error is withheld from the cluster and its text is here",
+				"activity", info.ActivityType.Name, "workflow_id", info.WorkflowExecution.ID,
+				"attempt", info.Attempt, "error", err)
+		}
 		return out, err
 	}
 	// No header, or a key that does not open, leaves no scope: the error is
@@ -175,6 +184,26 @@ func sealLocalResult(scope *Scope, out any) (any, error) {
 		sealed.Payloads[i] = s
 	}
 	return sealed, nil
+}
+
+// errorLogTo is where the text of an error withheld from the cluster goes
+// (SetErrorLog); unset, nowhere but a discarding logger.
+var errorLogTo atomic.Pointer[slog.Logger]
+
+// discard is the logger of a process that set none.
+var discard = slog.New(slog.DiscardHandler)
+
+// SetErrorLog is where a process that seals keeps the text of an activity's
+// error it withholds from the cluster: a log that stays on the host, since
+// the text may quote a sealed run's data and must leave on no exporter
+// (AGENTS.md §11). nil sets none.
+func SetErrorLog(l *slog.Logger) { errorLogTo.Store(l) }
+
+func errorLog() *slog.Logger {
+	if l := errorLogTo.Load(); l != nil {
+		return l
+	}
+	return discard
 }
 
 // engineKeysOf is the keys the worker's interceptor handed ctx; nil where

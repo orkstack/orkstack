@@ -21,18 +21,28 @@ import (
 // SDK's own logging rides this logger too (client.Options.Logger), so its
 // lines get the same treatment.
 func NewLogger(cfg Config, providers *Providers, w io.Writer) *slog.Logger {
-	opts := &slog.HandlerOptions{Level: cfg.LogLevel}
-	var local slog.Handler
-	if cfg.LogFormat == LogFormatJSON {
-		local = slog.NewJSONHandler(w, opts)
-	} else {
-		local = slog.NewTextHandler(w, opts)
-	}
+	local := localHandler(cfg, w)
 	if providers == nil || !cfg.LogsEnabled() {
 		return slog.New(local)
 	}
 	bridge := otelslog.NewHandler(ScopeName, otelslog.WithLoggerProvider(providers.Logs))
 	return slog.New(&fanoutHandler{handlers: []slog.Handler{local, bridge}})
+}
+
+// NewLocalLogger is NewLogger's own line on w, with its encoding and floor,
+// and never an exporter: for records that may quote a namespace's data and
+// so must leave on no sink (AGENTS.md §11), such as the text of an error a
+// process that seals withholds from the cluster.
+func NewLocalLogger(cfg Config, w io.Writer) *slog.Logger {
+	return slog.New(localHandler(cfg, w))
+}
+
+func localHandler(cfg Config, w io.Writer) slog.Handler {
+	opts := &slog.HandlerOptions{Level: cfg.LogLevel}
+	if cfg.LogFormat == LogFormatJSON {
+		return slog.NewJSONHandler(w, opts)
+	}
+	return slog.NewTextHandler(w, opts)
 }
 
 // fanoutHandler hands each record to every handler. A record is emitted when

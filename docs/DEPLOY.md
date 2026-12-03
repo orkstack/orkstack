@@ -650,6 +650,57 @@ PVC, a `hostPath`, a node's daemon) leaves the old id's directories and
 containers behind. Find a pod's Orker with
 `orkctl orker list -F orker_id^cluster/orkstack-gpu/orker-0/`.
 
+### Turning Orker attestation on, and off
+
+Attestation is a ladder, and each step that edits configuration is followed
+by a rolling restart of the engines. The commands and the record they write
+are in [AUTHENTICATION.md](./AUTHENTICATION.md), "The Orker attestation".
+Turn it on in this order:
+
+1. Upgrade every engine to a release that has it. An engine from before
+   attestation refuses to boot over a record that holds the member, and
+   `raise` refuses while one is fresh.
+2. Add the attesting issuer (`attests:`), and set `auth.orker_attestation:
+   observe` in each engine's configuration. Under `observe` nothing is refused.
+3. Add the pool's `auth.orkers` entry with `attested:`. The entry must exist
+   first: a token that matches no `attested:` entry is refused at
+   authentication.
+4. Move the pool's Orkers, one pool at a time, to `token_file` with the
+   attestor's token and `orker.engine.auth.attestor`. A moved Orker is a new
+   pod and so a new Orker id: drain each old one first (`orkctl orker drain
+   <id>`), so its open pins and running tasks finish on it. Each new Orker
+   checks itself at boot, and the old credential stays valid until the pool
+   is enforced.
+5. Run `orkctl admin auth raise --orker-attestation`. It records the pool.
+6. Before `enforce`, check the gate:
+   `orkctl orker list -F pool=gpu -F attestor!=kubernetes` must list no Orker.
+   The `attestor` column reads `kubernetes`, `spiffe`, `none` (the Orker said
+   it is not attested) or `unknown` (an Orker from before attestation, or one
+   that did not answer). The filter keeps the rows it cannot read, so the gate
+   passes only when every poller of the pool answered and is attested.
+7. Set `auth.orker_attestation: enforce` in each engine, with `auth.mode:
+   enforce`, restart, and run `orkctl admin auth raise --orker-attestation`
+   again. An engine that boots in `enforce` logs a warning for each Orker of an
+   attested pool that is not attested. Nothing pauses, and an attempt in flight
+   finishes on the credential it has.
+
+To stop attesting, roll back in this order:
+
+1. Set `auth.orker_attestation: observe` in each engine, run `orkctl admin
+   auth lower --orker-attestation observe`, and restart the engines.
+2. Drain each attested Orker (`orkctl orker drain <id>`), and move the pool
+   back to its static credential.
+3. Set `auth.orker_attestation: off` in each engine, run `orkctl admin auth
+   lower --orker-attestation off`, and restart the engines. The command is
+   refused until a minute after step 1's lowering, so every running engine
+   reads `observe` first. The record's member is then gone.
+4. Remove the attesting issuer entries whole: every `auth.orkers` entry that
+   names them, and `attests:`, `attested:`, `auth.orker_attestation` and
+   `orker.engine.auth.attestor`. Removing only `attests:` is not enough. An
+   engine without attestation would then take the issuer for an ordinary one,
+   and each per-pod `disabled` entry would stop matching.
+5. Roll back the binaries.
+
 ---
 
 ## 1. Configuration
@@ -970,9 +1021,11 @@ then the variable it becomes.
 | `orker.engine.ca_file` | `ORK_ORKER_ENGINE_CA_FILE` | *(empty)* | `orker` | PEM roots the engine's certificate is verified against, in place of the system's |
 | `orker.engine.auth.method` | `ORK_ORKER_ENGINE_AUTH_METHOD` | *(empty)* | `orker` | `token_file`, `service_account` or `mtls`: how the Orker authenticates; required with `orker.engine.url` |
 | `orker.engine.auth.service_account` | `ORK_ORKER_ENGINE_AUTH_SERVICE_ACCOUNT` | *(empty)* | `orker` | the service account the Orker signs each request as, with `orker.engine.auth.key_file` its PEM private key (`service_account`); `orker.engine.url` is then the deployment's public URL |
+| `orker.engine.auth.attestor` | `ORK_ORKER_ENGINE_AUTH_ATTESTOR` | *(empty)* | `orker` | `kubernetes` or `spiffe` when `orker.engine.auth.token_file` holds that attestor's own token (a projected service-account token, a SPIRE JWT-SVID): the Orker refuses to start when the engine names another attestor for it, or refuses it at its pool, and warns of a token that lives longer than 10 minutes. Only with the `token_file` method. A setting every Orker of a pool shares — see [AUTHENTICATION.md](./AUTHENTICATION.md), "Attested Orkers" |
 | `orker.engine.auth.token_file` | `ORK_ORKER_ENGINE_AUTH_TOKEN_FILE` | *(empty)* | `orker` | a file holding the Orker's token, read at every request (`token_file`) |
 | `orker.engine.auth.cert_file`, `orker.engine.auth.key_file` | `ORK_ORKER_ENGINE_AUTH_CERT_FILE`, `ORK_ORKER_ENGINE_AUTH_KEY_FILE` | *(empty)* | `orker` | the Orker's PEM client certificate and key (`mtls`); `key_file` alone is the service account's private key (`service_account`) |
-| `orker.identity.dir` | `ORK_ORKER_IDENTITY_DIR` | `auto` | `orker` | where identity token and credential files are made. `auto` takes the first of `$XDG_RUNTIME_DIR/orkstack` and `/dev/shm/orkstack-<uid>` that is memory-backed, the Orker's own at `0700` and readable from a container, else the work root, logged at warning; `workroot` is always the work root; an absolute path must exist, and one that is not memory-backed is used and warned of at every boot. `DescribeOrker` reports `memory` or `disk` — see [TASK_IDENTITY.md](./TASK_IDENTITY.md) |
+| `orker.identity.dir` | `ORK_ORKER_IDENTITY_DIR` | `auto` | `orker` | where identity token and credential files are made. `auto` takes the first of `$XDG_RUNTIME_DIR/orkstack` and `/dev/shm/orkstack-<uid>` that is memory-backed, the Orker's own at `0700` and readable from a container, else the work root, logged at warning; `memory` takes the same and never the work root: an Orker that finds none serves no task identity (`DescribeOrker` says "no memory-backed identity storage", so a submit refuses a run that holds one on a pool of such Orkers) and hosts no service; `workroot` is always the work root; an absolute path must exist, and one that is not memory-backed is used and warned of at every boot. At each use the directory is held to the boot's checks again (the Orker's own, `0700`, no link, and for `auto` memory-backed), so nothing another user put where it was is ever written to. A directory `auto` chose that the host removed, such as a sweep of `/dev/shm`, is made again at its next use, under those checks bar the container probe, and logged at warning; where its parent is gone too (a logout that removed `$XDG_RUNTIME_DIR` itself) or is no longer memory-backed, the attempt fails `WORKDIR_FAILED` until the Orker restarts, and nothing moves to disk. An explicit path is never made. `DescribeOrker` reports `memory` or `disk`, or nothing when `memory` found none — see [TASK_IDENTITY.md](./TASK_IDENTITY.md) |
+| `orker.secrets.dir` | `ORK_ORKER_SECRETS_DIR` | `memory` | `orker` | where an attempt's secrets are written, never on disk and never in identity storage's directory: `<root>/<orker-id>/<attempt>/secrets`, the attempt's directory at `0700`. `memory` takes the first of `$XDG_RUNTIME_DIR/orkstack-secrets` and `/dev/shm/orkstack-secrets-<uid>` that is memory-backed, the Orker's own at `0700` and readable from a container; an Orker that finds neither still starts, logs it at warning and says "no memory-backed secrets storage" in `DescribeOrker` (`secretsStorageUnavailableReason` of `orkctl orker get ID -j`), and a task that names a secret fails `SECRETS_STORAGE_UNAVAILABLE` there, not retried, checked only after the commit and memo lookups, so a committed result or a memo hit is never refused for it. A probe that could not run, because the container runtime did not answer, refuses the start rather than reading as none. An absolute path must exist, be tmpfs or ramfs, the Orker's own at `0700` under no ancestor another user could replace it through, and readable from a container, or the Orker refuses to start. Never the work root. At each use the root is held to those checks again, a `memory` root the host cleared is made again, and the boot logs the root it chose (`secrets storage`) and clears what a killed attempt left under its `<orker-id>` |
 | `orker.identity.setup_budget` | `ORK_ORKER_IDENTITY_SETUP_BUDGET` | `2m` | `orker` | how long an attempt asks for its first identity tokens before it fails with the last answer's reason; from `orker.identity.retry_min` to `1h` |
 | `orker.identity.retry_min` | `ORK_ORKER_IDENTITY_RETRY_MIN` | `5s` | `orker` | the first retry's least delay when a mint could not be asked: the n-th delay is drawn between half of `retry_min` doubled n times and that, capped at a minute (5–10 s, 10–20, 20–40, 30–60); `100ms` to `1m` |
 | `orker.identity.max_concurrent` | `ORK_ORKER_IDENTITY_MAX_CONCURRENT` | `8` | `orker` | how many mints this Orker has in flight at once; `1` to `256` |
@@ -985,6 +1038,7 @@ then the variable it becomes.
 | `auth.issuers:` | `ORK_AUTH_ISSUERS` | *(empty)* | `ork` | YAML table of the trusted issuers whose JWTs the engine accepts: in the file, one entry by name under `auth.issuers`; in the environment, the same table under a top-level `issuers:`; an entry marked `attests: kubernetes` or `spiffe` authenticates Orkers by their attestor's token — see [AUTHENTICATION.md](./AUTHENTICATION.md#attested-orkers) |
 | `auth.admins` | `ORK_AUTH_ADMINS` | *(empty)* | `ork` | subjects that hold `admin` at the deployment whatever the access document says (`user:…`, `group:…`, `service:…`) |
 | `auth.orkers:` | `ORK_AUTH_ORKERS` | *(empty)* | `ork` | entries of a `subject` and a `pool`, optionally `orker_ids: any` or `attested: kubernetes` / `spiffe` (the subject must then be that attestor's, see [AUTHENTICATION.md](./AUTHENTICATION.md)): each subject holds the `orker` role at that pool by configuration, whatever the access document says — see [ACCESS.md](./ACCESS.md) |
+| `auth.orker_attestation` | `ORK_AUTH_ORKER_ATTESTATION` | `off` | `ork` | `off`, `observe` or `enforce`: whether a pool an `auth.orkers` entry marks `attested:` refuses its Orker-only permissions (mint, commit, payload key, event-source host) to an Orker that is not attested by that entry's kind (`enforce`), only counts and reports it (`observe`), or neither. `observe` needs `auth.mode` `observe` or `enforce`, and `enforce` needs `auth.mode: enforce`; the engine refuses to start otherwise — see [AUTHENTICATION.md](./AUTHENTICATION.md), "Attested Orkers" |
 | `auth.break_glass_key_file` | `ORK_AUTH_BREAK_GLASS_KEY_FILE` | *(empty)* | `ork` | a PEM public key whose request-bound assertions authenticate as `serviceaccount:break-glass`; break-glass is off when unset |
 | `auth.signin.key_files` | `ORK_AUTH_SIGNIN_KEY_FILES` | *(empty)* | `ork` | files of exactly 32 random bytes: the first seals the sign-in cookie and records, every one opens; required when an issuer offers sign-in (`login:`) — see [AUTHENTICATION.md](./AUTHENTICATION.md), "Sign-in for the web UI" |
 | `auth.signin.max_age` | `ORK_AUTH_SIGNIN_MAX_AGE` | `12h` | `ork` | how long a sign-in lasts from when it was made; never extended |
@@ -1014,6 +1068,8 @@ then the variable it becomes.
 | `identity.issuance.records` | `ORK_IDENTITY_ISSUANCE_RECORDS` | `required` | `ork` | `required`: a mint records what it issued before it answers, and a record it cannot write fails the mint (`IDENTITY_UNAVAILABLE`); `off`: nothing is recorded |
 | `identity.admission_cache_bytes` | `ORK_IDENTITY_ADMISSION_CACHE_BYTES` | `134217728` | `ork` | the bytes of admission records a replica's mints keep in memory, the least recently used dropped first: 1 MiB to 4 GiB. A record never changes, so a kept one is never stale |
 | `identity.unscoped_orkers` | `ORK_IDENTITY_UNSCOPED_ORKERS` | `refuse` | `ork` | `refuse`: no new run that uses task identity is accepted while a live Orker of a pool it would run on reports an unscoped or unchecked storage credential (`IDENTITY_STORE_UNSCOPED`); `report`: such Orkers are only reported |
+| `payload_encryption.enabled` | `ORK_PAYLOAD_ENCRYPTION_ENABLED` | `false` | `ork` | payload encryption ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)): the engine holds the engines' payload keys and reads and writes encrypted payloads with them. Needs `ORK_BUILD_ID`, `auth.mode: enforce` and `identity.issuer`, and at least one key file; the boot refuses otherwise. No namespace can select a key yet, so no run is encrypted |
+| `payload_encryption.engine_key_files` | `ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES` | *(empty)* | `ork` | absolute paths of files of 32 random bytes each, readable by their owner only (0400 or 0600; a link, such as a mounted secret, is judged by its target), the same on every engine; every key opens what it wrapped, and the first one every engine holds wraps new runs. Each file is read at boot, whether or not encryption is enabled, and one that does not read refuses the boot. Never remove a file while a run wrapped under it is open |
 
 The table above is the reference for what each key *means*; for the full,
 always-current set of every key at its exact built-in default, see the
@@ -1238,6 +1294,12 @@ the pool offers. Give each Orker of a pool the same:
   [REASONS.md](./REASONS.md), `RUN_AS_ORKER_UNAVAILABLE`);
 - pin hosting, `ORK_ORKER_MAX_PINS` ("Pin hosting is a pool-wide setting",
   below);
+- the engine it asks for identities, `orker.engine.url` and its
+  `orker.engine.auth.*`, and its budget for asking,
+  `orker.identity.setup_budget`: an Orker with no engine serves no identity,
+  and a run that holds one is refused on its pool at submit,
+  `POOL_NO_IDENTITY_SUPPORT` ([TASK_IDENTITY.md](./TASK_IDENTITY.md#which-orkers-serve-it),
+  "Which Orkers serve it");
 - stop grace, `orker.stop.grace` ("Removing an Orker safely"). Orkers of one
   pool that differ in it break nothing; the same grace makes a scale-in
   predictable;
@@ -1245,6 +1307,9 @@ the pool offers. Give each Orker of a pool the same:
   result, `orker.values.refuse_secrets`: Orkers that differ mask the same
   task's logs, or fail the same task `VALUES_CONTAIN_SECRET`, by which of
   them took it;
+- the metadata probe, `orker.metadata_probe` ("Keeping tasks away from the
+  host's identity", below): Orkers that differ in it start, or refuse to,
+  on the same kind of host by which setting each carries;
 - the namespaces it serves, `orker.namespaces` ("Trust zones: a deployment
   per zone", §5).
 
@@ -4371,6 +4436,17 @@ same user.
   hibernation image. Set `kernel.yama.ptrace_scope` to `1` or more, and keep
   swap off or encrypted, on a host where that matters.
 
+**Secrets on disk.** An Orker writes tasks' secrets to memory-backed
+storage only (`orker.secrets.dir`, §1), and identity tokens and credentials
+to memory-backed storage where it can (`orker.identity.dir`, §1). What you configure is yours to place: keep `ork`'s and `orker`'s
+configuration files, and every file that holds a credential they read (an
+engine's key files, an Orker's storage or engine credential, a trusted
+issuer's keys), on memory-backed storage or an encrypted disk. OrkStack does
+not check where they lie. A killed attempt's secrets are cleared at the next
+boot from the root that boot chooses: after a change of
+`orker.secrets.dir`, or of `$XDG_RUNTIME_DIR`, remove the old root's
+`<orker-id>` directory yourself.
+
 ### Health checks
 
 `ork --healthcheck` and `orker --healthcheck` ask the process's own admin
@@ -4465,7 +4541,7 @@ the host's Docker daemon, so its container needs that daemon's socket
 instead ("Orkers on Kubernetes", below). Whoever can use the socket can start
 a privileged container: the Orker container is as trusted as root on its host
 ([SECURITY_MODEL.md](SECURITY_MODEL.md), "The Orker's own access to the
-host"). Give the socket to the Orker and to nothing else. Three more rules
+host"). Give the socket to the Orker and to nothing else. Four more rules
 follow from the daemon reading paths on the host:
 
 - **The work directory is the same path inside and out.** The daemon
@@ -4475,6 +4551,15 @@ follow from the daemon reading paths on the host:
   daemon runs in a virtual machine (colima, for example), the directory
   must also be one the virtual machine shares; the Orker's boot check refuses
   one it cannot bind (`WORKDIR_NOT_BINDABLE`).
+- **Tasks' secrets are on memory the daemon sees at the same path.** The Orker
+  writes them only to tmpfs (`orker.secrets.dir`, §1), by default
+  `/dev/shm/orkstack-secrets-<uid>`, and the daemon binds them from there, so
+  mount the host's `/dev/shm` at `/dev/shm` in the container
+  (`-v /dev/shm:/dev/shm`, as `compose.yaml` does), or set
+  `ORK_ORKER_SECRETS_DIR` to a tmpfs directory of the Orker's own at `0700`
+  mounted at the same path inside and out. Otherwise the Orker refuses to
+  start: `tasks' secrets storage: orker.secrets.dir, … a container could not
+  read a file put there`.
 - **One `ORK_ORKER_ID` per Orker, set explicitly.** The default id is derived
   from the container's host name and work directory, and the identity lock
   lives in the container's own `/tmp`: two Orker containers on one daemon
@@ -4744,6 +4829,12 @@ refuses to start and the pod never becomes ready:
 ```text
 orker boot checks failed: WORKDIR_NOT_BINDABLE: path is not bind-mountable by the container runtime: probe bind of /var/lib/orkstack/work: docker exited 125: docker: Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /var/lib/orkstack/work/ork-bindprobe-…
 ```
+
+**`/dev/shm` is one volume in both containers.** Tasks' secrets are written
+only to memory, under `/dev/shm/orkstack-secrets-<uid>` (`orker.secrets.dir`,
+§1), and the engine binds them by that path, so both bases mount one
+`emptyDir` of `medium: Memory` (`shm`, 64Mi) at `/dev/shm` in `engine` and in
+`orker`. Without it the Orker refuses to start, as it does for the work root.
 
 **Every task runs inside the pod's cgroup.** The engine's start-up puts the
 daemon in `engine/` and each task's container under `tasks/` of its own
@@ -5121,6 +5212,22 @@ What a cordon does, precisely:
 An Orker also cordons itself, with these same effects on tasks and pins, while
 object storage does not answer it. That cordon does keep its pool live ("When
 object storage goes away", below).
+
+An Orker cordons itself for a third cause, "credential refused", when the
+engine refuses its credential at its pool. At each periodic check the Orker
+reads the engine's answer to `GetSignin`. Three refused checks in a row cordon
+it, and three good checks in a row lift the cordon. A refusal is an
+`unauthenticated` answer to the credential, or an answer that refuses the
+Orker's pool, or every pool (a disabled principal, or an attested credential
+that `ORKER_NOT_ATTESTED` refuses). An outage counts for nothing, and neither
+does an answer that says the engine's access document is unavailable. Unlike
+the store cordon, this one does not keep its pool live, so a pool whose every
+Orker is refused takes no new run ([TROUBLESHOOTING.md](./TROUBLESHOOTING.md),
+"A pool's Orkers are cordoned `credential refused`"). A run already accepted
+waits `PENDING`. `orkctl orker list` and `orkctl orker get` show `cordoned
+(credential refused)` with the engine's reason. `orkctl orker uncordon` does
+not lift it: the Orker takes work again by itself once the engine accepts its
+credential.
 
 `SIGTERM` (or `SIGINT`) stops the Orker **drain-first**, in two phases.
 
@@ -6769,6 +6876,18 @@ a child run of this kind writes at its end, so its X(W) loses R/p, 4 tasks;
 and each open await reserves 24 + 2R + 8 = 96 events in place of 24, its
 deadline's two reads and the two timers they share. A read a run makes because it was told of an
 answer is in neither: the guard is asked before it is made.
+
+With payload encryption on (`payload_encryption.enabled`,
+[PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)) each payload of a run's
+history is up to 512 bytes larger, so the bytes form binds: every byte figure
+of the reserve grows by 512 bytes for each payload it covers (a result, or a
+failure sealed at each of four levels of its causes, is 2,560 bytes more),
+and each dispatch's input by 512. The boot then quotes X as the lesser of the
+events form and that bytes form: 2,706 for a flat stage at the defaults,
+derived, not measured, so the default 4,000 warns. No encrypted run has been
+measured yet: the reduced-ceiling run, at 2,500 tasks, is to measure one once
+a namespace can encrypt its runs. Above 2,500 the boot warns that the
+deployment runs unmeasured until the task soak has run encrypted.
 
 What X does not cover: it counts plain tasks only — awaits (24 reserved each,
 96 in a run whose results the engine records, outside the in-flight cap), pins,

@@ -424,7 +424,7 @@ func TestHeldAccess(t *testing.T) {
 	write(binding(sub.ID, false))
 	now := time.Now()
 	policies := NewPolicyCache(docs, PolicyCacheOptions{Now: func() time.Time { return now }})
-	a := HeldAccess(policies)
+	a := HeldAccess(policies, nil)
 	if granted, fresh := a.Held(sub, authz.PermEventSourceHost, "main"); granted || fresh {
 		t.Fatalf("before any read: %v, %v", granted, fresh)
 	}

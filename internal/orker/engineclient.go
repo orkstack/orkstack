@@ -33,6 +33,10 @@ const (
 	// EngineAuthServiceAccountVar names the service account the Orker signs
 	// each request as, with orker.engine.auth.key_file.
 	EngineAuthServiceAccountVar = "ORK_ORKER_ENGINE_AUTH_SERVICE_ACCOUNT"
+	// EngineAuthAttestorVar says which attestor the token_file's credential
+	// comes from (kubernetes or spiffe): the Orker refuses to boot when the
+	// engine names another (e63-design.md §4.3).
+	EngineAuthAttestorVar = "ORK_ORKER_ENGINE_AUTH_ATTESTOR"
 )
 
 // The methods an Orker authenticates with.
@@ -52,6 +56,12 @@ type EngineSettings struct {
 	KeyFile   string
 	// ServiceAccount is the account the service_account method signs as.
 	ServiceAccount string
+	// Attestor is orker.engine.auth.attestor: kubernetes or spiffe when the
+	// token_file is an attestor's own token, empty otherwise.
+	Attestor string
+	// Pool is the pool this Orker serves, set by the Orker, never read from
+	// orker.engine.*: the boot check refuses a pool the engine refuses it.
+	Pool string
 }
 
 // EngineSettingsFromEnv reads orker.engine.* through get.
@@ -59,7 +69,7 @@ func EngineSettingsFromEnv(get func(string) string) EngineSettings {
 	trim := func(k string) string { return strings.TrimSpace(get(k)) }
 	return EngineSettings{URL: trim(EngineURLVar), CAFile: trim(EngineCAFileVar), Method: trim(EngineAuthMethodVar),
 		TokenFile: trim(EngineAuthTokenFileVar), CertFile: trim(EngineAuthCertFileVar), KeyFile: trim(EngineAuthKeyFileVar),
-		ServiceAccount: trim(EngineAuthServiceAccountVar)}
+		ServiceAccount: trim(EngineAuthServiceAccountVar), Attestor: trim(EngineAuthAttestorVar)}
 }
 
 // Configured reports whether the Orker reaches an engine at all.
@@ -90,6 +100,14 @@ func (s EngineSettings) Validate() error {
 		}
 	default:
 		return fmt.Errorf("orker.engine.url (%s) %q is neither https nor http", EngineURLVar, s.URL)
+	}
+	switch s.Attestor {
+	case "", "kubernetes", "spiffe":
+	default:
+		return fmt.Errorf("orker.engine.auth.attestor (%s) %q is not kubernetes or spiffe", EngineAuthAttestorVar, s.Attestor)
+	}
+	if s.Attestor != "" && s.Method != EngineAuthTokenFile {
+		return fmt.Errorf("orker.engine.auth.attestor (%s) is for the token_file method, whose file holds the attestor's token", EngineAuthAttestorVar)
 	}
 	switch s.Method {
 	case EngineAuthTokenFile:

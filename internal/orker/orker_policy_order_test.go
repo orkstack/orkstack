@@ -101,6 +101,16 @@ var narrowerOrkers = []narrowerOrker{
 		narrow: func(d *OCIDispatcher) { d.identity.Store(identitySupportOf(false)) },
 	},
 	{
+		// orker.secrets.dir memory whose boot found no memory-backed
+		// directory: a hit and a commit read no secret.
+		name:   "no memory-backed secrets storage",
+		reason: ReasonSecretsStorageUnavailable,
+		ask:    func(*orkstackv1.ExecuteTaskInput) {},
+		narrow: func(d *OCIDispatcher) {
+			d.secretsStorage.Store(&identityStorageChoice{Kind: identityStorageNone, Setting: secretsDirSetting})
+		},
+	},
+	{
 		name:   "a forced run as the Orker that does not land",
 		reason: ReasonRunAsOrkerUnavailable,
 		ask:    func(*orkstackv1.ExecuteTaskInput) {},

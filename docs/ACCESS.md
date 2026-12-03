@@ -187,7 +187,9 @@ credential, which names no Orker. An entry may say `attested: kubernetes` or
 `attested: spiffe` instead, binding only Orkers whose credential is that
 attestor's own token ([AUTHENTICATION.md](AUTHENTICATION.md), "Attested
 Orkers"); it is listed with that attestor (`attested`), which a written
-binding can never set. A shared credential serves no task identity,
+binding can never set. Under `auth.orker_attestation: enforce`, an attested
+entry's binding grants the four Orker-only permissions at its pool only to a
+caller attested by that kind ("How a request is decided"). A shared credential serves no task identity,
 has no result of a run that holds one recorded, and hosts no event source: an
 Orker that does any of them needs a credential of its own, which names it.
 Every engine runs the same `auth.orkers`.
@@ -226,6 +228,18 @@ grants whatever its role grants later: a custom role widened by
 nothing, configuration's grants included, and either would leave access to
 be repaired in the bucket. An Orker `auth.orkers` binds is disabled like any
 other principal.
+
+A disabled entry names a principal by one of three keys, and a request is
+refused when any one matches it: the principal's id; for an attested
+principal, its account's id, `service:<entry>:<sub>`, without its pod's
+`#<uid>`, so one entry disables every pod of the account; or `orker:<Orker
+id>`, which refuses every credential that names that Orker id, static or
+attested. `orkctl admin principal disable --orker <Orker id>` writes the
+third, and `enable --orker` removes it. The CLI warns when no Orker of the
+inventory has that id, and then the entry disables only a credential that
+names it. An `orker:` entry never disables a principal `auth.admins` makes
+admin, so it cannot lock out the way back; the API refuses it for the
+caller's own Orker id.
 
 A service account's keys are named by their RFC 7638 thumbprint, and each
 records when it was added.
@@ -398,7 +412,14 @@ it did not: the subject differs, the scope differs, the role lacks the
 permission at that scope, the binding is pinned elsewhere, or it is for a
 credential that Orkers share (`orker_ids: any`), which hosts no event source.
 `orkctl admin binding list` marks such a binding in a last column. A denial's
-reason is `NO_BINDING` or `PRINCIPAL_DISABLED`. A principal is known there by
+reason is `NO_BINDING`, `PRINCIPAL_DISABLED` or `ORKER_NOT_ATTESTED`. Under
+`auth.orker_attestation: observe`, an Orker-only permission that enforce would
+refuse is explained as granted, with "would be refused under enforce". The
+binding's match in `orkctl admin binding list` then reads one of three
+values: `orker_not_attested` (enforce refuses it here), `orker_unattested_observed`
+(it granted, and enforce would refuse it) or `attestation_unknown` (the
+principal is known by its id alone, so whether it is attested is decided per
+request, from its credential). A principal is known there by
 its id alone, so a binding that selects by group or by a claim other than
 `sub` is shown as not matching it.
 
@@ -508,6 +529,21 @@ now makes the listing `unavailable`, never a page without it. `ListRunArtifacts`
 `ListOrkflowCallers` names only the composing Orkflows the caller may read,
 and the triggers and schedules only with `trigger.read` and `schedule.read`
 at the Orkflow; `scanned_versions` counts those definitions alone.
+
+**Orker-only permissions at an attested pool.** Four permissions belong only
+to an Orker: `identity.token.mint`, `task.result.commit`, `payload.key.use`
+and `eventsource.host`. Under `auth.orker_attestation: enforce`, at a pool
+that an `auth.orkers` entry with `attested:` names, one of them is granted
+only when both hold: the caller's principal has an attestor (`kubernetes` or
+`spiffe`), and an `attested:` entry of that pool has that kind and a subject
+that matches the caller. A caller that fails either holds none of the four
+there, whatever its roles and bindings grant, and the refusal's reason is
+`ORKER_NOT_ATTESTED`. The rule is applied on every path that grants these
+permissions: a decision, the permissions `GetSignin` reports (which `orkctl
+whoami` shows), and a binding re-decided from a recorded one.
+Each engine also grants at most what the mode record's Orker attestation
+grants ([AUTHENTICATION.md](AUTHENTICATION.md), "The Orker attestation"). A
+pool no `attested:` entry names is decided as before.
 
 **Open streams.** A stream or socket is decided again at every change of the
 access document. One whose principal was disabled, or lost the permission,

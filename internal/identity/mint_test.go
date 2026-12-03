@@ -545,3 +545,25 @@ func TestMintError_Public(t *testing.T) {
 		t.Errorf("TASK_NOT_AS_ADMITTED lost its detail: %q", got)
 	}
 }
+
+// TestMint_ARefusedAudienceSpendsNoSlot: an identity whose audience is
+// reserved is refused IDENTITY_AUDIENCE_RESERVED at the mint before its slot
+// is taken, so the attempt can still be issued its token once the reserve
+// no longer names it (e63-design.md seam 7).
+func TestMint_ARefusedAudienceSpendsNoSlot(t *testing.T) {
+	w := newMintWorld(t)
+	adm := w.adm
+	row := adm.Tasks["build"]
+	row.IdentitySlots = 1
+	adm.Tasks["build"] = row
+	w.sha = w.write(adm)
+	w.starts.chains["ork-1"] = found(artifacts.Chain{FirstExecutionID: "e1", AdmissionSHA256: w.sha})
+	w.minter.ReservedAudiences = []string{"STS/"}
+	if _, err := w.mint(w.request()); reasonOf(err) != ReasonAudienceReserved {
+		t.Fatalf("a reserved audience: %v; want %s", err, ReasonAudienceReserved)
+	}
+	w.minter.ReservedAudiences = nil
+	if _, err := w.mint(w.request()); err != nil {
+		t.Fatalf("the same attempt, its slot unspent: %v", err)
+	}
+}

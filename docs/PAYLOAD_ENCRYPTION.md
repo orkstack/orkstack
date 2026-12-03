@@ -1,9 +1,39 @@
 # Payload encryption
 
-**Not yet available.** No setting turns it on in this release, and every run
-is stored in the execution cluster as it was before. This page says what it
-will cover once it ships, and which parts are already in the engine and
-hold for every run today.
+**Not yet available.** `payload_encryption.enabled` readies the engines
+([DEPLOY.md](./DEPLOY.md#1-configuration)), but no namespace can select a key
+yet, so every run is still stored in the execution cluster as it was before.
+This page says what it will cover once it ships, and which parts are already
+in the engine and hold for every run today.
+
+## Turning it on
+
+- `payload_encryption.engine_key_files`: absolute paths of files of 32
+  random bytes each, the engines' payload keys, the same on every engine,
+  readable by their owner only (0400 or 0600): the boot refuses one that
+  others may read.
+  A key's id is the first 16 hex digits of its SHA-256. Every key opens
+  what it wrapped; never remove a file while a run wrapped under it is
+  open.
+- `payload_encryption.enabled: true`. The boot refuses it without a key
+  file, without `ORK_BUILD_ID` (release versioning, so an encrypted run never
+  reaches a build that cannot read it), and without `auth.mode: enforce` and
+  `identity.issuer` (the engine logs in to a namespace's key provider as an
+  identity it issues).
+
+With it on, an engine's own activity whose error carries no run's key has
+that error withheld from the cluster's history: its type and reason code stay,
+and its text is in the engine's log (`an activity failed; its error is
+withheld from the cluster`). Read the engine's log, not the cluster's history,
+for why such an activity failed. That line is written to the engine's
+standard error only, in its configured format and level, and never to a
+telemetry exporter. It is the error in full, which may quote an encrypted
+run's data: a log shipper that reads the engine's standard error ships it
+too.
+
+With it on, the boot also quotes a lower flat-stage bound for the task ceiling
+and warns above the size measured encrypted
+([DEPLOY.md](./DEPLOY.md), §5 "Task ceiling and the flat-stage bound").
 
 Payload encryption keeps a namespace's run data out of the execution
 cluster: a holder of the cluster's read access, or of its database, sees
@@ -71,8 +101,7 @@ An evidence bundle of such a run names each gap, as for any gap
 
 ## What is still to come
 
-Before payload encryption can be turned on: the setting itself and the
-engines' payload key files; the key providers a namespace selects from; an
+Before a namespace can encrypt its runs: the key providers a namespace selects from; an
 Orker's way to get a run's key; signals sealed by the API; the cluster
 codec endpoint; the namespace page's key panel; a webhook subscription's
 acknowledgement that it receives encrypted runs' data in plaintext; and the

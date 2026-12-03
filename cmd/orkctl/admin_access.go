@@ -496,26 +496,74 @@ func readKeyFile(path string) (string, error) {
 	return string(raw), nil
 }
 
+// disabledOrkerPrefix is authz.DisabledOrkerPrefix, which the CLI does not
+// link (TestDisabledOrkerPrefix_IsAuthzs keeps them equal).
+const disabledOrkerPrefix = "orker:"
+
+// warnOrkerNotListed warns, naming the id, when no Orker of the inventory has
+// it, or when the inventory cannot be read. It never refuses: a stopped
+// Orker's credential still lives, and the warning only makes a typo loud
+// (e63-design.md §3.3).
+func warnOrkerNotListed(ctx context.Context, g *globalFlags, errOut io.Writer, orkerID string) {
+	resp, err := g.activityClient().ListOrkers(ctx, connect.NewRequest(oneOrker(orkerID)))
+	if err != nil {
+		fmt.Fprintf(errOut, "warning: the Orker inventory could not be read (%v), so whether an Orker has id %q is unknown; it disables only a credential that names it\n",
+			rpcError("list orkers", err), orkerID)
+		return
+	}
+	for _, row := range resp.Msg.GetOrkers() {
+		if row.GetOrkerId() == orkerID {
+			return
+		}
+	}
+	fmt.Fprintf(errOut, "warning: %q: no Orker of the inventory has this id; it disables only a credential that names it\n", orkerID)
+}
+
 func newAdminPrincipalCommand(g *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{Use: "principal", Short: "List the principals seen to sign in, and disable and enable principals"}
 	set := func(verb string, disabled bool) *cobra.Command {
-		return &cobra.Command{
-			Use: verb + " PRINCIPAL", Short: strings.ToUpper(verb[:1]) + verb[1:] + " a principal, whatever it presents", Args: cobra.ExactArgs(1),
+		var orkerID string
+		c := &cobra.Command{
+			Use: verb + " (PRINCIPAL | --orker ORKER_ID)", Short: strings.ToUpper(verb[:1]) + verb[1:] + " a principal, whatever it presents",
+			Args: func(cmd *cobra.Command, args []string) error {
+				if cmd.Flags().Changed("orker") {
+					if len(args) != 0 {
+						return fmt.Errorf("give a principal or --orker, not both")
+					}
+					return nil
+				}
+				return cobra.ExactArgs(1)(cmd, args)
+			},
 			RunE: func(cmd *cobra.Command, args []string) error {
 				ctx, cancel := g.unaryContext(cmd)
 				defer cancel()
+				id := ""
+				if cmd.Flags().Changed("orker") {
+					id = disabledOrkerPrefix + orkerID
+					if disabled {
+						warnOrkerNotListed(ctx, g, cmd.ErrOrStderr(), orkerID)
+					}
+				} else {
+					id = args[0]
+				}
 				doc, err := g.currentAccess(ctx, "admin principal "+verb)
 				if err != nil {
 					return err
 				}
 				if _, err := g.accessClient().SetPrincipalDisabled(ctx, connect.NewRequest(&orkstackv1.SetPrincipalDisabledRequest{
-					PrincipalId: args[0], Disabled: disabled, Etag: doc.GetEtag()})); err != nil {
+					PrincipalId: id, Disabled: disabled, Etag: doc.GetEtag()})); err != nil {
 					return rpcError("admin principal "+verb, err)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%sd %s\n", verb, args[0])
+				fmt.Fprintf(cmd.OutOrStdout(), "%sd %s\n", verb, id)
 				return nil
 			},
 		}
+		usage := "disable every credential that names this Orker id, static or attested (writes orker:<id>)"
+		if !disabled {
+			usage = "enable the credentials a disable --orker of this Orker id refused (removes orker:<id>)"
+		}
+		c.Flags().StringVar(&orkerID, "orker", "", usage)
+		return c
 	}
 	cmd.AddCommand(newAdminPrincipalListCommand(g), set("disable", true), set("enable", false))
 	return cmd

@@ -87,6 +87,10 @@ Read [LIMITATIONS.md](./LIMITATIONS.md) before you plan a deployment, because se
 - [ ] Keep `ORK_ADMIN_ADDR` on a private address. It serves the health, readiness and metrics endpoints and never the API port, and it must never be bound to a Docker bridge gateway in a deployment ([DEPLOY.md](./DEPLOY.md), "7. Telemetry"; [README.md](../README.md), "Linux hosts").
 - [ ] Rotate a trigger token by deleting the trigger and creating a new one. Rotation yields a new id and URL, and the new token is shown once ([ORKFLOW_TRIGGERS.md](./ORKFLOW_TRIGGERS.md), "What triggers do not do").
 - [ ] Read the audit trail with `orkctl admin audit`, and treat a principal as verified only where its record says so ([DEPLOY.md](./DEPLOY.md), "Attributing control-plane writes").
+- [ ] If Orkers authenticate with attested credentials, turn `auth.orker_attestation` on in the order DEPLOY.md gives, and check the inventory gate before `enforce`: `orkctl orker list -F pool=<pool> -F attestor!=kubernetes` lists no Orker of an attested pool ([DEPLOY.md](./DEPLOY.md), "Turning Orker attestation on, and off").
+- [ ] Keep Kubernetes RBAC on `serviceaccounts/token`, `pods/exec`, `pods/ephemeralcontainers` and `nodes/proxy` in the Orker namespaces to the operator, and keep pod creation there, with the pool's service account, from everyone else. A right to any of them is a right to be an attested Orker ([SECURITY_MODEL.md](./SECURITY_MODEL.md), "Attested Orkers").
+- [ ] Apply Pod Security Admission `restricted` (or `baseline`) to every namespace that can reach an Orker node, and taint those nodes so other pods stay off them.
+- [ ] Keep SPIRE registration entries, the cluster-scoped `ClusterSPIFFEID` resources and SPIRE server administration to the operator. A workload that may write an entry under an Orker's SPIFFE prefix can become that Orker ([SECURITY_MODEL.md](./SECURITY_MODEL.md), "Attested Orkers").
 
 ## Run retention and cleanup
 

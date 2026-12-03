@@ -3,10 +3,7 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"encoding/json/v2"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -19,36 +16,31 @@ import (
 
 // logins counts the logins and login renewals Vault's audit device, written
 // to its stdout, recorded since the audit began: those it refused, and those
-// it answered.
+// it answered (vaultAuditLogins).
 func (vs *vaultStack) logins() (refused, answered int) {
 	vs.t.Helper()
 	ctx, cancel := context.WithTimeout(vs.ctx, 30*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "docker", "logs", vs.v.ID).Output()
 	must.OKf(vs.t, err, "read Vault's log")
-	lines := bufio.NewScanner(bytes.NewReader(out))
-	lines.Buffer(make([]byte, 1<<20), 1<<20)
-	for lines.Scan() {
-		var entry struct {
-			Type    string `json:"type"`
-			Error   string `json:"error"`
-			Request struct {
-				Path string `json:"path"`
-			} `json:"request"`
-		}
-		// A refresh renews its login, and logs in again only when it cannot:
-		// a role taken away is refused at either.
-		if json.Unmarshal(lines.Bytes(), &entry) != nil || entry.Type != "response" ||
-			(entry.Request.Path != "auth/jwt/login" && entry.Request.Path != "auth/token/renew-self") {
-			continue
-		}
-		if entry.Error != "" {
-			refused++
-		} else {
-			answered++
-		}
-	}
-	return refused, answered
+	return vaultAuditLogins(out)
+}
+
+// submitHolding submits name and waits until Vault answered the login of its
+// setup and the task runs: a task is running from the moment its attempt
+// starts, before its credential is issued, so its status alone does not say
+// that the role was used.
+func (vs *vaultStack) submitHolding(name string) string {
+	vs.t.Helper()
+	_, answeredBefore := vs.logins()
+	id := parseRunID(vs.t, vs.cli("-n", "default", "run", "submit", name))
+	vs.await("the credential issued and the task running", func() (bool, string) {
+		_, answered := vs.logins()
+		got := rowIn(vs.get("default", id), "hold").GetStatus()
+		return answered > answeredBefore && got == orkstackv1.Status_STATUS_RUNNING,
+			got.String() + ", " + strconv.Itoa(answered-answeredBefore) + " logins answered"
+	})
+	return id
 }
 
 // shortLogins are the role's keys under which a login cannot be extended,
@@ -119,11 +111,7 @@ func TestIntegration_AVaultThatRefusesOrThrottles(t *testing.T) {
 	t.Run("a refusal Vault confirms", func(t *testing.T) {
 		vs.t = t
 		vs.leased("refused", 300)
-		id := parseRunID(t, vs.cli("-n", "default", "run", "submit", "refused"))
-		vs.await("the credential issued and the task running", func() (bool, string) {
-			got := rowIn(vs.get("default", id), "hold").GetStatus()
-			return got == orkstackv1.Status_STATUS_RUNNING, got.String()
-		})
+		id := vs.submitHolding("refused")
 		before, _ := vs.logins()
 		// The role goes: every refresh's login is refused, identically.
 		vs.do("DELETE", "auth/jwt/role/app", nil)
@@ -144,11 +132,7 @@ func TestIntegration_AVaultThatRefusesOrThrottles(t *testing.T) {
 	t.Run("one lone refusal", func(t *testing.T) {
 		vs.t = t
 		vs.leased("once", 200)
-		id := parseRunID(t, vs.cli("-n", "default", "run", "submit", "once"))
-		vs.await("the credential issued and the task running", func() (bool, string) {
-			got := rowIn(vs.get("default", id), "hold").GetStatus()
-			return got == orkstackv1.Status_STATUS_RUNNING, got.String()
-		})
+		id := vs.submitHolding("once")
 		before, answeredBefore := vs.logins()
 		vs.do("DELETE", "auth/jwt/role/app", nil)
 		vs.await("one refused login at a refresh", func() (bool, string) {

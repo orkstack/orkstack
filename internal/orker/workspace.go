@@ -110,6 +110,9 @@ type Workspace struct {
 	// it can be created, populated, mounted read-only and removed on every
 	// exit path independently of the rest of the input tree (§3.1, §9.4).
 	Secrets string
+	// secretsHome is the attempt's own 0700 directory that holds Secrets
+	// where they lie in secrets storage, out of the work root; "" in it.
+	secretsHome string
 	// Output is bind-mounted read-write at /orkstack/output.
 	Output string
 	// Artifacts is Output/artifacts.
@@ -369,7 +372,12 @@ func (w *Workspace) RemoveSecrets() error {
 			_ = os.Chmod(filepath.Join(w.Secrets, entry.Name()), 0o600)
 		}
 	}
-	return os.RemoveAll(w.Secrets)
+	err := os.RemoveAll(w.Secrets)
+	if w.secretsHome != "" {
+		// The attempt's own directory in secrets storage goes with them.
+		err = errors.Join(err, os.RemoveAll(w.secretsHome))
+	}
+	return err
 }
 
 // ------------------------------------------------------------- pin workspace

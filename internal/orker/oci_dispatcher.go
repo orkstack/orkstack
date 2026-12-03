@@ -73,6 +73,11 @@ type OCIDispatcher struct {
 	// identityStorage is where this Orker makes identity files, chosen at
 	// boot; nil for an Orker that serves no identity.
 	identityStorage atomic.Pointer[identityStorageChoice]
+	// secretsStorage is where attempts' secrets lie, chosen at boot on
+	// every Orker (secrets_storage.go).
+	secretsStorage atomic.Pointer[identityStorageChoice]
+	// storageProbe reads the host for remakeStorage; nil is the host itself.
+	storageProbe func() identityStorageProbe
 	// identityMint asks the engine for an attempt's identity tokens, and
 	// identityConfig is the Orker's identity settings; both nil for an Orker
 	// that reaches no engine.
@@ -961,6 +966,9 @@ func (d *OCIDispatcher) checkOrkerPolicy(in *orkstackv1.ExecuteTaskInput) *Failu
 			return failure
 		}
 	}
+	if failure := d.secretsStorageFailure(in); failure != nil {
+		return failure
+	}
 	if _, failure := d.providerUseOf(in); failure != nil {
 		return failure
 	}
@@ -1212,7 +1220,8 @@ func (d *OCIDispatcher) execute(
 	// with no sign of why.
 	defer func() { cleanup.record(d.logger(), in, attempt, "workspace", ws.Root, ws.Remove()) }()
 	// Secret bytes must not outlive the attempt that needed them, on ANY exit
-	// path (§9.4).
+	// path (§9.4): wherever stageSecrets placed them (placeAttemptSecrets),
+	// the work root or the secrets storage.
 	defer func() { cleanup.record(d.logger(), in, attempt, "secrets", ws.Secrets, ws.RemoveSecrets()) }()
 
 	// STEP 4b. The pin's shared directory, for a pinned attempt only (§3.1).
@@ -2228,6 +2237,11 @@ func (d *OCIDispatcher) stageInputs(
 // a proto message, in Temporal history, in the archive, in a log chunk, or in
 // task.json — task.json carries only names and paths (§9.4).
 func (d *OCIDispatcher) stageSecrets(in *orkstackv1.ExecuteTaskInput, ws *Workspace, staged *stagedInputs) *Failure {
+	// Their directory first, on the secrets storage: only now, so a memo
+	// hit, which reads none, never asks for it.
+	if failure := d.placeAttemptSecrets(in, ws); failure != nil {
+		return failure
+	}
 	resolved := make([]secretValue, 0, len(in.GetSecrets()))
 	for _, secret := range in.GetSecrets() {
 		// One read through a grant is written once the attempt has logged in

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -201,6 +203,7 @@ func orkerRow(presence engine.OrkerPresence, described *orkstackv1.DescribeOrker
 	row.ServiceHost = described.GetServiceHost()
 	row.Attestor = reportedAttestor(described.GetEngineAttestor())
 	row.PrincipalId = reportedPrincipal(described.GetPrincipalId())
+	row.CredentialRefused = described.GetCredentialRefused()
 	for _, profile := range described.GetProfiles() {
 		listed := project(profile, orkerProfilePublic)
 		for i, c := range listed.GetContracts() {
@@ -294,4 +297,31 @@ func project[M proto.Message](m M, public map[string]bool) M {
 		reflected.Clear(field)
 	}
 	return out
+}
+
+// WarnUnattestedOrkers is an engine's boot warning under
+// auth.orker_attestation enforce (e63-design.md §5 step 7): each Orker of an
+// attested pool whose row is not attested, as the inventory reads it (none,
+// unknown, or an Orker that could not be asked), is named at warn. Nothing
+// pauses: an attempt in flight finishes on the credential it has, and the
+// engine's rule decides every request. It reports how many it named.
+func (s *Service) WarnUnattestedOrkers(ctx context.Context, pools []string) (int, error) {
+	rows, err := s.orkerInventory(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var named []string
+	for _, row := range rows {
+		if !slices.Contains(pools, row.GetPool()) {
+			continue
+		}
+		if a := row.GetAttestor(); a != "kubernetes" && a != "spiffe" {
+			named = append(named, row.GetOrkerId()+" ("+row.GetPool()+", "+cmp.Or(a, "unknown")+")")
+		}
+	}
+	if len(named) > 0 {
+		s.logger.Warn("auth.orker_attestation is enforce and Orkers of attested pools are not attested; they cordon themselves and their tasks fail ORKER_NOT_ATTESTED",
+			"orkers", named)
+	}
+	return len(named), nil
 }

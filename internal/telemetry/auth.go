@@ -20,6 +20,7 @@ const (
 	AuthBreakGlassMetric        = "ork.auth.break_glass"
 	AuthModeRecordMissingMetric = "ork.auth.mode_record_missing"
 	AuthFleetUnenforcedMetric   = "ork.auth.fleet_unenforced"
+	AuthOrkerUnattestedMetric   = "ork.auth.orker_unattested"
 	// The access document's copy on this replica (docs/ACCESS.md, "Every
 	// replica's copy"): its revision, how old it is, each refresh's outcome,
 	// and each head found written around the API.
@@ -41,6 +42,7 @@ type AuthInstruments struct {
 	fleet         metric.Int64Gauge
 	refresh       metric.Int64Counter
 	unexpected    metric.Int64Counter
+	unattested    metric.Int64Counter
 	meter         metric.Meter
 }
 
@@ -57,7 +59,7 @@ func NewAuthInstruments(p *Providers) (*AuthInstruments, error) {
 		return meter.Int64Counter(name, metric.WithDescription(description), metric.WithUnit(unit))
 	}
 	a := AuthInstruments{meter: meter}
-	var errs [8]error
+	var errs [9]error
 	a.requests, errs[0] = counter(AuthRequestsMetric, "Requests that presented a credential, by method and outcome (authenticated, refused, unavailable).", "{request}")
 	a.decisions, errs[1] = counter(AuthDecisionsMetric, "Authorization decisions, by permission and decision (allowed, denied, would-deny).", "{decision}")
 	a.streamsClosed, errs[2] = counter(AuthStreamsClosedMetric, "Open streams and sockets closed by a re-check, by reason (denied, disabled, unavailable, expired).", "{stream}")
@@ -67,6 +69,7 @@ func NewAuthInstruments(p *Providers) (*AuthInstruments, error) {
 		metric.WithDescription("Engines the last fleet check saw that do not enforce authentication."), metric.WithUnit("{engine}"))
 	a.refresh, errs[6] = counter(AuthPolicyRefreshMetric, "Reads of the access document, by outcome (unchanged, changed, failed).", "{read}")
 	a.unexpected, errs[7] = counter(AuthDocumentUnexpectedMetric, "Access document heads found written around the API, or gone.", "{event}")
+	a.unattested, errs[8] = counter(AuthOrkerUnattestedMetric, "Orker-only permissions granted under auth.orker_attestation observe that enforce would refuse, by pool and permission.", "{decision}")
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, err
 	}
@@ -87,6 +90,15 @@ func (a *AuthInstruments) CountDecision(ctx context.Context, permission, decisio
 		return
 	}
 	a.decisions.Add(ctx, 1, metric.WithAttributes(attribute.String("permission", permission), attribute.String("decision", decision)))
+}
+
+// CountOrkerUnattested counts one Orker-only permission granted under
+// auth.orker_attestation observe that enforce would refuse at pool.
+func (a *AuthInstruments) CountOrkerUnattested(ctx context.Context, pool, permission string) {
+	if a == nil {
+		return
+	}
+	a.unattested.Add(ctx, 1, metric.WithAttributes(attribute.String("ork.pool", pool), attribute.String("permission", permission)))
 }
 
 // CountStreamClosed counts a stream or socket a re-check closed.

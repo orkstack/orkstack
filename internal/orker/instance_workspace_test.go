@@ -1,6 +1,7 @@
 package orker
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ func workspaceRig(t *testing.T) (*Activities, *eventsources.ServiceSpec, string)
 	h.d.OrkerID = "orker-1"
 	a := &Activities{dispatcher: h.d}
 	dir := t.TempDir()
+	// The boot holds its storage to 0700, and so does each use.
+	must.OK(t, os.Chmod(dir, 0o700))
 	a.services.setStorage(dir)
 	spec := instanceSpec(h)
 	spec.With = []byte(`{"stream":"ORDERS"}`)
@@ -113,6 +116,7 @@ func TestServiceWorkspace_Fails(t *testing.T) {
 		"a start named by a path": {func(*testing.T, *Activities, *eventsources.ServiceSpec) {}, "SERVICE_HOST_STALLED", ""},
 		"its directory is someone else's": {func(t *testing.T, a *Activities, _ *eventsources.ServiceSpec) {
 			dir := t.TempDir()
+			must.OK(t, os.Chmod(dir, 0o700))
 			must.OK(t, os.MkdirAll(filepath.Join(dir, "orker-1", "theirs"), 0o755))
 			a.services.setStorage(dir)
 		}, "SERVICE_HOST_STALLED", ""},
@@ -166,4 +170,25 @@ func TestServiceWorkspace_ASecretReadThroughAGrant(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(own, name)); !os.IsNotExist(err) {
 		t.Fatalf("a failed start left %v", err)
 	}
+}
+
+// TestServiceWorkspace_StorageTheHostCleared: a service's storage that auto
+// chose and the host cleared is made again before its files are put there.
+func TestServiceWorkspace_StorageTheHostCleared(t *testing.T) {
+	a, spec, _ := workspaceRig(t)
+	run := t.TempDir()
+	a.dispatcher.storageProbe = func() identityStorageProbe { return storageProbe(t, run, "", map[string]bool{run: true}, nil) }
+	choice, err := chooseIdentityStorage(context.Background(), "auto", a.dispatcher.storageProbe())
+	must.OK(t, err)
+	a.services.setStorageChoice(&choice)
+	must.OK(t, os.RemoveAll(choice.Dir))
+	name := instanceName("evs-0123456789abcdef", 1, 7, 4)
+	w, f := a.newServiceWorkspace(name, contextOf(t, spec), spec, nil)
+	if f != nil {
+		t.Fatal(f)
+	}
+	if !strings.HasPrefix(w.root, choice.Dir+"/") {
+		t.Fatalf("the workspace is at %s, not under the remade %s", w.root, choice.Dir)
+	}
+	must.OK(t, w.remove())
 }

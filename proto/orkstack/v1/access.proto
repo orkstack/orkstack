@@ -228,6 +228,19 @@ enum BindingMatch {
   // credential serves no task identity either; that is refused where it is
   // used, on the credential itself, and this match is never its answer.
   BINDING_MATCH_SHARED_ORKER_CREDENTIAL = 6;
+  // Its role holds the permission at a pool an attested: entry of
+  // auth.orkers names, and under auth.orker_attestation enforce it grants
+  // one of the four Orker-only permissions only to a caller attested by
+  // that entry's kind, which the principal is not (ORKER_NOT_ATTESTED).
+  BINDING_MATCH_ORKER_NOT_ATTESTED = 7;
+  // It granted, and under auth.orker_attestation observe: under enforce the
+  // same binding would refuse the principal, which is not attested by the
+  // kind its pool's attested: entry names.
+  BINDING_MATCH_ORKER_UNATTESTED_OBSERVED = 8;
+  // Its role holds the permission at an attested pool, and the principal
+  // is known by its id alone: attestation is decided per request, from the
+  // credential, and an id alone cannot show it.
+  BINDING_MATCH_ATTESTATION_UNKNOWN = 9;
 }
 
 // ExplainedBinding is one binding's part in a decision.
@@ -280,10 +293,11 @@ message EngineSeen {
   google.protobuf.Timestamp last_seen = 4;
   // settings_differ names the settings every replica must hold alike that
   // this engine holds otherwise than the answering one: `auth.admins`,
-  // `auth.orkers`. Empty when they agree, or the engine does not say.
+  // `auth.orkers`, `auth.orker_attestation`. Empty when they agree, or the
+  // engine does not say.
   repeated string settings_differ = 5;
   // below_record is true when this engine says another Orker attestation than
-  // the mode record holds. Not set by this release; set once Orker attestation ships.
+  // the mode record holds, or none while the record holds one.
   bool below_record = 6;
 }
 
@@ -332,10 +346,10 @@ message AccessStatus {
   // and on an engine that runs no fleet check (below enforce).
   google.protobuf.Timestamp fleet_checked_at = 13;
   // mode_record_problem says in words what is wrong with the mode record as
-  // this replica reads it; empty when nothing is. Not set by this release;
-  // set once Orker attestation ships.
+  // this replica reads it; empty when nothing is.
   string mode_record_problem = 14;
   // orker_attestation_lag are the pools where this replica's Orker attestation
-  // differs from the mode record's. Empty in this release; set once Orker attestation ships.
+  // differs from the mode record's: one only one of them attests, or whose
+  // subjects differ.
   repeated string orker_attestation_lag = 15;
 }

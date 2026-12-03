@@ -82,14 +82,16 @@ func TestAuthConfig_CheckBoot(t *testing.T) {
 
 // TestEngineDescription_FromConfiguration: what an engine says of itself on
 // the presence channel is its configuration: its mode, its idempotency key's
-// life, its deployment and build, and, only when it authenticates, the
-// digests of auth.admins and auth.orkers, which are the same whatever order
+// life, its deployment and build, its Orker attestation's digest, and, only
+// when it authenticates, the digests of auth.admins and auth.orkers, which are the same whatever order
 // they were written in.
 func TestEngineDescription_FromConfiguration(t *testing.T) {
 	asserted, _ := authFromEnv(lookupFrom(nil))
 	cfg := config{auth: asserted, idempotencyTTL: 36 * time.Hour, deployment: task.Deployment{Name: "orkstack", BuildID: "b7"}}
-	if d := engineDescription(cfg); d != (engine.EngineDescription{Mode: "asserted", ClaimTTL: 36 * time.Hour, Deployment: "orkstack", BuildID: "b7"}) {
-		t.Fatalf("asserted = %+v; want no digests", d)
+	// The attestation digest is said at every mode (e63-design.md §5).
+	if d := engineDescription(cfg); d != (engine.EngineDescription{Mode: "asserted", ClaimTTL: 36 * time.Hour, Deployment: "orkstack", BuildID: "b7",
+		AttestDigest: engine.ConfigDigest([]string{"rung=off"})}) {
+		t.Fatalf("asserted = %+v; want no admins or orkers digest", d)
 	}
 	orkers := "orkers:\n- subject: serviceaccount:orker-main\n  pool: main\n- subject: serviceaccount:orker-gpu\n  pool: gpu\n  orker_ids: any\n"
 	enforce, err := authFromEnv(lookupFrom(map[string]string{"ORK_AUTH_MODE": "enforce", "ORK_AUTH_ISSUERS": testIssuers,
@@ -125,8 +127,8 @@ func TestEngineDescription_FromConfiguration(t *testing.T) {
 }
 
 func TestSplitSetModeRecord(t *testing.T) {
-	a, rest, err := splitSetModeRecord([]string{"--config", "x.yaml", "--set-mode-record", "observe", "--reason=bad record", "--force"})
-	if err != nil || !a.requested || a.mode != "observe" || a.reason != "bad record" || !a.force || strings.Join(rest, " ") != "--config x.yaml" {
+	a, rest, err := splitSetModeRecord([]string{"--config", "x.yaml", "--set-mode-record", "observe", "--reason=bad record", "--force", "--orker-attestation", "observe"})
+	if err != nil || !a.requested || a.mode != "observe" || a.reason != "bad record" || !a.force || a.attestation != "observe" || strings.Join(rest, " ") != "--config x.yaml" {
 		t.Fatalf("= %+v, %v, %v", a, rest, err)
 	}
 	for _, args := range [][]string{
@@ -134,6 +136,8 @@ func TestSplitSetModeRecord(t *testing.T) {
 		{"--set-mode-record", "observe"},
 		{"--force"},
 		{"--set-mode-record"},
+		{"--set-mode-record", "observe", "--reason", "x", "--orker-attestation", "loose"},
+		{"--orker-attestation", "observe"},
 	} {
 		if _, _, err := splitSetModeRecord(args); err == nil {
 			t.Errorf("%v accepted", args)
@@ -156,7 +160,7 @@ func TestSetModeRecord(t *testing.T) {
 	if _, err := modes.Put(ctx, artifacts.ModeRecord{Mode: "enforce", UpdatedAt: time.Now()}, artifacts.PutConditions{IfAbsent: true}); err != nil {
 		t.Fatal(err)
 	}
-	err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "asserted", reason: "r"}, modes, "e", recorder, &out, logger)
+	err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "asserted", reason: "r"}, modes, "e", recorder, &out, logger, noMember)
 	if err == nil || len(audit.Documents()) != 0 {
 		t.Fatalf("a readable record without --force = %v, %d records", err, len(audit.Documents()))
 	}
@@ -165,19 +169,21 @@ func TestSetModeRecord(t *testing.T) {
 	}
 	// An unreadable record is overwritten, after its audit record.
 	cas.PutRaw(artifacts.ModeRecordKey, []byte("garbage"))
-	if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "observe", reason: "bad record"}, modes, "e", recorder, &out, logger); err != nil {
+	if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "observe", reason: "bad record", attestation: "off", force: true}, modes, "e", recorder, &out, logger, noMember); err != nil {
 		t.Fatal(err)
 	}
 	if rec, _, err := modes.Get(ctx); err != nil || rec.Mode != "observe" {
 		t.Fatalf("record = %+v, %v", rec, err)
 	}
-	if n := len(audit.Documents()); n != 1 {
-		t.Fatalf("audit records = %d; want auth.mode.record.set", n)
+	// With --orker-attestation an unreadable record's attestation is audited
+	// too.
+	if n := len(audit.Documents()); n != 2 {
+		t.Fatalf("audit records = %d; want auth.mode.record.set and auth.orker_attestation.record.set", n)
 	}
 	// No audit record can be written: nothing changes.
 	cas.PutRaw(artifacts.ModeRecordKey, []byte("garbage"))
 	broken := api.NewAuditRecorder(failingAudit{audit}, nil, logger, nil)
-	if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "observe", reason: "x"}, modes, "e", broken, &out, logger); err == nil {
+	if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "observe", reason: "x", attestation: "off", force: true}, modes, "e", broken, &out, logger, noMember); err == nil {
 		t.Fatal("the record was set with its audit record unwritten")
 	}
 	if raw, _ := cas.Raw(artifacts.ModeRecordKey); string(raw) != "garbage" {
@@ -217,7 +223,7 @@ func TestSetModeRecord_KeepsWhenEnforceWasLeft(t *testing.T) {
 			cas.PutRaw(artifacts.ModeRecordKey, []byte(tc.raw))
 		}
 		recorder := api.NewAuditRecorder(artifacts.NewMemoryAuditStore(), nil, logger, nil)
-		if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: tc.to, reason: "r", force: true}, modes, "e", recorder, io.Discard, logger); err != nil {
+		if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: tc.to, reason: "r", force: true, attestation: "off"}, modes, "e", recorder, io.Discard, logger, noMember); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if rec, _, err := modes.Get(ctx); err != nil || rec.Mode != tc.to || !tc.want(rec.LeftEnforceAt) {
@@ -347,6 +353,110 @@ func TestCheckAttesting_AtBoot(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v; want a refusal naming %s", err, tc.want)
+			}
+		})
+	}
+}
+
+func noMember(string) (*artifacts.OrkerAttestationMember, error) { return nil, nil }
+
+// TestSetModeRecord_OffOverAnUnreadableRecordNeedsForce: a record that cannot
+// be read may have held an enforce member, so writing it with no member
+// needs --force (Go review M3, 2026-12-02).
+func TestSetModeRecord_OffOverAnUnreadableRecordNeedsForce(t *testing.T) {
+	ctx := context.Background()
+	logger := slog.New(slog.DiscardHandler)
+	cas := artifacts.NewMemoryCAS()
+	cas.PutRaw(artifacts.ModeRecordKey, []byte("garbage"))
+	modes := artifacts.NewModeStoreOn(cas)
+	recorder := api.NewAuditRecorder(artifacts.NewMemoryAuditStore(), nil, logger, nil)
+	err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "enforce", reason: "r", attestation: "off"}, modes, "e", recorder, io.Discard, logger, noMember)
+	if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "enforce") {
+		t.Fatalf("off over an unreadable record without --force = %v", err)
+	}
+	if err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: "enforce", reason: "r", attestation: "off", force: true}, modes, "e", recorder, io.Discard, logger, noMember); err != nil {
+		t.Fatalf("with --force = %v", err)
+	}
+}
+
+// TestSetModeRecord_OrkerAttestation: --set-mode-record writes over a record
+// holding an Orker attestation member, or one that cannot be read, only with
+// --orker-attestation RUNG; the member written is this configuration's at
+// RUNG, none for off, which refuses over an enforce member; enforce needs the
+// mode enforce; and the write is audited auth.orker_attestation.record.set
+// (e63-design.md §5).
+func TestSetModeRecord_OrkerAttestation(t *testing.T) {
+	ctx := context.Background()
+	logger := slog.New(slog.DiscardHandler)
+	compiled := func(rung string) (*artifacts.OrkerAttestationMember, error) {
+		if rung == "off" {
+			return nil, nil
+		}
+		return &artifacts.OrkerAttestationMember{Rung: rung, Digest: "0123456789abcdef", Pools: map[string][]artifacts.AttestedSubject{
+			"gpu": {{Kind: "spiffe", Subject: "claims:spire:sub=spiffe://d/orker/gpu/*", Issuer: "https://spire.example", Audience: "ork", MaxLifetime: "10m0s"}}}}, nil
+	}
+	member := func(rung string) *artifacts.OrkerAttestationMember {
+		m, _ := compiled(rung)
+		m.RaisedAt = time.Now()
+		return m
+	}
+	for _, tc := range []struct {
+		name       string
+		was        *artifacts.ModeRecord // nil: unreadable
+		mode, rung string
+		compile    func(string) (*artifacts.OrkerAttestationMember, error)
+		refused    string
+		wantRung   string // "" none
+	}{
+		{"a member, no --orker-attestation", &artifacts.ModeRecord{Mode: "enforce", OrkerAttestation: member("observe")}, "enforce", "", compiled, "--orker-attestation", ""},
+		{"unreadable, no --orker-attestation", nil, "enforce", "", compiled, "--orker-attestation", ""},
+		{"off over enforce", &artifacts.ModeRecord{Mode: "enforce", OrkerAttestation: member("enforce")}, "enforce", "off", compiled, "observe", ""},
+		{"enforce below the mode enforce", &artifacts.ModeRecord{Mode: "enforce"}, "observe", "enforce", compiled, "auth.mode enforce", ""},
+		{"observe at the mode asserted", &artifacts.ModeRecord{Mode: "enforce"}, "asserted", "observe", compiled, "auth.mode observe or enforce", ""},
+		{"a rung this configuration does not attest", &artifacts.ModeRecord{Mode: "enforce"}, "enforce", "observe", noMember, "attests no pool", ""},
+		{"observe over enforce", &artifacts.ModeRecord{Mode: "enforce", OrkerAttestation: member("enforce")}, "enforce", "observe", compiled, "", "observe"},
+		{"off over observe", &artifacts.ModeRecord{Mode: "enforce", OrkerAttestation: member("observe")}, "enforce", "off", compiled, "", ""},
+		{"enforce over unreadable", nil, "enforce", "enforce", compiled, "", "enforce"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cas := artifacts.NewMemoryCAS()
+			modes := artifacts.NewModeStoreOn(cas)
+			if tc.was == nil {
+				cas.PutRaw(artifacts.ModeRecordKey, []byte("garbage"))
+			} else {
+				was := *tc.was
+				was.RaisedAt, was.UpdatedAt = time.Now(), time.Now()
+				if _, err := modes.Put(ctx, was, artifacts.PutConditions{IfAbsent: true}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := cas.Raw(artifacts.ModeRecordKey)
+			audit := artifacts.NewMemoryAuditStore()
+			err := setModeRecordIn(ctx, setModeRecordArgs{requested: true, mode: tc.mode, reason: "r", force: true, attestation: tc.rung},
+				modes, "e", api.NewAuditRecorder(audit, nil, logger, nil), io.Discard, logger, tc.compile)
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refused) {
+					t.Fatalf("= %v; want a refusal naming %s", err, tc.refused)
+				}
+				if after, _ := cas.Raw(artifacts.ModeRecordKey); string(after) != string(before) || len(audit.Documents()) != 0 {
+					t.Fatal("a refusal changed the record or wrote an audit record")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec, _, err := modes.Get(ctx)
+			if err != nil || (tc.wantRung == "") != (rec.OrkerAttestation == nil) || rec.OrkerAttestation != nil && rec.OrkerAttestation.Rung != tc.wantRung {
+				t.Fatalf("record = %+v, %v; want rung %q", rec, err, tc.wantRung)
+			}
+			var actions []string
+			for _, d := range audit.Documents() {
+				actions = append(actions, string(d))
+			}
+			all := strings.Join(actions, "\n")
+			if !strings.Contains(all, `"auth.orker_attestation.record.set"`) || !strings.Contains(all, `"auth.mode.record.set"`) {
+				t.Fatalf("audit records = %v", actions)
 			}
 		})
 	}

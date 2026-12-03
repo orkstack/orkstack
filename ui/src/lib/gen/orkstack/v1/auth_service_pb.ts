@@ -245,8 +245,7 @@ export type GetSigninResponse = Message<"orkstack.v1.GetSigninResponse"> & {
    * orker_refusals are the engine's refusals of this caller as an Orker: a
    * pool at which a binding grants it an Orker's permission that the pool's
    * attestation rule refuses, or one row with no pool when the caller is
-   * disabled. The engine's decision, never the Orker's. Not set by this
-   * release; set once Orker attestation ships.
+   * disabled. The engine's decision, never the Orker's.
    *
    * @generated from field: repeated orkstack.v1.OrkerRefusal orker_refusals = 15;
    */
@@ -256,7 +255,7 @@ export type GetSigninResponse = Message<"orkstack.v1.GetSigninResponse"> & {
    * policy_unavailable is true when this answer was built from configuration
    * and the last set of disabled principals, because the access document
    * could not be read within its stale limit: it may miss a binding or a
-   * disable written meanwhile. Not set by this release; set once Orker attestation ships.
+   * disable written meanwhile.
    *
    * @generated from field: bool policy_unavailable = 16;
    */

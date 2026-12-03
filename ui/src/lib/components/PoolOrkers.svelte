@@ -134,6 +134,7 @@
 		try {
 			const res = await activityClient(fetch).cordonOrker({ orkerId: orker.orkerId, cordoned: false });
 			const still = [
+				res.orker?.credentialRefused ? 'the engine refuses its credential' : '',
 				res.orker?.storeOutage ? 'it cannot reach object storage' : '',
 				(res.orker?.profileCordons.length ?? 0) > 0 ? 'a profile is out of service' : ''
 			].filter(Boolean);
@@ -160,6 +161,8 @@
 		ready: 'bg-ok-tint text-ok mark-square',
 		cordoned: 'pill-wait',
 		'store-outage': 'bg-fail-tint text-fail mark-tri',
+		// A refused credential keeps the pool from counting this Orker: a failure.
+		'credential-refused': 'bg-fail-tint text-fail mark-tri',
 		stopping: 'pill-wait',
 		unreachable: 'bg-fail-tint text-fail mark-tri',
 		// A drift takes the pool out of service here until a restart: a failure.
@@ -239,6 +242,10 @@
 										<span class="stamp {stateClass[beside]} capitalize" data-testid="orker-profile-stamp-{orker.orkerId}">{orkerStateLabel(beside)}</span>
 									{/if}
 								{/if}
+								{#if rowState === 'cordoned' && orker.credentialRefused}
+									<span class="sr">, </span>
+									<span class="stamp {stateClass['credential-refused']} capitalize" data-testid="orker-credential-stamp-{orker.orkerId}">{orkerStateLabel('credential-refused')}</span>
+								{/if}
 								{#if rowState === 'cordoned' && orker.storeOutage}
 									<span class="sr">, </span>
 									<span class="stamp {stateClass['store-outage']} capitalize" data-testid="orker-outage-stamp-{orker.orkerId}">{STORE_OUTAGE_LABEL}</span>
@@ -261,6 +268,9 @@
 								{#each profileCauses(orker) as cause (cause.profile + ':' + cause.cause + ':' + cause.reason)}
 									<small class="ork-sub ork-note" data-testid="orker-profile-cause-{orker.orkerId}-{cause.profile}">{profileCauseNote(cause, fmtTimestamp)}</small>
 								{/each}
+								{#if orker.credentialRefused}
+									<small class="ork-sub ork-note" data-testid="orker-credential-refused-{orker.orkerId}">Cordoned itself since {fmtTimestamp(orker.credentialRefused.since)}: {orker.credentialRefused.reason}. It resumes by itself once the engine accepts its credential at three checks in a row{#if operatorCordoned(orker)}, and stays cordoned until an operator's cordon is cleared too{/if}.</small>
+								{/if}
 								{#if orker.storeOutage}
 									<small class="ork-sub ork-note" data-testid="orker-outage-{orker.orkerId}">Cordoned itself since {fmtTimestamp(orker.storeOutage.since)}: {orker.storeOutage.reason}. Tasks wait for it without using an attempt. It resumes by itself once object storage answers{#if operatorCordoned(orker)}, and stays cordoned until an operator's cordon is cleared too{/if}.</small>
 								{/if}

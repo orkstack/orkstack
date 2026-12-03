@@ -209,9 +209,14 @@ services:
     # it could swap a task's directories for links to the host's, and the
     # daemon would mount them. It is mounted at the same path, because the
     # Orker names it to the daemon by its path on this machine.
+    #
+    # A task's secrets are written only to memory (orker.secrets.dir memory,
+    # /dev/shm/orkstack-secrets-<uid>), and the daemon binds them by that
+    # path too, so the Orker's /dev/shm is the host's own tmpfs.
     volumes:
       - ${ORKSTACK_DOCKER_SOCKET-/var/run/docker.sock}:/var/run/docker.sock
       - ${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}:${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}
+      - /dev/shm:/dev/shm
     init: true
     # The Orker's 60 s stop grace plus the stop's tail (a task's 30 s
     # cancellation grace, a hand-back's report, the longest open poll), so a

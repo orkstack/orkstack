@@ -116,12 +116,21 @@ func (d *OCIDispatcher) setupIdentities(ctx context.Context, in *orkstackv1.Exec
 // workspace root, which the workspace removes.
 func (d *OCIDispatcher) attemptIdentityBase(in *orkstackv1.ExecuteTaskInput, wsRoot string) (base string, own bool, f *Failure) {
 	choice := d.identityStorage.Load()
+	if choice != nil && choice.Kind == identityStorageNone {
+		// Never the work root: orker.identity.dir memory found no memory.
+		return "", false, Fail(ReasonIdentityNotServed, "task %q needs identity storage, and this Orker has %s", in.GetTaskId(), noMemoryStorage)
+	}
 	if choice == nil {
 		d.logger().Warn("no identity storage was chosen at boot; this attempt's identity files go under its work root",
 			"run", in.GetRunId(), "task", in.GetTaskId())
 	}
 	if choice != nil && choice.Dir != "" {
 		d.identityDirMu.Lock()
+		if err := d.remakeStorage(choice); err != nil {
+			d.identityDirMu.Unlock()
+			d.logger().Warn("this Orker's identity storage is not usable", "run", in.GetRunId(), "task", in.GetTaskId(), "error", err)
+			return "", false, FailCause(ReasonWorkdirFailed, err, "task %q: this Orker's identity storage is not usable: %s", in.GetTaskId(), errorKind(err))
+		}
 		dir, made, err := ensureOwnIdentityDir(choice.Dir, d.OrkerID, false)
 		d.identityDirMu.Unlock()
 		if made {

@@ -1,8 +1,10 @@
 package payloadcrypt
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -262,3 +264,42 @@ func TestLocalActivity_OnlyLocalAndOnlyWithKeysIsMarked(t *testing.T) {
 		t.Error("an activity that is not local was marked")
 	}
 }
+
+// In a process that seals, an activity's error that nothing marked is
+// withheld from the cluster; its text is not lost: it is in the log the
+// process gave (SetErrorLog), with the activity and the workflow it ran for,
+// and nowhere else.
+func TestActivity_AnUnmarkedErrorIsLoggedBeforeItIsWithheld(t *testing.T) {
+	var logged, elsewhere bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&elsewhere, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	SetErrorLog(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { SetErrorLog(nil) })
+	ek := testKey(t, 1)
+	_, memo := testRunMemo(t, ek)
+	for _, keys := range []*EngineKeys{nil, mustEngineKeys(t, ek)} {
+		logged.Reset()
+		env := rawEnv(t, &memo, keys)
+		env.RegisterActivityWithOptions(func(context.Context) error { return errors.New("the store said " + leakCanary) },
+			activity.RegisterOptions{Name: "publishes"})
+		env.ExecuteWorkflow(func(ctx workflow.Context) error {
+			ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{ScheduleToCloseTimeout: time.Minute,
+				RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+			_ = workflow.ExecuteActivity(ctx, "publishes").Get(ctx, nil)
+			return nil
+		})
+		said := logged.String()
+		if keys == nil && strings.Contains(said, leakCanary) {
+			t.Errorf("a process that does not seal logged %q", said)
+		}
+		if keys != nil && (!strings.Contains(said, leakCanary) || !strings.Contains(said, "publishes")) {
+			t.Errorf("a process that seals logged %q; want the error's text and its activity", said)
+		}
+		if strings.Contains(elsewhere.String(), leakCanary) {
+			t.Errorf("the default logger was given the text: %q", elsewhere.String())
+		}
+	}
+}
+
+const leakCanary = "canary-log-w1"

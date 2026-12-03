@@ -1068,6 +1068,11 @@ message DescribeOrkerResult {
   // identity_storage is where this Orker keeps identity token and
   // credential files: memory-backed storage, or the work root's disk.
   IdentityStorage identity_storage = 46;
+  // secrets_storage_unavailable_reason says why this Orker writes no task's
+  // secret, such as "no memory-backed secrets storage" under
+  // orker.secrets.dir memory; empty while it can. A task that names a
+  // secret fails SECRETS_STORAGE_UNAVAILABLE there. It decides nothing.
+  string secrets_storage_unavailable_reason = 53;
 
   // providers are the providers this Orker declares (ORK_PROVIDERS), which
   // submit asks every Orker of a pool a task that names one would run on.
@@ -1099,16 +1104,15 @@ message DescribeOrkerResult {
   // engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine
   // named for this Orker's credential at its latest check of it, `none` when
   // it named none, and empty when this Orker has not checked. The Orker's own
-  // report: display only, never a decision. Not set by this release; set once
-  // Orker attestation ships.
+  // report: display only, never a decision.
   string engine_attestor = 50;
   // principal_id is the principal the engine named for this Orker's
   // credential at that check. The Orker's own report: display only, never a
-  // decision. Not set by this release; set once Orker attestation ships.
+  // decision.
   string principal_id = 51;
   // credential_refused is set while this Orker has cordoned itself because the
   // engine refuses its credential (CredentialRefused); cordoned is true beside
-  // it. Not set by this release; set once Orker attestation ships.
+  // it.
   CredentialRefused credential_refused = 52;
 
   // each_lines_supported is true when this Orker indexes the lines of an
@@ -1286,8 +1290,7 @@ message Orker {
   // the Orker's own report, display only, never a decision. attestor is `kubernetes`,
   // `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker
   // that reported nothing or another value; empty for an Orker that could not
-  // be asked, which the listing shows as `unknown`. credential_refused is not
-  // set by this release; it is set once Orker attestation ships.
+  // be asked, which the listing shows as `unknown`.
   string attestor = 22;
   string principal_id = 23;
   CredentialRefused credential_refused = 24;

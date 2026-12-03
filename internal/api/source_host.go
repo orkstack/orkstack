@@ -258,15 +258,22 @@ func HeldOrkerRow(orkers orkerDescriber) func(ctx context.Context, orkerID strin
 	}
 }
 
-// heldAccess is the replica's access document, as the held check asks it.
-type heldAccess struct{ policies *PolicyCache }
+// heldAccess is the replica's access document, as the held check asks it,
+// and its access control, whose observe rung counts what enforce would
+// refuse.
+type heldAccess struct {
+	policies *PolicyCache
+	access   *AccessControl
+}
 
-// HeldAccess is the held check's access document.
-func HeldAccess(policies *PolicyCache) held.Access { return heldAccess{policies} }
+// HeldAccess is the held check's access document; access may be nil.
+func HeldAccess(policies *PolicyCache, access *AccessControl) held.Access {
+	return heldAccess{policies: policies, access: access}
+}
 
 func (a heldAccess) Held(sub *authz.Subject, perm authz.Permission, pool string) (granted, fresh bool) {
 	policy, fresh := a.policies.fresh()
-	return fresh && grantedAtPool(policy, sub, perm, pool), fresh
+	return fresh && a.grantedAtPool(policy, sub, perm, pool), fresh
 }
 
 func (a heldAccess) Read(ctx context.Context) (held.Decider, error) {
@@ -275,12 +282,17 @@ func (a heldAccess) Read(ctx context.Context) (held.Decider, error) {
 		return nil, err
 	}
 	return func(sub *authz.Subject, perm authz.Permission, pool string) bool {
-		return grantedAtPool(policy, sub, perm, pool)
+		return a.grantedAtPool(policy, sub, perm, pool)
 	}, nil
 }
 
-func grantedAtPool(policy *authz.Policy, sub *authz.Subject, perm authz.Permission, pool string) bool {
-	_, err := authz.Authorize(authz.Request{Action: authz.Action(perm), Subject: sub, Resource: authz.Resource{Pool: pool}, Policy: policy})
+func (a heldAccess) grantedAtPool(policy *authz.Policy, sub *authz.Subject, perm authz.Permission, pool string) bool {
+	r := authz.Resource{Pool: pool}
+	_, err := authz.Authorize(authz.Request{Action: authz.Action(perm), Subject: sub, Resource: r, Policy: policy})
+	if err == nil {
+		a.access.observeAttestation(context.Background(), policy, sub, perm, r)
+		err = a.access.recordRefuses(context.Background(), sub, perm, r)
+	}
 	return err == nil
 }
 

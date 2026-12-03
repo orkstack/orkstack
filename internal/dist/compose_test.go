@@ -430,7 +430,8 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 		t.Errorf("the activities step mounts %v; want the socket alone", volumes)
 	}
 	// No other service sees a host path at all, but the CLI's read-only
-	// checkout; the Orker sees the socket and its work directory and nothing
+	// checkout; the Orker sees the socket, its work directory and the host's
+	// /dev/shm, where tasks' secrets lie (orker.secrets.dir), and nothing
 	// else.
 	for _, name := range doc.serviceNames() {
 		for _, volume := range doc.Services[name].Volumes {
@@ -447,8 +448,19 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 			}
 		}
 	}
-	if n := len(doc.service(t, "orker").Volumes); n != 2 {
-		t.Errorf("the orker has %d volumes (%v), want its socket and its work directory", n, doc.service(t, "orker").Volumes)
+	if n := len(doc.service(t, "orker").Volumes); n != 3 {
+		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory and /dev/shm", n, doc.service(t, "orker").Volumes)
+	}
+}
+
+// TestQuickstartCompose_TheOrkersShmIsTheHosts: a task's secrets lie only on
+// memory, under /dev/shm, and the daemon binds them by that path, so the
+// Orker's /dev/shm is the host's, at the same path.
+func TestQuickstartCompose_TheOrkersShmIsTheHosts(t *testing.T) {
+	t.Parallel()
+	doc := loadCompose(t)
+	if !slices.Contains(doc.service(t, "orker").Volumes, "/dev/shm:/dev/shm") {
+		t.Errorf("the orker mounts %v; want the host's /dev/shm at /dev/shm, where its daemon binds tasks' secrets from", doc.service(t, "orker").Volumes)
 	}
 }
 

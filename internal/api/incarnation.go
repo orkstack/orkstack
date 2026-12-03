@@ -341,7 +341,14 @@ func (s *Service) authorizeWithIDs(ctx context.Context, req authz.Request) (auth
 		return authz.Decision{}, err
 	}
 	req.Resource = res
-	return authz.Authorize(req)
+	decision, err := authz.Authorize(req)
+	if err == nil {
+		s.access.observeAttestation(ctx, req.Policy, req.Subject, authz.Permission(req.Action), req.Resource)
+		if refused := s.access.recordRefuses(ctx, req.Subject, authz.Permission(req.Action), req.Resource); refused != nil {
+			return authz.Decision{}, refused
+		}
+	}
+	return decision, err
 }
 
 // mayWithIDs is authorizeWithIDs for a handler that shows or hides

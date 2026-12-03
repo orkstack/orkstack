@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -257,5 +258,14 @@ func TestEngineReplicas_CountsDistinctIdentitiesRegardlessOfCapsSuffix(t *testin
 	suffixed := counts(EngineIdentity)
 	if !reflect.DeepEqual(plain, suffixed) || !reflect.DeepEqual(plain, map[string]int{"v1": 2, "": 1}) {
 		t.Fatalf("replicas without the suffix %v, with it %v; want both {v1:2, \"\":1}", plain, suffixed)
+	}
+}
+
+// TestEngineCapabilities_SayOrkerAttestation: this build advertises the
+// capability RaiseOrkerAttestation asks every poller of the workflow channel
+// for (e63-design.md §5).
+func TestEngineCapabilities_SayOrkerAttestation(t *testing.T) {
+	if !slices.Contains(EngineCapabilities, CapabilityOrkerAttestation) || CapabilityOrkerAttestation != "orker-attestation" {
+		t.Fatalf("EngineCapabilities = %v; want %q", EngineCapabilities, "orker-attestation")
 	}
 }

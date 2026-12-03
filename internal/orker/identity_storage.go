@@ -14,7 +14,22 @@ import (
 const (
 	identityStorageMemory = "memory"
 	identityStorageDisk   = "disk"
+	// identityStorageNone is orker.identity.dir memory with no memory-backed
+	// directory: this Orker serves no task identity.
+	identityStorageNone = "none"
 )
+
+// identityStorageStem and secretsStorageStem name the two memory roots
+// under $XDG_RUNTIME_DIR, and with the uid under /dev/shm: identity files
+// and an attempt's secrets never share one.
+const (
+	identityStorageStem = "orkstack"
+	secretsStorageStem  = "orkstack-secrets"
+)
+
+// noMemoryStorage is why an Orker of orker.identity.dir memory with none
+// serves no task identity.
+const noMemoryStorage = "no memory-backed identity storage"
 
 // identityStorageChoice is where the directories of identity/, credentials/
 // and a provider image's state/ are made. Dir "" is the attempt's own root
@@ -22,10 +37,28 @@ const (
 type identityStorageChoice struct {
 	Dir  string
 	Kind string
+	// Auto says auto chose Dir among its candidates: one the host clears
+	// (a logout, a sweep of /dev/shm) is made again (remakeStorage).
+	Auto bool
 	// Warning, when set, is logged at warning at boot: a fallback under auto
 	// says why, and an explicit path that is not memory-backed says so at
 	// every boot.
 	Warning string
+	// Setting names the setting that chose it in what the Orker says;
+	// "" is orker.identity.dir.
+	Setting string
+	// MemoryOnly holds Dir to memory-backed at each use, as Auto does,
+	// though the boot did not choose it among auto's candidates: secrets
+	// storage, which is never on disk.
+	MemoryOnly bool
+}
+
+// setting is the name of the setting that chose c.
+func (c *identityStorageChoice) setting() string {
+	if c.Setting != "" {
+		return c.Setting
+	}
+	return "orker.identity.dir"
 }
 
 // identityStorageProbe is what the choice reads from the host.
@@ -46,17 +79,28 @@ type identityStorageProbe struct {
 // chooseIdentityStorage decides orker.identity.dir at boot
 // (orker.identity.dir): auto takes the first of
 // $XDG_RUNTIME_DIR/orkstack and /dev/shm/orkstack-<uid> that passes the
-// checks, else the work root; workroot is the work root; an absolute path is
-// that directory, which must exist. An error refuses the boot.
+// checks, else the work root; memory takes the same, else none, and this
+// Orker serves no task identity; workroot is the work root; an absolute path
+// is that directory, which must exist. An error refuses the boot.
 func chooseIdentityStorage(ctx context.Context, setting string, p identityStorageProbe) (identityStorageChoice, error) {
 	switch setting {
 	case "workroot":
 		return identityStorageChoice{Kind: identityStorageDisk}, nil
 	case "auto":
 		return chooseIdentityStorageAuto(ctx, p)
+	case "memory":
+		choice, why, err := memoryCandidates(ctx, p, identityStorageStem)
+		if err != nil {
+			return choice, fmt.Errorf("orker.identity.dir, %w", err)
+		}
+		if choice.Kind == identityStorageMemory {
+			return choice, nil
+		}
+		return identityStorageChoice{Kind: identityStorageNone,
+			Warning: noMemoryStorage + ", so this Orker serves no task identity (orker.identity.dir memory): " + strings.Join(why, "; ")}, nil
 	}
 	if !filepath.IsAbs(setting) {
-		return identityStorageChoice{}, fmt.Errorf("orker.identity.dir %q is neither auto, workroot nor an absolute path", setting)
+		return identityStorageChoice{}, fmt.Errorf("orker.identity.dir %q is neither auto, memory, workroot nor an absolute path", setting)
 	}
 	dir := filepath.Clean(setting)
 	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
@@ -84,34 +128,52 @@ func chooseIdentityStorage(ctx context.Context, setting string, p identityStorag
 
 // autoIdentityDirs are the directories auto chooses among, in order.
 func autoIdentityDirs(p identityStorageProbe) []string {
+	return storageDirs(p, identityStorageStem)
+}
+
+// storageDirs are the memory candidates for stem, in order:
+// $XDG_RUNTIME_DIR/<stem>, then /dev/shm/<stem>-<uid>.
+func storageDirs(p identityStorageProbe, stem string) []string {
 	var candidates []string
 	if p.runtimeDir != "" && filepath.IsAbs(p.runtimeDir) {
-		candidates = append(candidates, filepath.Join(p.runtimeDir, "orkstack"))
+		candidates = append(candidates, filepath.Join(p.runtimeDir, stem))
 	}
 	if p.shmDir != "" {
-		candidates = append(candidates, filepath.Join(p.shmDir, "orkstack-"+strconv.Itoa(p.uid)))
+		candidates = append(candidates, filepath.Join(p.shmDir, stem+"-"+strconv.Itoa(p.uid)))
 	}
 	return candidates
 }
 
 func chooseIdentityStorageAuto(ctx context.Context, p identityStorageProbe) (identityStorageChoice, error) {
-	candidates := autoIdentityDirs(p)
+	choice, why, err := memoryCandidates(ctx, p, identityStorageStem)
+	if err != nil {
+		return choice, fmt.Errorf("orker.identity.dir, %w", err)
+	}
+	if choice.Kind == identityStorageMemory {
+		return choice, nil
+	}
+	return identityStorageChoice{Kind: identityStorageDisk,
+		Warning: "no memory-backed directory passed the checks, so identity tokens and credentials are written under the work root (" + strings.Join(why, "; ") + ")"}, nil
+}
+
+// memoryCandidates takes the first of auto's candidates that passes the
+// checks, or answers why none did.
+func memoryCandidates(ctx context.Context, p identityStorageProbe, stem string) (identityStorageChoice, []string, error) {
 	var why []string
-	for _, dir := range candidates {
+	for _, dir := range storageDirs(p, stem) {
 		err := identityCandidate(ctx, dir, p)
 		if err == nil {
-			return identityStorageChoice{Dir: dir, Kind: identityStorageMemory}, nil
+			return identityStorageChoice{Dir: dir, Kind: identityStorageMemory, Auto: true}, nil, nil
 		}
 		if errors.Is(err, errIdentityProbeNotRun) {
-			return identityStorageChoice{}, fmt.Errorf("orker.identity.dir auto, %s: %w", dir, err)
+			return identityStorageChoice{}, nil, fmt.Errorf("%s: %w", dir, err)
 		}
 		why = append(why, fmt.Sprintf("%s: %v", dir, err))
 	}
 	if len(why) == 0 {
 		why = append(why, "no XDG_RUNTIME_DIR and no /dev/shm")
 	}
-	return identityStorageChoice{Kind: identityStorageDisk,
-		Warning: "no memory-backed directory passed the checks, so identity tokens and credentials are written under the work root (" + strings.Join(why, "; ") + ")"}, nil
+	return identityStorageChoice{}, why, nil
 }
 
 // identityCandidate checks one auto candidate: memory-backed, the Orker's
@@ -199,4 +261,77 @@ func explicitIdentityDirSafe(dir string, uid int) error {
 			return nil
 		}
 	}
+}
+
+// remakeStorage is remakeStorage over this host, logging a directory made
+// again; the caller holds identityDirMu.
+func (d *OCIDispatcher) remakeStorage(choice *identityStorageChoice) error {
+	probe := hostIdentityStorage(nil)
+	if d.storageProbe != nil {
+		probe = d.storageProbe()
+	}
+	made, err := remakeStorage(choice, probe)
+	if made {
+		d.logger().Warn("this Orker's storage was gone and was made again; something on the host cleared it (a sweep of /dev/shm)",
+			"dir", choice.Dir)
+	}
+	return err
+}
+
+// remakeStorage holds the chosen directory to the boot's checks at each use,
+// and makes it again where the host cleared it (made says it did). What is
+// there is used only if it is still the Orker's own directory at 0700 and
+// no link, and, for one auto chose or one held to memory, still memory-backed: in a world-writable
+// /dev/shm anyone may put something where a cleared one was. Only one auto
+// chose is made again, under a candidate's checks bar the container probe,
+// whose answer at boot stands for the host; one that fails a check is
+// removed and not used, so nothing reaches a disk mid-life. An explicit
+// path, which the boot required to exist, is never made.
+func remakeStorage(choice *identityStorageChoice, p identityStorageProbe) (made bool, err error) {
+	if choice == nil || choice.Dir == "" {
+		return false, nil
+	}
+	dir, name := choice.Dir, choice.setting()
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return false, fmt.Errorf("%s %s cannot be read: %w", name, dir, err)
+		}
+		if err := ownIdentityDir(dir, p.uid, false); err != nil {
+			return false, fmt.Errorf("%s %s is no longer this Orker's own: %w", name, dir, err)
+		}
+		if choice.Auto || choice.MemoryOnly {
+			if memory, err := p.memoryBacked(dir); err != nil || !memory {
+				return false, fmt.Errorf("%s %s is no longer memory-backed: %w", name, dir, notMemoryBacked(err))
+			}
+		}
+		return false, nil
+	}
+	if !choice.Auto {
+		return false, fmt.Errorf("%s %s is gone, and an explicit directory is never made: restore it", name, dir)
+	}
+	if memory, err := p.memoryBacked(filepath.Dir(dir)); err != nil || !memory {
+		return false, fmt.Errorf("%s %s is gone and cannot be made again where its parent is not memory-backed: %w", name, dir, notMemoryBacked(err))
+	}
+	if err := ownIdentityDir(dir, p.uid, true); err != nil {
+		removeOwnEmptyDir(dir, p.uid)
+		return false, fmt.Errorf("%s %s is gone and cannot be made again: %w", name, dir, err)
+	}
+	if memory, err := p.memoryBacked(dir); err != nil || !memory {
+		removeOwnEmptyDir(dir, p.uid)
+		return false, fmt.Errorf("%s %s, made again, is not memory-backed, and is removed: %w", name, dir, notMemoryBacked(err))
+	}
+	return true, nil
+}
+
+// removeOwnEmptyDir removes dir only where it is a directory, no link,
+// owned by uid: what a failed remake made, and never what another put there.
+func removeOwnEmptyDir(dir string, uid int) {
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	if owner, ok := ownerUID(info); !ok || int(owner) != uid {
+		return
+	}
+	_ = os.Remove(dir)
 }

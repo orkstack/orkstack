@@ -313,29 +313,29 @@ func TestByBinding(t *testing.T) {
 		t.Fatalf("first decision = %+v, %v", first, err)
 	}
 	// Later, with no groups read again: the binding still stands.
-	if _, err := authz.ByBinding(policy, "user:corp:bob", *first.Granted, authz.PermRunSubmit, deploy); err != nil {
+	if _, err := authz.ByBinding(policy, &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err != nil {
 		t.Errorf("ByBinding on a standing binding: %v", err)
 	}
 	// The group removed from the binding: refused.
 	b2 := bind("payments-devs", authz.RoleDeveloper, "namespace:payments", "user:corp:x")
-	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b2), authz.Configuration{}), "user:corp:bob", *first.Granted, authz.PermRunSubmit, deploy); err == nil {
+	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b2), authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err == nil {
 		t.Error("ByBinding allowed after the selector was removed")
 	}
 	// The binding's role lowered to viewer: refused.
 	b3 := bind("payments-devs", authz.RoleViewer, "namespace:payments", "group:corp:payments-eng")
-	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b3), authz.Configuration{}), "user:corp:bob", *first.Granted, authz.PermRunSubmit, deploy); err == nil {
+	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b3), authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err == nil {
 		t.Error("ByBinding allowed after the role lost the permission")
 	}
 	// Disabled: refused.
 	d := doc(nil, b)
 	d.Disabled = []string{"user:corp:bob"}
-	_, err = authz.ByBinding(mustCompile(t, d, authz.Configuration{}), "user:corp:bob", *first.Granted, authz.PermRunSubmit, deploy)
+	_, err = authz.ByBinding(mustCompile(t, d, authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy)
 	var denied *authz.DeniedError
 	if !errors.As(err, &denied) || denied.Reason != authz.ReasonPrincipalDisabled {
 		t.Errorf("ByBinding for a disabled principal = %v; want %s", err, authz.ReasonPrincipalDisabled)
 	}
 	// Gone: refused.
-	if _, err := authz.ByBinding(mustCompile(t, nil, authz.Configuration{}), "user:corp:bob", *first.Granted, authz.PermRunSubmit, deploy); err == nil {
+	if _, err := authz.ByBinding(mustCompile(t, nil, authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err == nil {
 		t.Error("ByBinding allowed with the binding gone")
 	}
 }

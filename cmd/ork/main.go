@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -35,6 +37,8 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/api"
 	archivecleanup "github.com/orkstack/orkstack/internal/archive"
+	"github.com/orkstack/orkstack/internal/authn"
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/buildinfo"
 	cfgfile "github.com/orkstack/orkstack/internal/config"
 	"github.com/orkstack/orkstack/internal/dsl"
@@ -43,6 +47,7 @@ import (
 	"github.com/orkstack/orkstack/internal/healthcheck"
 	"github.com/orkstack/orkstack/internal/held"
 	"github.com/orkstack/orkstack/internal/identity"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/procguard"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/provider/types"
@@ -211,6 +216,9 @@ type config struct {
 	// identity is identity.* (identityFromEnv): the task identity issuer.
 	identity    identityConfig
 	identityErr error
+	// payload is payload_encryption.*; payloadErr refuses the boot.
+	payload    payloadEncryptionConfig
+	payloadErr error
 }
 
 func loadConfig() config {
@@ -237,7 +245,8 @@ func loadConfig() config {
 	gateTunables, censusSettings, concurrencySettings, concurrencyErr := concurrencySettingsFromEnv()
 	forceCancel, forceCancelErr := forceCancelSettingsFromEnv()
 	bulkCancel, bulkCancelErr := bulkCancelSettingsFromEnv()
-	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight)
+	payload, payloadErr := payloadEncryptionFromEnv(os.LookupEnv)
+	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight, payload.enabled)
 	snapshotOverlays, overlaysErr := snapshotOverlaysFromEnv()
 	cacheMaxTTL, cacheErr := envPositiveDuration("ORK_CACHE_MAX_TTL", engine.DefaultCacheMaxTTL)
 
@@ -334,6 +343,7 @@ func loadConfig() config {
 		}
 	}
 	cfg.identity, cfg.identityErr = identityFromEnv(os.LookupEnv)
+	cfg.payload, cfg.payloadErr = payload, payloadErr
 	cfg.ui, cfg.uiErr = uiFromEnv()
 	cfg.listener, cfg.listenerErr = listenerFromEnv(tasks.value)
 	return cfg
@@ -582,7 +592,9 @@ func connectTemporal(ctx context.Context, cfg config, sinks *telemetry.Sinks, lo
 	}
 	// The engine decodes an Orker's answer leniently (engine.DataConverter);
 	// the Orker's own converter stays strict (orkerDataConverter).
-	temporalOptions = engine.ClientOptions(temporalOptions, nil)
+	// With payload encryption the engines' keys open what a run's memo
+	// wraps; without, nothing is sealed and nothing is opened.
+	temporalOptions = engine.ClientOptions(temporalOptions, cfg.payload.engineKeys())
 	temporalOptions.Identity = engine.EngineIdentityWith(sdkIdentity(),
 		append(cfg.auth.capabilities(), described.Tokens()...)...)
 	if dialing != nil {
@@ -689,13 +701,14 @@ func engineVersion() string {
 // disagree.
 func systemInfo(cfg config, artifactCfg artifacts.Config) api.SystemInfo {
 	return api.SystemInfo{
-		EngineVersion:    engineVersion(),
-		GoVersion:        runtime.Version(),
-		DeploymentName:   cfg.deployment.Name,
-		BuildID:          cfg.deployment.BuildID,
-		ArtifactBackend:  artifactCfg.Backend,
-		ArtifactLocation: artifactLocation(artifactCfg),
-		TemporalAddress:  cfg.temporalAddress,
+		EngineVersion:            engineVersion(),
+		GoVersion:                runtime.Version(),
+		DeploymentName:           cfg.deployment.Name,
+		BuildID:                  cfg.deployment.BuildID,
+		PayloadEncryptionEnabled: cfg.payload.enabled,
+		ArtifactBackend:          artifactCfg.Backend,
+		ArtifactLocation:         artifactLocation(artifactCfg),
+		TemporalAddress:          cfg.temporalAddress,
 	}
 }
 
@@ -766,7 +779,7 @@ func main() {
 	// applyConfigFile's own cfgfile.ParseArgs call (which also sees this
 	// flag but, per its own doc, otherwise ignores it) does anything that
 	// could fail on a bad --config path irrelevant to this request.
-	// `ork --set-mode-record MODE --reason TEXT [--force]` is the way back
+	// `ork --set-mode-record MODE --reason TEXT [--force] [--orker-attestation RUNG]` is the way back
 	// from a mode record no engine can read (docs/AUTHENTICATION.md); its
 	// arguments are taken out before the configuration's are parsed.
 	modeArgs, args, modeArgsErr := splitSetModeRecord(os.Args[1:])
@@ -856,7 +869,7 @@ func main() {
 		os.Exit(1)
 	}
 	if modeArgs.requested {
-		if err := runSetModeRecord(modeArgs, logger); err != nil {
+		if err := runSetModeRecord(modeArgs, cfg.auth, logger); err != nil {
 			logger.Error("ork --set-mode-record changed nothing", "error", err)
 			os.Exit(1)
 		}
@@ -870,14 +883,18 @@ func main() {
 
 // runSetModeRecord opens only what the command needs: the engine's own
 // bucket, for the record and its audit trail.
-func runSetModeRecord(a setModeRecordArgs, logger *slog.Logger) error {
+func runSetModeRecord(a setModeRecordArgs, auth authConfig, logger *slog.Logger) error {
 	ctx := context.Background()
 	storeCfg := artifacts.ConfigFromEnv()
 	auditStore, err := artifacts.NewAuditStore(ctx, storeCfg)
 	if err != nil {
 		return fmt.Errorf("open audit store: %w", err)
 	}
-	return setModeRecord(ctx, a, storeCfg, api.NewAuditRecorder(auditStore, nil, logger, nil), os.Stdout, logger)
+	compile := func(rung string) (*artifacts.OrkerAttestationMember, error) {
+		m, _, err := authn.CompileAttestationMember(rung, auth.orkers, auth.issuers, engine.ConfigDigest)
+		return m, err
+	}
+	return setModeRecord(ctx, a, storeCfg, api.NewAuditRecorder(auditStore, nil, logger, nil), os.Stdout, logger, compile)
 }
 
 // queues names every Temporal queue this engine touches. It exists because
@@ -1263,6 +1280,17 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err := cfg.identity.checkCopyFile(); err != nil {
 		return err
 	}
+	if cfg.payloadErr != nil {
+		return cfg.payloadErr
+	}
+	if err := cfg.payload.checkBoot(cfg.deployment.BuildID, cfg.auth.mode, cfg.identity.issuer); err != nil {
+		return err
+	}
+	if keys := cfg.payload.engineKeys(); keys != nil {
+		logger.Info("payload encryption is enabled: this engine holds the engines' payload keys", "key_ids", keys.IDs())
+		// The text of an error withheld from the cluster stays on this host.
+		payloadcrypt.SetErrorLog(telemetry.NewLocalLogger(tcfg, os.Stderr))
+	}
 	// Fail on a deployment identity the cluster would reject later, while the
 	// error can still name the variable that caused it.
 	if err := cfg.deployment.Validate(); err != nil {
@@ -1644,6 +1672,13 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		WithQueuedIndex(index.Limits()).
 		WithResultsRecordedIndex(index.ResultsRecorded).
 		WithForceCancelVerifier(forceCancels, deployed.Mode)
+	// An encrypted run is read with its own key, which its memo wraps under
+	// the engines' keys (docs/PAYLOAD_ENCRYPTION.md).
+	var runKeys engine.RunKeySource
+	if keys := cfg.payload.engineKeys(); keys != nil {
+		runKeys = engine.NewRunKeys(temporalClient, keys)
+		reader.WithPayloadKeys(runKeys)
+	}
 
 	// The retention policy store and controller: the deployment's maximum run
 	// retention (never a user-facing Temporal setting, AGENTS.md §7) and the
@@ -1934,6 +1969,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			// the budget is charged what each pass really made.
 			censusClient, censusRequests := telemetry.CountingTemporalClient(temporalClient)
 			censusReader := engine.NewTemporalRunReader(censusClient).WithSnapshotStore(snapshots)
+			if runKeys != nil {
+				censusReader.WithPayloadKeys(runKeys)
+			}
 			sources.OpenRuns, sources.OpenRunsRequests = censusReader.RunningRuns, censusRequests
 			// The pool gauges (ork.pool.*): each pool's channel read
 			// directly, outside the budget (docs/DEPLOY.md, "A pool's
@@ -1972,6 +2010,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			// so each census is charged only what it made.
 			pausedClient, pausedRequests := telemetry.CountingTemporalClient(temporalClient)
 			pausedReader := engine.NewTemporalRunReader(pausedClient).WithPausedIndex(index.Paused)
+			if runKeys != nil {
+				pausedReader.WithPayloadKeys(runKeys)
+			}
 			sources.PausedRunsRequests = pausedRequests
 			sources.PausedRuns = func(ctx context.Context) (map[string]telemetry.PausedSummary, error) {
 				read, err := pausedReader.PausedRuns(ctx)
@@ -2168,6 +2209,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		Handover: &engine.SourceHandover{BuildID: cfg.deployment.BuildID, Releases: releases, Fleet: starter, Index: engine.SourceIndex(temporalClient, cfg.temporalNamespace),
 			Spec: eventSourceStore.ReadSpec, MaxSources: eventSourceSettings.Limits.MaxSources}}
 	svc := api.NewService(api.Config{
+		ReservedAudiences:      cfg.auth.reservedAudiences(),
 		Minter:                 minter,
 		MintObserver:           identityMetrics,
 		Recorder:               recorder,
@@ -2347,6 +2389,19 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		wireInstanceMint(logger, minter, cfg, eventSourceSettings.Enabled, sourceStillReads{specs: eventSourceStore, records: issuedRecords, namespaces: namespaces,
 			policies: incarnations, access: auth.access.Policies})
 	}
+	if cfg.auth.orkerAttestation == authz.AttestationEnforce && cfg.auth.attestMember != nil {
+		// §5 step 7: name each Orker of an attested pool that is not
+		// attested. A warning, best effort: nothing waits for it.
+		pools := slices.Sorted(maps.Keys(cfg.auth.attestMember.Pools))
+		go func() {
+			warnCtx, cancel := context.WithTimeout(ctx, time.Minute)
+			defer cancel()
+			if _, err := svc.WarnUnattestedOrkers(warnCtx, pools); err != nil {
+				logger.Warn("auth.orker_attestation is enforce and the Orker inventory could not be read to name the Orkers that are not attested",
+					"pools", pools, "error", err)
+			}
+		}()
+	}
 	// This replica's one reader of the held check (internal/held), where
 	// callers are verified: the door's and the mint's reads, what is kept of
 	// them and their caps are one.
@@ -2357,7 +2412,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			Document:   api.HeldDocument(eventSourceStore, namespaces),
 			Confirmed:  eventSourceInstances.Confirmed,
 			Orker:      api.HeldOrkerRow(starter),
-			Access:     api.HeldAccess(auth.access.Policies),
+			Access:     api.HeldAccess(auth.access.Policies, auth.access),
 		}, held.Options{InventoryAge: eventSourceSettings.Reconcile})}); err != nil {
 			return err
 		}

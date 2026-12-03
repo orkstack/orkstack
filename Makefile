@@ -256,10 +256,19 @@ STATICCHECK_BIN = $(shell go tool -n staticcheck)
 # over the network, so it is in neither `lint` nor any proof gate: a network
 # failure must never fail a proof. ci.yml and nightly.yml run it. It reports
 # only the vulnerabilities whose vulnerable symbols the code can reach.
+#
+# test/tools/temporal-authz, a test tool that no release publishes and that
+# ork, orker and orkctl never link (TestBinaries_DoNotLinkTheTemporalServer),
+# is scanned report-only: its findings are printed in full and fail nothing,
+# and a scan that cannot run (govulncheck's exit 1, not its exit 3 for
+# findings) still fails. The reason is GO-2026-6974, fixed in OpenTelemetry
+# 1.47.0: every released Temporal server needs go.opentelemetry.io/otel/log
+# v0.20, which holds the family at 1.46. Make it fail again, like the main
+# module, once the Temporal server moves to otel/log v1 (decided 2026-12-03).
 .PHONY: vuln
 vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (needs the network; in no lint or proof gate)
 	go tool govulncheck ./...
-	go tool govulncheck -C test/tools/temporal-authz ./...
+	go tool govulncheck -C test/tools/temporal-authz ./... || [ $$? -eq 3 ]
 
 # vuln-js and vuln-images read advisory databases over the network too, so like
 # vuln they are in no lint or proof gate; nightly.yml runs both. vuln-js audits

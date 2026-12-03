@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -51,8 +54,28 @@ type ModeGuard struct {
 	// asserted waits the longer of it and ClaimTTL, because a claim made by
 	// any engine lives that long. Nil reads none: only ClaimTTL counts.
 	PeerClaimTTL func(ctx context.Context) (time.Duration, error)
+	// AttestRung is this engine's auth.orker_attestation (off, observe or
+	// enforce; empty reads as off) and AttestMember the mode record's
+	// member its configuration compiles, nil at off (e63-design.md §5).
+	AttestRung   string
+	AttestMember *artifacts.OrkerAttestationMember
+	// StaleLimit is auth.policy_stale_limit: past it with no good read of
+	// the record, the four Orker-only permissions are refused at every
+	// attested pool (DefaultPolicyStaleLimit when zero).
+	StaleLimit time.Duration
+	// Audit writes one audit record of the guard's own (an Orker
+	// attestation member put back); nil writes none.
+	Audit func(ctx context.Context, action, detail string)
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// lastGood is when the record was last read whole, its Orker
+	// attestation intact; held is an enforce member the record lost and
+	// this engine keeps applying until it is written back.
+	lastGood time.Time
+	held     *artifacts.OrkerAttestationMember
+	// adopted counts this engine's own writes of the record (adopt), so a
+	// check whose read began before one never puts that older read over it.
+	adopted uint64
 	peerTTL time.Duration // the longest PeerClaimTTL this process has read
 	seen    bool
 	record  artifacts.ModeRecord
@@ -88,6 +111,9 @@ func (g *ModeGuard) raised(prev artifacts.ModeRecord, had bool) artifacts.ModeRe
 	now := g.now()
 	next := artifacts.ModeRecord{Mode: g.Mode, RaisedAt: now, UpdatedAt: now, UpdatedBy: g.by()}
 	if had {
+		// Raising auth.mode never changes the Orker attestation: only an
+		// explicit command writes it.
+		next.OrkerAttestation = prev.OrkerAttestation
 		next.LeftEnforceAt = prev.LeftEnforceAt
 		if prev.Mode == g.Mode {
 			next.RaisedAt = prev.RaisedAt
@@ -122,11 +148,21 @@ func (g *ModeGuard) Boot(ctx context.Context) error {
 				return fmt.Errorf("write the mode record %s: %w", g.Store.Location(), err)
 			}
 			g.adopt(g.raised(artifacts.ModeRecord{}, false), etag)
+			if g.AttestMember != nil {
+				// No boot writes the member, so one raised before is gone
+				// unless a running engine that read it writes it back.
+				g.logger().Error("no mode record; an attestation member raised before is lost unless a running engine writes it back",
+					"record", g.Store.Location(), "auth.orker_attestation", g.attestRung())
+				g.setProblem("there was no mode record; an Orker attestation raised before is lost unless a running engine writes it back: `orkctl admin auth raise --orker-attestation`")
+			}
 			return nil
 		case errors.Is(err, artifacts.ErrModeRecordUnreadable):
 			return fmt.Errorf("the mode record %s cannot be read (%w); fix it with `ork --set-mode-record MODE --reason TEXT --force`", g.Store.Location(), err)
 		case err != nil:
 			return fmt.Errorf("read the mode record %s: %w", g.Store.Location(), err)
+		}
+		if err := g.belowAttestation(rec.OrkerAttestation); err != nil {
+			return err
 		}
 		own, recorded := artifacts.AuthModeRank(g.Mode), artifacts.AuthModeRank(rec.Mode)
 		if recorded > own {
@@ -152,10 +188,122 @@ func (g *ModeGuard) Boot(ctx context.Context) error {
 	return fmt.Errorf("the mode record %s kept changing while this engine raised it; try again", g.Store.Location())
 }
 
+// attestRung is AttestRung, off when unset.
+func (g *ModeGuard) attestRung() string {
+	if g.AttestRung == "" {
+		return "off"
+	}
+	return g.AttestRung
+}
+
+// belowAttestation refuses a configuration below the record's member: a
+// lower rung, or a recorded pool it lacks. Subjects that differ for a
+// recorded pool boot, and the engine grants at most what both grant; one
+// above the record boots and warns until a raise records it.
+func (g *ModeGuard) belowAttestation(recorded *artifacts.OrkerAttestationMember) error {
+	own := g.attestRung()
+	if recorded == nil {
+		if g.AttestMember != nil {
+			g.logger().Warn("this engine's Orker attestation is not in the mode record; it enforces it on its own requests until `orkctl admin auth raise --orker-attestation` records it",
+				"record", g.Store.Location(), "auth.orker_attestation", own)
+		}
+		return nil
+	}
+	if artifacts.OrkerAttestationRank(own) < artifacts.OrkerAttestationRank(recorded.Rung) {
+		return fmt.Errorf("%w: the mode record %s records Orker attestation %q and this engine's auth.orker_attestation is %q; start it at %q, or lower the deployment with `orkctl admin auth lower --orker-attestation`",
+			ErrModeRecordHigher, g.Store.Location(), recorded.Rung, own, recorded.Rung)
+	}
+	var missing []string
+	for pool := range recorded.Pools {
+		if g.AttestMember == nil || g.AttestMember.Pools[pool] == nil {
+			missing = append(missing, strconv.Quote(pool))
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("%w: the mode record %s attests pool %s, which this engine's auth.orkers binds with no attested: entry (auth.orker_attestation); add it, or drop it with `orkctl admin auth lower --orker-attestation %s --drop-pool POOL`",
+			ErrModeRecordHigher, g.Store.Location(), strings.Join(missing, ", "), recorded.Rung)
+	}
+	if g.AttestMember != nil && g.AttestMember.Digest != recorded.Digest {
+		g.logger().Warn("this engine's Orker attestation differs from the mode record's; it grants at most what both grant until `orkctl admin auth raise --orker-attestation` records it",
+			"record", g.Store.Location(), "recorded", recorded.Digest, "own", g.AttestMember.Digest)
+	}
+	return nil
+}
+
+// RecordedAttestation is the mode record's attestation member as last read,
+// nil when it holds none.
+func (g *ModeGuard) RecordedAttestation() *artifacts.OrkerAttestationMember {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held != nil {
+		return g.held
+	}
+	return g.record.OrkerAttestation
+}
+
+// attestationStale reports pool as attested by the last record or by this
+// engine while the record has gone unread for more than the stale limit
+// (e63-design.md §5): what this engine last read may no longer be what the
+// deployment runs.
+func (g *ModeGuard) attestationStale(pool string) (bool, time.Duration) {
+	limit := g.StaleLimit
+	if limit <= 0 {
+		limit = DefaultPolicyStaleLimit
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.lastGood.IsZero() || g.now().Sub(g.lastGood) <= limit {
+		return false, limit
+	}
+	for _, m := range []*artifacts.OrkerAttestationMember{g.record.OrkerAttestation, g.held, g.AttestMember} {
+		if m != nil && m.Pools[pool] != nil {
+			return true, limit
+		}
+	}
+	return false, limit
+}
+
+// lostAttestation handles a record read without the Orker attestation
+// member this engine last read (e63-design.md §5): an enforce member is
+// written back, under cond, and kept applying until it is; an observe one is
+// logged and shown, since lowering observe to off is legitimate and refuses
+// nothing. next is the record to write, without the member. It reports the
+// record and etag to adopt, and whether the record now counts as read.
+func (g *ModeGuard) lostAttestation(ctx context.Context, last *artifacts.OrkerAttestationMember, next artifacts.ModeRecord, cond artifacts.PutConditions) (artifacts.ModeRecord, string, bool) {
+	if last.Rung != artifacts.OrkerAttestationEnforce {
+		g.logger().Error("the mode record lost its observe Orker attestation; it is not written back", "record", g.Store.Location())
+		g.setProblem("the mode record lost its observe Orker attestation; raise it again with `orkctl admin auth raise --orker-attestation`")
+		return next, "", false
+	}
+	g.logger().Error("the mode record lost its attestation member; writing back the member last read", "record", g.Store.Location(),
+		"rung", last.Rung, "digest", last.Digest)
+	next.OrkerAttestation = last
+	etag, err := g.Store.Put(ctx, next, cond)
+	if err != nil {
+		g.mu.Lock()
+		g.held = last
+		g.mu.Unlock()
+		g.logger().Error("the mode record's attestation member could not be written back; it is kept applying, and past auth.policy_stale_limit the Orker-only permissions are refused at its pools",
+			"record", g.Store.Location(), "error", err)
+		g.setProblem("the mode record lost its Orker attestation and it could not be written back: " + err.Error())
+		return artifacts.ModeRecord{}, "", false
+	}
+	if g.Audit != nil {
+		g.Audit(ctx, "auth.orker_attestation.restored", fmt.Sprintf("rung=%s digest=%s", last.Rung, last.Digest))
+	}
+	g.mu.Lock()
+	g.held = nil
+	g.mu.Unlock()
+	g.setProblem("the mode record lost its Orker attestation; this engine wrote back the member it last read (rung " + last.Rung + ")")
+	return next, etag, true
+}
+
 func (g *ModeGuard) adopt(rec artifacts.ModeRecord, etag string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.seen, g.record, g.etag, g.problem = true, rec, etag, ""
+	g.seen, g.record, g.etag, g.problem, g.lastGood, g.held = true, rec, etag, "", g.now(), nil
+	g.adopted++
 }
 
 // Check reads the record again, as a running engine does each minute: a
@@ -163,6 +311,9 @@ func (g *ModeGuard) adopt(rec artifacts.ModeRecord, etag string) {
 // and that is now gone is logged, counted, shown and written again at the
 // engine's own mode; one that does not decode is logged and shown.
 func (g *ModeGuard) Check(ctx context.Context) {
+	g.mu.Lock()
+	began := g.adopted
+	g.mu.Unlock()
 	rec, etag, err := g.Store.Get(ctx)
 	switch {
 	case errors.Is(err, artifacts.ErrNotFound):
@@ -189,7 +340,23 @@ func (g *ModeGuard) Check(ctx context.Context) {
 				next.LeftEnforceAt = next.UpdatedAt
 			}
 		}
+		last := g.held
+		if last == nil {
+			last = g.record.OrkerAttestation
+		}
 		g.mu.Unlock()
+		if last != nil {
+			// A record this process saw, with a member, is gone: the member
+			// is never dropped by writing the record again from nothing.
+			if kept, etag, ok := g.lostAttestation(ctx, last, next, artifacts.PutConditions{IfAbsent: true}); ok {
+				g.mu.Lock()
+				g.record, g.etag, g.lastGood = kept, etag, g.now()
+				g.mu.Unlock()
+				return
+			} else if last.Rung == artifacts.OrkerAttestationEnforce {
+				return
+			}
+		}
 		etag, err := g.Store.Put(ctx, next, artifacts.PutConditions{IfAbsent: true})
 		switch {
 		case err == nil:
@@ -208,11 +375,45 @@ func (g *ModeGuard) Check(ctx context.Context) {
 		g.logger().Error("the mode record cannot be read; serving on the mode this engine booted with", "record", g.Store.Location(), "error", err)
 		g.setProblem("the mode record cannot be read: " + err.Error())
 	case err != nil:
-		// The store's own alarms report an outage.
+		// The store's own alarms report an outage; the Orker attestation is
+		// refused past the stale limit, so say so here too.
+		g.mu.Lock()
+		since := g.lastGood
+		g.mu.Unlock()
+		g.logger().Warn("the mode record could not be read", "record", g.Store.Location(), "last_read", since, "error", err)
+		if stale, limit := g.attestationStaleAny(); stale {
+			g.setProblem(fmt.Sprintf("the mode record has not been read for more than %s (auth.policy_stale_limit): the Orker-only permissions are refused at attested pools until a read succeeds: %v", limit, err))
+		}
 	default:
 		g.mu.Lock()
-		g.seen, g.record, g.etag = true, rec, etag
+		last := g.held
+		if last == nil {
+			last = g.record.OrkerAttestation
+		}
 		g.mu.Unlock()
+		lost := last != nil && rec.OrkerAttestation == nil && !legitimateRemoval(rec.Reason, last)
+		if lost {
+			kept, keptETag, ok := g.lostAttestation(ctx, last, rec, artifacts.PutConditions{IfMatch: etag})
+			if ok {
+				rec, etag = kept, keptETag
+			} else if last.Rung == artifacts.OrkerAttestationEnforce {
+				return // not read: the stale limit runs on
+			}
+		}
+		g.mu.Lock()
+		if g.adopted != began {
+			// This engine wrote the record while the check read it: what it
+			// adopted is newer than this read.
+			g.mu.Unlock()
+			return
+		}
+		// A read that is no loss, or whose loss was written back, ends
+		// whatever member this engine held on to.
+		g.seen, g.record, g.etag, g.lastGood, g.held = true, rec, etag, g.now(), nil
+		g.mu.Unlock()
+		if lost {
+			return // the loss is what the problem says
+		}
 		if artifacts.AuthModeRank(rec.Mode) > artifacts.AuthModeRank(g.Mode) {
 			g.logger().Error("the mode record names a higher mode than this engine runs; restart it in that mode",
 				"record", g.Store.Location(), "recorded", rec.Mode, "mode", g.Mode)
@@ -369,6 +570,11 @@ func (g *ModeGuard) Lower(ctx context.Context, target, etag string, acceptDuplic
 	if to >= from {
 		return "", &LowerRefusal{Err: fmt.Errorf("the record names %q; LowerAuthMode only lowers, and %q is not below it", rec.Mode, target)}
 	}
+	if m := rec.OrkerAttestation; m != nil && m.Rung == artifacts.OrkerAttestationEnforce {
+		// enforce needs auth.mode enforce, so no engine could start below it.
+		return "", &LowerRefusal{Precondition: true, Err: errors.New(
+			"the record's Orker attestation is enforce, which needs auth.mode enforce: first `orkctl admin auth lower --orker-attestation observe`")}
+	}
 	now := g.now()
 	next := rec
 	next.Mode, next.UpdatedAt, next.UpdatedBy, next.Reason = target, now, by, reason
@@ -406,4 +612,18 @@ func (g *ModeGuard) Lower(ctx context.Context, target, etag string, acceptDuplic
 	g.record, g.etag = next, newETag
 	g.mu.Unlock()
 	return rec.Mode, nil
+}
+
+// legitimateRemoval reports a record whose missing Orker attestation was
+// removed on purpose: a raise put back, or a lowering to off, which waits a
+// minute after the step to observe, so an engine that last read enforce
+// missed it and writes enforce back.
+func legitimateRemoval(reason string, last *artifacts.OrkerAttestationMember) bool {
+	switch reason {
+	case raiseUndoneReason:
+		return true
+	case lowerAttestationReason:
+		return last.Rung != artifacts.OrkerAttestationEnforce
+	}
+	return false
 }

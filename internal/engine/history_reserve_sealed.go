@@ -37,3 +37,26 @@ func (r HistoryReserve) Sealed() HistoryReserve {
 	grow(&r.AwaitHandlerStartBytes, "AwaitHandlerStartBytes")
 	return r
 }
+
+// SealedDispatchBytes is the activity input the sealed bound charges a plain
+// task's dispatch: the 16 KiB a flat stage's dispatch is measured at, and
+// what sealing adds to it.
+const SealedDispatchBytes int64 = 16<<10 + payloadcrypt.MaxOverhead
+
+// ShapeMaxTasksSealed is ShapeMaxTasks for a run whose payloads are sealed:
+// the least of the events form, whose counts sealing does not change, and
+// the bytes form under the sealed reserve (HistoryReserve.Sealed) with a
+// dispatch of SealedDispatchBytes. The boot quotes it with payload
+// encryption on (docs/DEPLOY.md §5). Pure.
+func ShapeMaxTasksSealed(limit HistoryLimit, budget ContinuationBudget, concurrency, publishReserve int64) int64 {
+	limit.Reserve = limit.Reserve.Sealed()
+	return min(ShapeMaxTasks(limit, budget, concurrency, publishReserve),
+		shapeMaxTasksBytes(limit, budget, concurrency, publishReserve, SealedDispatchBytes))
+}
+
+// EncryptedMeasuredMaxTasks is the most tasks a deployment that encrypts
+// runs may declare before the boot warns that it runs unmeasured: the reduced
+// ceiling, which the merge gate's reduced-ceiling run is to measure sealed
+// once a run can be sealed (payload-encryption.md section 3). No sealed run
+// has been measured yet, at any size. A boot rule, not a command-stream number.
+const EncryptedMeasuredMaxTasks int32 = 2500

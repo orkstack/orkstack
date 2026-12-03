@@ -410,6 +410,14 @@ groups are whatever that connector gave (a GitHub team is `org:team`).
   them from Dex alone is not enough: a sign-in ends on a refresh only when
   the issuer answers `invalid_grant`, and a token already issued stays
   valid until it expires.
+- *Stopping an Orker's credential.* Disable it first:
+  `orkctl admin principal disable --orker <Orker id>` refuses every credential
+  that names that Orker id, static or attested, at every replica from the
+  next request, and the Orker cordons itself within three checks. Cordon or
+  delete the pod or process as well. Disabling the principal instead
+  (`service:<entry>:<sub>#<pod uid>`) reaches one attested pod. Its account id
+  without `#<pod uid>` reaches every pod of that account. ACCESS.md,
+  "Changing it", gives each key.
 
 ## An Orker's credential
 
@@ -548,6 +556,27 @@ keep the keys current and give each pod its id.
 `orkctl whoami` (`GetSigninResponse.attestor`) answers `kubernetes` or
 `spiffe` for an attested credential.
 
+**Enforcing it.** `auth.orker_attestation` (`ORK_AUTH_ORKER_ATTESTATION`)
+says what the engine does with the rule at an attested pool. `off`, the
+default, does nothing. `observe` refuses nothing: it counts each Orker-only
+permission that enforce would refuse (`ork.auth.orker_unattested`) and logs
+it once per principal, pool and hour. `enforce` refuses it. Under `enforce`,
+at a pool that an `attested:` entry names, the four Orker-only permissions
+(`identity.token.mint`, `task.result.commit`, `payload.key.use` and
+`eventsource.host`) are granted only to a caller attested by that entry's
+kind and matching its subject. Any other caller holds none of them there,
+and is refused `ORKER_NOT_ATTESTED`. `observe` needs `auth.mode` `observe` or
+`enforce`, and `enforce` needs `auth.mode: enforce`. Boot refuses anything
+else. [ACCESS.md](ACCESS.md), "How a request is decided", gives the rule on
+each path, and [The Orker attestation](#the-orker-attestation) gives the
+record that every engine must agree on.
+
+An Orker checks its side with `orker.engine.auth.attestor`
+([DEPLOY.md](./DEPLOY.md), "Attested Orkers"). It refuses to start when the
+engine refuses its credential at its pool. When the engine begins to refuse
+it later, after three checks in a row, the Orker cordons itself with the
+cause "credential refused" and lifts the cordon after three good checks.
+
 ## Who am I
 
 `orkctl whoami` (`AuthService.GetSignin`) answers any authenticated caller,
@@ -634,6 +663,80 @@ down, a bucket lifecycle rule or a restore that removes it, or an engine of
 an earlier release, which knows nothing of it. Exclude `metadata/identity/`
 from every lifecycle rule, and turn on versioning (and object lock, where
 the store has it) for it.
+
+### The Orker attestation
+
+The record may also hold `orker_attestation`: the rung of
+`auth.orker_attestation` the deployment runs (`observe` or `enforce`), each
+attested pool's compiled subjects, and a digest of them. The member is
+absent when the rung is `off`, so a record lowered to `off` is byte for byte
+a record from before attestation. The subjects are what each engine checks an
+attested caller against ([Attested Orkers](#attested-orkers)).
+
+Every engine says the digest on the presence channel as `attest=`, beside its
+mode. Only an explicit command writes the member. No boot does, so a restart
+can narrow what one engine grants, and never widen what the fleet grants.
+
+- **Raise.** `orkctl admin auth raise --orker-attestation` records the
+  answering engine's member. It never lowers: the rung only rises, and no
+  recorded pool is dropped. A recorded pool's subjects change only with
+  `--replace-pool POOL`, audited as `auth.orker_attestation.replaced` with the
+  old and new subjects. A raise is audited as `auth.orker_attestation.raised`.
+  Before it writes, it reads the fleet. It refuses `failed_precondition`,
+  naming each engine, unless every fresh engine of the presence channel, of
+  any deployment that shares the bucket, says the same `attest=` digest and
+  holds the `orker-attestation` capability. An engine from before attestation
+  says no digest and is named. It refuses `unavailable` when the presence
+  channel cannot be read. An engine stopped less than 90 seconds ago is still
+  listed, so the raise waits for it. After the write it reads the fleet again
+  at once, and once more a minute later. If a read fails, the raise puts the
+  record back and refuses, naming the engine. So a raise takes a little over
+  a minute.
+- **Lower.** `orkctl admin auth lower --orker-attestation RUNG [--drop-pool POOL]...`
+  is audited as `auth.orker_attestation.lowered`. From `enforce` it goes only
+  to `observe`, and from `observe` to `off`, so every running engine reads
+  `observe` before the member goes. Set the rung in each engine's
+  configuration and restart the engines between the steps. `--drop-pool`
+  stops attesting a pool. While the member is `enforce`, a lowering of
+  `auth.mode` below `enforce` is refused, naming `lower --orker-attestation
+  observe` as the first step.
+  It refuses `enforce` to `off` in one step, and `observe` to `off` until a
+  minute after the step to `observe`, so every running engine reads
+  `observe` first. An engine that still read `enforce` last treats a record
+  with no member as a lost one and writes it back.
+- **Set the record.** `ork --set-mode-record MODE --reason TEXT
+  --orker-attestation RUNG` writes the member this process's configuration
+  compiles at that rung, or none for `off`, which refuses over an `enforce`
+  member, and over a record that cannot be read without `--force`, since it
+  may hold one. The option is required over a record that holds a member, or
+  that cannot be read; `observe` needs `auth.mode` `observe` or `enforce`, and
+  `enforce` needs `enforce`. It is audited as `auth.orker_attestation.record.set`.
+- **Each engine grants at most what the record grants.** Under an `enforce`
+  record, at a pool the record attests, an engine grants one of the four
+  Orker-only permissions only when its own configuration and the record both
+  grant it: the caller is attested by a recorded subject of its kind, with its
+  token's issuer, audience, pod namespace and life within that subject. A
+  refusal is `unavailable`, logged at error, and names the `raise` that
+  repairs it. Under an `observe` record it is only logged. A narrowed pool
+  needs no step back. A widened one is refused `unavailable` until
+  `raise --replace-pool`.
+- **Boot.** An engine refuses to start below the record: a lower rung, or a
+  recorded pool its `auth.orkers` lacks. An engine above the record starts,
+  enforces on its own requests and warns until `raise`.
+- **Stale record.** Once `auth.policy_stale_limit` passes with no good read of
+  the record, the four permissions are refused `unavailable` at every pool
+  that the last record or the engine's configuration attests, until a read
+  succeeds.
+- **Lost member.** An engine that last read an `enforce` member, and finds
+  the record without one, treats it as lost unless the record's reason says
+  `orkctl` lowered it. It writes the member it last read back, logs at error,
+  audits `auth.orker_attestation.restored` and sets the record problem. While
+  the write fails, the stale rule above applies. A member last read at
+  `observe` is not written back, and its loss is logged at error.
+- **Status.** `orkctl admin auth status` prints `record problem:` when the
+  record's member is lost or unreadable, `attestation lag:` for the pools where
+  this engine's configuration differs from the record, and `below record:` for
+  each engine that says another attestation than the record holds.
 
 ## Idempotency keys
 
@@ -743,6 +846,7 @@ admin listener on a private network.
 | `auth.clock_skew` | `ORK_AUTH_CLOCK_SKEW` | `1m` |
 | `auth.policy_refresh` | `ORK_AUTH_POLICY_REFRESH` | `10s` |
 | `auth.policy_stale_limit` | `ORK_AUTH_POLICY_STALE_LIMIT` | `5m` |
+| `auth.orker_attestation` | `ORK_AUTH_ORKER_ATTESTATION` | `off` |
 
 [DEPLOY.md](./DEPLOY.md) §1 is the complete table of settings.
 
@@ -753,5 +857,11 @@ On the default sink, with no principal id and no token in any of them:
 authenticated, refused or unavailable), `ork.auth.decisions{permission,decision}`
 (allowed, denied, would-deny), `ork.auth.streams_closed{reason}` (denied,
 disabled, unavailable, expired, signed_out), `ork.auth.break_glass` (page on any),
-`ork.auth.mode_record_missing` and `ork.auth.fleet_unenforced` (engines the
-last fleet check saw that do not enforce).
+`ork.auth.mode_record_missing`, `ork.auth.fleet_unenforced` (engines the
+last fleet check saw that do not enforce), and
+`ork.auth.orker_unattested{ork.pool,permission}`: under
+`auth.orker_attestation: observe`, each Orker-only permission granted that
+`enforce` would refuse, with a warning logged once per principal, pool and
+hour. It moves only when such a call arrives, and per replica, so the gate
+before `enforce` is `orkctl orker list -F attestor!=kubernetes`, not this
+count.

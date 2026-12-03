@@ -70,7 +70,8 @@ func (k Key) GoString() string { return k.String() }
 // Format prints the id for every verb, so %x or %d cannot show the bytes.
 func (k Key) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(k.String())) }
 
-// LoadKeyFile reads a regular file of exactly KeySize bytes.
+// LoadKeyFile reads a regular file of exactly KeySize bytes that only its
+// owner may read or write.
 func LoadKeyFile(path string) (*Key, error) {
 	f, err := os.Open(path) // an operator's key file, named by configuration
 	if err != nil {
@@ -83,6 +84,12 @@ func LoadKeyFile(path string) (*Key, error) {
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("payloadcrypt: key file %s is not a regular file", path)
+	}
+	// An engines' payload key opens every run's key: only its owner may
+	// read it. Judged on the file opened, so a link (a mounted secret) is
+	// judged by what it leads to.
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		return nil, fmt.Errorf("payloadcrypt: key file %s may be read or written by others than its owner (%s); make it readable by its owner only (0400 or 0600)", path, perm)
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, KeySize+1))
 	if err != nil {

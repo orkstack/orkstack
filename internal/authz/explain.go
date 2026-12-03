@@ -15,6 +15,15 @@ const (
 	MatchRoleLacksPermission
 	MatchPinnedElsewhere
 	MatchSharedOrkerCredential
+	// MatchOrkerNotAttested: under enforce, the rule of an attested pool
+	// refuses the principal this binding's permission.
+	MatchOrkerNotAttested
+	// MatchOrkerUnattestedObserved: it granted under observe, and the rule
+	// would refuse it under enforce.
+	MatchOrkerUnattestedObserved
+	// MatchAttestationUnknown: the rule applies, and the principal is known
+	// by its id alone, which cannot show whether it is attested.
+	MatchAttestationUnknown
 )
 
 // Explained is one binding's part in a decision.
@@ -39,7 +48,20 @@ type Explanation struct {
 }
 
 // Explain decides perm for sub on r, as Authorize does, and says why.
+//
+// A subject known by its id alone (SubjectFromID) of an issuer an attested:
+// entry names is explained as that entry's kind attests it, since such an
+// issuer's tokens always attest; a binding the rule then lets grant is
+// MatchAttestationUnknown, because what the credential holds is decided per
+// request and an id alone cannot show it (e63-design.md §3.3).
 func Explain(p *Policy, sub *Subject, perm Permission, r Resource) Explanation {
+	unknown := false
+	if sub != nil && sub.FromID && sub.Kind == "service" && sub.Attestor == "" {
+		if kind := p.attestingKind(sub.Issuer); kind != "" {
+			presumed := *sub
+			presumed.Attestor, sub, unknown = kind, &presumed, true
+		}
+	}
 	d, err := Authorize(Request{Action: Action(perm), Subject: sub, Resource: r, Policy: p})
 	ex := Explanation{Decision: d, Err: err}
 	if p == nil {
@@ -69,6 +91,12 @@ func Explain(p *Policy, sub *Subject, perm Permission, r Resource) Explanation {
 			e.Match = MatchSharedOrkerCredential
 		case !p.bindingGrants(b, perm):
 			e.Match = MatchRoleLacksPermission
+		case p.Attestation() == AttestationEnforce && p.attestationRefuses(b, perm, r, sub):
+			e.Match = MatchOrkerNotAttested
+		case p.Attestation() == AttestationObserve && p.attestationRefuses(b, perm, r, sub):
+			e.Match = MatchOrkerUnattestedObserved
+		case unknown && p.Attestation() != AttestationOff && isOrkerPermission(perm) && p.attestedAt(r):
+			e.Match = MatchAttestationUnknown
 		default:
 			e.Match = MatchGranted
 		}
@@ -87,7 +115,10 @@ func Explain(p *Policy, sub *Subject, perm Permission, r Resource) Explanation {
 // SubjectFromID is the subject a principal id names, with no group and no
 // claim but `sub`: what an explanation knows of a principal from its id
 // alone. A binding that selects by group, or by any other claim, is
-// explained as not matching it.
+// explained as not matching it. An attested pod's id carries its uid after
+// '#', which no sub holds, so the claim is the sub without it; whether the
+// principal is attested is left unknown (FromID), since that is decided per
+// request from the credential (e63-design.md §3.3).
 func SubjectFromID(id string) (*Subject, error) {
 	kind, rest, ok := strings.Cut(id, ":")
 	if !ok || rest == "" || len(id) > MaxPrincipalIDBytes || !printable(id) {
@@ -99,13 +130,17 @@ func SubjectFromID(id string) (*Subject, error) {
 		if !ok || issuer == "" || name == "" {
 			return nil, fmt.Errorf("%q is not a principal id: %s:<issuer>:<name>", id, kind)
 		}
-		sub := &Subject{ID: id, Kind: kind, Issuer: issuer}
+		sub := &Subject{ID: id, Kind: kind, Issuer: issuer, FromID: true}
 		if kind == "service" {
-			sub.Claims = map[string]string{"sub": name}
+			account, _, pod := strings.Cut(name, "#")
+			sub.Claims = map[string]string{"sub": account}
+			if pod {
+				sub.AttestedSub = account
+			}
 		}
 		return sub, nil
 	case "serviceaccount", "cert":
-		return &Subject{ID: id, Kind: "service", Issuer: kind}, nil
+		return &Subject{ID: id, Kind: "service", Issuer: kind, FromID: true}, nil
 	}
 	return nil, fmt.Errorf("%q is not a principal id (user:, service:, serviceaccount: or cert:)", id)
 }
@@ -122,7 +157,7 @@ type Holding struct {
 // scope, in the document's order and then configuration's. A disabled
 // principal holds nothing.
 func (p *Policy) Holdings(sub *Subject) []Holding {
-	if p == nil || sub == nil || sub.ID == "" || p.Disabled(sub.ID) {
+	if p == nil || sub == nil || sub.ID == "" || p.DisabledSubject(sub) {
 		return nil
 	}
 	var out []Holding
@@ -139,14 +174,39 @@ func (p *Policy) Holdings(sub *Subject) []Holding {
 		}
 		h := Holding{Binding: Explained{Binding: b.Name, Match: MatchGranted, Subject: matched.String(), Role: b.Role,
 			Scope: b.Scope.String(), ClaimsReliedOn: matched.ClaimsReliedOn()}}
+		at := Resource{Namespace: b.Scope.Namespace, Orkflow: b.Scope.Orkflow, Pool: b.Scope.Pool}
 		for _, perm := range Permissions() {
-			if p.bindingGrants(b, perm) {
-				h.Permissions = append(h.Permissions, perm)
+			if !p.bindingGrants(b, perm) {
+				continue
 			}
+			// The rule of an attested pool, as grants applies it.
+			if p.attestation == AttestationEnforce && p.attestationRefuses(b, perm, at, sub) {
+				continue
+			}
+			h.Permissions = append(h.Permissions, perm)
 		}
 		if len(h.Permissions) > 0 {
 			out = append(out, h)
 		}
 	}
 	return out
+}
+
+// attestingKind is the attestor an attested: entry of configuration names
+// for issuer, or "" when none names it.
+func (p *Policy) attestingKind(issuer string) string {
+	if p == nil {
+		return ""
+	}
+	for _, b := range p.configured {
+		if b.Attested == "" {
+			continue
+		}
+		for _, sel := range b.Subjects {
+			if sel.kind == subjectClaims && sel.issuer == issuer {
+				return b.Attested
+			}
+		}
+	}
+	return ""
 }

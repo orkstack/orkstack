@@ -515,7 +515,7 @@ Inherited flags:
 
 ## `orkctl admin auth`
 
-Read or lower the deployment's authentication mode
+Read or lower the deployment's authentication mode, and raise its Orker attestation
 
 auth reads the deployment's authentication mode and lowers it. The mode record
 holds the highest mode the deployment runs; an engine does not start beneath
@@ -551,9 +551,49 @@ retried submission under a key claimed by a principal would otherwise start a
 second run. Lower to observe first; --accept-duplicate-retries skips the wait
 and is recorded in the audit trail. It needs access.write at the deployment.
 
+--orker-attestation RUNG lowers the mode record's Orker attestation instead:
+enforce only to observe, then observe to off a minute later, so every running
+engine reads observe first; --drop-pool POOL stops attesting a pool. The mode is
+not lowered below enforce while the attestation is enforce.
+
 Flags:
 
 - `--accept-duplicate-retries` — lower to asserted now, accepting that a retried submission may start a second run
+- `--drop-pool STRINGARRAY` — with --orker-attestation, stop attesting this pool (repeatable)
+- `--orker-attestation STRING` — lower the mode record's Orker attestation to RUNG (observe, or off from observe) instead of the mode
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin auth raise`
+
+Record the answering engine's Orker attestation in the mode record
+
+raise --orker-attestation writes the answering engine's auth.orker_attestation,
+and the subjects of each pool its auth.orkers attests, into the mode record, after
+checking that every engine of the deployment holds the same configuration and
+build capability. It reads the fleet again at once and once more a minute later,
+and puts the record back if an engine that does not hold it appears; so it takes
+a little over a minute. It never lowers: the rung only rises and every recorded
+pool stays. --replace-pool POOL records new subjects for a pool already recorded.
+auth.mode is raised by an engine that starts higher, never by this command.
+It needs access.write at the deployment.
+
+Flags:
+
+- `--orker-attestation` — raise the Orker attestation to the answering engine's
+- `--replace-pool STRINGARRAY` — record new subjects for this recorded pool (repeatable)
 
 Inherited flags:
 
@@ -1137,6 +1177,10 @@ Inherited flags:
 
 Disable a principal, whatever it presents
 
+Flags:
+
+- `--orker STRING` — disable every credential that names this Orker id, static or attested (writes orker:<id>)
+
 Inherited flags:
 
 - `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
@@ -1154,6 +1198,10 @@ Inherited flags:
 ## `orkctl admin principal enable`
 
 Enable a principal, whatever it presents
+
+Flags:
+
+- `--orker STRING` — enable the credentials a disable --orker of this Orker id refused (removes orker:<id>)
 
 Inherited flags:
 

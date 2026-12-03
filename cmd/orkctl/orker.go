@@ -272,6 +272,11 @@ func newOrkerUncordonCommand(g *globalFlags) *cobra.Command {
 					row.GetOrkerId(), profileHoldsText(causes[0]), also)
 				return nil
 			}
+			if refused := row.GetCredentialRefused(); refused != nil {
+				fmt.Fprintf(cmd.OutOrStdout(), "cleared the operator's cordon on %s; it stays cordoned while the engine refuses its credential (%s), and resumes by itself once the engine accepts it at three checks in a row.\n",
+					row.GetOrkerId(), refused.GetReason())
+				return nil
+			}
 			if row.GetStoreOutage() != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "cleared the operator's cordon on %s; it stays cordoned while %s, and resumes by itself once object storage answers.\n",
 					row.GetOrkerId(), row.GetStoreOutage().GetReason())
@@ -458,6 +463,10 @@ func (d *drainer) run() error {
 			// cannot call it safe to stop: an unavailable profile ends by itself.
 			return d.finish(exitError, fmt.Errorf("%s was uncordoned by an operator; it stays cordoned while %s",
 				d.id, profileHoldsText(profileCauses(cur)[0])))
+		case !operatorCordoned(cur) && cur.GetCredentialRefused() != nil:
+			// A refused credential holds it now, and that lifts by itself.
+			return d.finish(exitError, fmt.Errorf("%s was uncordoned by an operator; it is cordoned only while the engine "+
+				"refuses its credential, and takes work again once the engine accepts it", d.id))
 		case !operatorCordoned(cur) && cur.GetCordoned():
 			// A store outage alone holds it now, and that ends by itself, so this
 			// Orker would take work again with the drain reporting it empty.
@@ -596,7 +605,8 @@ func operatorCordoned(row *orkstackv1.Orker) bool {
 		return false
 	}
 	return row.GetCordonReason() != "" ||
-		row.GetStoreOutage() == nil && row.GetStopping() == nil && len(row.GetProfileCordons()) == 0
+		row.GetStoreOutage() == nil && row.GetStopping() == nil && len(row.GetProfileCordons()) == 0 &&
+			row.GetCredentialRefused() == nil
 }
 
 // orkerState is the STATE column. A stopping Orker never takes work again, so
@@ -610,17 +620,22 @@ func orkerState(row *orkstackv1.Orker) string {
 		return "stopping (cordoned by an operator)"
 	case row.GetStopping() != nil:
 		return "stopping"
-	case !row.GetCordoned() && row.GetStoreOutage() == nil && len(row.GetProfileCordons()) == 0:
+	case !row.GetCordoned() && row.GetStoreOutage() == nil && len(row.GetProfileCordons()) == 0 &&
+		row.GetCredentialRefused() == nil:
 		// A cause is read from its own field whatever cordoned says, as the
 		// UI reads it, so a row from a skewed or newer release still names it.
 		return "ready"
 	}
-	// A drifted or unreadable profile ranks before a store outage, an
-	// unavailable one after it, as orkerState in ui/src/lib/orkers.ts does.
+	// A drifted or unreadable profile and a refused credential, which keep
+	// the pool from counting the Orker, rank before a store outage, an
+	// unavailable profile after it, as orkerState in ui/src/lib/orkers.ts does.
 	var causes []string
 	profile := profileStateLabel(row)
 	if profile != "" && profile != "profile unavailable" {
 		causes = append(causes, profile)
+	}
+	if row.GetCredentialRefused() != nil {
+		causes = append(causes, "credential refused")
 	}
 	if row.GetStoreOutage() != nil {
 		causes = append(causes, "object storage unreachable")
@@ -721,7 +736,7 @@ func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 	}
 	table := newTable(out)
 	fmt.Fprintln(table, "ORKER\tPOOL\tBUILD\tSTATE\tCREDENTIAL\tTASKS\tPINS\tPROFILES\tCAPACITY\tRESERVED\tLAST SEEN\tPRINCIPAL")
-	var cordoned, outages, profiled, stopping, unreachable, exposed []*orkstackv1.Orker
+	var cordoned, outages, refused, profiled, stopping, unreachable, exposed []*orkstackv1.Orker
 	for _, row := range rows {
 		if row.GetUnavailableReason() != "" {
 			unreachable = append(unreachable, row)
@@ -731,6 +746,9 @@ func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 			}
 			if row.GetStoreOutage() != nil {
 				outages = append(outages, row)
+			}
+			if row.GetCredentialRefused() != nil {
+				refused = append(refused, row)
 			}
 			if len(row.GetProfileCordons()) > 0 {
 				profiled = append(profiled, row)
@@ -756,6 +774,15 @@ func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 		for _, row := range cordoned {
 			fmt.Fprintf(out, "  %s: %s, since %s\n", row.GetOrkerId(), strconv.Quote(row.GetCordonReason()),
 				formatTime(row.GetCordonedAt()))
+		}
+	}
+	if len(refused) > 0 {
+		fmt.Fprintf(out, "\n%s cordoned %s because the engine refuses %s credential; tasks wait, and %s by %s once it accepts it at three checks in a row:\n",
+			orkerCount(len(refused)), itselfThemselves(len(refused)), pick(len(refused), "its", "their"),
+			resumeVerb(len(refused)), itselfThemselves(len(refused)))
+		for _, row := range refused {
+			fmt.Fprintf(out, "  %s: %s, since %s\n", row.GetOrkerId(), row.GetCredentialRefused().GetReason(),
+				formatTime(row.GetCredentialRefused().GetSince()))
 		}
 	}
 	if len(outages) > 0 {
@@ -848,6 +875,11 @@ func renderOrker(out io.Writer, row *orkstackv1.Orker) error {
 	}
 	fmt.Fprintf(table, "reason\t%s\n", reason)
 	fmt.Fprintf(table, "since\t%s\n", since)
+	if refused := row.GetCredentialRefused(); refused != nil {
+		fmt.Fprintf(table, "credential refused\t%s\n", refused.GetReason())
+		fmt.Fprintf(table, "refused since\t%s\n", formatTime(refused.GetSince()))
+		fmt.Fprintf(table, "refusal lifts\tby itself once the engine accepts its credential at three checks in a row\n")
+	}
 	if outage := row.GetStoreOutage(); outage != nil {
 		fmt.Fprintf(table, "store outage\t%s\n", outage.GetReason())
 		fmt.Fprintf(table, "outage since\t%s\n", formatTime(outage.GetSince()))

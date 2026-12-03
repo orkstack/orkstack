@@ -132,6 +132,13 @@ const (
 	// issue its token. A host fact, not retried, on the precedent of
 	// RUN_AS_ORKER_UNAVAILABLE.
 	ReasonIdentityNotConfigured = "IDENTITY_NOT_CONFIGURED"
+	// ReasonSecretsStorageUnavailable is a task that names a secret on an
+	// Orker of orker.secrets.dir memory whose boot found no memory-backed
+	// directory for secrets: a secret is never written to disk. Refused
+	// after the commit check and the memo step, so a committed result or a
+	// memo hit is never refused for it. A host fact, not retried, on the
+	// precedent of RUN_AS_ORKER_UNAVAILABLE.
+	ReasonSecretsStorageUnavailable = "SECRETS_STORAGE_UNAVAILABLE"
 	// ReasonIdentityNotServed is a task that holds an identity on an Orker
 	// whose self-check does not now find it serves task identity: its
 	// engine did not answer, does not grant it the mint at its pool, or its
@@ -305,9 +312,10 @@ var reasonCategory = map[string]string{
 	ReasonRunContextMissing:         CategoryInfrastructureError,
 	ReasonRunContextInvalid:         CategoryContractViolation,
 
-	ReasonRunAsOrkerUnavailable: CategoryInfrastructureError,
-	ReasonIdentityNotConfigured: CategoryInfrastructureError,
-	ReasonIdentityNotServed:     CategoryInfrastructureError,
+	ReasonRunAsOrkerUnavailable:     CategoryInfrastructureError,
+	ReasonIdentityNotConfigured:     CategoryInfrastructureError,
+	ReasonSecretsStorageUnavailable: CategoryInfrastructureError,
+	ReasonIdentityNotServed:         CategoryInfrastructureError,
 	// What a mint's answer ends an attempt with (identity_mint.go).
 	identity.ReasonUnavailable:       CategoryInfrastructureError,
 	identity.ReasonEngineRefused:     CategoryInfrastructureError,
@@ -370,7 +378,8 @@ var retryableReason = map[string]bool{
 	// The boot probe's finding, which is the host's and not the moment's.
 	ReasonRunAsOrkerUnavailable: false,
 	// orker.engine is unset on this Orker, which a retry here cannot change.
-	ReasonIdentityNotConfigured: false,
+	ReasonIdentityNotConfigured:     false,
+	ReasonSecretsStorageUnavailable: false,
 	// The mint's answers that would be given again identically: the task
 	// the Orker was dispatched is not the one admitted, or the attempt may
 	// hold no identity (identity_mint.go).

@@ -568,6 +568,8 @@ func TestSystemInfo_CarriesTheProcessConfigurationAndNoCredential(t *testing.T) 
 	t.Setenv(task.EnvDeploymentName, "orkstack-prod")
 	t.Setenv(task.EnvBuildID, "build-7")
 	t.Setenv("ORK_TEMPORAL_ADDRESS", "cluster.internal:7233")
+	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENABLED", "true")
+	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", writePayloadKey(t, 7))
 
 	artifactCfg := artifacts.Config{
 		Backend:     artifacts.BackendS3,
@@ -584,6 +586,9 @@ func TestSystemInfo_CarriesTheProcessConfigurationAndNoCredential(t *testing.T) 
 	}
 	if !info.VersioningActive() {
 		t.Error("versioning_active is false while ORK_DEPLOYMENT_NAME and ORK_BUILD_ID are both set")
+	}
+	if !info.PayloadEncryptionEnabled {
+		t.Error("payload_encryption_enabled is false while payload_encryption.enabled is set")
 	}
 	if info.TemporalAddress != "cluster.internal:7233" {
 		t.Errorf("temporal address = %q, want the configured one", info.TemporalAddress)

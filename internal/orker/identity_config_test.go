@@ -43,7 +43,7 @@ func TestIdentityConfig_Validate(t *testing.T) {
 			t.Errorf("%s: %v, want it to name %s", tc.name, err, tc.want)
 		}
 	}
-	for _, dir := range []string{"workroot", "/run/orkstack"} {
+	for _, dir := range []string{"workroot", "memory", "/run/orkstack"} {
 		c := DefaultIdentityConfig()
 		c.Dir = dir
 		if err := c.Validate(); err != nil {

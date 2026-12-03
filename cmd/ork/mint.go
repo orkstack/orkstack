@@ -31,10 +31,11 @@ func newMinter(ctx context.Context, cfg config, issuer *identity.Issuer, tempora
 	}
 	checks := engine.NewIdentityChecks(records, temporal, int64(cfg.identity.admissionCacheBytes))
 	return &identity.Minter{
-		Stores:   checks.Admissions,
-		Starts:   checks.Starts,
-		Follows:  checks.Follows,
-		Describe: checks.Describe,
+		ReservedAudiences: cfg.auth.reservedAudiences(),
+		Stores:            checks.Admissions,
+		Starts:            checks.Starts,
+		Follows:           checks.Follows,
+		Describe:          checks.Describe,
 		Policy: func(ctx context.Context, namespace, namespaceID string) (artifacts.NamespacePolicy, error) {
 			return namespacePolicy(ctx, namespaces, policies, namespace, namespaceID)
 		},

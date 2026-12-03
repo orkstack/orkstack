@@ -34,7 +34,12 @@ type taskCeiling struct {
 //   - With continuation off a run has one history: unset is min(N,
 //     history.max_events / engine.UncontinuedEventsPerTask), and an explicit
 //     value above that quotient is refused, naming the three keys.
-func taskCeilingFromEnv(historyMaxEvents, historyMaxBytes int64, cont continuationConfig, runMaxInFlight int32) (taskCeiling, error) {
+//
+// With payload encryption on (sealed), X is the sealed bound
+// (engine.ShapeMaxTasksSealed), whose bytes term sealing raises, and a value
+// above engine.EncryptedMeasuredMaxTasks warns that the deployment runs
+// unmeasured until the task soak has run encrypted.
+func taskCeilingFromEnv(historyMaxEvents, historyMaxBytes int64, cont continuationConfig, runMaxInFlight int32, sealed bool) (taskCeiling, error) {
 	raw, set := os.LookupEnv("ORK_ORKFLOW_MAX_TASKS")
 	explicit := set && raw != ""
 	value, err := envInt32("ORK_ORKFLOW_MAX_TASKS", engine.DefaultOrkflowMaxTasks)
@@ -65,16 +70,28 @@ func taskCeilingFromEnv(historyMaxEvents, historyMaxBytes int64, cont continuati
 	}
 	limit := engine.HistoryLimit{MaxEvents: historyMaxEvents, MaxBytes: historyMaxBytes, Reserve: engine.DefaultHistoryReserve}
 	budget := engine.DefaultContinuationBudget(cont.events, cont.bytes, cont.restoreTimeout)
-	out.flatBound = engine.ShapeMaxTasks(limit, budget, int64(runMaxInFlight), engine.DefaultInFlightLimit(runMaxInFlight).PublishReserveEvents())
+	publishReserve := engine.DefaultInFlightLimit(runMaxInFlight).PublishReserveEvents()
+	encrypted := ""
+	if sealed {
+		out.flatBound = engine.ShapeMaxTasksSealed(limit, budget, int64(runMaxInFlight), publishReserve)
+		encrypted = ", with payload encryption on (payload_encryption.enabled)"
+		if out.value > engine.EncryptedMeasuredMaxTasks {
+			out.warnings = append(out.warnings, fmt.Sprintf("engine.orkflow_max_tasks (ORK_ORKFLOW_MAX_TASKS=%d) "+
+				"is above %d, the most tasks the reduced-ceiling run is to measure with payload encryption on: this deployment runs unmeasured "+
+				"until the task soak has run encrypted (docs/DEPLOY.md §5)", out.value, engine.EncryptedMeasuredMaxTasks))
+		}
+	} else {
+		out.flatBound = engine.ShapeMaxTasks(limit, budget, int64(runMaxInFlight), publishReserve)
+	}
 	if int64(out.value) > out.flatBound {
 		out.warnings = append(out.warnings, fmt.Sprintf("engine.orkflow_max_tasks (ORK_ORKFLOW_MAX_TASKS=%d) is "+
 			"above %d, the flat-stage bound for engine.history.max_events (%d), engine.continuation.events (%d), "+
 			"engine.continuation.bytes (%d), engine.continuation.restore_timeout (%s) and "+
-			"engine.run_max_in_flight (%d): a stage of more than %d plain tasks that start together may stop "+
+			"engine.run_max_in_flight (%d)%s: a stage of more than %d plain tasks that start together may stop "+
 			"RUN_HISTORY_LIMIT in its first history; at or below %d it cannot reach that limit before it "+
 			"carries on, though other limits still apply (docs/DEPLOY.md §5)",
 			out.value, out.flatBound, historyMaxEvents, cont.events, cont.bytes, cont.restoreTimeout,
-			runMaxInFlight, out.flatBound, out.flatBound))
+			runMaxInFlight, encrypted, out.flatBound, out.flatBound))
 	}
 	return out, nil
 }

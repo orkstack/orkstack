@@ -79,6 +79,10 @@ type RunReader = engine.RunReader
 
 // Config wires a Service to its stores and Temporal seams.
 type Config struct {
+	// ReservedAudiences are the audiences no task identity may ask for:
+	// auth.public_url and each attesting issuer's (IDENTITY_AUDIENCE_RESERVED,
+	// e63-design.md seam 7).
+	ReservedAudiences []string
 	// Orkflows is the durable orkflow store. `ork` wires the S3 store
 	// (cmd/ork/main.go); leaving it nil is a unit-test convenience that
 	// substitutes the in-memory store, never a fallback for a configured one.
@@ -655,7 +659,8 @@ type Config struct {
 // Service implements OrkflowService, RunService, NamespaceService,
 // ActivityService and SystemService.
 type Service struct {
-	orkflows engine.OrkflowStore
+	reservedAudiences []string
+	orkflows          engine.OrkflowStore
 	// namespaces is the durable registry. Nil means no registry is wired:
 	// reads answer for the built-in default only and writes are refused,
 	// because a namespace this process invented would be gone at the next
@@ -942,6 +947,7 @@ type Service struct {
 // NewService builds a Service, filling in defaults for anything omitted.
 func NewService(cfg Config) *Service {
 	svc := &Service{
+		reservedAudiences:        cfg.ReservedAudiences,
 		orkflows:                 cfg.Orkflows,
 		namespaces:               cfg.Namespaces,
 		rawQueue:                 cfg.RawQueue,

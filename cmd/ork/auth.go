@@ -36,7 +36,14 @@ type authConfig struct {
 	admins    []string
 	orkers    []authz.OrkerEntry
 	// attested are auth.orkers' attested: subjects, by attesting issuer.
-	attested          authn.AttestedSubjects
+	attested authn.AttestedSubjects
+	// orkerAttestation is auth.orker_attestation: off, observe or enforce.
+	orkerAttestation authz.AttestationMode
+	// attestMember is the mode record's attestation member this
+	// configuration compiles, nil at off; attestDigest its digest, said on
+	// the presence channel at every rung (e63-design.md §5).
+	attestMember      *artifacts.OrkerAttestationMember
+	attestDigest      string
 	breakGlassKeyFile string
 	clockSkew         time.Duration
 	policyRefresh     time.Duration
@@ -45,6 +52,23 @@ type authConfig struct {
 	// the login cookie and the sign-in records, and a sign-in's limits.
 	signinKeyFiles []string
 	signin         authn.SigninSettings
+}
+
+// reservedAudiences are the audiences no task identity may ask for
+// (IDENTITY_AUDIENCE_RESERVED, e63-design.md seam 7): auth.public_url, the
+// audience of every other credential, and each attesting issuer's, the
+// Orkers' own.
+func (c authConfig) reservedAudiences() []string {
+	var out []string
+	if c.publicURL != "" {
+		out = append(out, c.publicURL)
+	}
+	for _, name := range c.issuers.Names() {
+		if i, _ := c.issuers.ByName(name); i.Attests != "" {
+			out = append(out, i.Audiences...)
+		}
+	}
+	return out
 }
 
 // signinOffered reports an issuer with a login: the web UI's sign-in is on.
@@ -129,6 +153,11 @@ func authFromEnv(lookup func(string) (string, bool)) (authConfig, error) {
 	if artifacts.AuthModeRank(c.mode) == 0 {
 		return c, fmt.Errorf("auth.mode (ORK_AUTH_MODE) %q is not asserted, observe or enforce", c.mode)
 	}
+	rung, rungErr := orkerAttestationFromEnv(get("ORK_AUTH_ORKER_ATTESTATION"), c.mode)
+	if rungErr != nil {
+		return c, rungErr
+	}
+	c.orkerAttestation = rung
 	for _, s := range strings.Split(get("ORK_AUTH_ADMINS"), ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			c.admins = append(c.admins, s)
@@ -177,6 +206,19 @@ func authFromEnv(lookup func(string) (string, bool)) (authConfig, error) {
 			return c, fmt.Errorf("auth.orkers (ORK_AUTH_ORKERS): %w", err)
 		}
 	}
+	if c.attestMember, c.attestDigest, err = authn.CompileAttestationMember(string(c.orkerAttestation), c.orkers, c.issuers, engine.ConfigDigest); err != nil {
+		return c, fmt.Errorf("auth.orkers (ORK_AUTH_ORKERS): %w", err)
+	}
+	if c.attestMember != nil {
+		// A raise writes the member into the mode record, so one that would
+		// not fit is refused now, not at the raise.
+		m := *c.attestMember
+		m.RaisedAt = time.Unix(1, 0).UTC()
+		if _, err := artifacts.EncodeModeRecord(artifacts.ModeRecord{Mode: artifacts.AuthModeEnforce, RaisedAt: m.RaisedAt, UpdatedAt: m.RaisedAt,
+			OrkerAttestation: &m}); err != nil {
+			return c, fmt.Errorf("auth.orkers (ORK_AUTH_ORKERS): its attested: entries do not fit in the mode record: %w", err)
+		}
+	}
 	if c.publicURL != "" {
 		u, err := url.Parse(c.publicURL)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
@@ -185,6 +227,29 @@ func authFromEnv(lookup func(string) (string, bool)) (authConfig, error) {
 		}
 	}
 	return c, nil
+}
+
+// orkerAttestationFromEnv reads auth.orker_attestation: off (the default),
+// observe or enforce. A rung above off needs an engine that authenticates its
+// callers, and enforce one that enforces (e63-design.md §5).
+func orkerAttestationFromEnv(raw, mode string) (authz.AttestationMode, error) {
+	const setting = "auth.orker_attestation (ORK_AUTH_ORKER_ATTESTATION)"
+	rung := authz.AttestationMode(raw)
+	switch rung {
+	case "", authz.AttestationOff:
+		return authz.AttestationOff, nil
+	case authz.AttestationObserve:
+		if mode != authn.ModeObserve && mode != authn.ModeEnforce {
+			return "", fmt.Errorf("%s is observe, which needs auth.mode observe or enforce, not %s", setting, mode)
+		}
+	case authz.AttestationEnforce:
+		if mode != authn.ModeEnforce {
+			return "", fmt.Errorf("%s is enforce, which needs auth.mode enforce, not %s", setting, mode)
+		}
+	default:
+		return "", fmt.Errorf("%s %q is not off, observe or enforce", setting, raw)
+	}
+	return rung, nil
 }
 
 func authDuration(get func(string) string, env, setting string, fallback time.Duration, zeroOK bool) (time.Duration, error) {
@@ -220,7 +285,7 @@ func engineDescription(cfg config) engine.EngineDescription {
 	if ttl <= 0 {
 		ttl = engine.DefaultClaimTTL // what engine.ClaimLife holds a claim for
 	}
-	d := engine.EngineDescription{Mode: cfg.auth.mode, ClaimTTL: ttl,
+	d := engine.EngineDescription{Mode: cfg.auth.mode, ClaimTTL: ttl, AttestDigest: cfg.auth.attestDigest,
 		Deployment: cfg.deployment.Name, BuildID: cfg.deployment.BuildID}
 	if cfg.auth.enabled() {
 		d.AdminsDigest = engine.ConfigDigest(cfg.auth.admins)
@@ -389,7 +454,13 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 	}
 	host, _ := os.Hostname()
 	guard := &api.ModeGuard{Store: modes, Mode: c.mode, ClaimTTL: claimTTL, Logger: logger, Host: host,
-		Missing: metrics.CountModeRecordMissing}
+		Missing: metrics.CountModeRecordMissing, AttestRung: string(c.orkerAttestation), AttestMember: c.attestMember,
+		StaleLimit: c.policyStaleLimit,
+		Audit: func(ctx context.Context, action, detail string) {
+			at := time.Now().UTC()
+			audit.Record(ctx, &orkstackv1.AuditRecord{SchemaVersion: artifacts.AuditSchemaVersion, Id: artifacts.NewAuditID(at),
+				At: timestamppb.New(at), Action: action, Procedure: "engine " + host, Detail: detail, Succeeded: true})
+		}}
 	if presence != nil {
 		// Lowering to asserted waits the longest claim life any engine
 		// advertises on the presence channel, not this engine's alone.
@@ -421,7 +492,8 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 	if err != nil {
 		return accessSetup{}, err
 	}
-	configured, err := authz.CompileConfiguration(authz.Configuration{Admins: c.admins, BreakGlass: glass != nil, Orkers: c.orkers})
+	configured, err := authz.CompileConfiguration(authz.Configuration{Admins: c.admins, BreakGlass: glass != nil, Orkers: c.orkers,
+		OrkerAttestation: c.orkerAttestation})
 	if err != nil {
 		return accessSetup{}, err
 	}
@@ -452,12 +524,24 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 	go policies.Run(ctx)
 	access := &api.AccessControl{
 		Mode: c.mode, Policies: policies, Configured: configured, ModeRecord: guard, Logger: logger, Counter: metrics,
-		Authenticator: &authn.Authenticator{Issuers: c.issuers, Keys: keys, Attested: c.attested, Leeway: c.clockSkew, BreakGlass: glass,
+		Authenticator: &authn.Authenticator{Issuers: c.issuers, Keys: keys, Attested: c.attested, RecordedAttested: guard.AttestedSelectors,
+			Leeway: c.clockSkew, BreakGlass: glass,
 			HostAllowed: hostAllowed, ServiceAccounts: serviceAccountsFrom(c, policies)},
+	}
+	// RaiseOrkerAttestation reads every deployment's engines and the
+	// workflow channel's capabilities from the cluster (e63-design.md §5).
+	access.Deployment = self.Deployment
+	if fleet, ok := presence.(api.AttestationFleet); ok && presence != nil {
+		access.AttestFleet = fleet
 	}
 	if c.mode == authn.ModeEnforce {
 		access.Fleet = &api.FleetReport{Presence: presence, Checker: checker, Self: self, Logger: logger,
-			Unenforced: metrics.SetFleetUnenforced}
+			Unenforced: metrics.SetFleetUnenforced, RecordedAttestDigest: func() string {
+				if m := guard.RecordedAttestation(); m != nil {
+					return m.Digest
+				}
+				return ""
+			}}
 		go access.Fleet.Run(ctx)
 	}
 	if c.signinOffered() {
@@ -614,6 +698,10 @@ type setModeRecordArgs struct {
 	mode      string
 	reason    string
 	force     bool
+	// attestation is --orker-attestation RUNG: the Orker attestation member
+	// written beside the mode, this configuration's at RUNG, none for off;
+	// empty when not given (e63-design.md §5).
+	attestation string
 }
 
 // splitSetModeRecord separates the --set-mode-record command's own
@@ -642,6 +730,11 @@ func splitSetModeRecord(args []string) (setModeRecordArgs, []string, error) {
 			out.reason, err = value("--reason")
 		case arg == "--force":
 			out.force = true
+		case arg == "--orker-attestation" || strings.HasPrefix(arg, "--orker-attestation="):
+			out.attestation, err = value("--orker-attestation")
+			if err == nil && artifacts.OrkerAttestationRank(out.attestation) == 0 {
+				err = fmt.Errorf("--orker-attestation %q is not off, observe or enforce", out.attestation)
+			}
 		default:
 			rest = append(rest, arg)
 		}
@@ -649,8 +742,8 @@ func splitSetModeRecord(args []string) (setModeRecordArgs, []string, error) {
 			return out, nil, err
 		}
 	}
-	if !out.requested && (out.reason != "" || out.force) {
-		return out, nil, errors.New("--reason and --force belong to --set-mode-record")
+	if !out.requested && (out.reason != "" || out.force || out.attestation != "") {
+		return out, nil, errors.New("--reason, --force and --orker-attestation belong to --set-mode-record")
 	}
 	if out.requested {
 		if artifacts.AuthModeRank(out.mode) == 0 {
@@ -668,15 +761,19 @@ func splitSetModeRecord(args []string) (setModeRecordArgs, []string, error) {
 // unless --force, writes auth.mode.record.set (and stops, changing nothing,
 // if that cannot be written), then overwrites the record and exits without
 // serving.
-func setModeRecord(ctx context.Context, a setModeRecordArgs, storeCfg artifacts.Config, audit *api.AuditRecorder, out io.Writer, logger *slog.Logger) error {
+func setModeRecord(ctx context.Context, a setModeRecordArgs, storeCfg artifacts.Config, audit *api.AuditRecorder, out io.Writer, logger *slog.Logger,
+	compile func(rung string) (*artifacts.OrkerAttestationMember, error)) error {
 	modes, err := artifacts.NewS3ModeStore(ctx, storeCfg)
 	if err != nil {
 		return err
 	}
-	return setModeRecordIn(ctx, a, modes, storeCfg.S3Endpoint, audit, out, logger)
+	return setModeRecordIn(ctx, a, modes, storeCfg.S3Endpoint, audit, out, logger, compile)
 }
 
-func setModeRecordIn(ctx context.Context, a setModeRecordArgs, modes *artifacts.ModeStore, endpoint string, audit *api.AuditRecorder, out io.Writer, logger *slog.Logger) error {
+// setModeRecordIn is setModeRecord on modes. compile is this configuration's
+// Orker attestation member at a rung (authn.CompileAttestationMember).
+func setModeRecordIn(ctx context.Context, a setModeRecordArgs, modes *artifacts.ModeStore, endpoint string, audit *api.AuditRecorder, out io.Writer, logger *slog.Logger,
+	compile func(rung string) (*artifacts.OrkerAttestationMember, error)) error {
 	fmt.Fprintf(out, "mode record: %s (endpoint %s)\n", modes.Location(), endpoint)
 	rec, etag, readErr := modes.Get(ctx)
 	replacing := "none"
@@ -692,6 +789,34 @@ func setModeRecordIn(ctx context.Context, a setModeRecordArgs, modes *artifacts.
 	default:
 		return fmt.Errorf("read the mode record: %w", readErr)
 	}
+	// The Orker attestation is never dropped or guessed by this command: a
+	// record that holds a member, or that cannot be read, is written only
+	// with --orker-attestation RUNG (e63-design.md §5).
+	var member *artifacts.OrkerAttestationMember
+	switch {
+	case a.attestation == "" && readErr == nil && rec.OrkerAttestation != nil:
+		return fmt.Errorf("the mode record holds an Orker attestation at %q: give --orker-attestation RUNG to say what it becomes", rec.OrkerAttestation.Rung)
+	case a.attestation == "" && errors.Is(readErr, artifacts.ErrModeRecordUnreadable):
+		return errors.New("the mode record cannot be read, so whether it held an Orker attestation is unknown: give --orker-attestation RUNG")
+	case a.attestation == "off" && readErr == nil && rec.OrkerAttestation != nil && rec.OrkerAttestation.Rung == artifacts.OrkerAttestationEnforce:
+		return errors.New("the mode record's Orker attestation is enforce, which lowers to observe first: --orker-attestation observe, then off a minute later")
+	case a.attestation == "off" && errors.Is(readErr, artifacts.ErrModeRecordUnreadable) && !a.force:
+		return errors.New("the mode record cannot be read, so it may hold an enforce Orker attestation, which --orker-attestation off would drop: give --orker-attestation observe, or --force to drop it")
+	case a.attestation == artifacts.OrkerAttestationEnforce && a.mode != artifacts.AuthModeEnforce:
+		return errors.New("--orker-attestation enforce needs auth.mode enforce: --set-mode-record enforce")
+	case a.attestation == artifacts.OrkerAttestationObserve && artifacts.AuthModeRank(a.mode) < artifacts.AuthModeRank(artifacts.AuthModeObserve):
+		return errors.New("--orker-attestation observe needs auth.mode observe or enforce: no engine starts at asserted over it")
+	case a.attestation != "" && a.attestation != "off":
+		m, err := compile(a.attestation)
+		if err != nil {
+			return fmt.Errorf("compile this configuration's Orker attestation: %w", err)
+		}
+		if m == nil {
+			return fmt.Errorf("--orker-attestation %s: this configuration's auth.orkers attests no pool", a.attestation)
+		}
+		copied := *m
+		member = &copied
+	}
 	host, _ := os.Hostname()
 	at := time.Now().UTC()
 	entry := &orkstackv1.AuditRecord{
@@ -702,11 +827,33 @@ func setModeRecordIn(ctx context.Context, a setModeRecordArgs, modes *artifacts.
 	if err := audit.RecordErr(ctx, entry); err != nil {
 		return fmt.Errorf("the audit record auth.mode.record.set could not be written, so nothing was changed: %w", err)
 	}
+	if a.attestation != "" {
+		was := "none"
+		if readErr == nil && rec.OrkerAttestation != nil {
+			was = rec.OrkerAttestation.Rung
+		} else if readErr != nil && !errors.Is(readErr, artifacts.ErrNotFound) {
+			was = "unknown"
+		}
+		attested := &orkstackv1.AuditRecord{
+			SchemaVersion: artifacts.AuditSchemaVersion, Id: artifacts.NewAuditID(at), At: timestamppb.New(at),
+			Action: "auth.orker_attestation.record.set", Procedure: "ork --set-mode-record", Target: a.attestation,
+			Detail: fmt.Sprintf("host=%s replacing=%s reason=%q", host, was, a.reason), Succeeded: true,
+		}
+		if err := audit.RecordErr(ctx, attested); err != nil {
+			return fmt.Errorf("the audit record auth.orker_attestation.record.set could not be written, so nothing was changed: %w", err)
+		}
+	}
 	cond := artifacts.PutConditions{IfMatch: etag}
 	if etag == "" {
 		cond = artifacts.PutConditions{IfAbsent: true}
 	}
 	next := artifacts.ModeRecord{Mode: a.mode, RaisedAt: at, UpdatedAt: at, UpdatedBy: "ork --set-mode-record on " + host, Reason: a.reason}
+	if member != nil {
+		member.RaisedAt = at
+		next.OrkerAttestation = member
+	} else if a.attestation == "" && readErr == nil {
+		next.OrkerAttestation = rec.OrkerAttestation // none: a member was refused above
+	}
 	// When the deployment left enforce: what lowering to asserted waits from.
 	// A record that is gone or cannot be read may have been enforcing.
 	if a.mode != artifacts.AuthModeEnforce {

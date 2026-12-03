@@ -38,6 +38,10 @@ type FleetReport struct {
 	Now    func() time.Time
 	// Unenforced is told how many engines do not enforce, at each check.
 	Unenforced func(ctx context.Context, n int)
+	// RecordedAttestDigest is the digest of the mode record's Orker
+	// attestation as this engine last read it, "" when it holds none: a peer
+	// that says another attest=, or none, is below the record.
+	RecordedAttestDigest func() string
 
 	mu        sync.Mutex
 	engines   []*orkstackv1.EngineSeen
@@ -79,7 +83,11 @@ func (f *FleetReport) Check(ctx context.Context) {
 	var seen []*orkstackv1.EngineSeen
 	var ids []string
 	unenforcedListed := map[string]bool{}
-	var adminsDiffer, orkersDiffer []string
+	var adminsDiffer, orkersDiffer, belowRecord []string
+	recorded := ""
+	if f.RecordedAttestDigest != nil {
+		recorded = f.RecordedAttestDigest()
+	}
 	for _, e := range presence {
 		d := e.Description
 		row := &orkstackv1.EngineSeen{Id: e.Identity, BuildId: d.BuildID, Mode: d.Mode, LastSeen: at}
@@ -99,11 +107,20 @@ func (f *FleetReport) Check(ctx context.Context) {
 				row.SettingsDiffer = append(row.SettingsDiffer, "auth.orkers")
 			}
 		}
+		if differs(f.Self.AttestDigest, d.AttestDigest) {
+			row.SettingsDiffer = append(row.SettingsDiffer, "auth.orker_attestation")
+		}
+		// Absent is never equal: an engine from before Orker attestation is
+		// below a record that holds one.
+		if recorded != "" && d.AttestDigest != recorded {
+			row.BelowRecord = true
+			belowRecord = append(belowRecord, e.Identity)
+		}
 		if d.Mode != "enforce" {
 			unenforcedListed[e.Identity] = true
 			ids = append(ids, e.Identity)
 		}
-		if d.Mode != "enforce" || len(row.SettingsDiffer) > 0 {
+		if d.Mode != "enforce" || len(row.SettingsDiffer) > 0 || row.BelowRecord {
 			seen = append(seen, row)
 		}
 	}
@@ -130,6 +147,10 @@ func (f *FleetReport) Check(ctx context.Context) {
 	if len(orkersDiffer) > 0 {
 		logger.Error("fleet check: engines of this deployment hold another auth.orkers; set the same list on every replica",
 			"engines", orkersDiffer)
+	}
+	if len(belowRecord) > 0 {
+		logger.Error("fleet check: engines of this deployment hold another Orker attestation than the mode record; restart each on the configuration the record holds",
+			"engines", belowRecord, "recorded", recorded)
 	}
 	if f.Unenforced != nil {
 		f.Unenforced(ctx, len(ids))
