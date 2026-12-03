@@ -121,8 +121,8 @@ func TestRunWorkflowRaw_UnsealedRunsAsBefore(t *testing.T) {
 	h := rawHarness(t, "ork-plain", nil, nil)
 	h.env.ExecuteWorkflow(rawRunWorkflow, sealedStartArgs(t, "ork-plain", nil)...)
 	must.OKf(t, h.env.GetWorkflowError(), "workflow error")
-	if run := mustFinalRun(t, h.store, "ork-plain"); run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
-		t.Fatalf("status = %v", run.GetStatus())
+	if run := mustFinalRun(t, h.store, "ork-plain"); run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetPayloadEncrypted() {
+		t.Fatalf("status = %v, payload_encrypted = %v", run.GetStatus(), run.GetPayloadEncrypted())
 	}
 }
 
@@ -133,8 +133,8 @@ func TestRunWorkflowRaw_SealedStartOpens(t *testing.T) {
 	h := rawHarness(t, "ork-sealed", s.keys, runMemo(t, &s))
 	h.env.ExecuteWorkflow(rawRunWorkflow, sealedStartArgs(t, "ork-sealed", s.scope)...)
 	must.OKf(t, h.env.GetWorkflowError(), "workflow error")
-	if run := mustFinalRun(t, h.store, "ork-sealed"); run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
-		t.Fatalf("status = %v", run.GetStatus())
+	if run := mustFinalRun(t, h.store, "ork-sealed"); run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || !run.GetPayloadEncrypted() {
+		t.Fatalf("status = %v, payload_encrypted = %v; want a succeeded run that says it is encrypted", run.GetStatus(), run.GetPayloadEncrypted())
 	}
 	var raw converter.RawValue
 	must.OK(t, h.env.GetWorkflowResult(&raw))

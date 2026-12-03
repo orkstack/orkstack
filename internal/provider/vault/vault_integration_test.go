@@ -3,6 +3,7 @@
 package vault
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -511,5 +512,31 @@ func TestIntegration_VaultCredentialIsReported(t *testing.T) {
 		"app", s.token, provider.Ref{Kind: provider.KindCredential})
 	if r.Type != "vault" {
 		t.Errorf("type = %q, want vault", r.Type)
+	}
+}
+
+// TestIntegration_VaultMakesAndOpensADataKey: the namespace's key user makes
+// a 256-bit data key under its Transit key and opens it again; a key its
+// policy does not reach is refused, not unavailable.
+func TestIntegration_VaultMakesAndOpensADataKey(t *testing.T) {
+	s := newStand(t)
+	s.do("POST", "sys/mounts/transit", map[string]any{"type": "transit"})
+	s.do("POST", "transit/keys/ork-payments", map[string]any{})
+	s.do("POST", "transit/keys/ork-other", map[string]any{})
+	s.do("PUT", "sys/policies/acl/payload-keys", map[string]string{"policy": `path "transit/datakey/plaintext/ork-payments" { capabilities = ["update"] }
+path "transit/decrypt/ork-payments" { capabilities = ["update"] }`})
+	s.role("payload-keys", map[string]any{"token_ttl": "10m", "token_policies": []string{"payload-keys"}})
+	session, err := s.login("payload-keys")
+	must.OK(t, err)
+	plain, wrapped, err := session.GenerateDataKey(s.ctx, "transit/ork-payments")
+	if err != nil || len(plain) != provider.DataKeySize || len(wrapped) == 0 {
+		t.Fatalf("GenerateDataKey = %d bytes, %d wrapped, %v", len(plain), len(wrapped), err)
+	}
+	again, err := session.DecryptDataKey(s.ctx, "transit/ork-payments", wrapped)
+	if err != nil || !bytes.Equal(again, plain) {
+		t.Fatalf("DecryptDataKey = %v, want the key it made", err)
+	}
+	if _, _, err := session.GenerateDataKey(s.ctx, "transit/ork-other"); err == nil || provider.ClassOf(err) == provider.Unavailable {
+		t.Fatalf("a key the policy does not reach = %v, want a refusal", err)
 	}
 }

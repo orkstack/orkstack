@@ -3706,6 +3706,9 @@ func (s *runState) snapshot() *orkstackv1.Run {
 	// Whether the engine records the run's results: the plan's own answer, the
 	// one the run's start stamps for the results_recorded list filter.
 	run.ResultsRecorded = s.plan.Identity != nil
+	// Whether its payloads are sealed: the run's own scope, which its memo's
+	// key gave it.
+	run.PayloadEncrypted = s.scope.Sealed()
 	for _, id := range s.order {
 		row := s.taskRuns[id]
 		settleDispatchHeld(row, s.eaches[id] != nil)

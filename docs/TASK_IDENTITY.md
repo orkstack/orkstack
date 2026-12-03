@@ -484,7 +484,9 @@ dispatched as it was admitted, in this order:
 4. the attempt is pending, started, at that number and on that Orker in a
    describe made after the request arrived (`ATTEMPT_NOT_HELD`);
 5. the execution is the run the admission was written for;
-6. the task's spec digest is the admitted one (`TASK_NOT_AS_ADMITTED`), and
+6. the task's spec digest is the admitted one (`TASK_NOT_AS_ADMITTED`, which
+   names the members of the digest that differ, where its admission kept
+   them), and
    each task the admission says it follows has its record
    (`REQUIRED_RESULT_NOT_RECORDED`; "What a task follows", below);
 7. the manifest is the attempt's: schema 1, and its namespace, run, task,

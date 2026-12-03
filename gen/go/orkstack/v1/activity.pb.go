@@ -1021,7 +1021,7 @@ func (x ProfileCordon_Cause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ProfileCordon_Cause.Descriptor instead.
 func (ProfileCordon_Cause) EnumDescriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{52, 0}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{53, 0}
 }
 
 // ImageRef is an OCI image resolved to an immutable reference. The engine
@@ -2546,7 +2546,12 @@ type ExecuteTaskInput struct {
 	// index_lines names the fan-outs over this task's artifacts' lines whose
 	// line indexes the Orker builds as it commits them, when it can; a task
 	// that writes no such artifact, a memo hit and an adopted commit build none.
-	IndexLines    []*LineIndexRequest `protobuf:"bytes,36,rep,name=index_lines,json=indexLines,proto3" json:"index_lines,omitempty"`
+	IndexLines []*LineIndexRequest `protobuf:"bytes,36,rep,name=index_lines,json=indexLines,proto3" json:"index_lines,omitempty"`
+	// payload_key, set for a task of an encrypted run, says its input is sealed
+	// under its run's key, which the Orker asks the engine for, and that its
+	// result is sealed under the same key (docs/PAYLOAD_ENCRYPTION.md). Unset
+	// for every other task.
+	PayloadKey    *PayloadKeyRef `protobuf:"bytes,37,opt,name=payload_key,json=payloadKey,proto3" json:"payload_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2805,6 +2810,67 @@ func (x *ExecuteTaskInput) GetIndexLines() []*LineIndexRequest {
 	return nil
 }
 
+func (x *ExecuteTaskInput) GetPayloadKey() *PayloadKeyRef {
+	if x != nil {
+		return x.PayloadKey
+	}
+	return nil
+}
+
+// PayloadKeyRef names a run's key without carrying it: the id of the
+// engines' key its wrap was made with, and the format of its sealing.
+type PayloadKeyRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	Version       int64                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayloadKeyRef) Reset() {
+	*x = PayloadKeyRef{}
+	mi := &file_orkstack_v1_activity_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadKeyRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadKeyRef) ProtoMessage() {}
+
+func (x *PayloadKeyRef) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_activity_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadKeyRef.ProtoReflect.Descriptor instead.
+func (*PayloadKeyRef) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PayloadKeyRef) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *PayloadKeyRef) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 // LineIndexRequest is one line index a producer's Orker builds as it commits
 // its artifact name: the fan-out task_id's, under that fan-out's own index
 // key and limits, exactly as IndexEachLines would build it.
@@ -2824,7 +2890,7 @@ type LineIndexRequest struct {
 
 func (x *LineIndexRequest) Reset() {
 	*x = LineIndexRequest{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[16]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2836,7 +2902,7 @@ func (x *LineIndexRequest) String() string {
 func (*LineIndexRequest) ProtoMessage() {}
 
 func (x *LineIndexRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[16]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2849,7 +2915,7 @@ func (x *LineIndexRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LineIndexRequest.ProtoReflect.Descriptor instead.
 func (*LineIndexRequest) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{16}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LineIndexRequest) GetTaskId() string {
@@ -2923,7 +2989,7 @@ type LineIndexBuilt struct {
 
 func (x *LineIndexBuilt) Reset() {
 	*x = LineIndexBuilt{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[17]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2935,7 +3001,7 @@ func (x *LineIndexBuilt) String() string {
 func (*LineIndexBuilt) ProtoMessage() {}
 
 func (x *LineIndexBuilt) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[17]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2948,7 +3014,7 @@ func (x *LineIndexBuilt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LineIndexBuilt.ProtoReflect.Descriptor instead.
 func (*LineIndexBuilt) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{17}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *LineIndexBuilt) GetTaskId() string {
@@ -2998,7 +3064,7 @@ type ItemEpochRun struct {
 
 func (x *ItemEpochRun) Reset() {
 	*x = ItemEpochRun{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[18]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3010,7 +3076,7 @@ func (x *ItemEpochRun) String() string {
 func (*ItemEpochRun) ProtoMessage() {}
 
 func (x *ItemEpochRun) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[18]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3023,7 +3089,7 @@ func (x *ItemEpochRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemEpochRun.ProtoReflect.Descriptor instead.
 func (*ItemEpochRun) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{18}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ItemEpochRun) GetFirst() int32 {
@@ -3066,7 +3132,7 @@ type AdoptRecordedInput struct {
 
 func (x *AdoptRecordedInput) Reset() {
 	*x = AdoptRecordedInput{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[19]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3078,7 +3144,7 @@ func (x *AdoptRecordedInput) String() string {
 func (*AdoptRecordedInput) ProtoMessage() {}
 
 func (x *AdoptRecordedInput) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[19]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3091,7 +3157,7 @@ func (x *AdoptRecordedInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptRecordedInput.ProtoReflect.Descriptor instead.
 func (*AdoptRecordedInput) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{19}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AdoptRecordedInput) GetEntries() []*AdoptEntry {
@@ -3155,7 +3221,7 @@ type AdoptEntry struct {
 
 func (x *AdoptEntry) Reset() {
 	*x = AdoptEntry{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[20]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3167,7 +3233,7 @@ func (x *AdoptEntry) String() string {
 func (*AdoptEntry) ProtoMessage() {}
 
 func (x *AdoptEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[20]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3180,7 +3246,7 @@ func (x *AdoptEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptEntry.ProtoReflect.Descriptor instead.
 func (*AdoptEntry) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{20}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AdoptEntry) GetTaskId() string {
@@ -3262,7 +3328,7 @@ type ExpectedCommit struct {
 
 func (x *ExpectedCommit) Reset() {
 	*x = ExpectedCommit{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[21]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3340,7 @@ func (x *ExpectedCommit) String() string {
 func (*ExpectedCommit) ProtoMessage() {}
 
 func (x *ExpectedCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[21]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3287,7 +3353,7 @@ func (x *ExpectedCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExpectedCommit.ProtoReflect.Descriptor instead.
 func (*ExpectedCommit) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{21}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ExpectedCommit) GetNamespace() string {
@@ -3342,7 +3408,7 @@ type AdoptRecordedResult struct {
 
 func (x *AdoptRecordedResult) Reset() {
 	*x = AdoptRecordedResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[22]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3354,7 +3420,7 @@ func (x *AdoptRecordedResult) String() string {
 func (*AdoptRecordedResult) ProtoMessage() {}
 
 func (x *AdoptRecordedResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[22]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3367,7 +3433,7 @@ func (x *AdoptRecordedResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptRecordedResult.ProtoReflect.Descriptor instead.
 func (*AdoptRecordedResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{22}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AdoptRecordedResult) GetEntries() []*AdoptedEntry {
@@ -3390,7 +3456,7 @@ type AdoptedEntry struct {
 
 func (x *AdoptedEntry) Reset() {
 	*x = AdoptedEntry{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[23]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3402,7 +3468,7 @@ func (x *AdoptedEntry) String() string {
 func (*AdoptedEntry) ProtoMessage() {}
 
 func (x *AdoptedEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[23]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3415,7 +3481,7 @@ func (x *AdoptedEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptedEntry.ProtoReflect.Descriptor instead.
 func (*AdoptedEntry) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{23}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AdoptedEntry) GetTaskId() string {
@@ -3454,7 +3520,7 @@ type ReleasePinInput struct {
 
 func (x *ReleasePinInput) Reset() {
 	*x = ReleasePinInput{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[24]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3466,7 +3532,7 @@ func (x *ReleasePinInput) String() string {
 func (*ReleasePinInput) ProtoMessage() {}
 
 func (x *ReleasePinInput) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[24]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3479,7 +3545,7 @@ func (x *ReleasePinInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleasePinInput.ProtoReflect.Descriptor instead.
 func (*ReleasePinInput) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{24}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReleasePinInput) GetRunId() string {
@@ -3521,7 +3587,7 @@ type CommitRef struct {
 
 func (x *CommitRef) Reset() {
 	*x = CommitRef{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[25]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3533,7 +3599,7 @@ func (x *CommitRef) String() string {
 func (*CommitRef) ProtoMessage() {}
 
 func (x *CommitRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[25]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3546,7 +3612,7 @@ func (x *CommitRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitRef.ProtoReflect.Descriptor instead.
 func (*CommitRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{25}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CommitRef) GetUri() string {
@@ -3645,7 +3711,7 @@ type ExecuteTaskResult struct {
 
 func (x *ExecuteTaskResult) Reset() {
 	*x = ExecuteTaskResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[26]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3657,7 +3723,7 @@ func (x *ExecuteTaskResult) String() string {
 func (*ExecuteTaskResult) ProtoMessage() {}
 
 func (x *ExecuteTaskResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[26]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3670,7 +3736,7 @@ func (x *ExecuteTaskResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteTaskResult.ProtoReflect.Descriptor instead.
 func (*ExecuteTaskResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{26}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ExecuteTaskResult) GetTaskId() string {
@@ -3831,7 +3897,7 @@ type ActivityCommit struct {
 
 func (x *ActivityCommit) Reset() {
 	*x = ActivityCommit{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[27]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3843,7 +3909,7 @@ func (x *ActivityCommit) String() string {
 func (*ActivityCommit) ProtoMessage() {}
 
 func (x *ActivityCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[27]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3856,7 +3922,7 @@ func (x *ActivityCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityCommit.ProtoReflect.Descriptor instead.
 func (*ActivityCommit) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{27}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ActivityCommit) GetSchemaVersion() int32 {
@@ -4015,7 +4081,7 @@ type CommitRecording struct {
 
 func (x *CommitRecording) Reset() {
 	*x = CommitRecording{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[28]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4027,7 +4093,7 @@ func (x *CommitRecording) String() string {
 func (*CommitRecording) ProtoMessage() {}
 
 func (x *CommitRecording) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[28]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4040,7 +4106,7 @@ func (x *CommitRecording) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitRecording.ProtoReflect.Descriptor instead.
 func (*CommitRecording) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{28}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CommitRecording) GetPool() string {
@@ -4095,7 +4161,7 @@ type RecordedSource struct {
 
 func (x *RecordedSource) Reset() {
 	*x = RecordedSource{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[29]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4107,7 +4173,7 @@ func (x *RecordedSource) String() string {
 func (*RecordedSource) ProtoMessage() {}
 
 func (x *RecordedSource) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[29]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4120,7 +4186,7 @@ func (x *RecordedSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordedSource.ProtoReflect.Descriptor instead.
 func (*RecordedSource) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{29}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RecordedSource) GetTaskId() string {
@@ -4200,7 +4266,7 @@ type RecordedValues struct {
 
 func (x *RecordedValues) Reset() {
 	*x = RecordedValues{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[30]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4212,7 +4278,7 @@ func (x *RecordedValues) String() string {
 func (*RecordedValues) ProtoMessage() {}
 
 func (x *RecordedValues) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[30]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4225,7 +4291,7 @@ func (x *RecordedValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordedValues.ProtoReflect.Descriptor instead.
 func (*RecordedValues) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{30}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *RecordedValues) GetSchemaVersion() int32 {
@@ -4426,7 +4492,7 @@ type ActivityFailureDetail struct {
 
 func (x *ActivityFailureDetail) Reset() {
 	*x = ActivityFailureDetail{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[31]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4438,7 +4504,7 @@ func (x *ActivityFailureDetail) String() string {
 func (*ActivityFailureDetail) ProtoMessage() {}
 
 func (x *ActivityFailureDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[31]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4451,7 +4517,7 @@ func (x *ActivityFailureDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityFailureDetail.ProtoReflect.Descriptor instead.
 func (*ActivityFailureDetail) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{31}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ActivityFailureDetail) GetReasonCode() string {
@@ -4732,6 +4798,11 @@ type DescribeOrkerResult struct {
 	// credential reached, or the store's code for an unclear answer. It never
 	// holds a credential.
 	StoreScopeDetail string `protobuf:"bytes,39,opt,name=store_scope_detail,json=storeScopeDetail,proto3" json:"store_scope_detail,omitempty"`
+	// payload_encryption_supported is true when this Orker can run a task of an
+	// encrypted run: it asks the engine for the run's key and seals the result.
+	// Submit refuses an encrypted run on a pool where an uncordoned Orker
+	// answers false, naming the Orker and its build.
+	PayloadEncryptionSupported bool `protobuf:"varint,54,opt,name=payload_encryption_supported,json=payloadEncryptionSupported,proto3" json:"payload_encryption_supported,omitempty"`
 	// store_scope_confirmed_at is when a round of the scope check last ended
 	// scoped; unset when none has.
 	StoreScopeConfirmedAt *timestamppb.Timestamp `protobuf:"bytes,40,opt,name=store_scope_confirmed_at,json=storeScopeConfirmedAt,proto3" json:"store_scope_confirmed_at,omitempty"`
@@ -4747,7 +4818,7 @@ type DescribeOrkerResult struct {
 
 func (x *DescribeOrkerResult) Reset() {
 	*x = DescribeOrkerResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[32]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4759,7 +4830,7 @@ func (x *DescribeOrkerResult) String() string {
 func (*DescribeOrkerResult) ProtoMessage() {}
 
 func (x *DescribeOrkerResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[32]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4772,7 +4843,7 @@ func (x *DescribeOrkerResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeOrkerResult.ProtoReflect.Descriptor instead.
 func (*DescribeOrkerResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{32}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *DescribeOrkerResult) GetOrkerId() string {
@@ -5104,6 +5175,13 @@ func (x *DescribeOrkerResult) GetStoreScopeDetail() string {
 	return ""
 }
 
+func (x *DescribeOrkerResult) GetPayloadEncryptionSupported() bool {
+	if x != nil {
+		return x.PayloadEncryptionSupported
+	}
+	return false
+}
+
 func (x *DescribeOrkerResult) GetStoreScopeConfirmedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StoreScopeConfirmedAt
@@ -5141,7 +5219,7 @@ type ResourceQuantity struct {
 
 func (x *ResourceQuantity) Reset() {
 	*x = ResourceQuantity{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[33]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5153,7 +5231,7 @@ func (x *ResourceQuantity) String() string {
 func (*ResourceQuantity) ProtoMessage() {}
 
 func (x *ResourceQuantity) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[33]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5166,7 +5244,7 @@ func (x *ResourceQuantity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceQuantity.ProtoReflect.Descriptor instead.
 func (*ResourceQuantity) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{33}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ResourceQuantity) GetCpu() float64 {
@@ -5203,7 +5281,7 @@ type RunningAttempt struct {
 
 func (x *RunningAttempt) Reset() {
 	*x = RunningAttempt{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[34]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5215,7 +5293,7 @@ func (x *RunningAttempt) String() string {
 func (*RunningAttempt) ProtoMessage() {}
 
 func (x *RunningAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[34]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5228,7 +5306,7 @@ func (x *RunningAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunningAttempt.ProtoReflect.Descriptor instead.
 func (*RunningAttempt) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{34}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RunningAttempt) GetRunId() string {
@@ -5283,7 +5361,7 @@ type OpenPin struct {
 
 func (x *OpenPin) Reset() {
 	*x = OpenPin{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[35]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5295,7 +5373,7 @@ func (x *OpenPin) String() string {
 func (*OpenPin) ProtoMessage() {}
 
 func (x *OpenPin) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[35]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5308,7 +5386,7 @@ func (x *OpenPin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenPin.ProtoReflect.Descriptor instead.
 func (*OpenPin) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{35}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *OpenPin) GetRunId() string {
@@ -5355,7 +5433,7 @@ type CredentialRefused struct {
 
 func (x *CredentialRefused) Reset() {
 	*x = CredentialRefused{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[36]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5367,7 +5445,7 @@ func (x *CredentialRefused) String() string {
 func (*CredentialRefused) ProtoMessage() {}
 
 func (x *CredentialRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[36]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5380,7 +5458,7 @@ func (x *CredentialRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialRefused.ProtoReflect.Descriptor instead.
 func (*CredentialRefused) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{36}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CredentialRefused) GetReason() string {
@@ -5414,7 +5492,7 @@ type StoreOutage struct {
 
 func (x *StoreOutage) Reset() {
 	*x = StoreOutage{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[37]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5426,7 +5504,7 @@ func (x *StoreOutage) String() string {
 func (*StoreOutage) ProtoMessage() {}
 
 func (x *StoreOutage) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[37]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5439,7 +5517,7 @@ func (x *StoreOutage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreOutage.ProtoReflect.Descriptor instead.
 func (*StoreOutage) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{37}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *StoreOutage) GetReason() string {
@@ -5472,7 +5550,7 @@ type CordonOrkerInput struct {
 
 func (x *CordonOrkerInput) Reset() {
 	*x = CordonOrkerInput{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[38]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5484,7 +5562,7 @@ func (x *CordonOrkerInput) String() string {
 func (*CordonOrkerInput) ProtoMessage() {}
 
 func (x *CordonOrkerInput) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[38]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5497,7 +5575,7 @@ func (x *CordonOrkerInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CordonOrkerInput.ProtoReflect.Descriptor instead.
 func (*CordonOrkerInput) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{38}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CordonOrkerInput) GetCordoned() bool {
@@ -5610,7 +5688,7 @@ type Orker struct {
 
 func (x *Orker) Reset() {
 	*x = Orker{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[39]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5622,7 +5700,7 @@ func (x *Orker) String() string {
 func (*Orker) ProtoMessage() {}
 
 func (x *Orker) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[39]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5635,7 +5713,7 @@ func (x *Orker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Orker.ProtoReflect.Descriptor instead.
 func (*Orker) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{39}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Orker) GetOrkerId() string {
@@ -5877,7 +5955,7 @@ type EachArtifactSource struct {
 
 func (x *EachArtifactSource) Reset() {
 	*x = EachArtifactSource{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[40]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5889,7 +5967,7 @@ func (x *EachArtifactSource) String() string {
 func (*EachArtifactSource) ProtoMessage() {}
 
 func (x *EachArtifactSource) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[40]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5902,7 +5980,7 @@ func (x *EachArtifactSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EachArtifactSource.ProtoReflect.Descriptor instead.
 func (*EachArtifactSource) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{40}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *EachArtifactSource) GetProducer() string {
@@ -5939,7 +6017,7 @@ type EachLines struct {
 
 func (x *EachLines) Reset() {
 	*x = EachLines{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[41]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5951,7 +6029,7 @@ func (x *EachLines) String() string {
 func (*EachLines) ProtoMessage() {}
 
 func (x *EachLines) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[41]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5964,7 +6042,7 @@ func (x *EachLines) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EachLines.ProtoReflect.Descriptor instead.
 func (*EachLines) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{41}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *EachLines) GetSource() *ArtifactRef {
@@ -6023,7 +6101,7 @@ type IndexEachLinesInput struct {
 
 func (x *IndexEachLinesInput) Reset() {
 	*x = IndexEachLinesInput{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[42]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6035,7 +6113,7 @@ func (x *IndexEachLinesInput) String() string {
 func (*IndexEachLinesInput) ProtoMessage() {}
 
 func (x *IndexEachLinesInput) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[42]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6048,7 +6126,7 @@ func (x *IndexEachLinesInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexEachLinesInput.ProtoReflect.Descriptor instead.
 func (*IndexEachLinesInput) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{42}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *IndexEachLinesInput) GetRunId() string {
@@ -6155,7 +6233,7 @@ type IndexEachLinesResult struct {
 
 func (x *IndexEachLinesResult) Reset() {
 	*x = IndexEachLinesResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[43]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6167,7 +6245,7 @@ func (x *IndexEachLinesResult) String() string {
 func (*IndexEachLinesResult) ProtoMessage() {}
 
 func (x *IndexEachLinesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[43]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6180,7 +6258,7 @@ func (x *IndexEachLinesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexEachLinesResult.ProtoReflect.Descriptor instead.
 func (*IndexEachLinesResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{43}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *IndexEachLinesResult) GetCount() int32 {
@@ -6224,7 +6302,7 @@ type IdentityRef struct {
 
 func (x *IdentityRef) Reset() {
 	*x = IdentityRef{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[44]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6236,7 +6314,7 @@ func (x *IdentityRef) String() string {
 func (*IdentityRef) ProtoMessage() {}
 
 func (x *IdentityRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[44]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6249,7 +6327,7 @@ func (x *IdentityRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityRef.ProtoReflect.Descriptor instead.
 func (*IdentityRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{44}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *IdentityRef) GetName() string {
@@ -6308,7 +6386,7 @@ type CredentialRef struct {
 
 func (x *CredentialRef) Reset() {
 	*x = CredentialRef{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[45]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6320,7 +6398,7 @@ func (x *CredentialRef) String() string {
 func (*CredentialRef) ProtoMessage() {}
 
 func (x *CredentialRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[45]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6333,7 +6411,7 @@ func (x *CredentialRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialRef.ProtoReflect.Descriptor instead.
 func (*CredentialRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{45}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CredentialRef) GetName() string {
@@ -6407,7 +6485,7 @@ type IdentityContext struct {
 
 func (x *IdentityContext) Reset() {
 	*x = IdentityContext{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[46]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6419,7 +6497,7 @@ func (x *IdentityContext) String() string {
 func (*IdentityContext) ProtoMessage() {}
 
 func (x *IdentityContext) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[46]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6432,7 +6510,7 @@ func (x *IdentityContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityContext.ProtoReflect.Descriptor instead.
 func (*IdentityContext) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{46}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *IdentityContext) GetIssuer() string {
@@ -6517,7 +6595,7 @@ type IdentityGrant struct {
 
 func (x *IdentityGrant) Reset() {
 	*x = IdentityGrant{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[47]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6529,7 +6607,7 @@ func (x *IdentityGrant) String() string {
 func (*IdentityGrant) ProtoMessage() {}
 
 func (x *IdentityGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[47]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6542,7 +6620,7 @@ func (x *IdentityGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityGrant.ProtoReflect.Descriptor instead.
 func (*IdentityGrant) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{47}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *IdentityGrant) GetName() string {
@@ -6592,7 +6670,7 @@ type MetadataProbe struct {
 
 func (x *MetadataProbe) Reset() {
 	*x = MetadataProbe{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[48]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6604,7 +6682,7 @@ func (x *MetadataProbe) String() string {
 func (*MetadataProbe) ProtoMessage() {}
 
 func (x *MetadataProbe) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[48]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6617,7 +6695,7 @@ func (x *MetadataProbe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetadataProbe.ProtoReflect.Descriptor instead.
 func (*MetadataProbe) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{48}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *MetadataProbe) GetAddress() string {
@@ -6674,7 +6752,7 @@ type OrkerProfile struct {
 
 func (x *OrkerProfile) Reset() {
 	*x = OrkerProfile{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[49]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6686,7 +6764,7 @@ func (x *OrkerProfile) String() string {
 func (*OrkerProfile) ProtoMessage() {}
 
 func (x *OrkerProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[49]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6699,7 +6777,7 @@ func (x *OrkerProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrkerProfile.ProtoReflect.Descriptor instead.
 func (*OrkerProfile) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{49}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *OrkerProfile) GetName() string {
@@ -6784,7 +6862,7 @@ type OrkerProfileContract struct {
 
 func (x *OrkerProfileContract) Reset() {
 	*x = OrkerProfileContract{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[50]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6796,7 +6874,7 @@ func (x *OrkerProfileContract) String() string {
 func (*OrkerProfileContract) ProtoMessage() {}
 
 func (x *OrkerProfileContract) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[50]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6809,7 +6887,7 @@ func (x *OrkerProfileContract) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrkerProfileContract.ProtoReflect.Descriptor instead.
 func (*OrkerProfileContract) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{50}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *OrkerProfileContract) GetLabel() string {
@@ -6850,7 +6928,7 @@ type OrkerStopping struct {
 
 func (x *OrkerStopping) Reset() {
 	*x = OrkerStopping{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[51]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6862,7 +6940,7 @@ func (x *OrkerStopping) String() string {
 func (*OrkerStopping) ProtoMessage() {}
 
 func (x *OrkerStopping) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[51]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6875,7 +6953,7 @@ func (x *OrkerStopping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrkerStopping.ProtoReflect.Descriptor instead.
 func (*OrkerStopping) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{51}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *OrkerStopping) GetSince() *timestamppb.Timestamp {
@@ -6913,7 +6991,7 @@ type ProfileCordon struct {
 
 func (x *ProfileCordon) Reset() {
 	*x = ProfileCordon{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[52]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6925,7 +7003,7 @@ func (x *ProfileCordon) String() string {
 func (*ProfileCordon) ProtoMessage() {}
 
 func (x *ProfileCordon) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[52]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6938,7 +7016,7 @@ func (x *ProfileCordon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileCordon.ProtoReflect.Descriptor instead.
 func (*ProfileCordon) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{52}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ProfileCordon) GetCause() ProfileCordon_Cause {
@@ -6994,7 +7072,7 @@ type ProfileRef struct {
 
 func (x *ProfileRef) Reset() {
 	*x = ProfileRef{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[53]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7006,7 +7084,7 @@ func (x *ProfileRef) String() string {
 func (*ProfileRef) ProtoMessage() {}
 
 func (x *ProfileRef) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[53]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7019,7 +7097,7 @@ func (x *ProfileRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileRef.ProtoReflect.Descriptor instead.
 func (*ProfileRef) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{53}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ProfileRef) GetName() string {
@@ -7063,7 +7141,7 @@ type ProfileContractPin struct {
 
 func (x *ProfileContractPin) Reset() {
 	*x = ProfileContractPin{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[54]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7075,7 +7153,7 @@ func (x *ProfileContractPin) String() string {
 func (*ProfileContractPin) ProtoMessage() {}
 
 func (x *ProfileContractPin) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[54]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7088,7 +7166,7 @@ func (x *ProfileContractPin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileContractPin.ProtoReflect.Descriptor instead.
 func (*ProfileContractPin) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{54}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ProfileContractPin) GetLabel() string {
@@ -7137,7 +7215,7 @@ type ProviderInfo struct {
 
 func (x *ProviderInfo) Reset() {
 	*x = ProviderInfo{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[55]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7149,7 +7227,7 @@ func (x *ProviderInfo) String() string {
 func (*ProviderInfo) ProtoMessage() {}
 
 func (x *ProviderInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[55]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7162,7 +7240,7 @@ func (x *ProviderInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderInfo.ProtoReflect.Descriptor instead.
 func (*ProviderInfo) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{55}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ProviderInfo) GetName() string {
@@ -7230,7 +7308,7 @@ type ProviderResult struct {
 
 func (x *ProviderResult) Reset() {
 	*x = ProviderResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[56]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7242,7 +7320,7 @@ func (x *ProviderResult) String() string {
 func (*ProviderResult) ProtoMessage() {}
 
 func (x *ProviderResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[56]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7255,7 +7333,7 @@ func (x *ProviderResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderResult.ProtoReflect.Descriptor instead.
 func (*ProviderResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{56}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ProviderResult) GetAt() *timestamppb.Timestamp {
@@ -7294,7 +7372,7 @@ type AwsSessionTags struct {
 
 func (x *AwsSessionTags) Reset() {
 	*x = AwsSessionTags{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[57]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7306,7 +7384,7 @@ func (x *AwsSessionTags) String() string {
 func (*AwsSessionTags) ProtoMessage() {}
 
 func (x *AwsSessionTags) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[57]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7319,7 +7397,7 @@ func (x *AwsSessionTags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AwsSessionTags.ProtoReflect.Descriptor instead.
 func (*AwsSessionTags) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{57}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *AwsSessionTags) GetEnabled() bool {
@@ -7356,7 +7434,7 @@ type VaultWriteMount struct {
 
 func (x *VaultWriteMount) Reset() {
 	*x = VaultWriteMount{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[58]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7368,7 +7446,7 @@ func (x *VaultWriteMount) String() string {
 func (*VaultWriteMount) ProtoMessage() {}
 
 func (x *VaultWriteMount) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[58]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7381,7 +7459,7 @@ func (x *VaultWriteMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultWriteMount.ProtoReflect.Descriptor instead.
 func (*VaultWriteMount) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{58}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *VaultWriteMount) GetMount() string {
@@ -7437,7 +7515,7 @@ type RunContext struct {
 
 func (x *RunContext) Reset() {
 	*x = RunContext{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[59]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7449,7 +7527,7 @@ func (x *RunContext) String() string {
 func (*RunContext) ProtoMessage() {}
 
 func (x *RunContext) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[59]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7462,7 +7540,7 @@ func (x *RunContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunContext.ProtoReflect.Descriptor instead.
 func (*RunContext) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{59}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *RunContext) GetObjectSha256() string {
@@ -7566,7 +7644,7 @@ type ServiceHost struct {
 
 func (x *ServiceHost) Reset() {
 	*x = ServiceHost{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[60]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7578,7 +7656,7 @@ func (x *ServiceHost) String() string {
 func (*ServiceHost) ProtoMessage() {}
 
 func (x *ServiceHost) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[60]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7591,7 +7669,7 @@ func (x *ServiceHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceHost.ProtoReflect.Descriptor instead.
 func (*ServiceHost) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{60}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ServiceHost) GetContractVersions() []int32 {
@@ -7663,7 +7741,7 @@ type ServiceProfileVersions struct {
 
 func (x *ServiceProfileVersions) Reset() {
 	*x = ServiceProfileVersions{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[61]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7675,7 +7753,7 @@ func (x *ServiceProfileVersions) String() string {
 func (*ServiceProfileVersions) ProtoMessage() {}
 
 func (x *ServiceProfileVersions) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[61]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7688,7 +7766,7 @@ func (x *ServiceProfileVersions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceProfileVersions.ProtoReflect.Descriptor instead.
 func (*ServiceProfileVersions) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{61}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ServiceProfileVersions) GetName() string {
@@ -7744,7 +7822,7 @@ type HostEventSourceInput struct {
 
 func (x *HostEventSourceInput) Reset() {
 	*x = HostEventSourceInput{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[62]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7756,7 +7834,7 @@ func (x *HostEventSourceInput) String() string {
 func (*HostEventSourceInput) ProtoMessage() {}
 
 func (x *HostEventSourceInput) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[62]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7769,7 +7847,7 @@ func (x *HostEventSourceInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostEventSourceInput.ProtoReflect.Descriptor instead.
 func (*HostEventSourceInput) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{62}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *HostEventSourceInput) GetNamespace() string {
@@ -7896,7 +7974,7 @@ type HostEventSourceResult struct {
 
 func (x *HostEventSourceResult) Reset() {
 	*x = HostEventSourceResult{}
-	mi := &file_orkstack_v1_activity_proto_msgTypes[63]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7908,7 +7986,7 @@ func (x *HostEventSourceResult) String() string {
 func (*HostEventSourceResult) ProtoMessage() {}
 
 func (x *HostEventSourceResult) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_activity_proto_msgTypes[63]
+	mi := &file_orkstack_v1_activity_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7921,7 +7999,7 @@ func (x *HostEventSourceResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostEventSourceResult.ProtoReflect.Descriptor instead.
 func (*HostEventSourceResult) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{63}
+	return file_orkstack_v1_activity_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *HostEventSourceResult) GetEnd() InstanceEnd {
@@ -8117,7 +8195,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\vcommit_root\x18\x02 \x01(\tR\n" +
 	"commitRoot\x121\n" +
 	"\x06epochs\x18\x03 \x03(\v2\x19.orkstack.v1.ItemEpochRunR\x06epochs\x12\x16\n" +
-	"\x06failed\x18\x04 \x03(\x05R\x06failed\"\xae\f\n" +
+	"\x06failed\x18\x04 \x03(\x05R\x06failed\"\xeb\f\n" +
 	"\x10ExecuteTaskInput\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12!\n" +
 	"\forkflow_name\x18\x02 \x01(\tR\vorkflowName\x12'\n" +
@@ -8154,10 +8232,15 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\vrun_context\x18! \x01(\v2\x17.orkstack.v1.RunContextR\n" +
 	"runContext\x12>\n" +
 	"\vindex_lines\x18$ \x03(\v2\x1d.orkstack.v1.LineIndexRequestR\n" +
-	"indexLines\x1a6\n" +
+	"indexLines\x12;\n" +
+	"\vpayload_key\x18% \x01(\v2\x1a.orkstack.v1.PayloadKeyRefR\n" +
+	"payloadKey\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x94\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"@\n" +
+	"\rPayloadKeyRef\x12\x15\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x03R\aversion\"\x94\x02\n" +
 	"\x10LineIndexRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
@@ -8321,7 +8404,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"storeError\x12/\n" +
 	"\x13unrecorded_upstream\x18\x0f \x01(\tR\x12unrecordedUpstreamB\n" +
 	"\n" +
-	"\b_ordinal\"\xf9\x13\n" +
+	"\b_ordinal\"\xbb\x14\n" +
 	"\x13DescribeOrkerResult\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12\x19\n" +
 	"\bbuild_id\x18\x02 \x01(\tR\abuildId\x12\x12\n" +
@@ -8375,7 +8458,8 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x0fmetadata_probes\x18% \x03(\v2\x1a.orkstack.v1.MetadataProbeR\x0emetadataProbes\x128\n" +
 	"\vstore_scope\x18& \x01(\x0e2\x17.orkstack.v1.StoreScopeR\n" +
 	"storeScope\x12,\n" +
-	"\x12store_scope_detail\x18' \x01(\tR\x10storeScopeDetail\x12S\n" +
+	"\x12store_scope_detail\x18' \x01(\tR\x10storeScopeDetail\x12@\n" +
+	"\x1cpayload_encryption_supported\x186 \x01(\bR\x1apayloadEncryptionSupported\x12S\n" +
 	"\x18store_scope_confirmed_at\x18( \x01(\v2\x1a.google.protobuf.TimestampR\x15storeScopeConfirmedAt\x12>\n" +
 	"\rresults_scope\x18) \x01(\x0e2\x19.orkstack.v1.ResultsScopeR\fresultsScope\x12;\n" +
 	"\fservice_host\x18* \x01(\v2\x18.orkstack.v1.ServiceHostR\vserviceHost\"f\n" +
@@ -8729,7 +8813,7 @@ func file_orkstack_v1_activity_proto_rawDescGZIP() []byte {
 }
 
 var file_orkstack_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_orkstack_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 68)
+var file_orkstack_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
 var file_orkstack_v1_activity_proto_goTypes = []any{
 	(NetworkMode)(0),               // 0: orkstack.v1.NetworkMode
 	(JoinPolicy)(0),                // 1: orkstack.v1.JoinPolicy
@@ -8764,233 +8848,235 @@ var file_orkstack_v1_activity_proto_goTypes = []any{
 	(*EachContext)(nil),            // 30: orkstack.v1.EachContext
 	(*EachUpstream)(nil),           // 31: orkstack.v1.EachUpstream
 	(*ExecuteTaskInput)(nil),       // 32: orkstack.v1.ExecuteTaskInput
-	(*LineIndexRequest)(nil),       // 33: orkstack.v1.LineIndexRequest
-	(*LineIndexBuilt)(nil),         // 34: orkstack.v1.LineIndexBuilt
-	(*ItemEpochRun)(nil),           // 35: orkstack.v1.ItemEpochRun
-	(*AdoptRecordedInput)(nil),     // 36: orkstack.v1.AdoptRecordedInput
-	(*AdoptEntry)(nil),             // 37: orkstack.v1.AdoptEntry
-	(*ExpectedCommit)(nil),         // 38: orkstack.v1.ExpectedCommit
-	(*AdoptRecordedResult)(nil),    // 39: orkstack.v1.AdoptRecordedResult
-	(*AdoptedEntry)(nil),           // 40: orkstack.v1.AdoptedEntry
-	(*ReleasePinInput)(nil),        // 41: orkstack.v1.ReleasePinInput
-	(*CommitRef)(nil),              // 42: orkstack.v1.CommitRef
-	(*ExecuteTaskResult)(nil),      // 43: orkstack.v1.ExecuteTaskResult
-	(*ActivityCommit)(nil),         // 44: orkstack.v1.ActivityCommit
-	(*CommitRecording)(nil),        // 45: orkstack.v1.CommitRecording
-	(*RecordedSource)(nil),         // 46: orkstack.v1.RecordedSource
-	(*RecordedValues)(nil),         // 47: orkstack.v1.RecordedValues
-	(*ActivityFailureDetail)(nil),  // 48: orkstack.v1.ActivityFailureDetail
-	(*DescribeOrkerResult)(nil),    // 49: orkstack.v1.DescribeOrkerResult
-	(*ResourceQuantity)(nil),       // 50: orkstack.v1.ResourceQuantity
-	(*RunningAttempt)(nil),         // 51: orkstack.v1.RunningAttempt
-	(*OpenPin)(nil),                // 52: orkstack.v1.OpenPin
-	(*CredentialRefused)(nil),      // 53: orkstack.v1.CredentialRefused
-	(*StoreOutage)(nil),            // 54: orkstack.v1.StoreOutage
-	(*CordonOrkerInput)(nil),       // 55: orkstack.v1.CordonOrkerInput
-	(*Orker)(nil),                  // 56: orkstack.v1.Orker
-	(*EachArtifactSource)(nil),     // 57: orkstack.v1.EachArtifactSource
-	(*EachLines)(nil),              // 58: orkstack.v1.EachLines
-	(*IndexEachLinesInput)(nil),    // 59: orkstack.v1.IndexEachLinesInput
-	(*IndexEachLinesResult)(nil),   // 60: orkstack.v1.IndexEachLinesResult
-	(*IdentityRef)(nil),            // 61: orkstack.v1.IdentityRef
-	(*CredentialRef)(nil),          // 62: orkstack.v1.CredentialRef
-	(*IdentityContext)(nil),        // 63: orkstack.v1.IdentityContext
-	(*IdentityGrant)(nil),          // 64: orkstack.v1.IdentityGrant
-	(*MetadataProbe)(nil),          // 65: orkstack.v1.MetadataProbe
-	(*OrkerProfile)(nil),           // 66: orkstack.v1.OrkerProfile
-	(*OrkerProfileContract)(nil),   // 67: orkstack.v1.OrkerProfileContract
-	(*OrkerStopping)(nil),          // 68: orkstack.v1.OrkerStopping
-	(*ProfileCordon)(nil),          // 69: orkstack.v1.ProfileCordon
-	(*ProfileRef)(nil),             // 70: orkstack.v1.ProfileRef
-	(*ProfileContractPin)(nil),     // 71: orkstack.v1.ProfileContractPin
-	(*ProviderInfo)(nil),           // 72: orkstack.v1.ProviderInfo
-	(*ProviderResult)(nil),         // 73: orkstack.v1.ProviderResult
-	(*AwsSessionTags)(nil),         // 74: orkstack.v1.AwsSessionTags
-	(*VaultWriteMount)(nil),        // 75: orkstack.v1.VaultWriteMount
-	(*RunContext)(nil),             // 76: orkstack.v1.RunContext
-	(*ServiceHost)(nil),            // 77: orkstack.v1.ServiceHost
-	(*ServiceProfileVersions)(nil), // 78: orkstack.v1.ServiceProfileVersions
-	(*HostEventSourceInput)(nil),   // 79: orkstack.v1.HostEventSourceInput
-	(*HostEventSourceResult)(nil),  // 80: orkstack.v1.HostEventSourceResult
-	nil,                            // 81: orkstack.v1.CacheResult.KeyComponentsEntry
-	nil,                            // 82: orkstack.v1.CacheMemo.KeyComponentsEntry
-	nil,                            // 83: orkstack.v1.ExecuteTaskInput.EnvEntry
-	nil,                            // 84: orkstack.v1.CredentialRef.ParamsEntry
-	(*ArtifactRef)(nil),            // 85: orkstack.v1.ArtifactRef
-	(Status)(0),                    // 86: orkstack.v1.Status
-	(*Error)(nil),                  // 87: orkstack.v1.Error
-	(*timestamppb.Timestamp)(nil),  // 88: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),        // 89: google.protobuf.Struct
-	(*Payload)(nil),                // 90: orkstack.v1.Payload
-	(*TelemetrySelection)(nil),     // 91: orkstack.v1.TelemetrySelection
-	(*ImagePolicySelection)(nil),   // 92: orkstack.v1.ImagePolicySelection
-	(*durationpb.Duration)(nil),    // 93: google.protobuf.Duration
-	(FailureCategory)(0),           // 94: orkstack.v1.FailureCategory
+	(*PayloadKeyRef)(nil),          // 33: orkstack.v1.PayloadKeyRef
+	(*LineIndexRequest)(nil),       // 34: orkstack.v1.LineIndexRequest
+	(*LineIndexBuilt)(nil),         // 35: orkstack.v1.LineIndexBuilt
+	(*ItemEpochRun)(nil),           // 36: orkstack.v1.ItemEpochRun
+	(*AdoptRecordedInput)(nil),     // 37: orkstack.v1.AdoptRecordedInput
+	(*AdoptEntry)(nil),             // 38: orkstack.v1.AdoptEntry
+	(*ExpectedCommit)(nil),         // 39: orkstack.v1.ExpectedCommit
+	(*AdoptRecordedResult)(nil),    // 40: orkstack.v1.AdoptRecordedResult
+	(*AdoptedEntry)(nil),           // 41: orkstack.v1.AdoptedEntry
+	(*ReleasePinInput)(nil),        // 42: orkstack.v1.ReleasePinInput
+	(*CommitRef)(nil),              // 43: orkstack.v1.CommitRef
+	(*ExecuteTaskResult)(nil),      // 44: orkstack.v1.ExecuteTaskResult
+	(*ActivityCommit)(nil),         // 45: orkstack.v1.ActivityCommit
+	(*CommitRecording)(nil),        // 46: orkstack.v1.CommitRecording
+	(*RecordedSource)(nil),         // 47: orkstack.v1.RecordedSource
+	(*RecordedValues)(nil),         // 48: orkstack.v1.RecordedValues
+	(*ActivityFailureDetail)(nil),  // 49: orkstack.v1.ActivityFailureDetail
+	(*DescribeOrkerResult)(nil),    // 50: orkstack.v1.DescribeOrkerResult
+	(*ResourceQuantity)(nil),       // 51: orkstack.v1.ResourceQuantity
+	(*RunningAttempt)(nil),         // 52: orkstack.v1.RunningAttempt
+	(*OpenPin)(nil),                // 53: orkstack.v1.OpenPin
+	(*CredentialRefused)(nil),      // 54: orkstack.v1.CredentialRefused
+	(*StoreOutage)(nil),            // 55: orkstack.v1.StoreOutage
+	(*CordonOrkerInput)(nil),       // 56: orkstack.v1.CordonOrkerInput
+	(*Orker)(nil),                  // 57: orkstack.v1.Orker
+	(*EachArtifactSource)(nil),     // 58: orkstack.v1.EachArtifactSource
+	(*EachLines)(nil),              // 59: orkstack.v1.EachLines
+	(*IndexEachLinesInput)(nil),    // 60: orkstack.v1.IndexEachLinesInput
+	(*IndexEachLinesResult)(nil),   // 61: orkstack.v1.IndexEachLinesResult
+	(*IdentityRef)(nil),            // 62: orkstack.v1.IdentityRef
+	(*CredentialRef)(nil),          // 63: orkstack.v1.CredentialRef
+	(*IdentityContext)(nil),        // 64: orkstack.v1.IdentityContext
+	(*IdentityGrant)(nil),          // 65: orkstack.v1.IdentityGrant
+	(*MetadataProbe)(nil),          // 66: orkstack.v1.MetadataProbe
+	(*OrkerProfile)(nil),           // 67: orkstack.v1.OrkerProfile
+	(*OrkerProfileContract)(nil),   // 68: orkstack.v1.OrkerProfileContract
+	(*OrkerStopping)(nil),          // 69: orkstack.v1.OrkerStopping
+	(*ProfileCordon)(nil),          // 70: orkstack.v1.ProfileCordon
+	(*ProfileRef)(nil),             // 71: orkstack.v1.ProfileRef
+	(*ProfileContractPin)(nil),     // 72: orkstack.v1.ProfileContractPin
+	(*ProviderInfo)(nil),           // 73: orkstack.v1.ProviderInfo
+	(*ProviderResult)(nil),         // 74: orkstack.v1.ProviderResult
+	(*AwsSessionTags)(nil),         // 75: orkstack.v1.AwsSessionTags
+	(*VaultWriteMount)(nil),        // 76: orkstack.v1.VaultWriteMount
+	(*RunContext)(nil),             // 77: orkstack.v1.RunContext
+	(*ServiceHost)(nil),            // 78: orkstack.v1.ServiceHost
+	(*ServiceProfileVersions)(nil), // 79: orkstack.v1.ServiceProfileVersions
+	(*HostEventSourceInput)(nil),   // 80: orkstack.v1.HostEventSourceInput
+	(*HostEventSourceResult)(nil),  // 81: orkstack.v1.HostEventSourceResult
+	nil,                            // 82: orkstack.v1.CacheResult.KeyComponentsEntry
+	nil,                            // 83: orkstack.v1.CacheMemo.KeyComponentsEntry
+	nil,                            // 84: orkstack.v1.ExecuteTaskInput.EnvEntry
+	nil,                            // 85: orkstack.v1.CredentialRef.ParamsEntry
+	(*ArtifactRef)(nil),            // 86: orkstack.v1.ArtifactRef
+	(Status)(0),                    // 87: orkstack.v1.Status
+	(*Error)(nil),                  // 88: orkstack.v1.Error
+	(*timestamppb.Timestamp)(nil),  // 89: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),        // 90: google.protobuf.Struct
+	(*Payload)(nil),                // 91: orkstack.v1.Payload
+	(*TelemetrySelection)(nil),     // 92: orkstack.v1.TelemetrySelection
+	(*ImagePolicySelection)(nil),   // 93: orkstack.v1.ImagePolicySelection
+	(*durationpb.Duration)(nil),    // 94: google.protobuf.Duration
+	(FailureCategory)(0),           // 95: orkstack.v1.FailureCategory
 }
 var file_orkstack_v1_activity_proto_depIdxs = []int32{
-	57,  // 0: orkstack.v1.EachSource.artifact:type_name -> orkstack.v1.EachArtifactSource
-	85,  // 1: orkstack.v1.UpstreamRef.values:type_name -> orkstack.v1.ArtifactRef
-	85,  // 2: orkstack.v1.UpstreamRef.artifacts:type_name -> orkstack.v1.ArtifactRef
+	58,  // 0: orkstack.v1.EachSource.artifact:type_name -> orkstack.v1.EachArtifactSource
+	86,  // 1: orkstack.v1.UpstreamRef.values:type_name -> orkstack.v1.ArtifactRef
+	86,  // 2: orkstack.v1.UpstreamRef.artifacts:type_name -> orkstack.v1.ArtifactRef
 	31,  // 3: orkstack.v1.UpstreamRef.each:type_name -> orkstack.v1.EachUpstream
-	86,  // 4: orkstack.v1.NeedOutcome.status:type_name -> orkstack.v1.Status
-	87,  // 5: orkstack.v1.NeedOutcome.error:type_name -> orkstack.v1.Error
+	87,  // 4: orkstack.v1.NeedOutcome.status:type_name -> orkstack.v1.Status
+	88,  // 5: orkstack.v1.NeedOutcome.error:type_name -> orkstack.v1.Error
 	1,   // 6: orkstack.v1.JoinContext.policy:type_name -> orkstack.v1.JoinPolicy
 	24,  // 7: orkstack.v1.JoinContext.needs:type_name -> orkstack.v1.NeedOutcome
 	2,   // 8: orkstack.v1.CacheContext.scope:type_name -> orkstack.v1.CacheScope
-	88,  // 9: orkstack.v1.CacheSource.started_at:type_name -> google.protobuf.Timestamp
-	88,  // 10: orkstack.v1.CacheSource.finished_at:type_name -> google.protobuf.Timestamp
+	89,  // 9: orkstack.v1.CacheSource.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 10: orkstack.v1.CacheSource.finished_at:type_name -> google.protobuf.Timestamp
 	3,   // 11: orkstack.v1.CacheResult.outcome:type_name -> orkstack.v1.CacheOutcome
 	27,  // 12: orkstack.v1.CacheResult.source:type_name -> orkstack.v1.CacheSource
-	81,  // 13: orkstack.v1.CacheResult.key_components:type_name -> orkstack.v1.CacheResult.KeyComponentsEntry
+	82,  // 13: orkstack.v1.CacheResult.key_components:type_name -> orkstack.v1.CacheResult.KeyComponentsEntry
 	2,   // 14: orkstack.v1.CacheMemo.scope:type_name -> orkstack.v1.CacheScope
 	27,  // 15: orkstack.v1.CacheMemo.source:type_name -> orkstack.v1.CacheSource
-	82,  // 16: orkstack.v1.CacheMemo.key_components:type_name -> orkstack.v1.CacheMemo.KeyComponentsEntry
-	88,  // 17: orkstack.v1.CacheMemo.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 16: orkstack.v1.CacheMemo.key_components:type_name -> orkstack.v1.CacheMemo.KeyComponentsEntry
+	89,  // 17: orkstack.v1.CacheMemo.created_at:type_name -> google.protobuf.Timestamp
 	19,  // 18: orkstack.v1.EachContext.source:type_name -> orkstack.v1.EachSource
-	58,  // 19: orkstack.v1.EachContext.lines:type_name -> orkstack.v1.EachLines
-	35,  // 20: orkstack.v1.EachUpstream.epochs:type_name -> orkstack.v1.ItemEpochRun
+	59,  // 19: orkstack.v1.EachContext.lines:type_name -> orkstack.v1.EachLines
+	36,  // 20: orkstack.v1.EachUpstream.epochs:type_name -> orkstack.v1.ItemEpochRun
 	17,  // 21: orkstack.v1.ExecuteTaskInput.image:type_name -> orkstack.v1.ImageRef
-	89,  // 22: orkstack.v1.ExecuteTaskInput.with:type_name -> google.protobuf.Struct
-	83,  // 23: orkstack.v1.ExecuteTaskInput.env:type_name -> orkstack.v1.ExecuteTaskInput.EnvEntry
+	90,  // 22: orkstack.v1.ExecuteTaskInput.with:type_name -> google.protobuf.Struct
+	84,  // 23: orkstack.v1.ExecuteTaskInput.env:type_name -> orkstack.v1.ExecuteTaskInput.EnvEntry
 	20,  // 24: orkstack.v1.ExecuteTaskInput.secrets:type_name -> orkstack.v1.SecretRef
 	18,  // 25: orkstack.v1.ExecuteTaskInput.resources:type_name -> orkstack.v1.ResourceRequest
 	0,   // 26: orkstack.v1.ExecuteTaskInput.network:type_name -> orkstack.v1.NetworkMode
 	21,  // 27: orkstack.v1.ExecuteTaskInput.limits:type_name -> orkstack.v1.WorkspaceLimits
-	90,  // 28: orkstack.v1.ExecuteTaskInput.run_input:type_name -> orkstack.v1.Payload
+	91,  // 28: orkstack.v1.ExecuteTaskInput.run_input:type_name -> orkstack.v1.Payload
 	22,  // 29: orkstack.v1.ExecuteTaskInput.upstream:type_name -> orkstack.v1.UpstreamRef
-	91,  // 30: orkstack.v1.ExecuteTaskInput.telemetry:type_name -> orkstack.v1.TelemetrySelection
+	92,  // 30: orkstack.v1.ExecuteTaskInput.telemetry:type_name -> orkstack.v1.TelemetrySelection
 	23,  // 31: orkstack.v1.ExecuteTaskInput.pin:type_name -> orkstack.v1.PinContext
-	92,  // 32: orkstack.v1.ExecuteTaskInput.image_policy:type_name -> orkstack.v1.ImagePolicySelection
+	93,  // 32: orkstack.v1.ExecuteTaskInput.image_policy:type_name -> orkstack.v1.ImagePolicySelection
 	30,  // 33: orkstack.v1.ExecuteTaskInput.each:type_name -> orkstack.v1.EachContext
 	26,  // 34: orkstack.v1.ExecuteTaskInput.cache:type_name -> orkstack.v1.CacheContext
 	25,  // 35: orkstack.v1.ExecuteTaskInput.join:type_name -> orkstack.v1.JoinContext
-	70,  // 36: orkstack.v1.ExecuteTaskInput.devices:type_name -> orkstack.v1.ProfileRef
-	63,  // 37: orkstack.v1.ExecuteTaskInput.identity:type_name -> orkstack.v1.IdentityContext
-	76,  // 38: orkstack.v1.ExecuteTaskInput.run_context:type_name -> orkstack.v1.RunContext
-	33,  // 39: orkstack.v1.ExecuteTaskInput.index_lines:type_name -> orkstack.v1.LineIndexRequest
-	6,   // 40: orkstack.v1.LineIndexRequest.format:type_name -> orkstack.v1.EachLineFormat
-	85,  // 41: orkstack.v1.LineIndexBuilt.index:type_name -> orkstack.v1.ArtifactRef
-	37,  // 42: orkstack.v1.AdoptRecordedInput.entries:type_name -> orkstack.v1.AdoptEntry
-	93,  // 43: orkstack.v1.AdoptRecordedInput.get_timeout:type_name -> google.protobuf.Duration
-	4,   // 44: orkstack.v1.AdoptEntry.kind:type_name -> orkstack.v1.AdoptEntryKind
-	38,  // 45: orkstack.v1.AdoptEntry.expected:type_name -> orkstack.v1.ExpectedCommit
-	85,  // 46: orkstack.v1.AdoptEntry.values:type_name -> orkstack.v1.ArtifactRef
-	40,  // 47: orkstack.v1.AdoptRecordedResult.entries:type_name -> orkstack.v1.AdoptedEntry
-	43,  // 48: orkstack.v1.AdoptedEntry.result:type_name -> orkstack.v1.ExecuteTaskResult
-	23,  // 49: orkstack.v1.ReleasePinInput.pin:type_name -> orkstack.v1.PinContext
-	88,  // 50: orkstack.v1.CommitRef.created_at:type_name -> google.protobuf.Timestamp
-	42,  // 51: orkstack.v1.ExecuteTaskResult.commit:type_name -> orkstack.v1.CommitRef
-	85,  // 52: orkstack.v1.ExecuteTaskResult.artifacts:type_name -> orkstack.v1.ArtifactRef
-	85,  // 53: orkstack.v1.ExecuteTaskResult.system_artifacts:type_name -> orkstack.v1.ArtifactRef
-	85,  // 54: orkstack.v1.ExecuteTaskResult.values_ref:type_name -> orkstack.v1.ArtifactRef
-	17,  // 55: orkstack.v1.ExecuteTaskResult.image:type_name -> orkstack.v1.ImageRef
-	88,  // 56: orkstack.v1.ExecuteTaskResult.started_at:type_name -> google.protobuf.Timestamp
-	88,  // 57: orkstack.v1.ExecuteTaskResult.finished_at:type_name -> google.protobuf.Timestamp
-	28,  // 58: orkstack.v1.ExecuteTaskResult.cache:type_name -> orkstack.v1.CacheResult
-	34,  // 59: orkstack.v1.ExecuteTaskResult.line_indexes:type_name -> orkstack.v1.LineIndexBuilt
-	17,  // 60: orkstack.v1.ActivityCommit.image:type_name -> orkstack.v1.ImageRef
-	85,  // 61: orkstack.v1.ActivityCommit.values:type_name -> orkstack.v1.ArtifactRef
-	85,  // 62: orkstack.v1.ActivityCommit.artifacts:type_name -> orkstack.v1.ArtifactRef
-	85,  // 63: orkstack.v1.ActivityCommit.system_artifacts:type_name -> orkstack.v1.ArtifactRef
-	88,  // 64: orkstack.v1.ActivityCommit.started_at:type_name -> google.protobuf.Timestamp
-	88,  // 65: orkstack.v1.ActivityCommit.finished_at:type_name -> google.protobuf.Timestamp
-	28,  // 66: orkstack.v1.ActivityCommit.cache:type_name -> orkstack.v1.CacheResult
-	45,  // 67: orkstack.v1.ActivityCommit.recorded:type_name -> orkstack.v1.CommitRecording
-	88,  // 68: orkstack.v1.CommitRecording.time:type_name -> google.protobuf.Timestamp
-	5,   // 69: orkstack.v1.RecordedValues.kind:type_name -> orkstack.v1.RecordedValuesKind
-	85,  // 70: orkstack.v1.RecordedValues.values:type_name -> orkstack.v1.ArtifactRef
-	46,  // 71: orkstack.v1.RecordedValues.sources:type_name -> orkstack.v1.RecordedSource
-	45,  // 72: orkstack.v1.RecordedValues.recorded:type_name -> orkstack.v1.CommitRecording
-	46,  // 73: orkstack.v1.RecordedValues.follows:type_name -> orkstack.v1.RecordedSource
-	85,  // 74: orkstack.v1.RecordedValues.artifacts:type_name -> orkstack.v1.ArtifactRef
-	94,  // 75: orkstack.v1.ActivityFailureDetail.category:type_name -> orkstack.v1.FailureCategory
-	85,  // 76: orkstack.v1.ActivityFailureDetail.artifacts:type_name -> orkstack.v1.ArtifactRef
-	85,  // 77: orkstack.v1.ActivityFailureDetail.system_artifacts:type_name -> orkstack.v1.ArtifactRef
-	17,  // 78: orkstack.v1.ActivityFailureDetail.image:type_name -> orkstack.v1.ImageRef
-	88,  // 79: orkstack.v1.ActivityFailureDetail.started_at:type_name -> google.protobuf.Timestamp
-	88,  // 80: orkstack.v1.DescribeOrkerResult.cordoned_at:type_name -> google.protobuf.Timestamp
-	52,  // 81: orkstack.v1.DescribeOrkerResult.pins:type_name -> orkstack.v1.OpenPin
-	50,  // 82: orkstack.v1.DescribeOrkerResult.capacity:type_name -> orkstack.v1.ResourceQuantity
-	50,  // 83: orkstack.v1.DescribeOrkerResult.reserved:type_name -> orkstack.v1.ResourceQuantity
-	50,  // 84: orkstack.v1.DescribeOrkerResult.max_request:type_name -> orkstack.v1.ResourceQuantity
-	50,  // 85: orkstack.v1.DescribeOrkerResult.default_request:type_name -> orkstack.v1.ResourceQuantity
-	54,  // 86: orkstack.v1.DescribeOrkerResult.store_outage:type_name -> orkstack.v1.StoreOutage
-	68,  // 87: orkstack.v1.DescribeOrkerResult.stopping:type_name -> orkstack.v1.OrkerStopping
-	11,  // 88: orkstack.v1.DescribeOrkerResult.profile_kinds_supported:type_name -> orkstack.v1.ProfileKind
-	66,  // 89: orkstack.v1.DescribeOrkerResult.profiles:type_name -> orkstack.v1.OrkerProfile
-	69,  // 90: orkstack.v1.DescribeOrkerResult.profile_cordons:type_name -> orkstack.v1.ProfileCordon
-	8,   // 91: orkstack.v1.DescribeOrkerResult.identity_storage:type_name -> orkstack.v1.IdentityStorage
-	72,  // 92: orkstack.v1.DescribeOrkerResult.providers:type_name -> orkstack.v1.ProviderInfo
-	51,  // 93: orkstack.v1.DescribeOrkerResult.running:type_name -> orkstack.v1.RunningAttempt
-	53,  // 94: orkstack.v1.DescribeOrkerResult.credential_refused:type_name -> orkstack.v1.CredentialRefused
-	65,  // 95: orkstack.v1.DescribeOrkerResult.metadata_probes:type_name -> orkstack.v1.MetadataProbe
-	15,  // 96: orkstack.v1.DescribeOrkerResult.store_scope:type_name -> orkstack.v1.StoreScope
-	88,  // 97: orkstack.v1.DescribeOrkerResult.store_scope_confirmed_at:type_name -> google.protobuf.Timestamp
-	12,  // 98: orkstack.v1.DescribeOrkerResult.results_scope:type_name -> orkstack.v1.ResultsScope
-	77,  // 99: orkstack.v1.DescribeOrkerResult.service_host:type_name -> orkstack.v1.ServiceHost
-	88,  // 100: orkstack.v1.OpenPin.since:type_name -> google.protobuf.Timestamp
-	88,  // 101: orkstack.v1.OpenPin.expires_at:type_name -> google.protobuf.Timestamp
-	88,  // 102: orkstack.v1.CredentialRefused.since:type_name -> google.protobuf.Timestamp
-	88,  // 103: orkstack.v1.StoreOutage.since:type_name -> google.protobuf.Timestamp
-	88,  // 104: orkstack.v1.Orker.cordoned_at:type_name -> google.protobuf.Timestamp
-	88,  // 105: orkstack.v1.Orker.last_seen:type_name -> google.protobuf.Timestamp
-	52,  // 106: orkstack.v1.Orker.pins:type_name -> orkstack.v1.OpenPin
-	50,  // 107: orkstack.v1.Orker.capacity:type_name -> orkstack.v1.ResourceQuantity
-	50,  // 108: orkstack.v1.Orker.reserved:type_name -> orkstack.v1.ResourceQuantity
-	50,  // 109: orkstack.v1.Orker.max_request:type_name -> orkstack.v1.ResourceQuantity
-	54,  // 110: orkstack.v1.Orker.store_outage:type_name -> orkstack.v1.StoreOutage
-	68,  // 111: orkstack.v1.Orker.stopping:type_name -> orkstack.v1.OrkerStopping
-	66,  // 112: orkstack.v1.Orker.profiles:type_name -> orkstack.v1.OrkerProfile
-	69,  // 113: orkstack.v1.Orker.profile_cordons:type_name -> orkstack.v1.ProfileCordon
-	77,  // 114: orkstack.v1.Orker.service_host:type_name -> orkstack.v1.ServiceHost
-	65,  // 115: orkstack.v1.Orker.metadata_probes:type_name -> orkstack.v1.MetadataProbe
-	53,  // 116: orkstack.v1.Orker.credential_refused:type_name -> orkstack.v1.CredentialRefused
-	8,   // 117: orkstack.v1.Orker.identity_storage:type_name -> orkstack.v1.IdentityStorage
-	15,  // 118: orkstack.v1.Orker.store_scope:type_name -> orkstack.v1.StoreScope
-	88,  // 119: orkstack.v1.Orker.store_scope_confirmed_at:type_name -> google.protobuf.Timestamp
-	12,  // 120: orkstack.v1.Orker.results_scope:type_name -> orkstack.v1.ResultsScope
-	72,  // 121: orkstack.v1.Orker.providers:type_name -> orkstack.v1.ProviderInfo
-	85,  // 122: orkstack.v1.EachLines.source:type_name -> orkstack.v1.ArtifactRef
-	85,  // 123: orkstack.v1.EachLines.index:type_name -> orkstack.v1.ArtifactRef
-	6,   // 124: orkstack.v1.EachLines.format:type_name -> orkstack.v1.EachLineFormat
-	85,  // 125: orkstack.v1.IndexEachLinesInput.source:type_name -> orkstack.v1.ArtifactRef
-	6,   // 126: orkstack.v1.IndexEachLinesInput.format:type_name -> orkstack.v1.EachLineFormat
-	85,  // 127: orkstack.v1.IndexEachLinesResult.index:type_name -> orkstack.v1.ArtifactRef
-	7,   // 128: orkstack.v1.IdentityRef.refresh:type_name -> orkstack.v1.RefreshPolicy
-	7,   // 129: orkstack.v1.CredentialRef.refresh:type_name -> orkstack.v1.RefreshPolicy
-	84,  // 130: orkstack.v1.CredentialRef.params:type_name -> orkstack.v1.CredentialRef.ParamsEntry
-	61,  // 131: orkstack.v1.IdentityContext.identities:type_name -> orkstack.v1.IdentityRef
-	62,  // 132: orkstack.v1.IdentityContext.credentials:type_name -> orkstack.v1.CredentialRef
-	64,  // 133: orkstack.v1.IdentityContext.grants:type_name -> orkstack.v1.IdentityGrant
-	9,   // 134: orkstack.v1.MetadataProbe.outcome:type_name -> orkstack.v1.MetadataProbeOutcome
-	11,  // 135: orkstack.v1.OrkerProfile.kind:type_name -> orkstack.v1.ProfileKind
-	67,  // 136: orkstack.v1.OrkerProfile.contracts:type_name -> orkstack.v1.OrkerProfileContract
-	88,  // 137: orkstack.v1.OrkerStopping.since:type_name -> google.protobuf.Timestamp
-	88,  // 138: orkstack.v1.OrkerStopping.grace_ends_at:type_name -> google.protobuf.Timestamp
-	16,  // 139: orkstack.v1.ProfileCordon.cause:type_name -> orkstack.v1.ProfileCordon.Cause
-	10,  // 140: orkstack.v1.ProfileCordon.reason:type_name -> orkstack.v1.ProfileCordonReason
-	88,  // 141: orkstack.v1.ProfileCordon.since:type_name -> google.protobuf.Timestamp
-	71,  // 142: orkstack.v1.ProfileRef.contracts:type_name -> orkstack.v1.ProfileContractPin
-	73,  // 143: orkstack.v1.ProviderInfo.last_result:type_name -> orkstack.v1.ProviderResult
-	74,  // 144: orkstack.v1.ProviderInfo.aws_session_tags:type_name -> orkstack.v1.AwsSessionTags
-	75,  // 145: orkstack.v1.ProviderInfo.vault_write_mounts:type_name -> orkstack.v1.VaultWriteMount
-	88,  // 146: orkstack.v1.ProviderResult.at:type_name -> google.protobuf.Timestamp
-	88,  // 147: orkstack.v1.RunContext.created_at:type_name -> google.protobuf.Timestamp
-	88,  // 148: orkstack.v1.RunContext.started_at:type_name -> google.protobuf.Timestamp
-	88,  // 149: orkstack.v1.RunContext.task_scheduled_at:type_name -> google.protobuf.Timestamp
-	88,  // 150: orkstack.v1.RunContext.run_deadline:type_name -> google.protobuf.Timestamp
-	78,  // 151: orkstack.v1.ServiceHost.profiles:type_name -> orkstack.v1.ServiceProfileVersions
-	18,  // 152: orkstack.v1.ServiceHost.max_request:type_name -> orkstack.v1.ResourceRequest
-	88,  // 153: orkstack.v1.ServiceHost.probed_at:type_name -> google.protobuf.Timestamp
-	18,  // 154: orkstack.v1.HostEventSourceInput.resources:type_name -> orkstack.v1.ResourceRequest
-	13,  // 155: orkstack.v1.HostEventSourceResult.end:type_name -> orkstack.v1.InstanceEnd
-	14,  // 156: orkstack.v1.HostEventSourceResult.class:type_name -> orkstack.v1.InstanceEndClass
-	88,  // 157: orkstack.v1.HostEventSourceResult.refused_since:type_name -> google.protobuf.Timestamp
-	158, // [158:158] is the sub-list for method output_type
-	158, // [158:158] is the sub-list for method input_type
-	158, // [158:158] is the sub-list for extension type_name
-	158, // [158:158] is the sub-list for extension extendee
-	0,   // [0:158] is the sub-list for field type_name
+	71,  // 36: orkstack.v1.ExecuteTaskInput.devices:type_name -> orkstack.v1.ProfileRef
+	64,  // 37: orkstack.v1.ExecuteTaskInput.identity:type_name -> orkstack.v1.IdentityContext
+	77,  // 38: orkstack.v1.ExecuteTaskInput.run_context:type_name -> orkstack.v1.RunContext
+	34,  // 39: orkstack.v1.ExecuteTaskInput.index_lines:type_name -> orkstack.v1.LineIndexRequest
+	33,  // 40: orkstack.v1.ExecuteTaskInput.payload_key:type_name -> orkstack.v1.PayloadKeyRef
+	6,   // 41: orkstack.v1.LineIndexRequest.format:type_name -> orkstack.v1.EachLineFormat
+	86,  // 42: orkstack.v1.LineIndexBuilt.index:type_name -> orkstack.v1.ArtifactRef
+	38,  // 43: orkstack.v1.AdoptRecordedInput.entries:type_name -> orkstack.v1.AdoptEntry
+	94,  // 44: orkstack.v1.AdoptRecordedInput.get_timeout:type_name -> google.protobuf.Duration
+	4,   // 45: orkstack.v1.AdoptEntry.kind:type_name -> orkstack.v1.AdoptEntryKind
+	39,  // 46: orkstack.v1.AdoptEntry.expected:type_name -> orkstack.v1.ExpectedCommit
+	86,  // 47: orkstack.v1.AdoptEntry.values:type_name -> orkstack.v1.ArtifactRef
+	41,  // 48: orkstack.v1.AdoptRecordedResult.entries:type_name -> orkstack.v1.AdoptedEntry
+	44,  // 49: orkstack.v1.AdoptedEntry.result:type_name -> orkstack.v1.ExecuteTaskResult
+	23,  // 50: orkstack.v1.ReleasePinInput.pin:type_name -> orkstack.v1.PinContext
+	89,  // 51: orkstack.v1.CommitRef.created_at:type_name -> google.protobuf.Timestamp
+	43,  // 52: orkstack.v1.ExecuteTaskResult.commit:type_name -> orkstack.v1.CommitRef
+	86,  // 53: orkstack.v1.ExecuteTaskResult.artifacts:type_name -> orkstack.v1.ArtifactRef
+	86,  // 54: orkstack.v1.ExecuteTaskResult.system_artifacts:type_name -> orkstack.v1.ArtifactRef
+	86,  // 55: orkstack.v1.ExecuteTaskResult.values_ref:type_name -> orkstack.v1.ArtifactRef
+	17,  // 56: orkstack.v1.ExecuteTaskResult.image:type_name -> orkstack.v1.ImageRef
+	89,  // 57: orkstack.v1.ExecuteTaskResult.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 58: orkstack.v1.ExecuteTaskResult.finished_at:type_name -> google.protobuf.Timestamp
+	28,  // 59: orkstack.v1.ExecuteTaskResult.cache:type_name -> orkstack.v1.CacheResult
+	35,  // 60: orkstack.v1.ExecuteTaskResult.line_indexes:type_name -> orkstack.v1.LineIndexBuilt
+	17,  // 61: orkstack.v1.ActivityCommit.image:type_name -> orkstack.v1.ImageRef
+	86,  // 62: orkstack.v1.ActivityCommit.values:type_name -> orkstack.v1.ArtifactRef
+	86,  // 63: orkstack.v1.ActivityCommit.artifacts:type_name -> orkstack.v1.ArtifactRef
+	86,  // 64: orkstack.v1.ActivityCommit.system_artifacts:type_name -> orkstack.v1.ArtifactRef
+	89,  // 65: orkstack.v1.ActivityCommit.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 66: orkstack.v1.ActivityCommit.finished_at:type_name -> google.protobuf.Timestamp
+	28,  // 67: orkstack.v1.ActivityCommit.cache:type_name -> orkstack.v1.CacheResult
+	46,  // 68: orkstack.v1.ActivityCommit.recorded:type_name -> orkstack.v1.CommitRecording
+	89,  // 69: orkstack.v1.CommitRecording.time:type_name -> google.protobuf.Timestamp
+	5,   // 70: orkstack.v1.RecordedValues.kind:type_name -> orkstack.v1.RecordedValuesKind
+	86,  // 71: orkstack.v1.RecordedValues.values:type_name -> orkstack.v1.ArtifactRef
+	47,  // 72: orkstack.v1.RecordedValues.sources:type_name -> orkstack.v1.RecordedSource
+	46,  // 73: orkstack.v1.RecordedValues.recorded:type_name -> orkstack.v1.CommitRecording
+	47,  // 74: orkstack.v1.RecordedValues.follows:type_name -> orkstack.v1.RecordedSource
+	86,  // 75: orkstack.v1.RecordedValues.artifacts:type_name -> orkstack.v1.ArtifactRef
+	95,  // 76: orkstack.v1.ActivityFailureDetail.category:type_name -> orkstack.v1.FailureCategory
+	86,  // 77: orkstack.v1.ActivityFailureDetail.artifacts:type_name -> orkstack.v1.ArtifactRef
+	86,  // 78: orkstack.v1.ActivityFailureDetail.system_artifacts:type_name -> orkstack.v1.ArtifactRef
+	17,  // 79: orkstack.v1.ActivityFailureDetail.image:type_name -> orkstack.v1.ImageRef
+	89,  // 80: orkstack.v1.ActivityFailureDetail.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 81: orkstack.v1.DescribeOrkerResult.cordoned_at:type_name -> google.protobuf.Timestamp
+	53,  // 82: orkstack.v1.DescribeOrkerResult.pins:type_name -> orkstack.v1.OpenPin
+	51,  // 83: orkstack.v1.DescribeOrkerResult.capacity:type_name -> orkstack.v1.ResourceQuantity
+	51,  // 84: orkstack.v1.DescribeOrkerResult.reserved:type_name -> orkstack.v1.ResourceQuantity
+	51,  // 85: orkstack.v1.DescribeOrkerResult.max_request:type_name -> orkstack.v1.ResourceQuantity
+	51,  // 86: orkstack.v1.DescribeOrkerResult.default_request:type_name -> orkstack.v1.ResourceQuantity
+	55,  // 87: orkstack.v1.DescribeOrkerResult.store_outage:type_name -> orkstack.v1.StoreOutage
+	69,  // 88: orkstack.v1.DescribeOrkerResult.stopping:type_name -> orkstack.v1.OrkerStopping
+	11,  // 89: orkstack.v1.DescribeOrkerResult.profile_kinds_supported:type_name -> orkstack.v1.ProfileKind
+	67,  // 90: orkstack.v1.DescribeOrkerResult.profiles:type_name -> orkstack.v1.OrkerProfile
+	70,  // 91: orkstack.v1.DescribeOrkerResult.profile_cordons:type_name -> orkstack.v1.ProfileCordon
+	8,   // 92: orkstack.v1.DescribeOrkerResult.identity_storage:type_name -> orkstack.v1.IdentityStorage
+	73,  // 93: orkstack.v1.DescribeOrkerResult.providers:type_name -> orkstack.v1.ProviderInfo
+	52,  // 94: orkstack.v1.DescribeOrkerResult.running:type_name -> orkstack.v1.RunningAttempt
+	54,  // 95: orkstack.v1.DescribeOrkerResult.credential_refused:type_name -> orkstack.v1.CredentialRefused
+	66,  // 96: orkstack.v1.DescribeOrkerResult.metadata_probes:type_name -> orkstack.v1.MetadataProbe
+	15,  // 97: orkstack.v1.DescribeOrkerResult.store_scope:type_name -> orkstack.v1.StoreScope
+	89,  // 98: orkstack.v1.DescribeOrkerResult.store_scope_confirmed_at:type_name -> google.protobuf.Timestamp
+	12,  // 99: orkstack.v1.DescribeOrkerResult.results_scope:type_name -> orkstack.v1.ResultsScope
+	78,  // 100: orkstack.v1.DescribeOrkerResult.service_host:type_name -> orkstack.v1.ServiceHost
+	89,  // 101: orkstack.v1.OpenPin.since:type_name -> google.protobuf.Timestamp
+	89,  // 102: orkstack.v1.OpenPin.expires_at:type_name -> google.protobuf.Timestamp
+	89,  // 103: orkstack.v1.CredentialRefused.since:type_name -> google.protobuf.Timestamp
+	89,  // 104: orkstack.v1.StoreOutage.since:type_name -> google.protobuf.Timestamp
+	89,  // 105: orkstack.v1.Orker.cordoned_at:type_name -> google.protobuf.Timestamp
+	89,  // 106: orkstack.v1.Orker.last_seen:type_name -> google.protobuf.Timestamp
+	53,  // 107: orkstack.v1.Orker.pins:type_name -> orkstack.v1.OpenPin
+	51,  // 108: orkstack.v1.Orker.capacity:type_name -> orkstack.v1.ResourceQuantity
+	51,  // 109: orkstack.v1.Orker.reserved:type_name -> orkstack.v1.ResourceQuantity
+	51,  // 110: orkstack.v1.Orker.max_request:type_name -> orkstack.v1.ResourceQuantity
+	55,  // 111: orkstack.v1.Orker.store_outage:type_name -> orkstack.v1.StoreOutage
+	69,  // 112: orkstack.v1.Orker.stopping:type_name -> orkstack.v1.OrkerStopping
+	67,  // 113: orkstack.v1.Orker.profiles:type_name -> orkstack.v1.OrkerProfile
+	70,  // 114: orkstack.v1.Orker.profile_cordons:type_name -> orkstack.v1.ProfileCordon
+	78,  // 115: orkstack.v1.Orker.service_host:type_name -> orkstack.v1.ServiceHost
+	66,  // 116: orkstack.v1.Orker.metadata_probes:type_name -> orkstack.v1.MetadataProbe
+	54,  // 117: orkstack.v1.Orker.credential_refused:type_name -> orkstack.v1.CredentialRefused
+	8,   // 118: orkstack.v1.Orker.identity_storage:type_name -> orkstack.v1.IdentityStorage
+	15,  // 119: orkstack.v1.Orker.store_scope:type_name -> orkstack.v1.StoreScope
+	89,  // 120: orkstack.v1.Orker.store_scope_confirmed_at:type_name -> google.protobuf.Timestamp
+	12,  // 121: orkstack.v1.Orker.results_scope:type_name -> orkstack.v1.ResultsScope
+	73,  // 122: orkstack.v1.Orker.providers:type_name -> orkstack.v1.ProviderInfo
+	86,  // 123: orkstack.v1.EachLines.source:type_name -> orkstack.v1.ArtifactRef
+	86,  // 124: orkstack.v1.EachLines.index:type_name -> orkstack.v1.ArtifactRef
+	6,   // 125: orkstack.v1.EachLines.format:type_name -> orkstack.v1.EachLineFormat
+	86,  // 126: orkstack.v1.IndexEachLinesInput.source:type_name -> orkstack.v1.ArtifactRef
+	6,   // 127: orkstack.v1.IndexEachLinesInput.format:type_name -> orkstack.v1.EachLineFormat
+	86,  // 128: orkstack.v1.IndexEachLinesResult.index:type_name -> orkstack.v1.ArtifactRef
+	7,   // 129: orkstack.v1.IdentityRef.refresh:type_name -> orkstack.v1.RefreshPolicy
+	7,   // 130: orkstack.v1.CredentialRef.refresh:type_name -> orkstack.v1.RefreshPolicy
+	85,  // 131: orkstack.v1.CredentialRef.params:type_name -> orkstack.v1.CredentialRef.ParamsEntry
+	62,  // 132: orkstack.v1.IdentityContext.identities:type_name -> orkstack.v1.IdentityRef
+	63,  // 133: orkstack.v1.IdentityContext.credentials:type_name -> orkstack.v1.CredentialRef
+	65,  // 134: orkstack.v1.IdentityContext.grants:type_name -> orkstack.v1.IdentityGrant
+	9,   // 135: orkstack.v1.MetadataProbe.outcome:type_name -> orkstack.v1.MetadataProbeOutcome
+	11,  // 136: orkstack.v1.OrkerProfile.kind:type_name -> orkstack.v1.ProfileKind
+	68,  // 137: orkstack.v1.OrkerProfile.contracts:type_name -> orkstack.v1.OrkerProfileContract
+	89,  // 138: orkstack.v1.OrkerStopping.since:type_name -> google.protobuf.Timestamp
+	89,  // 139: orkstack.v1.OrkerStopping.grace_ends_at:type_name -> google.protobuf.Timestamp
+	16,  // 140: orkstack.v1.ProfileCordon.cause:type_name -> orkstack.v1.ProfileCordon.Cause
+	10,  // 141: orkstack.v1.ProfileCordon.reason:type_name -> orkstack.v1.ProfileCordonReason
+	89,  // 142: orkstack.v1.ProfileCordon.since:type_name -> google.protobuf.Timestamp
+	72,  // 143: orkstack.v1.ProfileRef.contracts:type_name -> orkstack.v1.ProfileContractPin
+	74,  // 144: orkstack.v1.ProviderInfo.last_result:type_name -> orkstack.v1.ProviderResult
+	75,  // 145: orkstack.v1.ProviderInfo.aws_session_tags:type_name -> orkstack.v1.AwsSessionTags
+	76,  // 146: orkstack.v1.ProviderInfo.vault_write_mounts:type_name -> orkstack.v1.VaultWriteMount
+	89,  // 147: orkstack.v1.ProviderResult.at:type_name -> google.protobuf.Timestamp
+	89,  // 148: orkstack.v1.RunContext.created_at:type_name -> google.protobuf.Timestamp
+	89,  // 149: orkstack.v1.RunContext.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 150: orkstack.v1.RunContext.task_scheduled_at:type_name -> google.protobuf.Timestamp
+	89,  // 151: orkstack.v1.RunContext.run_deadline:type_name -> google.protobuf.Timestamp
+	79,  // 152: orkstack.v1.ServiceHost.profiles:type_name -> orkstack.v1.ServiceProfileVersions
+	18,  // 153: orkstack.v1.ServiceHost.max_request:type_name -> orkstack.v1.ResourceRequest
+	89,  // 154: orkstack.v1.ServiceHost.probed_at:type_name -> google.protobuf.Timestamp
+	18,  // 155: orkstack.v1.HostEventSourceInput.resources:type_name -> orkstack.v1.ResourceRequest
+	13,  // 156: orkstack.v1.HostEventSourceResult.end:type_name -> orkstack.v1.InstanceEnd
+	14,  // 157: orkstack.v1.HostEventSourceResult.class:type_name -> orkstack.v1.InstanceEndClass
+	89,  // 158: orkstack.v1.HostEventSourceResult.refused_since:type_name -> google.protobuf.Timestamp
+	159, // [159:159] is the sub-list for method output_type
+	159, // [159:159] is the sub-list for method input_type
+	159, // [159:159] is the sub-list for extension type_name
+	159, // [159:159] is the sub-list for extension extendee
+	0,   // [0:159] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_activity_proto_init() }
@@ -9002,16 +9088,16 @@ func file_orkstack_v1_activity_proto_init() {
 	file_orkstack_v1_image_policy_proto_init()
 	file_orkstack_v1_telemetry_proto_init()
 	file_orkstack_v1_activity_proto_msgTypes[10].OneofWrappers = []any{}
-	file_orkstack_v1_activity_proto_msgTypes[31].OneofWrappers = []any{}
-	file_orkstack_v1_activity_proto_msgTypes[33].OneofWrappers = []any{}
+	file_orkstack_v1_activity_proto_msgTypes[32].OneofWrappers = []any{}
 	file_orkstack_v1_activity_proto_msgTypes[34].OneofWrappers = []any{}
+	file_orkstack_v1_activity_proto_msgTypes[35].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_activity_proto_rawDesc), len(file_orkstack_v1_activity_proto_rawDesc)),
 			NumEnums:      17,
-			NumMessages:   68,
+			NumMessages:   69,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

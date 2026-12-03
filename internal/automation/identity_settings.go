@@ -14,11 +14,15 @@ import (
 
 // settings.identity is the namespace's identity policy
 // (docs/TASK_IDENTITY.md, "A namespace's identity policy"): audiences,
-// grants, identities_current_only and attempts_extra. The server writes it
+// grants, identities_current_only, attempts_extra and payload_encryption. The server writes it
 // in an update of its own, so a plan that changes it beside other settings
 // has two steps (plan.go).
 
-var identitySubKeys = []string{"attempts_extra", "audiences", "grants", "identities_current_only"}
+var identitySubKeys = []string{"attempts_extra", "audiences", "grants", "identities_current_only", "payload_encryption"}
+
+// payloadKeySubKeys are the keys of identity.payload_encryption: the
+// namespace's payload key at a provider (docs/PAYLOAD_ENCRYPTION.md).
+var payloadKeySubKeys = []string{"key", "principal", "provider"}
 
 var grantSubKeys = []string{"current_only", "event_sources", "orkflows", "origins", "principal", "provider"}
 
@@ -64,12 +68,48 @@ func parseIdentity(node *yaml.Node, ns *orkstackv1.Namespace) error {
 				return err
 			}
 			id.Grants = grants
+		case "payload_encryption":
+			pe, err := parsePayloadKey(value)
+			if err != nil {
+				return err
+			}
+			id.PayloadEncryption = pe
 		default:
 			return fmt.Errorf("line %d: identity.%s is not a key; the keys are %s", node.Content[i].Line, key, joinKeys(identitySubKeys))
 		}
 	}
 	ns.Identity = id
 	return nil
+}
+
+// parsePayloadKey reads identity.payload_encryption: provider, principal and
+// key, each a non-empty string. Whether the deployment allows that key is the
+// server's check, at apply.
+func parsePayloadKey(node *yaml.Node) (*orkstackv1.PayloadEncryption, error) {
+	if node.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("identity.payload_encryption must be a mapping of %s, got %s", joinKeys(payloadKeySubKeys), describeNode(node))
+	}
+	values := map[string]string{}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i].Value, node.Content[i+1]
+		at := "identity.payload_encryption." + key
+		if !slices.Contains(payloadKeySubKeys, key) {
+			return nil, fmt.Errorf("line %d: %s is not a key; the keys are %s", node.Content[i].Line, at, joinKeys(payloadKeySubKeys))
+		}
+		if _, ok := values[key]; ok {
+			return nil, fmt.Errorf("line %d: %s is written twice", node.Content[i].Line, at)
+		}
+		if value.Kind != yaml.ScalarNode || value.Tag != "!!str" || value.Value == "" {
+			return nil, fmt.Errorf("%s must be a non-empty string, got %s", at, describeNode(value))
+		}
+		values[key] = value.Value
+	}
+	for _, key := range payloadKeySubKeys {
+		if values[key] == "" {
+			return nil, fmt.Errorf("identity.payload_encryption needs %s", key)
+		}
+	}
+	return &orkstackv1.PayloadEncryption{Provider: values["provider"], Principal: values["principal"], Key: values["key"]}, nil
 }
 
 func parseGrants(node *yaml.Node) (map[string]*orkstackv1.Grant, error) {
@@ -176,6 +216,9 @@ func identityKey(id *orkstackv1.NamespaceIdentity) string {
 	if id.AttemptsExtra != nil {
 		fmt.Fprintf(&b, "extra=%d;", id.GetAttemptsExtra())
 	}
+	if pe := id.GetPayloadEncryption(); pe != nil {
+		fmt.Fprintf(&b, "payload=%q:%q:%q;", pe.GetProvider(), pe.GetPrincipal(), pe.GetKey())
+	}
 	names := make([]string, 0, len(id.GetGrants()))
 	for name := range id.GetGrants() {
 		names = append(names, name)
@@ -194,7 +237,7 @@ func identityKey(id *orkstackv1.NamespaceIdentity) string {
 
 func renderIdentity(ns *orkstackv1.Namespace) string {
 	id := orNoIdentity(ns.GetIdentity())
-	if len(id.GetAudiences())+len(id.GetGrants()) == 0 && id.AttemptsExtra == nil && !id.GetIdentitiesCurrentOnly() {
+	if len(id.GetAudiences())+len(id.GetGrants()) == 0 && id.AttemptsExtra == nil && !id.GetIdentitiesCurrentOnly() && id.GetPayloadEncryption() == nil {
 		return "none"
 	}
 	parts := []string{}
@@ -219,6 +262,9 @@ func renderIdentity(ns *orkstackv1.Namespace) string {
 	}
 	if id.GetIdentitiesCurrentOnly() {
 		parts = append(parts, "current version only")
+	}
+	if pe := id.GetPayloadEncryption(); pe != nil {
+		parts = append(parts, fmt.Sprintf("payload key %s:%s %s", pe.GetProvider(), pe.GetPrincipal(), pe.GetKey()))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -265,6 +311,10 @@ func exportIdentity(ns *orkstackv1.Namespace) *yaml.Node {
 	}
 	if id.GetIdentitiesCurrentOnly() {
 		pairs = append(pairs, plainNode("identities_current_only"), plainNode("true"))
+	}
+	if pe := id.GetPayloadEncryption(); pe != nil {
+		pairs = append(pairs, plainNode("payload_encryption"), mapping(plainNode("key"), strNode(pe.GetKey()),
+			plainNode("principal"), strNode(pe.GetPrincipal()), plainNode("provider"), strNode(pe.GetProvider())))
 	}
 	return mapping(pairs...)
 }

@@ -2012,6 +2012,8 @@ func (r *TemporalRunReader) listedRun(info *workflowpb.WorkflowExecutionInfo) *o
 	// The run's start says it in the memo, and the mark the results_recorded
 	// filter selects on says it too, for a run started before the memo did.
 	run.ResultsRecorded = r.memoString(info.GetMemo(), MemoResultsRecorded) == "true" || indexedResultsRecorded(info)
+	// An encrypted run's memo carries its key, wrapped.
+	_, run.PayloadEncrypted = info.GetMemo().GetFields()[payloadcrypt.MemoField]
 	// A live record whose OrkflowRunPaused is "true" is PAUSED; a closed one
 	// keeps the value it had when the run ended and is not. Only an Indexed
 	// run writes the attribute, so elsewhere a paused run lists as RUNNING.

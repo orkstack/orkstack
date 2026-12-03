@@ -307,3 +307,80 @@ func boundedOrkerText(s string) string {
 }
 
 var _ PoolPollers = (*TemporalPoolProbe)(nil)
+
+// ReasonPoolNoPayloadEncryption refuses an encrypted run on a pool one of
+// whose Orkers cannot run a task of an encrypted run (docs/REASONS.md).
+const ReasonPoolNoPayloadEncryption = "POOL_NO_PAYLOAD_ENCRYPTION"
+
+// PoolNoPayloadEncryptionError names the pool, its tasks, and the first of
+// its Orkers that does not advertise payload_encryption_supported, or does
+// not answer, with its build.
+type PoolNoPayloadEncryptionError struct {
+	Namespace, Pool string
+	Tasks           []string
+	OrkerID         string
+	BuildID         string
+	// Unanswered says the Orker polls the pool's channel and did not answer
+	// on its own while another Orker of the pool did.
+	Unanswered bool
+}
+
+func (e *PoolNoPayloadEncryptionError) Error() string {
+	if e.Unanswered {
+		return fmt.Sprintf(
+			"%s: pool %q (namespace %q, tasks: %s) is polled by Orker %q, which did not answer on its own channel, so whether it can run a task of an encrypted run is unknown: "+
+				"submit again once it answers, or cordon it (docs/PAYLOAD_ENCRYPTION.md)",
+			ReasonPoolNoPayloadEncryption, e.Pool, e.Namespace, strings.Join(e.Tasks, ", "), e.OrkerID)
+	}
+	return fmt.Sprintf(
+		"%s: pool %q (namespace %q, tasks: %s) is served by Orker %q (build %q), which cannot run a task of an encrypted run: "+
+			"an encrypted run needs every Orker of every pool it runs a container on to get its key from an engine (docs/PAYLOAD_ENCRYPTION.md)",
+		ReasonPoolNoPayloadEncryption, e.Pool, e.Namespace, strings.Join(e.Tasks, ", "), e.OrkerID, e.BuildID)
+}
+
+// CheckPayloadEncryptionSupport refuses an encrypted run when an uncordoned
+// Orker of any pool its planned definition runs a container on does not
+// advertise payload_encryption_supported, as CheckIdentitySupport does for
+// task identity: an Orker that polls such a pool and does not answer while
+// another does is refused too, and a pool none of whose Orkers answers is
+// logged, not refused (AGENTS.md §7.2). It is asked of the run and of every
+// child it plans.
+func (r *PoolResolver) CheckPayloadEncryptionSupport(ctx context.Context, ns *orkstackv1.Namespace, planned *orkstackv1.Orkflow) error {
+	tasksByPool := map[string][]string{}
+	var order []string
+	for _, t := range planned.GetTasks() {
+		if t.GetAwait() != nil || t.GetSleep() != nil || t.GetOrkflow() != nil {
+			continue // runs no container
+		}
+		if _, seen := tasksByPool[t.GetPool()]; !seen {
+			order = append(order, t.GetPool())
+		}
+		tasksByPool[t.GetPool()] = append(tasksByPool[t.GetPool()], t.GetId())
+	}
+	if r.Fleet == nil {
+		if len(order) > 0 {
+			r.logger().Warn("submit: no Orker inventory is wired, so whether the pools of an encrypted run can run it is unknown",
+				"namespace", namespaceName(ns), "orkflow", planned.GetName(), "pools", strings.Join(order, ","))
+		}
+		return nil
+	}
+	census := newPoolCensus(r.Fleet)
+	for _, pool := range order {
+		answered := r.probeOrkers(ctx, census, capabilityProbe{
+			namespace: namespaceName(ns), orkflow: planned.GetName(), pool: pool, tasks: tasksByPool[pool],
+			carrying: "an encrypted run", question: "it can run a task of an encrypted run",
+		})
+		if old := lacking(answered, (*orkstackv1.DescribeOrkerResult).GetPayloadEncryptionSupported); old != nil {
+			return &PoolNoPayloadEncryptionError{Namespace: namespaceName(ns), Pool: pool, Tasks: tasksByPool[pool],
+				OrkerID: old.GetOrkerId(), BuildID: old.GetBuildId()}
+		}
+		if len(answered) == 0 || census.unansweredCount() == 0 {
+			continue
+		}
+		if silent := r.silentOrkerOf(ctx, census, ns, planned, pool); silent != "" {
+			return &PoolNoPayloadEncryptionError{Namespace: namespaceName(ns), Pool: pool, Tasks: tasksByPool[pool],
+				OrkerID: silent, Unanswered: true}
+		}
+	}
+	return nil
+}

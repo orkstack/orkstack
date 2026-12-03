@@ -59,9 +59,7 @@ func (r *TemporalRunReader) FirstStart(ctx context.Context, runID string) (First
 		return FirstStartRead{Held: true}, nil
 	}
 	read := FirstStartRead{Held: true, Fingerprint: plan.IdempotencyFingerprint}
-	if plan.Identity != nil {
-		read.AdmissionSHA256 = plan.Identity.AdmissionSHA256
-	}
+	read.AdmissionSHA256 = plan.AdmissionSHA256()
 	return read, nil
 }
 
@@ -80,10 +78,10 @@ func (r *TemporalRunReader) FirstStartAdmission(ctx context.Context, runID, firs
 		return "", fmt.Errorf("read the first start of run %s: no first execution named", runID)
 	}
 	plan, engineStart, err := r.startPlan(ctx, runID, firstExecutionID)
-	if err != nil || !engineStart || plan.Identity == nil {
+	if err != nil || !engineStart {
 		return "", err
 	}
-	return plan.Identity.AdmissionSHA256, nil
+	return plan.AdmissionSHA256(), nil
 }
 
 // startPlan reads the plan execution's start carried. engineStart is false

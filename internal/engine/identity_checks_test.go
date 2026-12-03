@@ -26,9 +26,18 @@ func TestNewIdentityChecks_WiresWhatTheEngineChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(temporal.Close)
-	checks := NewIdentityChecks(records, temporal, 1<<20)
+	checks := NewIdentityChecks(records, temporal, 1<<20, nil)
 	if checks.Starts.Plans == nil || checks.Starts.RecordStore != records {
 		t.Fatalf("starts = %+v; want the records and a first start's plan read", checks.Starts)
+	}
+	// Without payload keys the first start's plan is read as plaintext; with
+	// them an encrypted run's start opens, so its admission can be read.
+	if plans, ok := checks.Starts.Plans.(*TemporalRunReader); !ok || plans.payloadKeys != nil {
+		t.Fatalf("plans = %T; want a reader with no keys", checks.Starts.Plans)
+	}
+	keyed := NewIdentityChecks(records, temporal, 1<<20, NewRunKeys(temporal, nil))
+	if plans, ok := keyed.Starts.Plans.(*TemporalRunReader); !ok || plans.payloadKeys == nil {
+		t.Fatalf("plans = %T; want a reader that opens an encrypted run's start", keyed.Starts.Plans)
 	}
 	if store, ok := checks.Follows.Store.(cachedAdmissions); !ok || store.admissions != checks.Admissions || store.RecordStore != records {
 		t.Fatalf("the follows check reads %T; want admissions through the checks' cache", checks.Follows.Store)

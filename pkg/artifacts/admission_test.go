@@ -223,13 +223,23 @@ func TestAdmission_RefusesWhatItCannotTrust(t *testing.T) {
 		"an empty list of transitive tags": func(a *Admission) {
 			a.SessionTags = map[string]SessionTagging{"https://vault": {Transitive: []string{}}}
 		},
-		"no spec version":           func(a *Admission) { a.SpecVersion = 0 },
-		"extra over 16":             func(a *Admission) { a.AttemptsExtra = 17 },
-		"no tasks":                  func(a *Admission) { a.Tasks = nil },
-		"a set no task could use":   func(a *Admission) { a.Tasks, a.Follows = map[string]AdmittedTask{}, nil },
-		"a task id":                 func(a *Admission) { a.Tasks["Bad"] = a.Tasks["build"] },
-		"a pool":                    func(a *Admission) { t := a.Tasks["build"]; t.Pool = "P"; a.Tasks["build"] = t },
-		"a spec digest":             func(a *Admission) { t := a.Tasks["build"]; t.SpecSHA256 = ""; a.Tasks["build"] = t },
+		"no spec version":         func(a *Admission) { a.SpecVersion = 0 },
+		"extra over 16":           func(a *Admission) { a.AttemptsExtra = 17 },
+		"no tasks":                func(a *Admission) { a.Tasks = nil },
+		"a set no task could use": func(a *Admission) { a.Tasks, a.Follows = map[string]AdmittedTask{}, nil },
+		"a task id":               func(a *Admission) { a.Tasks["Bad"] = a.Tasks["build"] },
+		"a pool":                  func(a *Admission) { t := a.Tasks["build"]; t.Pool = "P"; a.Tasks["build"] = t },
+		"a spec digest":           func(a *Admission) { t := a.Tasks["build"]; t.SpecSHA256 = ""; a.Tasks["build"] = t },
+		"spec members too short": func(a *Admission) {
+			t := a.Tasks["build"]
+			t.SpecMembers = strings.Repeat("a", SpecMemberCount*SpecMemberPrefixLen-1)
+			a.Tasks["build"] = t
+		},
+		"spec members not hex": func(a *Admission) {
+			t := a.Tasks["build"]
+			t.SpecMembers = strings.Repeat("A", SpecMemberCount*SpecMemberPrefixLen)
+			a.Tasks["build"] = t
+		},
 		"a set out of range":        func(a *Admission) { t := a.Tasks["deploy"]; t.Set = 2; a.Tasks["deploy"] = t },
 		"an identity with no slots": func(a *Admission) { t := a.Tasks["deploy"]; t.IdentitySlots = 0; a.Tasks["deploy"] = t },
 		"slots past the most": func(a *Admission) {
@@ -338,6 +348,23 @@ func TestChain_CreatedOnceAndCompared(t *testing.T) {
 	}
 }
 
+// TestAdmission_SpecMembers: a task's member prefixes are optional, and
+// when present are read back as written.
+func TestAdmission_SpecMembers(t *testing.T) {
+	a := testAdmission()
+	task := a.Tasks["build"]
+	task.SpecMembers = strings.Repeat("0123abcd", SpecMemberCount)
+	a.Tasks["build"] = task
+	raw, _, err := EncodeAdmission(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, answer, why := decodeAdmission(raw)
+	if answer != RecordFound || got.Tasks["build"].SpecMembers != task.SpecMembers {
+		t.Fatalf("read back %v (%s): %q", answer, why, got.Tasks["build"].SpecMembers)
+	}
+}
+
 // FuzzAdmission: an admission read back either decodes, and then encodes
 // to exactly its bytes, or is refused; it never panics.
 func FuzzAdmission(f *testing.F) {
@@ -355,10 +382,27 @@ func FuzzAdmission(f *testing.F) {
 	f.Add([]byte(`{"v":1}`))
 	f.Add([]byte(`{"v":2}`))
 	f.Add(bytes.Replace(raw, []byte(`"main"`), []byte(`null`), 1))
+	members := testAdmission()
+	t := members.Tasks["build"]
+	t.SpecMembers = strings.Repeat("0123abcd", SpecMemberCount)
+	members.Tasks["build"] = t
+	raw3, _, err := EncodeAdmission(members)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(raw3)
+	f.Add(bytes.Replace(raw3, []byte("0123abcd"), []byte("0123ABCD"), 1))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		a, answer, _ := decodeAdmission(raw)
 		if answer != RecordFound {
 			return
+		}
+		// A task's member prefixes, where it has them, are one 8-hex prefix
+		// a member, in lower case: what a refusal names members from.
+		for id, task := range a.Tasks {
+			if m := task.SpecMembers; m != "" && (len(m) != SpecMemberCount*SpecMemberPrefixLen || strings.Trim(m, "0123456789abcdef") != "") {
+				t.Fatalf("task %s was read back with member prefixes %q", id, m)
+			}
 		}
 		again, _, err := EncodeAdmission(a)
 		if err != nil || !bytes.Equal(again, raw) {

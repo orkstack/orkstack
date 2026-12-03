@@ -689,11 +689,12 @@ func dockerContainerFlags(spec ContainerSpec, name string, spoken dialect) ([]st
 	}
 	destinations := map[string]bool{}
 	for _, v := range spec.Volumes {
-		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) || destinations[v.Destination] {
+		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) ||
+			strings.Contains(v.Destination, ":") || destinations[v.Destination] {
 			return nil, errors.New("create container: a provider volume is named ork-state-… or ork-answer-… and bound at a plain absolute path of its own")
 		}
 		destinations[v.Destination] = true
-		args = append(args, "--mount", spoken.stateVolumeMount(v))
+		args = append(args, spoken.stateVolumeFlags(v)...)
 	}
 	for _, m := range spec.Mounts {
 		if err := checkMount(m); err != nil {
@@ -2871,10 +2872,9 @@ var stateVolumeNamePattern = regexp.MustCompile(`^ork-(state|answer)-[a-z0-9-]{1
 // contents and all, when its last user stops (S4's spike, 2026-12-01), so
 // a holder container keeps it mounted for the session's life
 // (provider_state.go). The podman CLI takes the same options, which it
-// passes to mount(8) as Docker's local driver does; the podman workflow's
-// tests prove that spelling.
+// passes to mount(8) as Docker's local driver does, with one difference of
+// owner (stateVolumeOwner); the podman workflow's tests prove that spelling.
 func stateVolumeArgs(x dialect, name string, spec StateVolumeSpec, labels map[string]string) ([]string, error) {
-	_ = x // one spelling for both CLIs; kept so a difference lands here
 	if !stateVolumeNamePattern.MatchString(name) {
 		return nil, fmt.Errorf("create state volume: %q is not a state volume's name", name)
 	}
@@ -2882,7 +2882,7 @@ func stateVolumeArgs(x dialect, name string, spec StateVolumeSpec, labels map[st
 		return nil, errors.New("create state volume: a state volume has a size, an inode count and an owner")
 	}
 	args := []string{"volume", "create", "--driver", "local", "--opt", "type=tmpfs", "--opt", "device=tmpfs",
-		"--opt", "o=" + stateVolumeOptions(spec), "--label", StateVolumeLabel + "=1"}
+		"--opt", "o=" + stateVolumeOptions(x.stateVolumeOwner(spec)), "--label", StateVolumeLabel + "=1"}
 	for _, key := range sortedKeys(labels) {
 		if !plainArgument(key) || !plainArgument(labels[key]) || strings.Contains(key, "=") {
 			return nil, fmt.Errorf("create state volume %s: label %q is not plain", name, key)
@@ -2900,7 +2900,7 @@ func stateVolumeOptions(spec StateVolumeSpec) string {
 // (`volume inspect --format '{{json .Options}}'`) to what was asked: an
 // engine may ignore an option rather than refuse it.
 func verifyStateVolume(x dialect, raw string, spec StateVolumeSpec) error {
-	_ = x
+	spec = x.stateVolumeOwner(spec)
 	var opts struct {
 		Type   string `json:"type"`
 		Device string `json:"device"`

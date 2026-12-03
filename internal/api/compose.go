@@ -717,6 +717,9 @@ type composeRequest struct {
 	// holdsIdentity is a run whose tree holds an identity: every child's
 	// pools are asked whether they serve task identity.
 	holdsIdentity bool
+	// sealed is a run whose tree is encrypted: every child's pools are
+	// asked whether they can run a task of an encrypted run.
+	sealed bool
 	// rootOrigin is the kind of start of the tree's root, which a grant
 	// that names the starts it serves is judged on in every run of it.
 	rootOrigin string
@@ -822,6 +825,11 @@ func (s *Service) planChildren(ctx context.Context, r composeRequest, parent *or
 		}
 		if r.holdsIdentity {
 			if err := r.resolver.CheckIdentitySupport(ctx, r.ns, childPlanned, needs); err != nil {
+				return childRefusal(poolPlanError(err), ref, t.GetId())
+			}
+		}
+		if r.sealed {
+			if err := r.resolver.CheckPayloadEncryptionSupport(ctx, r.ns, childPlanned); err != nil {
 				return childRefusal(poolPlanError(err), ref, t.GetId())
 			}
 		}

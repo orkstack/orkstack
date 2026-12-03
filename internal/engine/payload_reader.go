@@ -69,6 +69,9 @@ func NewRunKeys(c runKeyClient, keys *payloadcrypt.EngineKeys) *RunKeys {
 type RunKeyHeld struct {
 	Key   *payloadcrypt.Key
 	Field payloadcrypt.KeyMemo
+	// AdmissionSHA256 is the admission digest the plan of the start that
+	// opened names: what a key's release reads the run's admission by.
+	AdmissionSHA256 string
 }
 
 // KeyFor is the key of the run c names, for a data converter.
@@ -175,14 +178,15 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 	if !st.Sealed() {
 		return RunKeyHeld{}, fmt.Errorf("%w: run %s is not encrypted", payloadcrypt.ErrKeyless, c.ID)
 	}
-	if err := r.checkStart(ctx, st, info.GetMemo(), execution); err != nil {
+	admission, err := r.checkStart(ctx, st, info.GetMemo(), execution)
+	if err != nil {
 		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, err)
 	}
 	field, err := payloadcrypt.ParseKeyMemo(info.GetMemo().GetFields()[payloadcrypt.MemoField].GetData())
 	if err != nil {
 		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, err)
 	}
-	return RunKeyHeld{Key: st.Key(), Field: field}, nil
+	return RunKeyHeld{Key: st.Key(), Field: field, AdmissionSHA256: admission}, nil
 }
 
 // checkStart is rule 6's test of the described execution's own start: its
@@ -190,35 +194,36 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 // are each sealed and open for the run's own id, and the start names the
 // namespace and Orkflow its memo does. A run that fails it is keyless to
 // every reader.
-func (r *RunKeys) checkStart(ctx context.Context, st payloadcrypt.KeyState, memo *commonpb.Memo, execution *commonpb.WorkflowExecution) error {
+func (r *RunKeys) checkStart(ctx context.Context, st payloadcrypt.KeyState, memo *commonpb.Memo, execution *commonpb.WorkflowExecution) (string, error) {
 	events := r.client.GetWorkflowHistory(ctx, execution.GetWorkflowId(), execution.GetRunId(), false,
 		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	if !events.HasNext() {
-		return fmt.Errorf("%w: the execution has no start", payloadcrypt.ErrKeyless)
+		return "", fmt.Errorf("%w: the execution has no start", payloadcrypt.ErrKeyless)
 	}
 	first, err := events.Next()
 	if err != nil {
-		return fmt.Errorf("read the run's start: %w", err)
+		return "", fmt.Errorf("read the run's start: %w", err)
 	}
 	started := first.GetWorkflowExecutionStartedEventAttributes()
 	if started == nil {
-		return fmt.Errorf("%w: the first event is not a start", payloadcrypt.ErrKeyless)
+		return "", fmt.Errorf("%w: the first event is not a start", payloadcrypt.ErrKeyless)
 	}
-	return startIsTheRuns(st.Scope(), st.Namespace(), memo, started)
+	plan, err := startIsTheRuns(st.Scope(), st.Namespace(), memo, started)
+	return plan.AdmissionSHA256(), err
 }
 
 // startIsTheRuns is rule 6's test of one execution's start, for every reader
 // of it: each argument is sealed and opens for the run's own id, and the
 // start names the namespace its key is bound to, and the namespace and
 // Orkflow of its memo.
-func startIsTheRuns(scope *payloadcrypt.Scope, keyNamespace string, memo *commonpb.Memo, started *historypb.WorkflowExecutionStartedEventAttributes) error {
+func startIsTheRuns(scope *payloadcrypt.Scope, keyNamespace string, memo *commonpb.Memo, started *historypb.WorkflowExecutionStartedEventAttributes) (RunPlan, error) {
 	args := started.GetInput().GetPayloads()
 	need := 4
 	if started.GetContinuedExecutionRunId() != "" {
 		need = 5
 	}
 	if len(args) != need {
-		return fmt.Errorf("%w: the start has %d arguments, want %d", payloadcrypt.ErrKeyless, len(args), need)
+		return RunPlan{}, fmt.Errorf("%w: the start has %d arguments, want %d", payloadcrypt.ErrKeyless, len(args), need)
 	}
 	var runID string
 	var wf *orkstackv1.Orkflow
@@ -228,7 +233,7 @@ func startIsTheRuns(scope *payloadcrypt.Scope, keyNamespace string, memo *common
 	targets := []any{&runID, &wf, &input, &plan, &carry}
 	for i := 0; i < need; i++ {
 		if _, err := payloadcrypt.OpenRaw(scope, DataConverter(), converter.NewRawValue(args[i]), targets[i]); err != nil {
-			return fmt.Errorf("%w: start argument %d: %v", payloadcrypt.ErrKeyless, i, err)
+			return RunPlan{}, fmt.Errorf("%w: start argument %d: %v", payloadcrypt.ErrKeyless, i, err)
 		}
 	}
 	field := func(name string) string {
@@ -243,7 +248,7 @@ func startIsTheRuns(scope *payloadcrypt.Scope, keyNamespace string, memo *common
 	own := namespaceOrDefault(wf.GetNamespace())
 	if wf == nil || own != namespaceOrDefault(keyNamespace) || own != namespaceOrDefault(field(MemoNamespace)) ||
 		wf.GetName() != field(MemoOrkflowName) {
-		return fmt.Errorf("%w: the start names another namespace or Orkflow than its memo", payloadcrypt.ErrKeyless)
+		return RunPlan{}, fmt.Errorf("%w: the start names another namespace or Orkflow than its memo", payloadcrypt.ErrKeyless)
 	}
-	return nil
+	return plan, nil
 }

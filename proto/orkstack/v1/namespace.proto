@@ -334,6 +334,48 @@ message NamespaceIdentity {
   // GetNamespace and by an UpdateNamespace that changes the policy, never by
   // ListNamespaces, CreateNamespace or an update of the document alone.
   int32 attempts_extra_max = 8;
+  // payload_encryption selects the key this namespace's runs are encrypted
+  // under in the execution cluster (docs/PAYLOAD_ENCRYPTION.md). Unset: its
+  // runs are not encrypted. Setting it needs payload_encryption.enabled and
+  // a key the deployment's payload_encryption.allowed_keys lists.
+  PayloadEncryption payload_encryption = 9;
+}
+
+// PayloadEncryption is a namespace's payload key: a key at a provider the
+// engine reaches as the namespace's key user, and, output only, whether it
+// admits new runs now.
+message PayloadEncryption {
+  // provider is a declared provider of type `aws` or `vault`.
+  string provider = 1;
+  // principal is the role there the engine acts as for this namespace's key.
+  string principal = 2;
+  // key is the key at the provider: a KMS key's id, alias or ARN, or a
+  // Transit mount and key name (`transit/ork-payments`).
+  string key = 3;
+  // current_key_id is the id of the data key an engine derives new runs'
+  // keys from now; empty before the first. Output only.
+  string current_key_id = 4;
+  // current_key_since is when that data key was made. Output only.
+  google.protobuf.Timestamp current_key_since = 5;
+  // state is whether the key admits new runs now. Output only.
+  PayloadKeyState state = 6;
+  // state_code is the provider's code when the key does not admit new runs.
+  // Output only.
+  string state_code = 7;
+  // state_since is since when the state has held. Output only.
+  google.protobuf.Timestamp state_since = 8;
+}
+
+// PayloadKeyState is whether a namespace's payload key admits new runs.
+enum PayloadKeyState {
+  PAYLOAD_KEY_STATE_UNSPECIFIED = 0;
+  // ADMITS: the key admits new runs.
+  PAYLOAD_KEY_STATE_ADMITS = 1;
+  // NOT_ANSWERING: its provider is not answering; new runs are refused until
+  // it does.
+  PAYLOAD_KEY_STATE_NOT_ANSWERING = 2;
+  // REFUSED: its provider refused the key; new runs are refused.
+  PAYLOAD_KEY_STATE_REFUSED = 3;
 }
 
 // Grant is a principal a namespace's tasks may act as, through a provider,

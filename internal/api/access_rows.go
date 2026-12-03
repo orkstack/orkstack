@@ -936,6 +936,11 @@ var accessRows = map[string]accessRow{
 	// only its handler reads (attempt_commit.go).
 	orkstackv1connect.AttemptServiceCommitResultProcedure: {res: deployment, decidedByHandler: true,
 		checks: perms(authz.PermTaskResultCommit)},
+	// A run's key asks payload.key.use at the pool the run's admission gives
+	// the task the caller holds, which only its handler reads
+	// (attempt_payload_key.go).
+	orkstackv1connect.AttemptServiceGetPayloadKeyProcedure: {res: deployment, decidedByHandler: true,
+		checks: perms(authz.PermPayloadKeyUse)},
 	orkstackv1connect.SystemServiceRampReleaseProcedure:    {res: deployment, checks: perms(authz.PermReleaseOperate)},
 	orkstackv1connect.SystemServicePromoteReleaseProcedure: {res: deployment, checks: perms(authz.PermReleaseOperate)},
 

@@ -12,7 +12,15 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
+
+// refusingTaskKeys is a source whose engine refuses every key for good.
+type refusingTaskKeys struct{}
+
+func (refusingTaskKeys) KeyFor(context.Context, payloadcrypt.Context) (*payloadcrypt.Key, error) {
+	return nil, ErrPayloadKeyNotAdmitted
+}
 
 // staticTaskKeys answers the keys of the run trees it holds, in tests only:
 // no setting selects it, and production Orkers ask the engine (P20b).
@@ -84,6 +92,7 @@ func TestOpenTaskInput(t *testing.T) {
 	}{
 		{"no key source: not configured", nil, sealedInput(t, own, in), ReasonPayloadEncryptionNotConfigured, false},
 		{"the source has no key: retried", staticTaskKeys{}, sealedInput(t, own, in), ReasonPayloadKeyUnavailable, true},
+		{"the engine would refuse the key again: not retried", refusingTaskKeys{}, sealedInput(t, own, in), ReasonPayloadKeyNotAdmitted, false},
 		{"the key does not open it", staticTaskKeys{payloadcrypt.RunContext("ork-1"): taskKey(t, 4)}, sealedInput(t, own, in), ReasonPayloadUnreadable, false},
 		{"sealed for another run than its input names", staticTaskKeys{payloadcrypt.RunContext("ork-2"): key},
 			sealedInput(t, payloadcrypt.NewScope(key, payloadcrypt.RunContext("ork-2")), in), ReasonPayloadUnreadable, false},
@@ -214,5 +223,28 @@ func TestOpenTaskInput_RefusalsKeepTheirReason(t *testing.T) {
 				t.Fatalf("reason = %q, want %s", reason, tc.want)
 			}
 		})
+	}
+}
+
+// An Orker says it can run a task of an encrypted run only when it has a
+// source of run keys: one with none would fail every such task.
+func TestDescribeOrker_ReportsPayloadEncryptionSupported(t *testing.T) {
+	for _, keys := range []TaskKeys{nil, staticTaskKeys{}} {
+		store, err := artifacts.NewLocalStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		activities := NewActivitiesWithOptions(store, Options{Runtime: &reapRecorder{}, WorkRoot: t.TempDir()})
+		if keys != nil {
+			activities = activities.WithTaskKeys(keys)
+		}
+		result, err := activities.DescribeOrker(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.GetPayloadEncryptionSupported() != (keys != nil) {
+			t.Errorf("with keys %v: payload_encryption_supported = %v", keys != nil, result.GetPayloadEncryptionSupported())
+		}
 	}
 }

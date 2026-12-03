@@ -171,6 +171,13 @@ cleanup() {
 	docker images --digests --format '{{.Repository}}@{{.Digest}}' | grep -F "$REGISTRY/" | xargs -r docker image rm >/dev/null 2>&1
 	# The Orker wrote its work directory as root.
 	[ -d "$ORKSTACK_WORKDIR" ] && docker run --rm --entrypoint rm -v "$WORK:/w" "$CLEANER" -rf /w/orker-work >/dev/null 2>&1
+	# The Orker kept tasks' secrets, and any identity files, in a directory
+	# named by this run's own id under the host's /dev/shm, as root
+	# (orker.secrets.dir, orker.identity.dir): only its boot mark is left once
+	# its attempts ended, and no later boot reuses the id to reap it.
+	local shm='rm -rf /s/orkstack-secrets-*/"$1" /s/orkstack-[0-9]*/"$1"; ! ls -d /s/orkstack-secrets-*/"$1" /s/orkstack-[0-9]*/"$1" 2>/dev/null'
+	docker run --rm --entrypoint sh -v /dev/shm:/s "$CLEANER" -c "$shm" sh "$TOKEN" >/dev/null 2>&1 ||
+		{ echo "quickstart-smoke: /dev/shm still holds this run's Orker directory ($TOKEN)" >&2; rc=1; }
 	rm -rf -- "$WORK"
 	local left
 	left="$(docker ps -aq --filter "label=ork.orker=$TOKEN"; docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")"

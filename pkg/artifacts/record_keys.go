@@ -281,10 +281,10 @@ func parseScopeSegment(s string) (uint64, bool) {
 	return v, err == nil
 }
 
-func lowerHex64(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
+func lowerHex64(s string) bool { return len(s) == 64 && lowerHex(s) }
+
+// lowerHex says s is lower-case hex digits only.
+func lowerHex(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {

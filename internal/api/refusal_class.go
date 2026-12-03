@@ -143,6 +143,7 @@ var refusalTypes = []refusalRule{
 	always[*engine.PoolNoSecretMaskingError]("engine.PoolNoSecretMaskingError", waits(waitRollout)),
 	always[*engine.PoolNoAttemptOrdinalsError]("engine.PoolNoAttemptOrdinalsError", waits(waitRollout)),
 	always[*engine.PoolNoIdentitySupportError]("engine.PoolNoIdentitySupportError", waits(waitRollout)),
+	always[*engine.PoolNoPayloadEncryptionError]("engine.PoolNoPayloadEncryptionError", waits(waitRollout)),
 	always[*engine.PoolNoProviderError]("engine.PoolNoProviderError", waits(waitRollout)),
 	{name: "engine.ProfileUnavailableError", judge: func(err error) (verdict, bool) {
 		e, ok := errors.AsType[*engine.ProfileUnavailableError](err)

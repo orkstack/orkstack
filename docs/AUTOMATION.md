@@ -150,6 +150,7 @@ settings has two namespace steps, the settings first and the policy after.
 | `grants` | mapping of grant names, each with `provider`, `principal`, `orkflows` (a name, `*` or `<owner>/<name>`), `current_only` (boolean) and `origins` (`submit`, `schedule`, `trigger`, `event-source`, `parent-run`, `run-again`) | none |
 | `identities_current_only` | boolean: give an identity only to a run of its Orkflow's current version | `false` |
 | `attempts_extra` | integer ≥ 0, at most `identity.attempts.max_extra`: attempts past a task's own retries that may hold its identity | the deployment's `identity.attempts.extra` |
+| `payload_encryption` | mapping of `provider`, `principal` and `key`, each a non-empty string: the namespace's payload key at a provider (docs/PAYLOAD_ENCRYPTION.md), which the server checks against `payload_encryption.allowed_keys`; the key's state is the server's, and a document never writes it | no key |
 
 ### `schedules`
 

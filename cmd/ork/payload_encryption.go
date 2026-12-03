@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 )
@@ -21,7 +23,16 @@ type payloadEncryptionConfig struct {
 	// keys are payload_encryption.engine_key_files, read at boot; nil when
 	// none is listed. They are given to the engine only when enabled.
 	keys *payloadcrypt.EngineKeys
+	// rotateEvery is payload_encryption.rotate_every: how long an engine
+	// derives new runs' keys from one data key before it makes another.
+	rotateEvery time.Duration
+	// allowedKeys is payload_encryption.allowed_keys: the keys a namespace
+	// may select; none by default.
+	allowedKeys api.AllowedPayloadKeys
 }
+
+// minPayloadKeyRotation is payload_encryption.rotate_every's least.
+const minPayloadKeyRotation = time.Minute
 
 // engineKeys is what the engine holds: the keys when enabled, else none.
 func (c payloadEncryptionConfig) engineKeys() *payloadcrypt.EngineKeys {
@@ -40,7 +51,25 @@ func payloadEncryptionFromEnv(lookup func(string) (string, bool)) (payloadEncryp
 		v, _ := lookup(key)
 		return strings.TrimSpace(v)
 	}
-	var c payloadEncryptionConfig
+	c := payloadEncryptionConfig{rotateEvery: payloadcrypt.DefaultDataKeyRotation}
+	if raw := get("ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < minPayloadKeyRotation {
+			return c, fmt.Errorf("payload_encryption.rotate_every (ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY) %q is not a duration of %s or more", raw, minPayloadKeyRotation)
+		}
+		c.rotateEvery = d
+	}
+	var entries []string
+	for _, e := range strings.Split(get("ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"), ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			entries = append(entries, e)
+		}
+	}
+	allowed, err := api.ParseAllowedPayloadKeys(entries)
+	if err != nil {
+		return c, err
+	}
+	c.allowedKeys = allowed
 	if raw := get("ORK_PAYLOAD_ENCRYPTION_ENABLED"); raw != "" {
 		on, err := strconv.ParseBool(raw)
 		if err != nil {

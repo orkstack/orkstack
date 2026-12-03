@@ -385,19 +385,84 @@ func TestCheckStart_AWalkPastTheBoundIsUnavailable(t *testing.T) {
 }
 
 // TestCheckBinding: a task is bound to its admission when the spec digest
-// it was dispatched with is the admission's for it; otherwise the answer
-// carries the admitting engine's build.
+// it was dispatched with is the admission's for it, whatever its members
+// say; otherwise the refusal names the members that differ, where both the
+// admission and the dispatch name them, and the admitting engine's build.
 func TestCheckBinding(t *testing.T) {
+	members := func(changed ...string) map[string]string {
+		m := map[string]string{}
+		for _, name := range task.IdentitySpecMembers {
+			m[name] = strings.Repeat("1", 64)
+		}
+		for _, name := range changed {
+			m[name] = strings.Repeat("2", 64)
+		}
+		return m
+	}
 	adm, _ := admitted(t, "ork-1", artifacts.Starter{Kind: artifacts.StarterEngine}, nil)
 	spec := adm.Tasks["build"].SpecSHA256
-	if build, ok := CheckBinding(adm, "build", spec); !ok || build != "" {
-		t.Fatalf("the admitted digest = %q, %v", build, ok)
+	row := adm.Tasks["build"]
+	row.SpecMembers = SpecMemberPrefixes(members())
+	adm.Tasks["build"] = row
+	older, _ := admitted(t, "ork-2", artifacts.Starter{Kind: artifacts.StarterEngine}, nil)
+
+	if why, ok := CheckBinding(adm, "build", spec, members("image")); !ok || why != "" {
+		t.Fatalf("the admitted digest = %q, %v; the digest alone decides", why, ok)
 	}
-	if build, ok := CheckBinding(adm, "build", otherSHA); ok || build != "b7" {
-		t.Fatalf("another digest = %q, %v", build, ok)
+	for name, tc := range map[string]struct {
+		adm     artifacts.Admission
+		task    string
+		members map[string]string
+		want    []string
+		not     []string
+	}{
+		"one member":             {adm, "build", members("image"), []string{"image differs", `"b7"`}, []string{"env"}},
+		"two members":            {adm, "build", members("env", "credentials"), []string{"env, credentials differ", `"b7"`}, []string{"image"}},
+		"members it cannot name": {adm, "build", members(), []string{"differs from its admission", `"b7"`}, []string{"image", "env"}},
+		"no members sent":        {adm, "build", nil, []string{"differs from its admission", `"b7"`}, []string{"image"}},
+		// What the Orker sends is untrusted: short, non-hex or extra values
+		// compare unequal or are ignored, and nothing panics.
+		"members of any shape": {adm, "build", func() map[string]string {
+			m := members()
+			m["image"], m["env"], m["not-a-member"] = "x", "ZZZZZZZZ"+strings.Repeat("1", 56), strings.Repeat("9", 1<<16)
+			return m
+		}(), []string{"image, env differ"}, []string{"not-a-member"}},
+		"an older admission":  {older, "build", members("image"), []string{"differs from its admission", `"b7"`}, []string{"image"}},
+		"a task not admitted": {adm, "absent", members(), []string{`task "absent"`, "was not admitted"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			why, ok := CheckBinding(tc.adm, tc.task, otherSHA, tc.members)
+			if ok {
+				t.Fatal("another digest is bound")
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(why, w) {
+					t.Errorf("%q lacks %q", why, w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(why, n) {
+					t.Errorf("%q names %q", why, n)
+				}
+			}
+		})
 	}
-	if _, ok := CheckBinding(adm, "absent", spec); ok {
-		t.Fatal("a task not in the table is bound")
+}
+
+// TestSpecMemberPrefixes: one 8-hex prefix a member, in member order; a
+// member not given is all zeros, so it differs from any real one.
+func TestSpecMemberPrefixes(t *testing.T) {
+	m := map[string]string{}
+	for i, name := range task.IdentitySpecMembers {
+		m[name] = fmt.Sprintf("%08x", i+1) + strings.Repeat("f", 56)
+	}
+	got := SpecMemberPrefixes(m)
+	if len(got) != artifacts.SpecMemberCount*artifacts.SpecMemberPrefixLen || got[:16] != "0000000100000002" {
+		t.Fatalf("SpecMemberPrefixes = %q", got)
+	}
+	delete(m, "image")
+	if got := SpecMemberPrefixes(m); got[:8] != "00000000" {
+		t.Fatalf("a missing member = %q", got[:8])
 	}
 }
 

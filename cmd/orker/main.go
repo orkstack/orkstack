@@ -1084,6 +1084,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		// The mint every attempt asks, at most max_concurrent at once.
 		activities.Dispatcher().SetIdentityMint(orker.NewIdentityMinter(engine, cfg.identity.MaxConcurrent))
 		activities.Dispatcher().SetResultCommit(orker.NewResultCommitter(engine))
+		// The key of an encrypted run whose task this Orker holds, asked of
+		// the engine (docs/PAYLOAD_ENCRYPTION.md, "How an Orker gets a run's
+		// key"). An Orker with an engine says it can run such a task.
+		activities.WithTaskKeys(orker.NewEngineTaskKeys(engine))
 		// What its instances of event sources converse with the engine through
 		// and leave in the store (docs/EVENT_SOURCES.md).
 		if cfg.sourceHost.HostsSources() {

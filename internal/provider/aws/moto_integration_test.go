@@ -445,3 +445,38 @@ func TestIntegration_AWSCredentialIsReported(t *testing.T) {
 		t.Errorf("type = %q, want aws", r.Type)
 	}
 }
+
+// TestIntegration_AWSProviderMakesAndOpensADataKey: the namespace's key
+// user makes a 256-bit data key under its KMS key, bound to its namespace,
+// and opens it again; the wrapped form of another namespace does not open,
+// and a key that is not there is refused, not unavailable.
+func TestIntegration_AWSProviderMakesAndOpensADataKey(t *testing.T) {
+	moto := startMoto(t)
+	seed(t, moto)
+	p := declare(t, moto.URL())
+	open := func(namespace string) provider.DataKeySession {
+		t.Helper()
+		who := attempt
+		who.Namespace = namespace
+		s, err := p.Login(t.Context(), role, who, tokens())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.(provider.DataKeySession)
+	}
+	payments := open("payments")
+	plain, wrapped, err := payments.GenerateDataKey(t.Context(), "alias/payments")
+	if err != nil || len(plain) != provider.DataKeySize || len(wrapped) == 0 {
+		t.Fatalf("GenerateDataKey = %d bytes, %d wrapped, %v", len(plain), len(wrapped), err)
+	}
+	again, err := payments.DecryptDataKey(t.Context(), "alias/payments", wrapped)
+	if err != nil || !bytes.Equal(again, plain) {
+		t.Fatalf("DecryptDataKey = %v, want the key it made", err)
+	}
+	if _, err := open("billing").DecryptDataKey(t.Context(), "alias/payments", wrapped); err == nil {
+		t.Fatal("another namespace opened the data key")
+	}
+	if _, _, err := payments.GenerateDataKey(t.Context(), "alias/missing"); provider.ClassOf(err) == provider.Unavailable || err == nil {
+		t.Fatalf("a key that is not there = %v, want a refusal", err)
+	}
+}

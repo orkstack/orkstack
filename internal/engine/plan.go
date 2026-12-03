@@ -366,6 +366,40 @@ type RunPlan struct {
 	// derived from the same value as the run's admission record, so the two
 	// cannot disagree. omitzero.
 	Identity *IdentityPlan `json:"identity,omitzero"`
+	// PayloadKey is set at submit on the plan of every run of a tree that
+	// is sealed (docs/PAYLOAD_ENCRYPTION.md), and nil on every other plan,
+	// so their plans encode exactly as before. It names the keys the tree's
+	// memo field was made with, never a key. omitzero.
+	PayloadKey *PayloadKeyPlan `json:"payload_key,omitzero"`
+}
+
+// AdmissionSHA256 is the digest of the run's admission record: its
+// identity's, or, for a sealed tree that holds no identity, its payload
+// key's. "" for a run that was not admitted.
+func (p RunPlan) AdmissionSHA256() string {
+	if p.Identity != nil {
+		return p.Identity.AdmissionSHA256
+	}
+	if p.PayloadKey != nil {
+		return p.PayloadKey.AdmissionSHA256
+	}
+	return ""
+}
+
+// PayloadKeyPlan is what a sealed run's plan says of its key: the format of
+// its sealing, and the ids of the data key its tree key was derived from and
+// of the engines' key that wraps it in its memo.
+type PayloadKeyPlan struct {
+	Format      int    `json:"format"`
+	DataKeyID   string `json:"data_key_id"`
+	EngineKeyID string `json:"engine_key_id"`
+	// AdmissionSHA256 names the run's admission record where the plan has
+	// no Identity to carry it: a sealed tree is an admitted tree, whose
+	// record GetPayloadKey releases its key against. omitzero.
+	AdmissionSHA256 string `json:"admission_sha256,omitzero"`
+	// Indexed stamps the engines' key id on the run where the cluster
+	// indexes it (task.SearchAttrOrkflowPayloadEngineKey). omitzero.
+	Indexed bool `json:"indexed,omitzero"`
 }
 
 // TraceContext is a run's place in a trace, as W3C header values.

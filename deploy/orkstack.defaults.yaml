@@ -409,3 +409,5 @@ identity:
 payload_encryption:
   enabled: false  # ork
   engine_key_files: []  # ork; no engines' payload key
+  rotate_every: 24h  # ork
+  allowed_keys: []  # ork; no namespace may select a key

@@ -23,6 +23,63 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// PayloadKeyState is whether a namespace's payload key admits new runs.
+type PayloadKeyState int32
+
+const (
+	PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED PayloadKeyState = 0
+	// ADMITS: the key admits new runs.
+	PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS PayloadKeyState = 1
+	// NOT_ANSWERING: its provider is not answering; new runs are refused until
+	// it does.
+	PayloadKeyState_PAYLOAD_KEY_STATE_NOT_ANSWERING PayloadKeyState = 2
+	// REFUSED: its provider refused the key; new runs are refused.
+	PayloadKeyState_PAYLOAD_KEY_STATE_REFUSED PayloadKeyState = 3
+)
+
+// Enum value maps for PayloadKeyState.
+var (
+	PayloadKeyState_name = map[int32]string{
+		0: "PAYLOAD_KEY_STATE_UNSPECIFIED",
+		1: "PAYLOAD_KEY_STATE_ADMITS",
+		2: "PAYLOAD_KEY_STATE_NOT_ANSWERING",
+		3: "PAYLOAD_KEY_STATE_REFUSED",
+	}
+	PayloadKeyState_value = map[string]int32{
+		"PAYLOAD_KEY_STATE_UNSPECIFIED":   0,
+		"PAYLOAD_KEY_STATE_ADMITS":        1,
+		"PAYLOAD_KEY_STATE_NOT_ANSWERING": 2,
+		"PAYLOAD_KEY_STATE_REFUSED":       3,
+	}
+)
+
+func (x PayloadKeyState) Enum() *PayloadKeyState {
+	p := new(PayloadKeyState)
+	*p = x
+	return p
+}
+
+func (x PayloadKeyState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PayloadKeyState) Descriptor() protoreflect.EnumDescriptor {
+	return file_orkstack_v1_namespace_proto_enumTypes[0].Descriptor()
+}
+
+func (PayloadKeyState) Type() protoreflect.EnumType {
+	return &file_orkstack_v1_namespace_proto_enumTypes[0]
+}
+
+func (x PayloadKeyState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PayloadKeyState.Descriptor instead.
+func (PayloadKeyState) EnumDescriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{0}
+}
+
 // Namespace is a tenant of one OrkStack deployment: a scope that owns orkflow
 // names, runs and pool defaults. Two namespaces may both hold an orkflow
 // called "deploy" and never see each other's documents.
@@ -664,8 +721,13 @@ type NamespaceIdentity struct {
 	// GetNamespace and by an UpdateNamespace that changes the policy, never by
 	// ListNamespaces, CreateNamespace or an update of the document alone.
 	AttemptsExtraMax int32 `protobuf:"varint,8,opt,name=attempts_extra_max,json=attemptsExtraMax,proto3" json:"attempts_extra_max,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// payload_encryption selects the key this namespace's runs are encrypted
+	// under in the execution cluster (docs/PAYLOAD_ENCRYPTION.md). Unset: its
+	// runs are not encrypted. Setting it needs payload_encryption.enabled and
+	// a key the deployment's payload_encryption.allowed_keys lists.
+	PayloadEncryption *PayloadEncryption `protobuf:"bytes,9,opt,name=payload_encryption,json=payloadEncryption,proto3" json:"payload_encryption,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *NamespaceIdentity) Reset() {
@@ -754,6 +816,127 @@ func (x *NamespaceIdentity) GetAttemptsExtraMax() int32 {
 	return 0
 }
 
+func (x *NamespaceIdentity) GetPayloadEncryption() *PayloadEncryption {
+	if x != nil {
+		return x.PayloadEncryption
+	}
+	return nil
+}
+
+// PayloadEncryption is a namespace's payload key: a key at a provider the
+// engine reaches as the namespace's key user, and, output only, whether it
+// admits new runs now.
+type PayloadEncryption struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// provider is a declared provider of type `aws` or `vault`.
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// principal is the role there the engine acts as for this namespace's key.
+	Principal string `protobuf:"bytes,2,opt,name=principal,proto3" json:"principal,omitempty"`
+	// key is the key at the provider: a KMS key's id, alias or ARN, or a
+	// Transit mount and key name (`transit/ork-payments`).
+	Key string `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	// current_key_id is the id of the data key an engine derives new runs'
+	// keys from now; empty before the first. Output only.
+	CurrentKeyId string `protobuf:"bytes,4,opt,name=current_key_id,json=currentKeyId,proto3" json:"current_key_id,omitempty"`
+	// current_key_since is when that data key was made. Output only.
+	CurrentKeySince *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=current_key_since,json=currentKeySince,proto3" json:"current_key_since,omitempty"`
+	// state is whether the key admits new runs now. Output only.
+	State PayloadKeyState `protobuf:"varint,6,opt,name=state,proto3,enum=orkstack.v1.PayloadKeyState" json:"state,omitempty"`
+	// state_code is the provider's code when the key does not admit new runs.
+	// Output only.
+	StateCode string `protobuf:"bytes,7,opt,name=state_code,json=stateCode,proto3" json:"state_code,omitempty"`
+	// state_since is since when the state has held. Output only.
+	StateSince    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=state_since,json=stateSince,proto3" json:"state_since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayloadEncryption) Reset() {
+	*x = PayloadEncryption{}
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadEncryption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadEncryption) ProtoMessage() {}
+
+func (x *PayloadEncryption) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadEncryption.ProtoReflect.Descriptor instead.
+func (*PayloadEncryption) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PayloadEncryption) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *PayloadEncryption) GetPrincipal() string {
+	if x != nil {
+		return x.Principal
+	}
+	return ""
+}
+
+func (x *PayloadEncryption) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *PayloadEncryption) GetCurrentKeyId() string {
+	if x != nil {
+		return x.CurrentKeyId
+	}
+	return ""
+}
+
+func (x *PayloadEncryption) GetCurrentKeySince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CurrentKeySince
+	}
+	return nil
+}
+
+func (x *PayloadEncryption) GetState() PayloadKeyState {
+	if x != nil {
+		return x.State
+	}
+	return PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED
+}
+
+func (x *PayloadEncryption) GetStateCode() string {
+	if x != nil {
+		return x.StateCode
+	}
+	return ""
+}
+
+func (x *PayloadEncryption) GetStateSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StateSince
+	}
+	return nil
+}
+
 // Grant is a principal a namespace's tasks may act as, through a provider,
 // and which of its Orkflows may use it.
 type Grant struct {
@@ -783,7 +966,7 @@ type Grant struct {
 
 func (x *Grant) Reset() {
 	*x = Grant{}
-	mi := &file_orkstack_v1_namespace_proto_msgTypes[5]
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -795,7 +978,7 @@ func (x *Grant) String() string {
 func (*Grant) ProtoMessage() {}
 
 func (x *Grant) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_proto_msgTypes[5]
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,7 +991,7 @@ func (x *Grant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Grant.ProtoReflect.Descriptor instead.
 func (*Grant) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{5}
+	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Grant) GetProvider() string {
@@ -866,7 +1049,7 @@ type GrantEventSource struct {
 
 func (x *GrantEventSource) Reset() {
 	*x = GrantEventSource{}
-	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +1061,7 @@ func (x *GrantEventSource) String() string {
 func (*GrantEventSource) ProtoMessage() {}
 
 func (x *GrantEventSource) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_namespace_proto_msgTypes[6]
+	mi := &file_orkstack_v1_namespace_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +1074,7 @@ func (x *GrantEventSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantEventSource.ProtoReflect.Descriptor instead.
 func (*GrantEventSource) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{6}
+	return file_orkstack_v1_namespace_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GrantEventSource) GetSource() string {
@@ -954,7 +1137,7 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\n" +
 	"is_default\x18\x04 \x01(\bR\tisDefault\x127\n" +
 	"\tlast_seen\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12-\n" +
-	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\xbc\x03\n" +
+	"\x12unavailable_reason\x18\x06 \x01(\tR\x11unavailableReasonJ\x04\b\x03\x10\x04R\aplugins\"\x8b\x04\n" +
 	"\x11NamespaceIdentity\x12\x1c\n" +
 	"\taudiences\x18\x01 \x03(\tR\taudiences\x12B\n" +
 	"\x06grants\x18\x02 \x03(\v2*.orkstack.v1.NamespaceIdentity.GrantsEntryR\x06grants\x126\n" +
@@ -963,11 +1146,23 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\brevision\x18\x05 \x01(\x03R\brevision\x12*\n" +
 	"\x0eattempts_extra\x18\a \x01(\x05H\x00R\rattemptsExtra\x88\x01\x01\x12!\n" +
 	"\fnamespace_id\x18\x06 \x01(\tR\vnamespaceId\x12,\n" +
-	"\x12attempts_extra_max\x18\b \x01(\x05R\x10attemptsExtraMax\x1aM\n" +
+	"\x12attempts_extra_max\x18\b \x01(\x05R\x10attemptsExtraMax\x12M\n" +
+	"\x12payload_encryption\x18\t \x01(\v2\x1e.orkstack.v1.PayloadEncryptionR\x11payloadEncryption\x1aM\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.orkstack.v1.GrantR\x05value:\x028\x01B\x11\n" +
-	"\x0f_attempts_extra\"\xde\x01\n" +
+	"\x0f_attempts_extra\"\xdd\x02\n" +
+	"\x11PayloadEncryption\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1c\n" +
+	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12$\n" +
+	"\x0ecurrent_key_id\x18\x04 \x01(\tR\fcurrentKeyId\x12F\n" +
+	"\x11current_key_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0fcurrentKeySince\x122\n" +
+	"\x05state\x18\x06 \x01(\x0e2\x1c.orkstack.v1.PayloadKeyStateR\x05state\x12\x1d\n" +
+	"\n" +
+	"state_code\x18\a \x01(\tR\tstateCode\x12;\n" +
+	"\vstate_since\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"stateSince\"\xde\x01\n" +
 	"\x05Grant\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1c\n" +
 	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12\x1a\n" +
@@ -977,7 +1172,12 @@ const file_orkstack_v1_namespace_proto_rawDesc = "" +
 	"\revent_sources\x18\x06 \x03(\v2\x1d.orkstack.v1.GrantEventSourceR\feventSources\"D\n" +
 	"\x10GrantEventSource\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x18\n" +
-	"\aorkflow\x18\x02 \x01(\tR\aorkflowB\xaa\x01\n" +
+	"\aorkflow\x18\x02 \x01(\tR\aorkflow*\x96\x01\n" +
+	"\x0fPayloadKeyState\x12!\n" +
+	"\x1dPAYLOAD_KEY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18PAYLOAD_KEY_STATE_ADMITS\x10\x01\x12#\n" +
+	"\x1fPAYLOAD_KEY_STATE_NOT_ANSWERING\x10\x02\x12\x1d\n" +
+	"\x19PAYLOAD_KEY_STATE_REFUSED\x10\x03B\xaa\x01\n" +
 	"\x0fcom.orkstack.v1B\x0eNamespaceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -992,41 +1192,48 @@ func file_orkstack_v1_namespace_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_namespace_proto_rawDescData
 }
 
-var file_orkstack_v1_namespace_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_orkstack_v1_namespace_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_orkstack_v1_namespace_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_orkstack_v1_namespace_proto_goTypes = []any{
-	(*Namespace)(nil),             // 0: orkstack.v1.Namespace
-	(*NamespaceHold)(nil),         // 1: orkstack.v1.NamespaceHold
-	(*Budget)(nil),                // 2: orkstack.v1.Budget
-	(*Pool)(nil),                  // 3: orkstack.v1.Pool
-	(*NamespaceIdentity)(nil),     // 4: orkstack.v1.NamespaceIdentity
-	(*Grant)(nil),                 // 5: orkstack.v1.Grant
-	(*GrantEventSource)(nil),      // 6: orkstack.v1.GrantEventSource
-	nil,                           // 7: orkstack.v1.Namespace.LabelsEntry
-	nil,                           // 8: orkstack.v1.NamespaceIdentity.GrantsEntry
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 10: google.protobuf.Duration
-	(*TelemetryPolicy)(nil),       // 11: orkstack.v1.TelemetryPolicy
+	(PayloadKeyState)(0),          // 0: orkstack.v1.PayloadKeyState
+	(*Namespace)(nil),             // 1: orkstack.v1.Namespace
+	(*NamespaceHold)(nil),         // 2: orkstack.v1.NamespaceHold
+	(*Budget)(nil),                // 3: orkstack.v1.Budget
+	(*Pool)(nil),                  // 4: orkstack.v1.Pool
+	(*NamespaceIdentity)(nil),     // 5: orkstack.v1.NamespaceIdentity
+	(*PayloadEncryption)(nil),     // 6: orkstack.v1.PayloadEncryption
+	(*Grant)(nil),                 // 7: orkstack.v1.Grant
+	(*GrantEventSource)(nil),      // 8: orkstack.v1.GrantEventSource
+	nil,                           // 9: orkstack.v1.Namespace.LabelsEntry
+	nil,                           // 10: orkstack.v1.NamespaceIdentity.GrantsEntry
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 12: google.protobuf.Duration
+	(*TelemetryPolicy)(nil),       // 13: orkstack.v1.TelemetryPolicy
 }
 var file_orkstack_v1_namespace_proto_depIdxs = []int32{
-	7,  // 0: orkstack.v1.Namespace.labels:type_name -> orkstack.v1.Namespace.LabelsEntry
-	9,  // 1: orkstack.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
-	9,  // 2: orkstack.v1.Namespace.updated_at:type_name -> google.protobuf.Timestamp
-	10, // 3: orkstack.v1.Namespace.run_retention:type_name -> google.protobuf.Duration
-	11, // 4: orkstack.v1.Namespace.telemetry:type_name -> orkstack.v1.TelemetryPolicy
-	1,  // 5: orkstack.v1.Namespace.hold:type_name -> orkstack.v1.NamespaceHold
-	2,  // 6: orkstack.v1.Namespace.budget:type_name -> orkstack.v1.Budget
-	4,  // 7: orkstack.v1.Namespace.identity:type_name -> orkstack.v1.NamespaceIdentity
-	9,  // 8: orkstack.v1.NamespaceHold.since:type_name -> google.protobuf.Timestamp
-	10, // 9: orkstack.v1.Budget.period:type_name -> google.protobuf.Duration
-	9,  // 10: orkstack.v1.Pool.last_seen:type_name -> google.protobuf.Timestamp
-	8,  // 11: orkstack.v1.NamespaceIdentity.grants:type_name -> orkstack.v1.NamespaceIdentity.GrantsEntry
-	6,  // 12: orkstack.v1.Grant.event_sources:type_name -> orkstack.v1.GrantEventSource
-	5,  // 13: orkstack.v1.NamespaceIdentity.GrantsEntry.value:type_name -> orkstack.v1.Grant
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	9,  // 0: orkstack.v1.Namespace.labels:type_name -> orkstack.v1.Namespace.LabelsEntry
+	11, // 1: orkstack.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
+	11, // 2: orkstack.v1.Namespace.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 3: orkstack.v1.Namespace.run_retention:type_name -> google.protobuf.Duration
+	13, // 4: orkstack.v1.Namespace.telemetry:type_name -> orkstack.v1.TelemetryPolicy
+	2,  // 5: orkstack.v1.Namespace.hold:type_name -> orkstack.v1.NamespaceHold
+	3,  // 6: orkstack.v1.Namespace.budget:type_name -> orkstack.v1.Budget
+	5,  // 7: orkstack.v1.Namespace.identity:type_name -> orkstack.v1.NamespaceIdentity
+	11, // 8: orkstack.v1.NamespaceHold.since:type_name -> google.protobuf.Timestamp
+	12, // 9: orkstack.v1.Budget.period:type_name -> google.protobuf.Duration
+	11, // 10: orkstack.v1.Pool.last_seen:type_name -> google.protobuf.Timestamp
+	10, // 11: orkstack.v1.NamespaceIdentity.grants:type_name -> orkstack.v1.NamespaceIdentity.GrantsEntry
+	6,  // 12: orkstack.v1.NamespaceIdentity.payload_encryption:type_name -> orkstack.v1.PayloadEncryption
+	11, // 13: orkstack.v1.PayloadEncryption.current_key_since:type_name -> google.protobuf.Timestamp
+	0,  // 14: orkstack.v1.PayloadEncryption.state:type_name -> orkstack.v1.PayloadKeyState
+	11, // 15: orkstack.v1.PayloadEncryption.state_since:type_name -> google.protobuf.Timestamp
+	8,  // 16: orkstack.v1.Grant.event_sources:type_name -> orkstack.v1.GrantEventSource
+	7,  // 17: orkstack.v1.NamespaceIdentity.GrantsEntry.value:type_name -> orkstack.v1.Grant
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_namespace_proto_init() }
@@ -1041,13 +1248,14 @@ func file_orkstack_v1_namespace_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_namespace_proto_rawDesc), len(file_orkstack_v1_namespace_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   9,
+			NumEnums:      1,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_orkstack_v1_namespace_proto_goTypes,
 		DependencyIndexes: file_orkstack_v1_namespace_proto_depIdxs,
+		EnumInfos:         file_orkstack_v1_namespace_proto_enumTypes,
 		MessageInfos:      file_orkstack_v1_namespace_proto_msgTypes,
 	}.Build()
 	File_orkstack_v1_namespace_proto = out.File

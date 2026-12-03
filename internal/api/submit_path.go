@@ -493,6 +493,11 @@ func classifyStart(err error) startOutcome {
 	if errors.Is(err, engine.ErrRunIDTaken) {
 		return startTaken
 	}
+	// A sealed start that failed here never reached the cluster: nothing
+	// started, and asking again would fail alike.
+	if errors.Is(err, errSealedStartLocal) || errors.Is(err, engine.ErrSealedStartMismatch) {
+		return startRefused
+	}
 	var (
 		invalid      *serviceerror.InvalidArgument
 		notFound     *serviceerror.NotFound
@@ -605,7 +610,9 @@ func (s *Service) startRun(
 	}
 	var executionID string
 	var err error
-	if starter, ok := sub.binding.Starter.(engine.ExecutionStarter); ok && sub.plan.Identity != nil {
+	if sub.sealing != nil {
+		executionID, err = sub.sealing.start(ctx, sub.binding.Starter, runID, sub.startDefinition(), sub.input, sub.plan)
+	} else if starter, ok := sub.binding.Starter.(engine.ExecutionStarter); ok && sub.plan.Identity != nil {
 		executionID, err = starter.StartRunExecution(ctx, runID, sub.startDefinition(), sub.input, sub.plan)
 	} else {
 		err = sub.binding.Starter.StartRun(ctx, runID, sub.startDefinition(), sub.input, sub.plan)

@@ -92,9 +92,18 @@ func TestBootIdentityStorage(t *testing.T) {
 	if err := os.Chmod(left, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	crashed := filepath.Join(dir, ".ork-identity-new-123")
+	crashed := filepath.Join(dir, ".ork-identity-new-orker-a.123")
 	if err := os.Mkdir(crashed, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	// A sibling Orker's, which may be mid-make this moment, whatever its
+	// name shares with this Orker's: never this boot's to remove.
+	var siblings []string
+	for _, name := range []string{".ork-identity-new-orker-b.456", ".ork-identity-new-orker-a-b.789", ".ork-identity-new-orker-a.12x"} {
+		siblings = append(siblings, filepath.Join(dir, name))
+		if err := os.Mkdir(siblings[len(siblings)-1], 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d := &OCIDispatcher{OrkerID: "orker-a", Policy: DefaultSecurityPolicy(), Runtime: &identityProbeRuntime{}}
 	cfg := DefaultIdentityConfig()
@@ -113,6 +122,11 @@ func TestBootIdentityStorage(t *testing.T) {
 	assertMode(t, filepath.Join(dir, "orker-a"), 0o700)
 	if _, err := os.Lstat(crashed); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a crash's temporary directory survived the boot: %v", err)
+	}
+	for _, sibling := range siblings {
+		if _, err := os.Lstat(sibling); err != nil {
+			t.Fatalf("the boot removed a sibling's directory %s: %v", sibling, err)
+		}
 	}
 	memory, _ := identityMemoryBacked(dir)
 	want := orkstackv1.IdentityStorage_IDENTITY_STORAGE_DISK

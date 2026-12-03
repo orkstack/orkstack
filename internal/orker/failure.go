@@ -104,9 +104,13 @@ const (
 	ReasonPayloadKeyUnavailable = "PAYLOAD_KEY_UNAVAILABLE"
 	// ReasonPayloadUnreadable: a sealed task input does not open under its
 	// run tree's key, or names another run than it is sealed for.
-	ReasonPayloadUnreadable    = "PAYLOAD_UNREADABLE"
-	ReasonCommitTooLarge       = "COMMIT_TOO_LARGE"
-	ReasonCommitNotConditional = "COMMIT_STORE_NOT_CONDITIONAL"
+	ReasonPayloadUnreadable = "PAYLOAD_UNREADABLE"
+	// ReasonPayloadKeyNotAdmitted: the engine refused the key of the task's
+	// run, which it would refuse again (docs/PAYLOAD_ENCRYPTION.md, "How an
+	// Orker gets a run's key"); never retried.
+	ReasonPayloadKeyNotAdmitted = "PAYLOAD_KEY_NOT_ADMITTED"
+	ReasonCommitTooLarge        = "COMMIT_TOO_LARGE"
+	ReasonCommitNotConditional  = "COMMIT_STORE_NOT_CONDITIONAL"
 	// ReasonCommitStoreUnavailable refuses boot: the conditional-create probe
 	// got no answer, because the store could not be used at all. It says nothing
 	// about conditional writes, which is what ReasonCommitNotConditional reports.
@@ -287,6 +291,7 @@ var reasonCategory = map[string]string{
 	ReasonPayloadEncryptionNotConfigured: CategoryInfrastructureError,
 	ReasonPayloadKeyUnavailable:          CategoryInfrastructureError,
 	ReasonPayloadUnreadable:              CategoryContractViolation,
+	ReasonPayloadKeyNotAdmitted:          CategoryInfrastructureError,
 	ReasonCommitTooLarge:                 CategoryContractViolation,
 	ReasonCommitNotConditional:           CategoryInfrastructureError,
 	ReasonCommitStoreUnavailable:         CategoryInfrastructureError,
@@ -375,6 +380,8 @@ var retryableReason = map[string]bool{
 	ReasonCommitStoreUnavailable: false,
 	// Every Orker of a pool has the same settings (AGENTS.md §5).
 	ReasonPayloadEncryptionNotConfigured: false,
+	// The engine's answer would be given again identically.
+	ReasonPayloadKeyNotAdmitted: false,
 	// The boot probe's finding, which is the host's and not the moment's.
 	ReasonRunAsOrkerUnavailable: false,
 	// orker.engine is unset on this Orker, which a retry here cannot change.

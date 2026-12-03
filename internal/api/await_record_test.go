@@ -120,6 +120,12 @@ func (c *testClock) advance(d time.Duration) {
 
 const recordedRun = "ork-1"
 
+// recordedAdmittedAt is when recordedRun was admitted. A run has one
+// admission, so every door built for it carries this instant, never its own
+// time.Now: doors built across a second boundary would otherwise each hold
+// an admission of their own, and one's record would read as another's.
+var recordedAdmittedAt = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+
 func newRecordedDoor(t *testing.T) *recordedDoor {
 	t.Helper()
 	return newRecordedDoorIn(t, t.TempDir(), time.Now())
@@ -146,7 +152,7 @@ func newRecordedDoorIn(t *testing.T, dir string, now time.Time) *recordedDoor {
 	})
 	d.adm = artifacts.Admission{Version: 1, RunID: recordedRun, Namespace: artifacts.DefaultNamespace, Orkflow: d.wf.GetName(), OrkflowVersion: "1",
 		DefinitionDigest: strings.Repeat("d", 64), Starter: artifacts.Starter{Kind: artifacts.StarterEngine}, Origin: artifacts.AdmittedOrigin{Kind: "submit"},
-		Nonce: strings.Repeat("0f", 16), AdmittedAt: time.Now().UTC().Truncate(time.Second), EngineBuild: "b", SubjectFormat: artifacts.SubjectFormatOrk,
+		Nonce: strings.Repeat("0f", 16), AdmittedAt: recordedAdmittedAt, EngineBuild: "b", SubjectFormat: artifacts.SubjectFormatOrk,
 		SpecVersion: 1, ValueRecords: 1, Tasks: map[string]artifacts.AdmittedTask{}}
 	d.seed(time.Hour)
 	return d
@@ -833,6 +839,9 @@ func TestRecordedDoor_TheClockIsTheStores(t *testing.T) {
 		ahead = newRecordedDoorIn(t, dir, time.Now().Add(5*time.Minute))
 		behind.seed(deadline)
 		ahead.seed(deadline)
+		if behind.sha != ahead.sha {
+			t.Fatalf("two replicas of one run hold two admissions: %s and %s", behind.sha, ahead.sha)
+		}
 		return behind, ahead
 	}
 	t.Run("a deadline the store has not reached is open at the door whose clock has", func(t *testing.T) {
@@ -864,4 +873,32 @@ func TestRecordedDoor_TheClockIsTheStores(t *testing.T) {
 			t.Fatal("a late answer was recorded")
 		}
 	})
+}
+
+// TestRecordedDoor_ReplicasOfOneRunShareItsAdmission: two doors over one
+// store are two replicas of one run, which has one admission, pinned in its
+// plan, whatever instant each door was built at; so a record one door
+// writes is the other's. Built on either side of a second boundary, which
+// once gave each its own admission, they still share it.
+func TestRecordedDoor_ReplicasOfOneRunShareItsAdmission(t *testing.T) {
+	dir := t.TempDir()
+	behind := newRecordedDoorIn(t, dir, time.Now().Add(-5*time.Minute))
+	// Build the other once the wall clock is in the next second.
+	next := time.Now().Truncate(time.Second).Add(time.Second)
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(next); {
+		if time.Now().After(deadline) {
+			t.Fatal("the wall clock did not reach the next second")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ahead := newRecordedDoorIn(t, dir, time.Now().Add(5*time.Minute))
+	if behind.sha != ahead.sha {
+		t.Fatalf("two replicas of one run hold two admissions: %s and %s", behind.sha, ahead.sha)
+	}
+	if _, err := ahead.approve(approved, "alice"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if resp, err := behind.approve(approved, "alice"); err != nil || !resp.GetRepeat() {
+		t.Fatalf("the other replica: %v, %v; want the record a repeat", resp, err)
+	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/orker"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/procguard"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/task"
@@ -598,6 +599,8 @@ var Schema = []Var{
 	// engines' payload keys.
 	{Path: "payload_encryption.enabled", Env: "ORK_PAYLOAD_ENCRYPTION_ENABLED", Binaries: usesOrk, Kind: KindBool, Default: formatBool(false)},
 	{Path: "payload_encryption.engine_key_files", Env: "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", Binaries: usesOrk, Kind: KindList, File: true, Default: EmptyDefault, DerivedNote: "no engines' payload key"},
+	{Path: "payload_encryption.rotate_every", Env: "ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(payloadcrypt.DefaultDataKeyRotation)},
+	{Path: "payload_encryption.allowed_keys", Env: "ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS", Binaries: usesOrk, Kind: KindList, Default: EmptyDefault, DerivedNote: "no namespace may select a key"},
 }
 
 // byEnv indexes Schema by environment variable name, built once at init so

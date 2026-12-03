@@ -721,6 +721,9 @@ func (a *Activities) DescribeOrker(ctx context.Context) (*orkstackv1.DescribeOrk
 		// A fan-out over an artifact's lines (IndexEachLines and its items)
 		// needs the line-index store, which cmd/orker always gives.
 		EachLinesSupported: a.eachIndexes != nil,
+		// A task of an encrypted run needs its run's key, which only an
+		// Orker with a source of run keys can have.
+		PayloadEncryptionSupported: a.taskKeys != nil,
 	}
 	result.MaxRequest = a.maxRequest()
 	if defaults, err := a.dispatcher.Policy.defaults(); err == nil {
@@ -1339,6 +1342,9 @@ func (a *Activities) Boot(ctx context.Context) error {
 	if err := task.ValidOrkerID(a.dispatcher.OrkerID); err != nil {
 		return fmt.Errorf("ORKER_ID_INVALID: %s=%q must be 1–200 bytes of UTF-8 with no whitespace "+
 			"or control characters: %w", OrkerIDVar, a.dispatcher.OrkerID, err)
+	}
+	if err := a.storageIDFailure(); err != nil {
+		return err
 	}
 	root := a.dispatcher.WorkRoot
 	if root == "" {

@@ -170,6 +170,9 @@ type capabilityNeed struct {
 	what       string
 	ability    string
 	attrs      []any // extra attributes of the refusal's log line
+	// scope is which processes are asked: those that take the run's
+	// workflow tasks (the zero value), or its event publishes too.
+	scope engine.CapabilityScope
 }
 
 // requireCapability refuses unless every engine process that could decide a
@@ -181,7 +184,7 @@ func (s *Service) requireCapability(ctx context.Context, need capabilityNeed) er
 			"%s; this engine is not wired to a cluster, so it cannot check that every engine process can %s",
 			need.what, need.ability))
 	}
-	lacking, err := s.capabilities.MissingCapability(ctx, need.capability, engine.ScopeWorkflow)
+	lacking, err := s.capabilities.MissingCapability(ctx, need.capability, need.scope)
 	if err != nil {
 		s.logger.Warn("fleet check could not read the engine processes",
 			"missing_capability", need.capability, "orkflow", need.wf.GetName(),

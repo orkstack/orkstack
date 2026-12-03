@@ -7,6 +7,8 @@ import (
 
 	enumspb "go.temporal.io/api/enums/v1"
 	taskqueuepb "go.temporal.io/api/taskqueue/v1"
+
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 )
 
 // Engine capabilities (docs/DEPLOY.md §5, "Engine capabilities and the fleet
@@ -129,6 +131,30 @@ func EngineIdentity(base string) string {
 // poller that lacks it (the fleet report, docs/ACCESS.md); it refuses
 // nothing, since a mode is not a build capability.
 const CapabilityAuthnEnforce = "authn-enforce"
+
+// CapabilityPayloadEncryption is advertised by an engine with payload
+// encryption on (docs/PAYLOAD_ENCRYPTION.md), beside one PayloadKeyCapability
+// per engines' key it holds. A run is admitted sealed only when every process
+// that could take its workflow tasks or its event publishes advertises both
+// the capability and the key its memo is wrapped under. It is a setting of
+// the process, not of the build, as CapabilityAuthnEnforce is.
+const CapabilityPayloadEncryption = "payload-encryption"
+
+// PayloadKeyCapability is the token of an engines' key id an engine holds.
+func PayloadKeyCapability(id string) string { return "payload-key-" + id }
+
+// PayloadEncryptionCapabilities is what an engine holding keys advertises:
+// the capability, then each key's token in the keys' own order. Nil for none.
+func PayloadEncryptionCapabilities(keys *payloadcrypt.EngineKeys) []string {
+	if keys == nil {
+		return nil
+	}
+	out := []string{CapabilityPayloadEncryption}
+	for _, id := range keys.IDs() {
+		out = append(out, PayloadKeyCapability(id))
+	}
+	return out
+}
 
 // EngineIdentityWith is EngineIdentity advertising extra capabilities of
 // this process's configuration beside the build's own.

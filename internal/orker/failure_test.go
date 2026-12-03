@@ -40,7 +40,7 @@ var allReasonCodes = []string{
 	ReasonValuesContainSecret, ReasonMaskCapacityExceeded,
 	ReasonProfileNotOffered, ReasonProfileChanged, ReasonProfileDrifted, ReasonGPUUnitsUnavailable,
 	ReasonProfileContractNotServed, ReasonProfileDeclarationMismatch, ReasonGPUCountRequired,
-	ReasonPayloadEncryptionNotConfigured, ReasonPayloadKeyUnavailable, ReasonPayloadUnreadable,
+	ReasonPayloadEncryptionNotConfigured, ReasonPayloadKeyUnavailable, ReasonPayloadUnreadable, ReasonPayloadKeyNotAdmitted,
 	eachlines.ReasonLineInvalid, eachlines.ReasonTooManyItems, eachlines.ReasonSourceTooLarge,
 	eachlines.ReasonBatchTooLarge, eachlines.ReasonExpansionFailed,
 	ReasonIdentityNotConfigured, ReasonIdentityNotServed, ReasonSecretsStorageUnavailable,

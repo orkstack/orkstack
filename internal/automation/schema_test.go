@@ -147,6 +147,9 @@ func reachableFields() map[protoreflect.FullName]protoreflect.FieldDescriptor {
 	out := map[protoreflect.FullName]protoreflect.FieldDescriptor{}
 	var walk func(fd protoreflect.FieldDescriptor)
 	walk = func(fd protoreflect.FieldDescriptor) {
+		if outputOnlySettingFields[fd.FullName()] {
+			return // the server's, never a document's
+		}
 		out[fd.FullName()] = fd
 		if fd.Kind() == protoreflect.MessageKind && !fd.IsMap() && fd.Message().FullName() != "google.protobuf.Duration" {
 			for i := 0; i < fd.Message().Fields().Len(); i++ {

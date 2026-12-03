@@ -201,11 +201,16 @@ func identityCandidate(ctx context.Context, dir string, p identityStorageProbe) 
 func ownIdentityDir(dir string, uid int, create bool) error {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) && create {
-		if err := os.Mkdir(dir, 0o700); err != nil {
+		switch err := os.Mkdir(dir, 0o700); {
+		case err == nil:
+			if err := os.Chmod(dir, 0o700); err != nil {
+				return fmt.Errorf("set its mode: %w", err)
+			}
+		case errors.Is(err, os.ErrExist):
+			// A sibling Orker of this host made it a moment ago: what is
+			// there now is held to the checks below like any other.
+		default:
 			return fmt.Errorf("make it: %w", err)
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return fmt.Errorf("set its mode: %w", err)
 		}
 		info, err = os.Lstat(dir)
 	}
@@ -284,8 +289,9 @@ func (d *OCIDispatcher) remakeStorage(choice *identityStorageChoice) error {
 // no link, and, for one auto chose or one held to memory, still memory-backed: in a world-writable
 // /dev/shm anyone may put something where a cleared one was. Only one auto
 // chose is made again, under a candidate's checks bar the container probe,
-// whose answer at boot stands for the host; one that fails a check is
-// removed and not used, so nothing reaches a disk mid-life. An explicit
+// whose answer at boot stands for the host; one that fails a check is not
+// used, so nothing reaches a disk mid-life, and is never removed, since a
+// sibling Orker may be using it. An explicit
 // path, which the boot required to exist, is never made.
 func remakeStorage(choice *identityStorageChoice, p identityStorageProbe) (made bool, err error) {
 	if choice == nil || choice.Dir == "" {
@@ -312,26 +318,15 @@ func remakeStorage(choice *identityStorageChoice, p identityStorageProbe) (made 
 	if memory, err := p.memoryBacked(filepath.Dir(dir)); err != nil || !memory {
 		return false, fmt.Errorf("%s %s is gone and cannot be made again where its parent is not memory-backed: %w", name, dir, notMemoryBacked(err))
 	}
+	// What fails a check is left where it is, never removed: the root is
+	// every sibling Orker's of this host, and one may be putting its own
+	// directory in it this moment. It holds nothing, and every later use
+	// meets the same check.
 	if err := ownIdentityDir(dir, p.uid, true); err != nil {
-		removeOwnEmptyDir(dir, p.uid)
 		return false, fmt.Errorf("%s %s is gone and cannot be made again: %w", name, dir, err)
 	}
 	if memory, err := p.memoryBacked(dir); err != nil || !memory {
-		removeOwnEmptyDir(dir, p.uid)
-		return false, fmt.Errorf("%s %s, made again, is not memory-backed, and is removed: %w", name, dir, notMemoryBacked(err))
+		return false, fmt.Errorf("%s %s, made again, is not memory-backed, and is not used: %w", name, dir, notMemoryBacked(err))
 	}
 	return true, nil
-}
-
-// removeOwnEmptyDir removes dir only where it is a directory, no link,
-// owned by uid: what a failed remake made, and never what another put there.
-func removeOwnEmptyDir(dir string, uid int) {
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return
-	}
-	if owner, ok := ownerUID(info); !ok || int(owner) != uid {
-		return
-	}
-	_ = os.Remove(dir)
 }

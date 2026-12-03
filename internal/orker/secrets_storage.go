@@ -147,7 +147,7 @@ func (a *Activities) bootSecretsStorage(ctx context.Context, root string) error 
 		d.logger().Warn("secrets storage: " + choice.Warning)
 	}
 	if choice.Dir != "" {
-		reapIdentityLeftovers(choice.Dir, d.logger())
+		reapIdentityLeftovers(choice.Dir, d.OrkerID, d.logger())
 		if _, _, err := ensureOwnIdentityDir(choice.Dir, d.OrkerID, true); err != nil {
 			return fmt.Errorf("tasks' secrets storage %s: %w", choice.Dir, err)
 		}
@@ -240,5 +240,20 @@ func (d *OCIDispatcher) placeAttemptSecrets(in *orkstackv1.ExecuteTaskInput, ws 
 		return FailCause(ReasonWorkdirFailed, err, "task %q: the work root's secrets directory could not be removed: %s", in.GetTaskId(), errorKind(err))
 	}
 	ws.Secrets, ws.secretsHome = dir, home
+	return nil
+}
+
+// storageIDFailure refuses, once and at boot, an Orker whose id cannot name
+// its directory in the storage roots it shares with its siblings (one that
+// begins as a temporary directory's name, say), rather than letting it boot
+// and fail every attempt that needs identity or secrets storage. An Orker
+// that keeps neither (no setting given: an embedder, a test) is not asked.
+func (a *Activities) storageIDFailure() error {
+	if a.secretsDir == "" && a.identityConfig == nil {
+		return nil
+	}
+	if _, err := identityDirName(a.dispatcher.OrkerID); err != nil {
+		return fmt.Errorf("ORKER_ID_INVALID: %s=%q names no directory in identity or secrets storage: %w", OrkerIDVar, a.dispatcher.OrkerID, err)
+	}
 	return nil
 }

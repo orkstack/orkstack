@@ -66,10 +66,20 @@ type Subject struct {
 	Task        string
 	Grant       string
 	EventSource string
+	// PayloadKeys is the namespace's key user, as which the engine reaches
+	// the namespace's payload key (payload-encryption.md §4): it names the
+	// namespace alone.
+	PayloadKeys bool
 }
 
 func (s Subject) check() error {
 	parts := []struct{ what, value string }{{"namespace", s.Namespace}, {"orkflow", s.Orkflow}, {"task", s.Task}}
+	if s.PayloadKeys {
+		if s.Owner != "" || s.Orkflow != "" || s.Task != "" || s.Grant != "" || s.EventSource != "" {
+			return errors.New("the namespace's key user names the namespace alone")
+		}
+		parts = []struct{ what, value string }{{"namespace", s.Namespace}}
+	}
 	if s.EventSource != "" {
 		if s.Owner != "" || s.Orkflow != "" || s.Task != "" {
 			return errors.New("an event source's subject names no Orkflow and no task")
@@ -105,6 +115,9 @@ func (s Subject) Ork() (string, error) {
 	if s.EventSource != "" {
 		out = "ork:namespace:" + s.Namespace + ":event-source:" + s.EventSource
 	}
+	if s.PayloadKeys {
+		out = "ork:namespace:" + s.Namespace + ":payload-keys"
+	}
 	if s.Grant != "" {
 		out += ":grant:" + s.Grant
 	}
@@ -124,6 +137,8 @@ func (s Subject) SPIFFEID(trustDomain string) (string, error) {
 	var b strings.Builder
 	b.WriteString(spiffeScheme + trustDomain + "/ork/ns/" + s.Namespace)
 	switch {
+	case s.PayloadKeys:
+		b.WriteString("/payload-keys")
 	case s.EventSource != "":
 		b.WriteString("/event-source/" + s.EventSource)
 	case s.Owner != "":
@@ -164,6 +179,8 @@ func ParseSPIFFEID(id string) (Subject, string, error) {
 		s, seg = Subject{Namespace: seg[2], Orkflow: seg[4], Task: seg[6]}, seg[7:]
 	case len(seg) >= 8 && seg[0] == "ork" && seg[1] == "ns" && seg[3] == "shared" && seg[6] == "task":
 		s, seg = Subject{Namespace: seg[2], Owner: seg[4], Orkflow: seg[5], Task: seg[7]}, seg[8:]
+	case len(seg) == 4 && seg[0] == "ork" && seg[1] == "ns" && seg[3] == "payload-keys":
+		s, seg = Subject{Namespace: seg[2], PayloadKeys: true}, seg[4:]
 	case len(seg) >= 5 && seg[0] == "ork" && seg[1] == "ns" && seg[3] == "event-source":
 		s, seg = Subject{Namespace: seg[2], EventSource: seg[4]}, seg[5:]
 	default:

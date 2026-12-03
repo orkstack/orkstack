@@ -80,7 +80,10 @@ type NamespacePolicy struct {
 	IdentitiesCurrentOnly bool             `json:"identities_current_only,omitzero"`
 	// AttemptsExtra is unset to take the deployment's.
 	AttemptsExtra *int32 `json:"attempts_extra,omitzero"`
-	Generation    int64  `json:"generation"`
+	// PayloadKey is the namespace's payload key (docs/PAYLOAD_ENCRYPTION.md);
+	// nil for none.
+	PayloadKey *PayloadKey `json:"payload_key,omitzero"`
+	Generation int64       `json:"generation"`
 	// ChangedBy is who wrote this generation, as the request recorded it:
 	// verified when ChangedByVerified, else asserted by a gateway, and
 	// empty when nothing named the caller.
@@ -93,6 +96,14 @@ type NamespacePolicy struct {
 	// back by (NamespacePolicyRevision).
 	Previous    string `json:"previous,omitzero"`
 	NamespaceID string `json:"namespace_id,omitzero"`
+}
+
+// PayloadKey is the key at a provider a namespace's runs are encrypted
+// under: the provider, the principal the engine acts as there, and the key.
+type PayloadKey struct {
+	Provider  string `json:"provider"`
+	Principal string `json:"principal"`
+	Key       string `json:"key"`
 }
 
 // Grant is a named principal a namespace's tasks may act as, the
@@ -365,6 +376,10 @@ func checkPolicy(p NamespacePolicy) string {
 	}
 	if p.AttemptsExtra != nil && (*p.AttemptsExtra < 0 || *p.AttemptsExtra > MaxAttemptsExtra) {
 		return fmt.Sprintf("attempts_extra %d is not 0 to %d", *p.AttemptsExtra, MaxAttemptsExtra)
+	}
+	if k := p.PayloadKey; k != nil && (!slug(k.Provider) || !text(k.Principal) || !plainText(k.Principal, false) ||
+		!text(k.Key) || !plainText(k.Key, false)) {
+		return "payload_key needs a provider, a principal and a key"
 	}
 	if len(p.Grants) > MaxGrants {
 		return fmt.Sprintf("%d grants is more than %d", len(p.Grants), MaxGrants)

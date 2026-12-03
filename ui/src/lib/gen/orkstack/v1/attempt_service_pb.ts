@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/attempt_service.proto.
  */
 export const file_orkstack_v1_attempt_service: GenFile = /*@__PURE__*/
-  fileDesc("CiFvcmtzdGFjay92MS9hdHRlbXB0X3NlcnZpY2UucHJvdG8SC29ya3N0YWNrLnYxIqUDChNDb21taXRSZXN1bHRSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIUCgxyZXN1bWVfc2NvcGUYBiABKAQSEgoKcm9vdF9zY29wZRgHIAEoBBIYChB0YXNrX3NwZWNfc2hhMjU2GAggASgJEhgKEGFkbWlzc2lvbl9zaGEyNTYYCSABKAkSRwoMc3BlY19tZW1iZXJzGAogAygLMjEub3Jrc3RhY2sudjEuQ29tbWl0UmVzdWx0UmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhIKCmNvbW1pdF9rZXkYCyABKAkSKwoGY29tbWl0GAwgASgLMhsub3Jrc3RhY2sudjEuQWN0aXZpdHlDb21taXQSEQoJcHJlZmxpZ2h0GA0gASgIGjIKEFNwZWNNZW1iZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfaXRlbSKxAQoUQ29tbWl0UmVzdWx0UmVzcG9uc2USJgoGY29tbWl0GAEgASgLMhYub3Jrc3RhY2sudjEuQ29tbWl0UmVmEg8KB2NyZWF0ZWQYAiABKAgSLQoIZXhpc3RpbmcYAyABKAsyGy5vcmtzdGFjay52MS5BY3Rpdml0eUNvbW1pdBIxCg9pbnB1dF9hcnRpZmFjdHMYBCADKAsyGC5vcmtzdGFjay52MS5BcnRpZmFjdFJlZjJlCg5BdHRlbXB0U2VydmljZRJTCgxDb21taXRSZXN1bHQSIC5vcmtzdGFjay52MS5Db21taXRSZXN1bHRSZXF1ZXN0GiEub3Jrc3RhY2sudjEuQ29tbWl0UmVzdWx0UmVzcG9uc2VCrwEKD2NvbS5vcmtzdGFjay52MUITQXR0ZW1wdFNlcnZpY2VQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_orkstack_v1_common, file_orkstack_v1_activity]);
+  fileDesc("CiFvcmtzdGFjay92MS9hdHRlbXB0X3NlcnZpY2UucHJvdG8SC29ya3N0YWNrLnYxIqUDChNDb21taXRSZXN1bHRSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIUCgxyZXN1bWVfc2NvcGUYBiABKAQSEgoKcm9vdF9zY29wZRgHIAEoBBIYChB0YXNrX3NwZWNfc2hhMjU2GAggASgJEhgKEGFkbWlzc2lvbl9zaGEyNTYYCSABKAkSRwoMc3BlY19tZW1iZXJzGAogAygLMjEub3Jrc3RhY2sudjEuQ29tbWl0UmVzdWx0UmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhIKCmNvbW1pdF9rZXkYCyABKAkSKwoGY29tbWl0GAwgASgLMhsub3Jrc3RhY2sudjEuQWN0aXZpdHlDb21taXQSEQoJcHJlZmxpZ2h0GA0gASgIGjIKEFNwZWNNZW1iZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfaXRlbSKxAQoUQ29tbWl0UmVzdWx0UmVzcG9uc2USJgoGY29tbWl0GAEgASgLMhYub3Jrc3RhY2sudjEuQ29tbWl0UmVmEg8KB2NyZWF0ZWQYAiABKAgSLQoIZXhpc3RpbmcYAyABKAsyGy5vcmtzdGFjay52MS5BY3Rpdml0eUNvbW1pdBIxCg9pbnB1dF9hcnRpZmFjdHMYBCADKAsyGC5vcmtzdGFjay52MS5BcnRpZmFjdFJlZiI5ChRHZXRQYXlsb2FkS2V5UmVxdWVzdBIRCgluYW1lc3BhY2UYASABKAkSDgoGcnVuX2lkGAIgASgJIk0KFUdldFBheWxvYWRLZXlSZXNwb25zZRILCgNrZXkYASABKAwSEQoJYWxnb3JpdGhtGAIgASgJEhQKDGtlZXBfc2Vjb25kcxgDIAEoAzK9AQoOQXR0ZW1wdFNlcnZpY2USUwoMQ29tbWl0UmVzdWx0EiAub3Jrc3RhY2sudjEuQ29tbWl0UmVzdWx0UmVxdWVzdBohLm9ya3N0YWNrLnYxLkNvbW1pdFJlc3VsdFJlc3BvbnNlElYKDUdldFBheWxvYWRLZXkSIS5vcmtzdGFjay52MS5HZXRQYXlsb2FkS2V5UmVxdWVzdBoiLm9ya3N0YWNrLnYxLkdldFBheWxvYWRLZXlSZXNwb25zZUKvAQoPY29tLm9ya3N0YWNrLnYxQhNBdHRlbXB0U2VydmljZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_orkstack_v1_common, file_orkstack_v1_activity]);
 
 /**
  * @generated from message orkstack.v1.CommitResultRequest
@@ -159,6 +159,65 @@ export const CommitResultResponseSchema: GenMessage<CommitResultResponse> = /*@_
   messageDesc(file_orkstack_v1_attempt_service, 1);
 
 /**
+ * @generated from message orkstack.v1.GetPayloadKeyRequest
+ */
+export type GetPayloadKeyRequest = Message<"orkstack.v1.GetPayloadKeyRequest"> & {
+  /**
+   * namespace is the run's namespace; empty for the namespace the run's key
+   * is bound to, which an Orker that reads only a run id from a sealed
+   * payload sends.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * @generated from field: string run_id = 2;
+   */
+  runId: string;
+};
+
+/**
+ * Describes the message orkstack.v1.GetPayloadKeyRequest.
+ * Use `create(GetPayloadKeyRequestSchema)` to create a new message.
+ */
+export const GetPayloadKeyRequestSchema: GenMessage<GetPayloadKeyRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_attempt_service, 2);
+
+/**
+ * @generated from message orkstack.v1.GetPayloadKeyResponse
+ */
+export type GetPayloadKeyResponse = Message<"orkstack.v1.GetPayloadKeyResponse"> & {
+  /**
+   * key is the run's key.
+   *
+   * @generated from field: bytes key = 1;
+   */
+  key: Uint8Array;
+
+  /**
+   * algorithm is the sealing the key serves: AES-256-GCM.
+   *
+   * @generated from field: string algorithm = 2;
+   */
+  algorithm: string;
+
+  /**
+   * keep_seconds is how long the Orker may keep the key in memory.
+   *
+   * @generated from field: int64 keep_seconds = 3;
+   */
+  keepSeconds: bigint;
+};
+
+/**
+ * Describes the message orkstack.v1.GetPayloadKeyResponse.
+ * Use `create(GetPayloadKeyResponseSchema)` to create a new message.
+ */
+export const GetPayloadKeyResponseSchema: GenMessage<GetPayloadKeyResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_attempt_service, 3);
+
+/**
  * AttemptService is the calls an Orker makes for an attempt it holds
  * (docs/TASK_IDENTITY.md). Served only when callers are authenticated
  * (auth.mode enforce).
@@ -181,6 +240,20 @@ export const AttemptService: GenService<{
     methodKind: "unary";
     input: typeof CommitResultRequestSchema;
     output: typeof CommitResultResponseSchema;
+  },
+  /**
+   * GetPayloadKey gives an Orker the key of an encrypted run whose task it
+   * holds, to open the task's input and seal its result
+   * (docs/PAYLOAD_ENCRYPTION.md). Released against the run's admission, only
+   * for an attempt the caller holds. Needs payload.key.use. The key appears
+   * in no log, audit record or error.
+   *
+   * @generated from rpc orkstack.v1.AttemptService.GetPayloadKey
+   */
+  getPayloadKey: {
+    methodKind: "unary";
+    input: typeof GetPayloadKeyRequestSchema;
+    output: typeof GetPayloadKeyResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_orkstack_v1_attempt_service, 0);

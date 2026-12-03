@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
@@ -352,15 +353,62 @@ func CompleteRootChain(ctx context.Context, r StartReader, namespace, runID, sha
 }
 
 // CheckBinding says whether a task's attempt was dispatched with the spec
-// digest its admission holds for it. When not, it answers the admitting
-// engine's build, by which the Orker tells IDENTITY_SPEC_SKEW from
-// TASK_NOT_AS_ADMITTED.
-func CheckBinding(adm artifacts.Admission, taskID, taskSpecSHA256 string) (string, bool) {
+// digest its admission holds for it: that digest alone decides. When not,
+// it answers why, naming the members that differ where both the admission
+// (AdmittedTask.SpecMembers) and the attempt (members, as the Orker computed
+// them) name them, and the admitting engine's build, by which the Orker
+// tells IDENTITY_SPEC_SKEW from TASK_NOT_AS_ADMITTED.
+func CheckBinding(adm artifacts.Admission, taskID, taskSpecSHA256 string, members map[string]string) (string, bool) {
 	t, ok := adm.Tasks[taskID]
-	if ok && t.SpecSHA256 != "" && t.SpecSHA256 == taskSpecSHA256 {
+	if !ok {
+		return fmt.Sprintf("task %q was not admitted (admitted by engine build %q)", taskID, adm.EngineBuild), false
+	}
+	if t.SpecSHA256 != "" && t.SpecSHA256 == taskSpecSHA256 {
 		return "", true
 	}
-	return adm.EngineBuild, false
+	if differ := differingMembers(t.SpecMembers, members); len(differ) > 0 {
+		verb := "differs"
+		if len(differ) > 1 {
+			verb = "differ"
+		}
+		return fmt.Sprintf("task %q was dispatched otherwise than it was admitted: %s %s (admitted by engine build %q)",
+			taskID, strings.Join(differ, ", "), verb, adm.EngineBuild), false
+	}
+	return fmt.Sprintf("task %q differs from its admission (admitted by engine build %q)", taskID, adm.EngineBuild), false
+}
+
+// SpecMemberPrefixes is what an admission keeps of a task's member digests
+// (AdmittedTask.SpecMembers): the first artifacts.SpecMemberPrefixLen hex
+// digits of each, in task.IdentitySpecMembers order. A member missing from
+// members is all zeros.
+func SpecMemberPrefixes(members map[string]string) string {
+	var b strings.Builder
+	for _, name := range task.IdentitySpecMembers {
+		d := members[name]
+		if len(d) < artifacts.SpecMemberPrefixLen {
+			d = strings.Repeat("0", artifacts.SpecMemberPrefixLen)
+		}
+		b.WriteString(d[:artifacts.SpecMemberPrefixLen])
+	}
+	return b.String()
+}
+
+// differingMembers names the members whose digest an attempt was dispatched
+// with differs from what the admission kept, in member order; none when
+// either names no members.
+func differingMembers(admitted string, members map[string]string) []string {
+	if len(admitted) != artifacts.SpecMemberCount*artifacts.SpecMemberPrefixLen || len(members) == 0 {
+		return nil
+	}
+	dispatched := SpecMemberPrefixes(members)
+	var out []string
+	for i, name := range task.IdentitySpecMembers {
+		at := i * artifacts.SpecMemberPrefixLen
+		if admitted[at:at+artifacts.SpecMemberPrefixLen] != dispatched[at:at+artifacts.SpecMemberPrefixLen] {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // short is a digest as a reason names it: enough to tell records apart in

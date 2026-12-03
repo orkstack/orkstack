@@ -24,18 +24,23 @@ type IdentityChecks struct {
 
 // NewClusterStarts is the start check's reader over records and the cluster:
 // a run with no chain record yet is held to the admission its first start's
-// plan names.
-func NewClusterStarts(records *artifacts.RecordStore, temporal client.Client) identity.ClusterStarts {
-	return identity.ClusterStarts{RecordStore: records, Temporal: temporal, Plans: NewTemporalRunReader(temporal)}
+// plan names, which an encrypted run's start opens to with keys (nil where
+// payload encryption is off).
+func NewClusterStarts(records *artifacts.RecordStore, temporal client.Client, keys RunKeySource) identity.ClusterStarts {
+	plans := NewTemporalRunReader(temporal)
+	if keys != nil {
+		plans.WithPayloadKeys(keys)
+	}
+	return identity.ClusterStarts{RecordStore: records, Temporal: temporal, Plans: plans}
 }
 
 // NewIdentityChecks wires the checks over records and the cluster, keeping at
 // most admissionCacheBytes of admissions.
-func NewIdentityChecks(records *artifacts.RecordStore, temporal client.Client, admissionCacheBytes int64) IdentityChecks {
+func NewIdentityChecks(records *artifacts.RecordStore, temporal client.Client, admissionCacheBytes int64, keys RunKeySource) IdentityChecks {
 	admissions := identity.NewAdmissionCache(records, admissionCacheBytes)
 	return IdentityChecks{
 		Admissions: admissions,
-		Starts:     NewClusterStarts(records, temporal),
+		Starts:     NewClusterStarts(records, temporal, keys),
 		Follows:    &identity.FollowsCheck{Store: cachedAdmissions{RecordStore: records, admissions: admissions}},
 	}
 }

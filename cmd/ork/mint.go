@@ -12,6 +12,7 @@ import (
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/typeid"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -21,7 +22,7 @@ import (
 // nil for both when it issues none, which the API answers
 // IDENTITY_ENGINE_REFUSED and unimplemented.
 func newMinter(ctx context.Context, cfg config, issuer *identity.Issuer, temporal client.Client,
-	namespaces engine.NamespaceRegistry, policies *artifacts.IncarnationStore) (*identity.Minter, *engine.IdentityChecks, *artifacts.RecordStore, error) {
+	namespaces engine.NamespaceRegistry, policies *artifacts.IncarnationStore, runKeys engine.RunKeySource) (*identity.Minter, *engine.IdentityChecks, *artifacts.RecordStore, error) {
 	if !cfg.identity.enabled() || issuer == nil || temporal == nil {
 		return nil, nil, nil, nil
 	}
@@ -29,7 +30,7 @@ func newMinter(ctx context.Context, cfg config, issuer *identity.Issuer, tempora
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("the identity mint's record store: %w", err)
 	}
-	checks := engine.NewIdentityChecks(records, temporal, int64(cfg.identity.admissionCacheBytes))
+	checks := engine.NewIdentityChecks(records, temporal, int64(cfg.identity.admissionCacheBytes), runKeys)
 	return &identity.Minter{
 		ReservedAudiences: cfg.auth.reservedAudiences(),
 		Stores:            checks.Admissions,
@@ -132,8 +133,8 @@ func createdAt(ns *orkstackv1.Namespace) time.Time { return ns.GetCreatedAt().As
 
 // chainCompleter is the switch's completion of a root run's chain record:
 // identity.CompleteRootChain on the cluster and the records.
-func chainCompleter(records *artifacts.RecordStore, temporal client.Client) engine.ChainCompleter {
-	starts := engine.NewClusterStarts(records, temporal)
+func chainCompleter(records *artifacts.RecordStore, temporal client.Client, runKeys engine.RunKeySource) engine.ChainCompleter {
+	starts := engine.NewClusterStarts(records, temporal, runKeys)
 	return func(ctx context.Context, namespace, runID, admissionSHA256 string) error {
 		if answer := identity.CompleteRootChain(ctx, starts, namespace, runID, admissionSHA256); answer.Verdict != identity.StartAdmitted {
 			return errors.New(answer.Reason)
@@ -149,4 +150,24 @@ func composedRecords(rec engine.ValuesRecorder) api.ComposedRecords {
 		return nil
 	}
 	return rec
+}
+
+// payloadKeyRelease is the checks of a run key's release over the mint's
+// own; nil, releasing none, when either task identity or payload
+// encryption is off.
+func payloadKeyRelease(checks *engine.IdentityChecks, runKeys engine.RunKeySource) *identity.KeyRelease {
+	if checks == nil || runKeys == nil {
+		return nil
+	}
+	return &identity.KeyRelease{
+		Describe: checks.Describe,
+		Starts:   checks.Starts,
+		RunKey: func(ctx context.Context, runID string) (identity.RunKey, error) {
+			held, err := runKeys.RunKeyFor(ctx, payloadcrypt.RunContext(runID))
+			if err != nil {
+				return identity.RunKey{}, err
+			}
+			return identity.RunKey{Key: held.Key, Namespace: held.Field.Namespace, AdmissionSHA256: held.AdmissionSHA256}, nil
+		},
+	}
 }

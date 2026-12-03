@@ -6,6 +6,7 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/activity.proto";
 import "orkstack/v1/common.proto";
+import "orkstack/v1/namespace.proto";
 import "orkstack/v1/orkflow.proto";
 import "orkstack/v1/telemetry.proto";
 
@@ -904,6 +905,22 @@ message Run {
   // from the run's own start whether or not the cluster indexes the filter's
   // mark; the filter itself needs that index.
   bool results_recorded = 40;
+
+  // payload_encrypted is whether the run's payloads are sealed under its
+  // namespace's key (docs/PAYLOAD_ENCRYPTION.md), from its own start. Output
+  // only.
+  bool payload_encrypted = 41;
+  // payload_key_state is, for an encrypted run, whether this engine can have
+  // its key now: ADMITS when it can, NOT_ANSWERING or REFUSED when its
+  // provider or the key store could not give it. Unspecified for a run that
+  // is not encrypted. Output only.
+  PayloadKeyState payload_key_state = 42;
+  // payload_key_detail is the provider's code for a key that could not be
+  // had; empty otherwise. It never holds a key. Output only.
+  string payload_key_detail = 43;
+  // payload_key_since is when payload_key_state last changed, as this engine
+  // saw it. Output only.
+  google.protobuf.Timestamp payload_key_since = 44;
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the

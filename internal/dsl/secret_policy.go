@@ -348,6 +348,12 @@ func matchSecretLocator(pattern, locator string) bool {
 	return true
 }
 
+// MatchPattern reports whether value matches pattern in the grammar of
+// secret locators: "*" is the one wildcard and never crosses "/". Other
+// lists of names an operator bounds (payload_encryption.allowed_keys) use it,
+// so there is one reading of the grammar.
+func MatchPattern(pattern, value string) bool { return matchSecretLocator(pattern, value) }
+
 // matchSegment matches one "/"-free pattern segment: split on "*", the
 // first piece is a prefix, the last a suffix, and the middle pieces are
 // found in order, leftmost first — which is optimal when "*" may consume

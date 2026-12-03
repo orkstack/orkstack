@@ -22,10 +22,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 )
 
 // KeySize is the size of every key of this package: 256 bits.
 const KeySize = 32
+
+// DefaultDataKeyRotation is payload_encryption.rotate_every's default: how
+// long an engine derives new runs' keys from one data key of a namespace
+// before it makes another.
+const DefaultDataKeyRotation = 24 * time.Hour
 
 // Key is a 256-bit key. Every printed form of it is its id, so a key held in
 // an error or a logged struct never shows its bytes.
@@ -59,6 +65,16 @@ func (k *Key) ID() string {
 		return ""
 	}
 	return k.id
+}
+
+// Bytes is a copy of the key's bytes, for the one place a key leaves its
+// process: an engine handing a run's key to an Orker that holds an attempt
+// of the run (AttemptService.GetPayloadKey). Nothing else calls it.
+func (k *Key) Bytes() []byte {
+	if k == nil {
+		return nil
+	}
+	return append([]byte(nil), k.b[:]...)
 }
 
 // String prints the id only.
