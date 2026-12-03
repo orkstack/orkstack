@@ -58,6 +58,8 @@ func TestTaskConcurrency_Refusals(t *testing.T) {
 		"an unknown key":        {taskLimitDoc("", taskLimit+"      burst: 1\n"), "burst", ""},
 		"refuse":                {taskLimitDoc("", taskLimit+"      on_limit: refuse\n"), `task "b": concurrency.on_limit: refuse`, "tasks[1].concurrency"},
 		"skip":                  {taskLimitDoc("", taskLimit+"      on_limit: skip\n"), "a task always waits", "tasks[1].concurrency"},
+		"cancel_oldest":         {taskLimitDoc("", taskLimit+"      on_limit: cancel_oldest\n"), "a task always waits", "tasks[1].concurrency"},
+		"replace":               {taskLimitDoc("", taskLimit+"      on_limit: replace\n"), "a task always waits", "tasks[1].concurrency"},
 		"max_queued":            {taskLimitDoc("", taskLimit+"      max_queued: 3\n"), "max_queued", ""},
 		"a bad key":             {taskLimitDoc("", taskLimit+"      key: \"{{ .tasks.a.output.x }}\"\n"), `task "b": concurrency.key`, "tasks[1].concurrency"},
 		"a reserved key":        {taskLimitDoc("", taskLimit+"      key: \"ork:x\"\n"), "CONCURRENCY_KEY_INVALID", "tasks[1].concurrency"},

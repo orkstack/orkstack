@@ -386,9 +386,10 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 	var (
 		reason string
 		force  forceCancelFlags
+		bulk   bulkCancelFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "cancel <run-id>",
+		Use:   "cancel [<run-id> | --filter EXPR]",
 		Short: "Request cancellation of a run",
 		Long: "cancel requests cancellation of a run of the namespace this command acts\n" +
 			"in. A run of another namespace is not found here: cancelling is a write,\n" +
@@ -398,9 +399,15 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 			"A run this request cancels records who asked: the Ork-Principal your\n" +
 			"gateway asserts, or $ORK_PRINCIPAL when this CLI talks to the engine\n" +
 			"directly. It is an assertion, never authenticated; `run get` and\n" +
-			"`run list` show it as asserted." + forceCancelHelp,
-		Args: cobra.ExactArgs(1),
+			"`run list` show it as asserted." + forceCancelHelp + bulkCancelHelp,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := bulk.check(cmd, g, args, reason, force.force); err != nil {
+				return err
+			}
+			if bulk.given() {
+				return runBulkCancel(cmd, g, reason, &bulk)
+			}
 			if err := force.check(cmd); err != nil {
 				return err
 			}
@@ -425,6 +432,8 @@ func newRunCancelCommand(g *globalFlags) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "human readable cancellation reason")
 	force.register(cmd)
+	bulk.register(cmd)
+	bulk.texts = addFilterFlag(cmd, &orkstackv1.ListRunsRequest{})
 	return cmd
 }
 
@@ -472,6 +481,7 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 		fmt.Fprintf(header, "Queued:\t%s\n", queuedLine(q))
 	}
 	writeOriginLines(header, run.GetOrigin())
+	writeRunContextLines(header, run)
 	fmt.Fprintf(header, "Input:\t%s\n", payloadSummary(run.GetInput(), run.GetId(), run.GetNamespace()))
 	fmt.Fprintf(header, "Output:\t%s\n", payloadSummary(run.GetOutput(), run.GetId(), run.GetNamespace()))
 	// The artifacts a child run received and a run returns; a run with
@@ -484,9 +494,20 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 	}
 	if run.GetError() != nil {
 		fmt.Fprintf(header, "Error:\t%s\n", errorLine(run.GetError()))
+		// A run that ended with no ending of its own: what its close said.
+		if cause := run.GetError().GetCause(); cause != nil {
+			fmt.Fprintf(header, "Cause:\t%s\n", errorLine(cause))
+		}
+	}
+	if last := run.GetLastFailure(); last != nil &&
+		(last.GetCode() != run.GetError().GetCode() || last.GetMessage() != run.GetError().GetMessage()) {
+		fmt.Fprintf(header, "Last failure:\t%s\n", errorLine(last))
 	}
 	if by := run.GetCanceledBy(); by != "" {
 		fmt.Fprintf(header, "Canceled by:\t%s  %s\n", assertedName(by), canceledByCaption(run))
+	}
+	if by := run.GetSupersededBy(); by != "" {
+		fmt.Fprintf(header, "Superseded by:\t%s\n", assertedName(by))
 	}
 	for _, line := range pauseLines(run) {
 		fmt.Fprintln(header, line)
@@ -553,13 +574,19 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 }
 
 // renderWaitingLines prints one line per task or item whose pending_reason
-// is set: "fetch waits: …", "spread[3] waits: …". A reason can quote an object
+// is set: "fetch waits: …", "spread[3] waits: …". On a run that has ended,
+// the reason says how an unfinished row stopped, and nothing waits:
+// "build: stopped when the run ended, …". A reason can quote an object
 // store's error, so it is printed terminal-safe.
 func renderWaitingLines(out io.Writer, run *orkstackv1.Run) {
+	verb := " waits: "
+	if runstatus.IsTerminal(run.GetStatus()) {
+		verb = ": "
+	}
 	var lines []string
 	for _, taskRun := range run.GetTaskRuns() {
 		if reason := taskRun.GetPendingReason(); reason != "" {
-			lines = append(lines, terminalSafe(taskRun.GetTaskId())+" waits: "+terminalSafe(reason))
+			lines = append(lines, terminalSafe(taskRun.GetTaskId())+verb+terminalSafe(reason))
 		}
 		for i, item := range taskRun.GetItems() {
 			if reason := item.GetPendingReason(); reason != "" {
@@ -567,7 +594,7 @@ func renderWaitingLines(out io.Writer, run *orkstackv1.Run) {
 				if item.Item != nil {
 					index = item.GetItem()
 				}
-				lines = append(lines, fmt.Sprintf("%s[%d] waits: %s", terminalSafe(taskRun.GetTaskId()), index, terminalSafe(reason)))
+				lines = append(lines, fmt.Sprintf("%s[%d]%s%s", terminalSafe(taskRun.GetTaskId()), index, verb, terminalSafe(reason)))
 			}
 		}
 	}

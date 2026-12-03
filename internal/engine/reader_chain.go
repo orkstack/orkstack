@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,7 +38,15 @@ var ErrEventSegmentLost = fmt.Errorf("%w: it was lost from object storage", ErrE
 
 // scanState is what one scan carries across the executions of a chain.
 type scanState struct {
-	projection   *runProjection
+	projection *runProjection
+	// ending is the ending the walk built for a run that closed failed with
+	// none of its own (SynthesizedTerminalEvent), for its webhooks; nil
+	// otherwise.
+	ending *orkstackv1.Event
+	// failedTask is the task of the first TASK_FAILED event read since the
+	// newest reset: the task a run that ends with no terminal event of its
+	// own failed at (RunClose). A reset's base's failures are not this run's.
+	failedTask   string
 	seen         map[int64]struct{}
 	lastSequence int64
 	// stopped: a stream delivered the run's terminal event, so the walk ends.
@@ -69,8 +78,10 @@ type scanState struct {
 	began bool
 	// carryRefused: a carry failed verification, so nothing it names was read.
 	carryRefused bool
-	// recordLoss says what of the run's record could not be recovered.
+	// recordLoss says what of the run's record could not be recovered, and
+	// losses each such loss on its own (lose).
 	recordLoss string
+	losses     []string
 	// resetFrom is the execution the newest reset read was made from, and
 	// publishedSinceReset whether this execution published anything after it.
 	resetFrom           string
@@ -81,6 +92,26 @@ type scanState struct {
 	endedAsBase *asBaseEnding
 	// readAsBase: the walk read the run from the base of such an execution.
 	readAsBase bool
+	// unread is the gap reason of events the archive's walk could not open
+	// and has not yet bounded (skipUnreadable); unreadCount how many it set
+	// aside, unreadThrough the highest number their plaintext dedupe keys
+	// name, and unreadCarry that a carry did not open, so the numbers before
+	// this execution are unread too. withoutKey: the run's final pass, which
+	// archives it without the key no engine holds.
+	unread        string
+	unreadCount   int64
+	unreadThrough int64
+	unreadCarry   bool
+	withoutKey    bool
+	// carryLoss says, on the archived record, that earlier histories that
+	// did not open could not be numbered (flushUnread).
+	carryLoss string
+}
+
+// clearUnread forgets the events set aside: they are bounded, or have no
+// numbers left to claim.
+func (st *scanState) clearUnread() {
+	st.unread, st.unreadCount, st.unreadThrough, st.unreadCarry = "", 0, 0, false
 }
 
 // asBaseEnding is the close of an execution read as its base (endedAsBase).
@@ -116,10 +147,23 @@ func (st *scanState) noteSkipped(
 ) error {
 	first := st.lastSequence + 1
 	if through < first {
+		if st.tolerateLostSegments && st.unread != "" {
+			// The events set aside have no number left before this one.
+			slog.Error("archive: events of a run that do not open hold no number of their own; no gap is recorded for them",
+				"run_id", runID, "reason", st.unread, "set_aside", st.unreadCount)
+			st.clearUnread()
+		}
 		return nil
 	}
 	if st.tolerateLostSegments {
-		st.gaps = append(st.gaps, EventGap{First: first, Last: through, Reason: UnpublishedEventsReason})
+		// Events set aside as unreadable are bounded by the next that opens.
+		reason := UnpublishedEventsReason
+		if st.unread != "" {
+			reason = st.unread
+			logPayloadGap(runID, first, through, reason)
+			st.clearUnread()
+		}
+		st.gaps = append(st.gaps, EventGap{First: first, Last: through, Reason: reason})
 		return nil
 	}
 	if first = max(first, fromSequence+1); through < first {
@@ -535,3 +579,18 @@ type renamedError struct {
 
 func (e *renamedError) Error() string { return e.text }
 func (e *renamedError) Unwrap() error { return e.err }
+
+// lose states one more loss of the run's record: on its error (recordLoss)
+// and on its own, for the archive's loss lines. A loss stated already is not
+// stated twice.
+func (st *scanState) lose(sentence string) {
+	if sentence == "" || slices.Contains(st.losses, sentence) {
+		return
+	}
+	st.losses = append(st.losses, sentence)
+	if st.recordLoss == "" {
+		st.recordLoss = sentence
+		return
+	}
+	st.recordLoss += "; " + sentence
+}

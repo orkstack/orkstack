@@ -169,29 +169,20 @@ func (e *eachE2E) startRunWorker() {
 		DisableRegistrationAliasing: true, LocalActivityWorkerOnly: true,
 	})
 	engine.RegisterWorkflows(w)
-	w.RegisterActivityWithOptions(engine.NewSnapshotActivities(e.snapshots).WriteSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
-	w.RegisterActivityWithOptions(engine.NewEachActivities(e.store).CountEachItems,
-		activity.RegisterOptions{Name: engine.ActivityCountEachItems})
-	// The compose activities over the same store, as `ork` registers them, so
-	// the composed-orkflows suite runs on this deployment too.
-	compose := engine.NewComposeActivities(e.store)
-	w.RegisterActivityWithOptions(compose.RenderComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityRenderComposedValues})
-	w.RegisterActivityWithOptions(compose.StoreComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityStoreComposedValues})
 	// The claims of artifacts a tree passes, over this deployment's own run
-	// archive, as `ork` registers them.
+	// archive, and every other local activity of a run, as `ork` registers
+	// them (engine.RegisterRunActivities): the compose activities over the
+	// same store, so the composed-orkflows suite runs on this deployment too,
+	// and a run's continuation objects, so a run here can carry on.
 	archive, err := artifacts.NewRunArchive(e.cfg)
 	must.OKf(e.t, err, "open the run archive")
 	claimer, _ := archive.(engine.ObjectClaimer)
-	claims := engine.NewArtifactClaimActivities(e.store, claimer)
-	w.RegisterActivityWithOptions(claims.StatAndClaimChildInputs,
-		activity.RegisterOptions{Name: engine.ActivityStatAndClaimChildInputs})
-	w.RegisterActivityWithOptions(claims.ClaimReceivedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReceivedArtifacts})
-	w.RegisterActivityWithOptions(claims.ClaimReturnedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReturnedArtifacts})
+	must.OKf(e.t, engine.RegisterRunActivities(w, engine.RunActivities{
+		Snapshots: engine.NewSnapshotActivities(e.snapshots), Each: engine.NewEachActivities(e.store),
+		Resume: engine.NewResumeActivities(e.commits, e.store), Compose: engine.NewComposeActivities(e.store),
+		Claims: engine.NewArtifactClaimActivities(e.store, claimer), ValueRecords: engine.NewValueRecordActivities(nil),
+		Resolutions: engine.NewResolutionReadActivities(nil),
+	}), "register a run's activities")
 	if e.registerRun != nil {
 		e.registerRun(w)
 	}

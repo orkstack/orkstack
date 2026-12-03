@@ -18,6 +18,7 @@ import (
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/orker"
 	"github.com/orkstack/orkstack/internal/orker/servicehost"
 	"github.com/orkstack/orkstack/internal/orker/sourcehost"
 	"github.com/orkstack/orkstack/internal/testsupport/localcatalog"
@@ -303,13 +304,13 @@ func buildServiceFixture(ctx context.Context, t *testing.T, root, registry strin
 	tag := fmt.Sprintf("%s/orkstack-test/service-%s:%s", registry, f.name, exampleImageTag())
 	dockerfile := filepath.Join(root, "test", "fixtures", f.dir, "Dockerfile")
 	buildContext := filepath.Join(root, "test", "fixtures", f.dir)
-	if f.dir == "source-go" {
-		// The Go fixture is one static binary, built from this tree.
+	if f.dir == "source-go" || f.dir == "provider-go" {
+		// The Go fixtures are one static binary each, built from this tree.
 		buildContext = t.TempDir()
-		build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(buildContext, "source-go"), "./test/fixtures/source-go")
+		build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(buildContext, f.dir), "./test/fixtures/"+f.dir)
 		build.Dir, build.Env = root, append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("build the Go fixture: %v\n%s", err, out)
+			t.Fatalf("build the Go fixture %s: %v\n%s", f.dir, err, out)
 		}
 	}
 	args := []string{"build", "-q", "-f", dockerfile, "-t", tag}
@@ -406,4 +407,80 @@ func assertServiceReport(t *testing.T, f serviceFixture, report serviceTestRepor
 			t.Fatalf("%s: check %q, before the one under test, did not pass:\n%s", f.name, name, dump())
 		}
 	}
+}
+
+// TestIntegration_ServiceTest_ProviderFixtures: service test --profile
+// provider passes the three provider fixtures, Bash, Go and Python, each
+// answering a secret, a credential, its renew and a close through the
+// Orker's own runner, and refuses an image that carries only revision 12's
+// org.orkstack.provider.contract label SERVICE_CONTRACT_UNSUPPORTED
+// (docs/PROVIDER_CONTRACT.md, "Testing a provider image").
+func TestIntegration_ServiceTest_ProviderFixtures(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		infraAbsent(t, "service images run on Linux only")
+	}
+	if _, err := exec.LookPath("docker"); err != nil {
+		infraAbsent(t, "docker is not on PATH: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	registry := localcatalog.Registry()
+	requireRegistry(t, registry)
+	root := repoRoot(t)
+	orkctlPath := testbin.Path(t, "./cmd/orkctl")
+	withFile := filepath.Join(t.TempDir(), "with.yaml")
+	if err := os.WriteFile(withFile, []byte("secrets:\n  service-test:\n    db: the-db-password\nlifetimeSeconds: 600\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(t *testing.T, image string) (serviceTestReport, string, int) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, orkctlPath, "service", "test", image, "--json", "--profile", "provider",
+			"--with-file", withFile, "--locator", "db")
+		cmd.Dir, cmd.Env = root, testbin.StackEnv(os.Environ())
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		code := 0
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatalf("orkctl service test %s: %v\n%s", image, err, stderr.String())
+		}
+		var report serviceTestReport
+		if uerr := json.Unmarshal(stdout.Bytes(), &report); uerr != nil {
+			t.Fatalf("no report (exit %d): %v\nstdout:\n%s\nstderr:\n%s", code, uerr, stdout.String(), stderr.String())
+		}
+		return report, stderr.String(), code
+	}
+	for _, dir := range []string{"provider-bash", "provider-go", "provider-python"} {
+		t.Run(dir, func(t *testing.T) {
+			image := buildServiceFixture(ctx, t, root, registry, serviceFixture{name: dir, dir: dir})
+			report, stderr, code := run(t, image)
+			if code != 0 || !report.OK {
+				t.Fatalf("service test of %s: exit %d, %+v\n%s", dir, code, report.Checks, stderr)
+			}
+			for _, c := range report.Checks {
+				if c.Result != "pass" {
+					t.Errorf("%s: check %q %s: %s; every check of a fixture passes", dir, c.Name, c.Result, c.Details)
+				}
+			}
+		})
+	}
+	t.Run("revision 12's label", func(t *testing.T) {
+		dir := t.TempDir()
+		dockerfile := "FROM " + orker.BindProbeImage + "\nLABEL org.orkstack.provider.contract='1'\n"
+		if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tag := fmt.Sprintf("%s/orkstack-test/service-provider-rev12:%s", registry, exampleImageTag())
+		docker(ctx, t, "build", "-q", "-t", tag, dir)
+		t.Cleanup(func() { _ = exec.Command("docker", "rmi", "-f", tag).Run() })
+		docker(ctx, t, "push", "-q", tag)
+		report, _, code := run(t, tag)
+		if code == 0 || report.OK || len(report.Checks) == 0 || report.Checks[0].Name != "labels and interface" ||
+			!strings.Contains(report.Checks[0].Details, "SERVICE_CONTRACT_UNSUPPORTED") {
+			t.Fatalf("revision 12's label: exit %d, %+v; want the labels refused SERVICE_CONTRACT_UNSUPPORTED", code, report.Checks)
+		}
+	})
 }

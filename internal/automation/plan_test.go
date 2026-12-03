@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"go.yaml.in/yaml/v4"
 	"strings"
 	"testing"
 	"time"
@@ -620,5 +621,54 @@ func TestPlan_ANewNamespacesIdentityIsItsOwnStep(t *testing.T) {
 	if len(ns) != 2 || ns[0].GetCreateNamespace().GetNamespace().GetIdentity() != nil ||
 		ns[1].GetUpdateNamespace().GetNamespace().GetIdentity().GetAudiences()[0] != "https://vault.example" {
 		t.Fatalf("namespace steps = %v", ns)
+	}
+}
+
+// TestIdentity_AGrantsEventSources: a grant's event_sources are read from
+// the document, compared, rendered and exported, each by source and the
+// Orkflow it binds.
+func TestIdentity_AGrantsEventSources(t *testing.T) {
+	doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
+		"  identity:\n    grants:\n      sqs-read:\n        provider: aws\n        principal: arn:aws:iam::1:role/r\n" +
+		"        event_sources:\n          - source: orders\n            orkflow: ingest\n"
+	live := Live{Namespace: &orkstackv1.Namespace{Name: "payments", Etag: "e1",
+		Identity: &orkstackv1.NamespaceIdentity{NamespaceId: "ns_1", Etag: "3", Revision: 3}}}
+	steps, issues := plan(t, doc, live, false)
+	requireNoErrors(t, issues)
+	var grant *orkstackv1.Grant
+	for _, s := range steps {
+		if g := s.GetUpdateNamespace().GetNamespace().GetIdentity().GetGrants()["sqs-read"]; g != nil {
+			grant = g
+		}
+	}
+	if es := grant.GetEventSources(); len(es) != 1 || es[0].GetSource() != "orders" || es[0].GetOrkflow() != "ingest" {
+		t.Fatalf("grant = %+v", grant)
+	}
+	raw, err := yaml.Marshal(exportIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": grant}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported := string(raw)
+	if !strings.Contains(exported, "event_sources:") || !strings.Contains(exported, "source: orders") || !strings.Contains(exported, "orkflow: ingest") {
+		t.Fatalf("exported:\n%s", exported)
+	}
+	if !strings.Contains(renderIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": grant}}}), "event source orders (ingest)") {
+		t.Fatal("the rendering does not name the grant's source")
+	}
+	a := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"g": {EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "a"}}}}}
+	b := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"g": {EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "b"}}}}}
+	if identityKey(a) == identityKey(b) {
+		t.Fatal("two grants whose sources differ compare equal")
+	}
+	for _, bad := range []string{
+		"        event_sources:\n          - source: orders\n",
+		"        event_sources:\n          - source: orders\n            orkflow: ingest\n            extra: x\n",
+		"        event_sources: orders\n",
+	} {
+		doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
+			"  identity:\n    grants:\n      sqs-read:\n        provider: aws\n        principal: p\n" + bad
+		if _, issues := Parse([]byte(doc)); !HasErrors(issues) {
+			t.Errorf("%q was read", bad)
+		}
 	}
 }

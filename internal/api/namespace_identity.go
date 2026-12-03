@@ -30,6 +30,8 @@ type NamespacePolicyStore interface {
 	NamespacePolicy(ctx context.Context, namespace string, createdAt time.Time) (artifacts.NamespacePolicy, bool, error)
 	SetNamespacePolicy(ctx context.Context, namespace string, createdAt time.Time, p artifacts.NamespacePolicy, ifGeneration int64, by artifacts.PolicyWriter) (artifacts.NamespacePolicy, error)
 	ClearNamespacePolicy(ctx context.Context, namespace string, createdAt time.Time) error
+	NamespacePolicyHead(ctx context.Context, namespace string, createdAt time.Time) (artifacts.PolicyRevision, bool, error)
+	NamespacePolicyRevision(ctx context.Context, namespace string, generation int64, sha, namespaceID string) (artifacts.PolicyRevision, bool, error)
 }
 
 var _ NamespacePolicyStore = (*artifacts.IncarnationStore)(nil)
@@ -51,6 +53,9 @@ func policyOf(id *orkstackv1.NamespaceIdentity) artifacts.NamespacePolicy {
 			if len(g.GetOrigins()) > 0 {
 				grant.Origins = slices.Clone(g.GetOrigins())
 			}
+			for _, e := range g.GetEventSources() {
+				grant.EventSources = append(grant.EventSources, artifacts.GrantEventSource{Source: e.GetSource(), Orkflow: e.GetOrkflow()})
+			}
 			p.Grants[name] = grant
 		}
 	}
@@ -71,13 +76,15 @@ func samePolicy(a, b artifacts.NamespacePolicy) bool {
 	}
 	return maps.EqualFunc(a.Grants, b.Grants, func(x, y artifacts.Grant) bool {
 		return x.Provider == y.Provider && x.Principal == y.Principal && x.CurrentOnly == y.CurrentOnly &&
-			slices.Equal(x.Orkflows, y.Orkflows) && slices.Equal(x.Origins, y.Origins)
+			slices.Equal(x.Orkflows, y.Orkflows) && slices.Equal(x.Origins, y.Origins) && slices.Equal(x.EventSources, y.EventSources)
 	})
 }
 
 // fillPolicy sets the policy into ns's identity field; the store's
-// generation is its revision and its etag.
-func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy) {
+// generation is its revision and its etag. attemptsExtraMax is the
+// deployment's bound on attempts_extra, answered beside the namespace's own
+// allowance.
+func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy, attemptsExtraMax int) {
 	if ns.Identity == nil {
 		ns.Identity = &orkstackv1.NamespaceIdentity{}
 	}
@@ -87,12 +94,17 @@ func fillPolicy(ns *orkstackv1.Namespace, p artifacts.NamespacePolicy) {
 	if len(p.Grants) > 0 {
 		id.Grants = map[string]*orkstackv1.Grant{}
 		for name, g := range p.Grants {
-			id.Grants[name] = &orkstackv1.Grant{Provider: g.Provider, Principal: g.Principal, Orkflows: slices.Clone(g.Orkflows),
+			grant := &orkstackv1.Grant{Provider: g.Provider, Principal: g.Principal, Orkflows: slices.Clone(g.Orkflows),
 				CurrentOnly: g.CurrentOnly, Origins: slices.Clone(g.Origins)}
+			for _, e := range g.EventSources {
+				grant.EventSources = append(grant.EventSources, &orkstackv1.GrantEventSource{Source: e.Source, Orkflow: e.Orkflow})
+			}
+			id.Grants[name] = grant
 		}
 	}
 	id.IdentitiesCurrentOnly = p.IdentitiesCurrentOnly
 	id.AttemptsExtra = p.AttemptsExtra
+	id.AttemptsExtraMax = int32(attemptsExtraMax)
 	id.Revision = p.Generation
 	id.Etag = ""
 	if p.Generation > 0 {
@@ -182,7 +194,7 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 		return nil, false, connect.NewError(connect.CodeUnavailable, fmt.Errorf("write namespace %q's identity policy: %w", stored.GetName(), err))
 	}
 	out := proto.Clone(stored).(*orkstackv1.Namespace)
-	fillPolicy(out, written)
+	fillPolicy(out, written, s.identityAttemptsMaxExtra)
 	return out, true, nil
 }
 

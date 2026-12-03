@@ -434,6 +434,22 @@ var auditedProcedures = map[string]auditExtractor{
 			Detail:    "reason=" + in.GetReason(),
 		}
 	},
+	// A preview lists and writes nothing. A confirm's run.cancel.bulk record
+	// is written by the handler before any run is asked; this one is what
+	// became of it, or of its refusal: the counts the handler notes. Each run
+	// asked has a run.cancel record of its own naming the request.
+	orkstackv1connect.RunServiceCancelRunsProcedure: func(req, _ proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.CancelRunsRequest)
+		if !in.GetConfirm() {
+			return auditEntry{}
+		}
+		return auditEntry{
+			Action:    "run.cancel.bulk.completed",
+			Namespace: artifacts.ResolveNamespace(in.GetNamespace()),
+			Target:    auditNoTarget,
+			Detail:    fmt.Sprintf("filter=%q runs=%d", filterTexts(in.GetFilters()), len(in.GetRunIds())),
+		}
+	},
 	// Who asked, and what became of asking. What a force cancel does it
 	// records itself (run.cancel.force.requested and .completed).
 	orkstackv1connect.RunServiceForceCancelRunProcedure: func(req, resp proto.Message) auditEntry {

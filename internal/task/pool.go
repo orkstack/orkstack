@@ -242,6 +242,10 @@ func RouteForPool(pool, defaultQueue string) (Route, error) {
 	return Route{Pool: pool, Queue: queue}, nil
 }
 
+// ValidPool reports why pool is not a pool's name: the name rule every
+// boundary holds a pool to.
+func ValidPool(pool string) error { return validPool(pool) }
+
 // validPool reports why a pool name cannot be mapped.
 func validPool(pool string) error {
 	if len(pool) > MaxPoolName {

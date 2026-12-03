@@ -85,12 +85,19 @@ func (e *evidenceExport) endings(
 		}
 	}
 	slices.Sort(scopes)
+	// Every ending's losses, the first ending's first: the newest one's
+	// alone would under-report.
+	var earlierLosses []evidence.RecordLoss
 	for _, scope := range scopes {
-		member, ending, err := e.earlierEnding(ctx, scope)
+		member, ending, losses, err := e.earlierEnding(ctx, scope)
 		if err != nil {
 			return err
 		}
 		m.Members, m.Endings = append(m.Members, member), append(m.Endings, ending)
+		earlierLosses = append(earlierLosses, losses...)
+	}
+	if earlierLosses != nil {
+		m.RecordLosses = append(earlierLosses, m.RecordLosses...)
 	}
 	ending := endingOf(archived, newest)
 	ending.Path = "run.jsonl"
@@ -100,10 +107,10 @@ func (e *evidenceExport) endings(
 
 // earlierEnding is the member of one earlier ending. Its body is hashed here
 // and read again as it is streamed, so an export holds one body at a time.
-func (e *evidenceExport) earlierEnding(ctx context.Context, scope uint64) (evidence.Member, evidence.Ending, error) {
+func (e *evidenceExport) earlierEnding(ctx context.Context, scope uint64) (evidence.Member, evidence.Ending, []evidence.RecordLoss, error) {
 	key, err := artifacts.RunEndingKey(e.runID, scope)
 	if err != nil {
-		return evidence.Member{}, evidence.Ending{}, connect.NewError(connect.CodeInternal, err)
+		return evidence.Member{}, evidence.Ending{}, nil, connect.NewError(connect.CodeInternal, err)
 	}
 	path := evidence.EndingPath(scope)
 	member := evidence.Member{Path: path, Kind: evidence.KindEnding, Origin: key}
@@ -112,20 +119,30 @@ func (e *evidenceExport) earlierEnding(ctx context.Context, scope uint64) (evide
 	switch {
 	case errors.Is(err, artifacts.ErrNotFound):
 		member.State, member.Reason = evidence.StateReclaimed, evidence.ReasonEndingMissing
-		return member, ending, nil
+		return member, ending, nil, nil
 	case err != nil:
-		return member, ending, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read an earlier ending of run %q: %w", e.runID, err))
+		return member, ending, nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read an earlier ending of run %q: %w", e.runID, err))
 	}
 	run, err := engine.UnmarshalRunLine(body)
-	if err != nil || run.GetId() != e.runID {
+	losses, lossErr := engine.UnmarshalRunArchiveLosses(body)
+	if err != nil || lossErr != nil || run.GetId() != e.runID {
 		member.State, member.Reason = evidence.StateRejected, evidence.ReasonEndingDamaged
-		return member, ending, nil
+		return member, ending, nil, nil
 	}
 	sum := sha256.Sum256(body)
 	member.State, member.SizeBytes, member.SHA256 = evidence.StatePresent, int64(len(body)), hex.EncodeToString(sum[:])
 	e.earlier[path] = scope
 	ending = endingOf(run, scope)
-	return member, ending, nil
+	return member, ending, lossesOf(scope, losses), nil
+}
+
+// lossesOf is the losses an ending's body states, as the manifest names them.
+func lossesOf(scope uint64, losses []string) []evidence.RecordLoss {
+	var named []evidence.RecordLoss
+	for _, loss := range losses {
+		named = append(named, evidence.RecordLoss{Scope: scope, Reason: loss})
+	}
+	return named
 }
 
 func endingOf(run *orkstackv1.Run, scope uint64) evidence.Ending {

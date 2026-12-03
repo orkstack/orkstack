@@ -546,6 +546,110 @@ reached by is not answered here, and the other way round.
   build that executed it — evidence of which build ran a task that is
   independent of what the server records.
 
+### Attested Orkers
+
+An Orker can authenticate with its attestor's own token instead of a
+credential OrkStack stores: its pod's projected service-account token, or a
+SPIRE JWT-SVID that spiffe-helper writes. The Orker reads it with
+`orker.engine.auth.method: token_file`, and the engine accepts it from an
+`auth.issuers` entry marked `attests:` ([AUTHENTICATION.md](./AUTHENTICATION.md),
+"Attested Orkers").
+
+- **One `jwks_file` per cluster, never merged.** kind, k3s and kubeadm
+  clusters sign with the same default issuers and the same `sub` values, so
+  two clusters' keys in one file would make a dev cluster's pod the
+  production Orker. Each attested cluster sets its own
+  `--service-account-issuer`, which the engine refuses to accept when it is a
+  cluster's default (`https://kubernetes.default.svc` and its spellings).
+- **Keeping a cluster's keys current.** A cluster's discovery document
+  usually names a `jwks_uri` on another host than its issuer, which the
+  engine refuses, and anonymous callers are usually denied. Either pin
+  `jwks_uri` to the API server's `/openid/v1/jwks` with its `ca_file`,
+  granting the engine's caller the `system:service-account-issuer-discovery`
+  role, or keep a `jwks_file` current with a sync of your own. OrkStack ships
+  none; a CronJob in the cluster can write it beside the engines and replace
+  it by `rename(2)`, which the engine reads again within a minute of a change:
+
+  ```yaml
+  apiVersion: batch/v1
+  kind: CronJob
+  metadata:
+    name: orkstack-cluster-jwks
+  spec:
+    schedule: "*/5 * * * *"
+    jobTemplate:
+      spec:
+        template:
+          spec:
+            serviceAccountName: orkstack-jwks-sync
+            restartPolicy: OnFailure
+            containers:
+              - name: sync
+                image: registry.k8s.io/kubectl:v1.37.3
+                command:
+                  - sh
+                  - -c
+                  - kubectl get --raw /openid/v1/jwks > /out/.cluster-jwks.json && mv /out/.cluster-jwks.json /out/cluster-jwks.json
+                volumeMounts:
+                  - name: out
+                    mountPath: /out
+            volumes:
+              - name: out
+                persistentVolumeClaim:
+                  claimName: orkstack-engine-keys
+  ```
+
+  Pin the image by its digest. Whoever can write that file decides which
+  pods are Orkers: it is a trust anchor, and its directory is kept to the
+  sync alone.
+- **A SPIRE deployment** serves its keys from its OIDC Discovery Provider
+  (`issuer:` its URL, no `jwks_file`), or from spiffe-helper's JWT bundle
+  file, or from the SPIRE server's bundle endpoint, both read as a
+  `jwks_file` of an `attests: spiffe` entry. The SPIRE server must set
+  `jwt_issuer` to that issuer: a JWT-SVID without `iss` is refused.
+- **Per-pod SPIFFE IDs.** Give each Orker a SPIFFE ID of its own under the
+  entry's `spiffe_id_prefix`. Workloads that share one SPIFFE ID are one Orker
+  id and one principal, and nothing can tell them apart.
+- **One namespace and one service account per pool,** with pod creation,
+  `serviceaccounts/token` and `pods/exec` there kept to the operator. A pod's
+  name is chosen by whoever may create pods in its namespace; the binding
+  selects on the service account, so a pod of another account is never an
+  Orker of that pool.
+
+### Per-pod Orker ids
+
+An attested Kubernetes Orker's id is `<entry>/<namespace>/<pod>/<pod uid>`,
+and its principal `service:<entry>:<sub>#<pod uid>`, so every pod is an Orker
+of its own, and a token copied from a deleted pod never speaks for the next
+pod of that name. Set the Orker's id from the downward API:
+
+```yaml
+env:
+  - name: POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: POD_NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+  - name: POD_UID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.uid
+  - name: ORK_ORKER_ID
+    value: cluster/$(POD_NAMESPACE)/$(POD_NAME)/$(POD_UID)
+```
+
+A container restarted in its pod keeps its id; a new pod is a new Orker id,
+control channel and principal. An Orker reaps only its own id's attempt
+directories and containers, so keep its work root and container runtime
+storage on volumes that live as long as the pod (`emptyDir`, as the shipped
+bases do). A StatefulSet whose work root or runtime outlives its pods (a
+PVC, a `hostPath`, a node's daemon) leaves the old id's directories and
+containers behind. Find a pod's Orker with
+`orkctl orker list -F orker_id^cluster/orkstack-gpu/orker-0/`.
+
 ---
 
 ## 1. Configuration
@@ -621,6 +725,7 @@ then the variable it becomes.
 | `temporal.tls.key_file` | `ORK_TEMPORAL_TLS_KEY_FILE` | *(empty)* | both | the client certificate's private key; it must match the certificate |
 | `temporal.tls.server_name` | `ORK_TEMPORAL_TLS_SERVER_NAME` | *(empty)* | both | the name the server's certificate must hold, when it is not `temporal.address`'s host |
 | `temporal.api_key_file` | `ORK_TEMPORAL_API_KEY_FILE` | *(empty)* | both | a file holding an API key, sent as a bearer on every call and re-read when it changes; never the key itself |
+| `temporal.manage_namespace` | `ORK_TEMPORAL_MANAGE_NAMESPACE` | `true` | both | whether OrkStack creates the Temporal namespace, registers its search attributes and sets its retention. `false` for a cluster another team administers: each binary then only checks what it finds, and refuses to start without the namespace, with a retention too short, or without a required search attribute ("A cluster OrkStack does not administer") |
 | `pool.name` | `ORK_ORKER_POOL` | `main` | **both** | the pool an Orker joins, and the pool the engine dispatches a task naming none to. The OrkStack-level setting; prefer it |
 | `pool.queue` | `ORK_ORKER_QUEUE` | *(derived from the pool)* | **both** | operator escape hatch: the raw execution channel, for test harnesses that isolate concurrent runs (AGENTS.md §11.1). Set with `ORK_ORKER_POOL` and the two must agree or the process refuses to boot. It does not move the engine's own channels (§2) |
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.3` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
@@ -697,6 +802,9 @@ then the variable it becomes.
 | `engine.http_addr` | `ORK_HTTP_ADDR` | `:8080` | `ork` | Connect API, WebSocket bridge, plain-HTTP routes and the web UI at `/` (§ "The web UI"). Port `0` takes a free port; the boot log's `api listener ready` line names the address bound (`addr=`) |
 | `engine.ws_allowed_origins` | `ORK_WS_ALLOWED_ORIGINS` | *(empty)* | `ork` | comma-separated browser origins allowed onto `/ws/runs/{id}` and `/ws/runs/{id}/tasks/{task}/logs` (space around an entry and empty entries are ignored). Empty admits the engine's own origin only, which is all the UI it serves needs; list a page served from another origin, or the browser's origin behind a proxy that rewrites `Host` |
 | `engine.http_idle_timeout` | `ORK_HTTP_IDLE_TIMEOUT` | `15m` | `ork` | how long a keep-alive connection to the API listener may sit with no request in flight before the engine closes it; at least `1s`, refused at boot otherwise. Set it above the backend keep-alive timeout of a load balancer in front, so the balancer always closes first. A stream in flight is never idle (§ "The API listener's bounds") |
+| `engine.tls.cert_file` | `ORK_TLS_CERT_FILE` | *(empty)* | `ork` | a PEM server certificate chain; with `engine.tls.key_file`, the API listener serves HTTP/1.1 and HTTP/2 over TLS and no plaintext on that port ("The API listener's TLS") |
+| `engine.tls.key_file` | `ORK_TLS_KEY_FILE` | *(empty)* | `ork` | the private key of `engine.tls.cert_file`; set both or neither |
+| `engine.tls.client_ca_file` | `ORK_TLS_CLIENT_CA_FILE` | *(empty)* | `ork` | PEM roots a client certificate must chain to: the listener then requests one, does not require one, and fails the handshake of one that does not verify. Needs `engine.tls.cert_file` |
 | `engine.request_max_bytes` | `ORK_REQUEST_MAX_BYTES` | *(derived)* | `ork` | the largest Connect request message the API reads, in bytes, both as sent and once decompressed. Unset derives 1 MiB + 4 KiB × `engine.orkflow_max_tasks` (17,432,576 at the default 4000), so it rises and falls with the task ceiling and an apply at that ceiling always fits. A value under that derivation is refused at boot naming both settings, and so is one over 1 GiB (over twice the derivation, when that is more than 1 GiB, which the boot warns of). A larger request is refused `resource_exhausted`. Raise it for an automation document of thousands of objects, or for Orkflows whose tasks average more than 4 KiB (§ "The API listener's bounds") |
 | `engine.allowed_hosts` | `ORK_ALLOWED_HOSTS` | *(empty)* | `ork` | comma-separated names the API listener answers to in a request's `Host` header, besides the ones it always admits: an IP address, `localhost` and every name under it, a name without a dot, and the host `ORK_HTTP_ADDR` names. An entry is a name (`orkstack.example.com`), `*.suffix` for every name under a suffix of two labels or more, or `*` for any `Host`; space around an entry and empty entries are ignored, and an entry with a scheme, a port or a path, or a pattern over a top-level name (`*.com`), is refused at boot. Any other `Host` is refused `403`, which stops DNS rebinding through a public name. List every name with a dot the engine is reached by: a Kubernetes `svc.namespace` name or FQDN, a proxy that keeps the browser's `Host`, the name `orkctl` or a caller dials (§ "The web UI") |
 | `engine.ui.enabled` | `ORK_UI_ENABLED` | `true` | `ork` | serve the web UI at `/` on the API listener, beside the Connect API and the WebSocket bridge; `false` leaves the listener the API alone (§ "The web UI") |
@@ -741,6 +849,7 @@ then the variable it becomes.
 | `engine.concurrency.verify_await` | `ORK_CONCURRENCY_VERIFY_AWAIT` | `10s` | `ork` | how long an acquire on a full key waits for that check. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
 | `engine.concurrency.verify_parallel` | `ORK_CONCURRENCY_VERIFY_PARALLEL` | `16` | `ork` | how many runs one check describes at once. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
 | `engine.concurrency.verify_batch` | `ORK_CONCURRENCY_VERIFY_BATCH` | `64` | `ork` | how many runs one check call describes. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
+| `engine.concurrency.supersede_batch` | `ORK_CONCURRENCY_SUPERSEDE_BATCH` | `50` | `ork` | how many runs a key's gate tells at once that `cancel_oldest` or `replace` superseded them; the rest are told as those are done. Decided when a key's gate starts and kept by it until it closes. |
 | `engine.concurrency.verify_timeout` | `ORK_CONCURRENCY_VERIFY_TIMEOUT` | `30s` | `ork` | how long one check call may take. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
 | `engine.concurrency.task_ack_grace` | `ORK_CONCURRENCY_TASK_ACK_GRACE` | `2m` | `ork` | how long an entry whose run has not recorded it yet is left alone. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
 | `engine.concurrency.task_confirm_batch` | `ORK_CONCURRENCY_TASK_CONFIRM_BATCH` | `8` | `ork` | how many such entries one check releases. Decided when a key's gate starts and kept by it until it closes, so a busy key keeps the settings it started with. |
@@ -799,6 +908,12 @@ then the variable it becomes.
 | `engine.runs.force_cancel_cascade_poll` | `ORK_FORCE_CANCEL_CASCADE_POLL` | `10s` | `ork` | how often a cascade looks at a run it waits for, 1s to 1m |
 | `engine.runs.force_cancel_cascade_list_timeout` | `ORK_FORCE_CANCEL_CASCADE_LIST_TIMEOUT` | `30s` | `ork` | how long one search may take, 1s to 1m |
 | `engine.runs.force_cancel_cascade_settle_slack` | `ORK_FORCE_CANCEL_CASCADE_SETTLE_SLACK` | `30s` | `ork` | how long past `max_force_cancel_grace` runs left to their parents' cancel are waited for, at most 10m |
+| `engine.runs.bulk_cancel_default_max` | `ORK_BULK_CANCEL_DEFAULT_MAX` | `100` | `ork` | how many runs a bulk cancel preview (`orkctl run cancel -F`) lists when it names no `--max`. At most `bulk_cancel_max` |
+| `engine.runs.bulk_cancel_max` | `ORK_BULK_CANCEL_MAX` | `500` | `ork` | the most runs one bulk cancel may list or act on; more is refused `BULK_CANCEL_TOO_MANY` |
+| `engine.runs.bulk_cancel_scan_factor` | `ORK_BULK_CANCEL_SCAN_FACTOR` | `4` | `ork` | a preview reads at most this many times its `max_runs` open runs, child runs included, and then says it was cut short |
+| `engine.runs.bulk_cancel_parallel` | `ORK_BULK_CANCEL_PARALLEL` | `8` | `ork` | how many runs a bulk cancel confirm asks to cancel at once |
+| `engine.runs.bulk_cancel_list_timeout` | `ORK_BULK_CANCEL_LIST_TIMEOUT` | `20s` | `ork` | how long a bulk cancel's listing may take; past it the preview says it was cut short |
+| `engine.runs.bulk_cancel_timeout` | `ORK_BULK_CANCEL_TIMEOUT` | `1m` | `ork` | how long a bulk cancel confirm asks runs to cancel; a run it has not reached by then is reported `not_reached` |
 | `engine.compose_max_depth` | `ORK_COMPOSE_MAX_DEPTH` | `4` | `ork` | how many levels of child runs one run may start (a run is level 0). Lowers the built-in ceiling of 4, never raises it; checked at validate and create, and again at submit, so lowering it refuses new runs of an Orkflow created under the old value |
 | `engine.cache_max_ttl` | `ORK_CACHE_MAX_TTL` | `168h` | `ork` | the oldest memoized result a cached task (`cache:`) may reuse, measured from when it was committed; caps every task's `ttl_seconds`, and bounds a task that sets none. At least 1s. Read at submit, so a change applies to new runs |
 | `engine.limits.values_max_bytes` | `ORK_VALUES_MAX_BYTES` | `256 KiB` | `ork` | contract limit: the largest `values.json` an activity may write. Resolved at submit and pinned into the run's plan, so every attempt of a run enforces the same number |
@@ -867,9 +982,9 @@ then the variable it becomes.
 | `orker.log.mask_grace` | `ORK_ORKER_LOG_MASK_GRACE` | `5m` | `orker` | how long a refreshed identity token stays masked in the task's logs after it has expired, since a process may hold and print it until then; `0` to `24h` |
 | `auth.mode` | `ORK_AUTH_MODE` | `asserted` | `ork` | `asserted`, `observe` or `enforce`: who a request is from, and whether a permission is required — see [AUTHENTICATION.md](./AUTHENTICATION.md) |
 | `auth.public_url` | `ORK_AUTH_PUBLIC_URL` | *(empty)* | `ork` | the URL callers reach the API at, a scheme and host alone: service-account and break-glass assertions name it as their audience, and sign-in redirects to it; `https` when an issuer offers sign-in, except on a loopback host |
-| `auth.issuers:` | `ORK_AUTH_ISSUERS` | *(empty)* | `ork` | YAML table of the trusted issuers whose JWTs the engine accepts: in the file, one entry by name under `auth.issuers`; in the environment, the same table under a top-level `issuers:` — see [AUTHENTICATION.md](./AUTHENTICATION.md) |
+| `auth.issuers:` | `ORK_AUTH_ISSUERS` | *(empty)* | `ork` | YAML table of the trusted issuers whose JWTs the engine accepts: in the file, one entry by name under `auth.issuers`; in the environment, the same table under a top-level `issuers:`; an entry marked `attests: kubernetes` or `spiffe` authenticates Orkers by their attestor's token — see [AUTHENTICATION.md](./AUTHENTICATION.md#attested-orkers) |
 | `auth.admins` | `ORK_AUTH_ADMINS` | *(empty)* | `ork` | subjects that hold `admin` at the deployment whatever the access document says (`user:…`, `group:…`, `service:…`) |
-| `auth.orkers:` | `ORK_AUTH_ORKERS` | *(empty)* | `ork` | entries of a `subject` and a `pool`, optionally `orker_ids: any`: each subject holds the `orker` role at that pool by configuration, whatever the access document says — see [ACCESS.md](./ACCESS.md) |
+| `auth.orkers:` | `ORK_AUTH_ORKERS` | *(empty)* | `ork` | entries of a `subject` and a `pool`, optionally `orker_ids: any` or `attested: kubernetes` / `spiffe` (the subject must then be that attestor's, see [AUTHENTICATION.md](./AUTHENTICATION.md)): each subject holds the `orker` role at that pool by configuration, whatever the access document says — see [ACCESS.md](./ACCESS.md) |
 | `auth.break_glass_key_file` | `ORK_AUTH_BREAK_GLASS_KEY_FILE` | *(empty)* | `ork` | a PEM public key whose request-bound assertions authenticate as `serviceaccount:break-glass`; break-glass is off when unset |
 | `auth.signin.key_files` | `ORK_AUTH_SIGNIN_KEY_FILES` | *(empty)* | `ork` | files of exactly 32 random bytes: the first seals the sign-in cookie and records, every one opens; required when an issuer offers sign-in (`login:`) — see [AUTHENTICATION.md](./AUTHENTICATION.md), "Sign-in for the web UI" |
 | `auth.signin.max_age` | `ORK_AUTH_SIGNIN_MAX_AGE` | `12h` | `ork` | how long a sign-in lasts from when it was made; never extended |
@@ -894,6 +1009,7 @@ then the variable it becomes.
 | `identity.token.ttl` | `ORK_IDENTITY_TOKEN_TTL` | `1h` | `ork` | the life of a task's token when its identity names none; from `identity.token.min_ttl` to `identity.token.max_ttl` |
 | `identity.token.min_ttl` | `ORK_IDENTITY_TOKEN_MIN_TTL` | `10m` | `ork` | the shortest life a token is minted with: an identity that asks for less gets this |
 | `identity.token.max_ttl` | `ORK_IDENTITY_TOKEN_MAX_TTL` | `12h` | `ork` | at most `24h`: the longest life a token is minted with: an identity that asks for more gets this |
+| `identity.token.instance_max_ttl` | `ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL` | `2h` | `ork` | the longest life an event source's instance's token is minted with; at least `identity.token.min_ttl`, and with event sources on, `event_sources.readmit` plus 93 s must stay within two thirds of `identity.token.min_ttl` |
 | `identity.results.commit_wait` | `ORK_IDENTITY_RESULTS_COMMIT_WAIT` | `15m` | `ork` | 30 s to 1 h: how long an Orker waits for an engine at a commit, for a run whose results the engine records (`docs/TASK_IDENTITY.md`, "Results the engine records"), and nothing else. Submit adds it to such a run's transfer budget, `engine.limits.transfer_budget_seconds` when that is set, so it is pinned per run. It is longer than a rolling restart of the engines: a task with one attempt, the DSL's default, fails when no engine answers for the whole wait though its container succeeded, so give a task that must not be lost that way a `retry:` |
 | `identity.issuance.records` | `ORK_IDENTITY_ISSUANCE_RECORDS` | `required` | `ork` | `required`: a mint records what it issued before it answers, and a record it cannot write fails the mint (`IDENTITY_UNAVAILABLE`); `off`: nothing is recorded |
 | `identity.admission_cache_bytes` | `ORK_IDENTITY_ADMISSION_CACHE_BYTES` | `134217728` | `ork` | the bytes of admission records a replica's mints keep in memory, the least recently used dropped first: 1 MiB to 4 GiB. A record never changes, so a kept one is never stale |
@@ -3837,6 +3953,7 @@ boot.
 | `OrkflowOriginRootRunId` | Keyword | filtering runs by `origin.root_run_id` (everything below a root) | a list filtered by root walks every run instead, and fails rather than answer short when it cannot finish | `run_root_index` |
 | `OrkflowRunPaused` | Keyword | showing a paused run as `PAUSED` in lists, the `PAUSED` status filter, and the paused-runs count (`ork.runs.paused`) | a paused run lists as `RUNNING`, a list filtered on `PAUSED` is refused, and paused runs are not counted; once runs have written it, removing it stops them (below) | `run_paused_index` |
 | `OrkflowResultsRecorded` | Keyword | `true` on a run whose results are recorded by the engine (one that holds a task identity, or belongs to a run tree in which one does), stamped at its start: the `results_recorded` run filter and `orkctl run records --not-applied` | the engine warns at boot, naming it, and starts; its runs carry no mark, and the filter and the command are refused by name | `results_recorded_index` |
+| `OrkflowPayloadEngineKey` | Keyword | the id of the engines' payload key a sealed run's or schedule's own key is wrapped under, stamped at its start: the open runs under one key file are counted by it before the file is retired | **required while payload encryption is on**: registered at boot with the others, and the engine refuses to start without it, naming it, its type and the command that creates it. Unused otherwise | `payload_engine_key_index` |
 | `OrkflowGatePhase` | Keyword | a concurrency gate's phase, `active` or `lingering`, so the cluster counts a namespace's active limit keys | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowRunQueued` | Keyword | `true` on a run waiting for a concurrency slot | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowConcurrencyHeld` | KeywordList | the gate ids a run holds, by which a rebuilding gate lists the open runs | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
@@ -3871,6 +3988,7 @@ temporal operator search-attribute create --namespace ork-main --name OrkflowOri
 temporal operator search-attribute create --namespace ork-main --name OrkflowOriginRootRunId --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowRunPaused --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowResultsRecorded --type Keyword
+temporal operator search-attribute create --namespace ork-main --name OrkflowPayloadEngineKey --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowGatePhase --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowRunQueued --type Keyword
 temporal operator search-attribute create --namespace ork-main --name OrkflowConcurrencyHeld --type KeywordList
@@ -3894,6 +4012,7 @@ tcld namespace search-attributes add --namespace ork-main.acct1 \
   --search-attribute OrkflowOriginRootRunId=Keyword \
   --search-attribute OrkflowRunPaused=Keyword \
   --search-attribute OrkflowResultsRecorded=Keyword \
+  --search-attribute OrkflowPayloadEngineKey=Keyword \
   --search-attribute OrkflowGatePhase=Keyword \
   --search-attribute OrkflowRunQueued=Keyword \
   --search-attribute OrkflowConcurrencyHeld=KeywordList \
@@ -3913,8 +4032,9 @@ counts your own attributes in the same namespace against them:
 | Temporal Cloud | 40 | 5 |
 | Elasticsearch | no Temporal limit | no Temporal limit |
 
-OrkStack uses eight Keyword and two KeywordList attributes, so a SQL-backed
-namespace has two Keyword and one KeywordList left for your own. On Elasticsearch an attribute is shared by every
+OrkStack uses eight Keyword and two KeywordList attributes, nine Keyword
+with payload encryption on, so a SQL-backed namespace has two Keyword (one
+with payload encryption) and one KeywordList left for your own. On Elasticsearch an attribute is shared by every
 namespace of the cluster. Temporal Cloud does not support removing a custom
 attribute (its docs send you to Temporal Support), so one added there
 stays.
@@ -3931,7 +4051,9 @@ On a cluster another team runs, the engine's Temporal credential need not be
 an admin's. Three things then need a cluster admin, once, before the first
 engine boots: the namespace, its retention, and the search attributes above.
 With those in place every `ork` and `orker` boots on a credential that
-needs no admin access (below says exactly what it needs).
+needs no admin access (below says exactly what it needs). Set
+`temporal.manage_namespace: false` there too, so neither binary asks the
+cluster to change them at all ("A cluster OrkStack does not administer").
 
 **What the cluster admin creates.** The retention is the namespace's
 retention TTL, and it decides OrkStack's maximum run retention: an engine
@@ -3957,6 +4079,7 @@ tcld namespace create --namespace ork-main --region <region> --retention-days 4 
   --search-attribute OrkflowOriginRootRunId=Keyword \
   --search-attribute OrkflowRunPaused=Keyword \
   --search-attribute OrkflowResultsRecorded=Keyword \
+  --search-attribute OrkflowPayloadEngineKey=Keyword \
   --search-attribute OrkflowGatePhase=Keyword \
   --search-attribute OrkflowRunQueued=Keyword \
   --search-attribute OrkflowConcurrencyHeld=KeywordList \
@@ -4012,6 +4135,67 @@ is too short refuses the boot, naming the TTL to set and the command that
 sets it, and counts `outcome="short"`, which pages
 ([RUNBOOKS.md](./RUNBOOKS.md), RetentionBackstopShort); in the cleanup loop
 it keeps the engine running on the shorter TTL.
+
+#### A narrower credential for Orkers
+
+By default an Orker's Temporal credential can do whatever the engine's can.
+An Orker needs far less, and a self-hosted cluster whose authorizer you build
+into its server (Temporal's `temporal.WithAuthorizer` and
+`temporal.WithClaimMapper`) can hold it to exactly this. Temporal's shipped
+authorizer cannot: its smallest role that lets a worker poll also lets it
+start, signal and terminate runs. Temporal Cloud has no role for a worker
+alone either, so there this recipe does not exist.
+
+Give the Orkers credentials of their own (the settings of "Temporal over TLS"
+are each binary's), run them with `temporal.manage_namespace: false`, and
+admit an Orker's credential to these calls and no other:
+
+| Call | Who makes it | Why |
+|---|---|---|
+| `/temporal.api.workflowservice.v1.WorkflowService/GetSystemInfo` | every Orker | the SDK asks the cluster's capabilities before its first call |
+| `/temporal.api.workflowservice.v1.WorkflowService/DescribeNamespace` | every Orker | with `temporal.manage_namespace: false`, the check of its namespace at boot |
+| `/temporal.api.workflowservice.v1.WorkflowService/PollActivityTaskQueue` | every Orker | activity tasks on its pool's channel, its control channel, the presence channel and its pins' channels; never a workflow task |
+| `/temporal.api.workflowservice.v1.WorkflowService/RecordActivityTaskHeartbeat` | every Orker | a running attempt's heartbeat, which also brings it a cancellation |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskCompleted` | every Orker | an attempt that ended |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskFailed` | every Orker | an attempt that failed |
+| `/temporal.api.workflowservice.v1.WorkflowService/RespondActivityTaskCanceled` | every Orker | an attempt that was cancelled |
+| `/temporal.api.workflowservice.v1.WorkflowService/RecordWorkerHeartbeat` | every Orker | the SDK's own liveness report |
+| `/temporal.api.workflowservice.v1.WorkflowService/ShutdownWorker` | every Orker | the SDK's notice when the Orker stops |
+| `/temporal.api.workflowservice.v1.WorkflowService/SignalWorkflowExecution` | pin hosts only | the SDK's answer to the run that asked for a pin: a Signal named by the pin's session id, a lower-case UUID, with an input of a few hundred bytes |
+
+Admit the activity poll on an Orker's own channels and refuse it the
+workflow-task poll: the default pool's channel has the name the engine's runs
+are decided on, so a rule by channel alone would let an
+Orker answer workflow tasks.
+
+**A pin host is the exception, and it is narrow.** An Orker with
+`ORK_ORKER_MAX_PINS` at zero never signals; give it no `SignalWorkflowExecution`
+at all. A pin host must send one Signal for each pin it opens: the Temporal
+SDK's session creation answers the run that asked for the pin that way.
+Admit it only when your authorizer has checked the request itself:
+
+- the signal's name is a canonical lower-case UUID (36 characters, as
+  `uuid.NewString` writes it). Every signal OrkStack acts on (an await's
+  resolution, a pause, a concurrency grant) is named in words, so none can
+  pass;
+- the signal's input is at most 16 KiB.
+
+An authorizer that admits `SignalWorkflowExecution` by its name alone gives a
+pin host's credential every Signal, an approval's among them, and loses what
+this recipe is for.
+
+**What a pin host's credential can still do.** Signals named like a session
+reach any run, and a run reads only the one its own pin asked for, so none is
+acted on. But each is recorded in the run's history: a stolen pin host's
+credential can send many and grow a run's history toward its limit, which ends
+the run `RUN_HISTORY_LIMIT`. That is an outage, not a forged decision. Keep
+pin hosts to the pools that need pins.
+
+`TestIntegration_AnOrkerCallsOnlyItsList` (`cmd/orkctl`) runs an engine, an
+Orker without pins and a pin host under such an authorizer
+(`test/tools/temporal-authz`, built with the Temporal server go.mod there pins)
+and fails on any call this table does not name, on any it names that no path
+made, and unless a pin host's own credential is refused an await's resolution.
 
 ### Temporal over TLS
 
@@ -4069,6 +4253,99 @@ at error.
 On an Orker, every file these settings name is one of its own paths, which
 no secret floor admits as a task's secret (§5, "Secrets on a shared pool").
 `orkctl` never dials Temporal and needs none of this.
+
+### A cluster OrkStack does not administer
+
+By default each binary creates the Temporal namespace at boot, the engine
+registers the search attributes above, and the engine sets the namespace's
+retention from the maximum run retention. A managed cluster (Temporal Cloud,
+or one another team runs) administers namespaces through its own control
+plane. There, set `temporal.manage_namespace: false` on every `ork` and
+`orker`: neither then makes any of those calls, and each checks instead.
+
+- **The namespace.** Each binary describes it at boot and refuses to start
+  when the cluster does not have it, naming it and the command that creates
+  it.
+- **The search attributes.** The engine reads which the namespace has. Each
+  one missing, or of another type, is logged at warn with its name, its type,
+  what goes without it and the command that creates it; the engine starts,
+  and only the feature that attribute serves falls back, as the table above
+  says. `OrkflowPayloadEngineKey` (Keyword) is the exception: while payload
+  encryption is on, the engine refuses to start without it, managed or not,
+  because the open runs under one engine key are counted by it before that
+  key's file may be retired.
+- **The retention.** The engine never sets it. It needs the cluster to keep a
+  finished run at least as long as the larger of the maximum run retention
+  and an idempotency key's life, plus `engine.cleanup.retention_buffer`: the
+  retention the engine would otherwise set itself. Shorter, the engine
+  refuses to start, saying the retention it found and the one it needs. A
+  first boot takes the retention it finds less the buffer as the maximum.
+  `orkctl admin retention set` refuses (`failed_precondition`, with the same
+  two numbers) a maximum the cluster's retention could not hold; lowering it
+  is always allowed.
+- **The interval.** The cluster's retention can be lowered at any time by
+  whoever administers it, and a run the cluster deletes before OrkStack
+  retires it is lost. So the archive sweep reads the retention again on
+  every pass (below), and the engine refuses to start when
+  `engine.cleanup.interval` is longer than `engine.cleanup.retention_buffer`,
+  since a lowered retention could otherwise delete a run between two checks.
+
+The two refusals that name the cluster's retention, at boot and from
+`orkctl admin retention set`, are the only places OrkStack names it to a
+client: an operator has to act on it there.
+
+**The check on every pass.** Managed or not, each pass of the archive sweep
+compares the cluster's retention with what the maximum run retention needs.
+
+| Outcome | What happens |
+|---|---|
+| `confirmed` | nothing more |
+| `short` | logged at error with both numbers, the finished runs at risk and when the first of them is deleted; `orkctl admin retention get` and the Admin page's Maximum run retention say so until it clears |
+| `failed` | the retention or the stored maximum could not be read, or the cluster reported none: counted, never read as a pass. After a `short` check it keeps that warning, and adds that it could not be checked again; otherwise, after three in a row it is logged at error, and the Admin page says since when the cluster's retention has not been confirmed and why |
+
+A check older than three cleanup intervals is not read as current: the
+Admin page then says since when the retention has not been checked, as a
+stalled sweep checks nothing. A pass the engine's shutdown interrupts makes
+no check. The finished runs at risk are those a pass could not confirm have
+an archive; a run with one is kept by the archive.
+
+| Metric | Labels | What it counts |
+|---|---|---|
+| `ork.temporal.retention_check` | `outcome` | each pass's check: `confirmed`, `short` or `failed` |
+| `ork.temporal.retention_short` | | seconds the cluster's retention is short of what is needed at the last check; 0 when it is not. A failed check after a short one keeps the shortfall |
+
+### The API listener's TLS
+
+The API listener serves plaintext HTTP/1.1 and HTTP/2 by default, for a
+gateway in front to terminate TLS. Without one, the engine serves TLS
+itself:
+
+| Setting | What it does |
+|---|---|
+| `engine.tls.cert_file`, `engine.tls.key_file` | the server certificate chain and its key; set both or neither. The port then serves HTTP/1.1 and HTTP/2 over TLS (ALPN) and no plaintext |
+| `engine.tls.client_ca_file` | PEM roots a client certificate must chain to. The listener requests one and does not require one, since a browser has none and signs in; a certificate that is presented and does not verify fails the handshake |
+
+The rules are those of "Temporal over TLS": every file must be a regular
+file of at most 1 MiB that reads and parses, the key must match its
+certificate, a client CA needs a certificate, a refusal names the setting
+and never a file's content, and the minimum is TLS 1.2. Files are re-read
+on change and once a minute, as there, and counted on the same metrics,
+`ork.file` being `engine.tls.cert_file` or `engine.tls.client_ca_file`. A
+changed client CA takes effect at the next handshake: a connection already
+open keeps the certificate it was opened with until it closes, so a
+revocation by replacing the CA file takes effect as clients reconnect. A
+client CA only decides which client certificates may be presented: a
+verified certificate does not yet authenticate a caller (AUTHENTICATION.md).
+Health checks stay on the admin listener, which does not serve TLS.
+
+`orkctl` reaches an engine serving TLS with an `https://` server, verified
+against the system's roots or `--ca-file` (`ORK_CA_FILE`), and presents a
+certificate with `--client-cert` and `--client-key`. It presents that
+certificate whenever the engine asks for one, whatever issuers the engine
+names, so one the engine does not trust fails the handshake rather than
+being left out; an engine that asks for none is said, once, on stderr. An Orker reaches it
+with `orker.engine.ca_file` and, for mutual TLS, `orker.engine.auth.cert_file`
+and `orker.engine.auth.key_file`.
 
 ### The processes themselves
 
@@ -5324,6 +5601,22 @@ while such a container exists; clearing it touches no other cause, and the
 next boot sets it again if its reap cannot remove one. A stuck service keeps
 its pool live for no submission: like an operator's cordon, it is a host to
 look at.
+
+**A provider image's volumes and holders.** An Orker that runs provider
+images (`docs/PROVIDER_CONTRACT.md`) makes, for each login, a state volume
+and the small holder container that keeps it mounted, and, for each
+operation, an answer volume and its holder, all labelled with the Orker's
+id. Each is removed by whatever made it, on every path its attempt ends by:
+an operation's answer volume and holder when the operation ends, answered or
+not, and a login's state volume and holder when the login closes, which
+the attempt's end does whether the task succeeded, failed or was cancelled. A
+holder the runtime would not remove is retried as any container removal is,
+and keeps its volume until it goes. What a crash or a `SIGKILL` of the Orker
+leaves is removed at its next boot, before it takes work, as a pin's
+directory is (`AGENTS.md` §5); nothing reaps them while the Orker runs. The
+same boot removes the operations' working directories (each holding its
+attempt's token) that an earlier process under the Orker's id left in its
+memory-backed storage, whether or not this boot hosts services.
 
 ### Event sources across releases
 
@@ -7217,8 +7510,16 @@ answers that refused the Orker itself, to a mint or to a task's result, by
 a histogram of the seconds an attempt waited for an engine to record its result,
 by `outcome`, `recorded`, `not_recorded` (the wait ran out and no record was
 found) or `refused` (an engine's answer ended the attempt), and none for one
-stopped while it waited; and `ork.result.upstream_unrecorded`
-counts the attempts that failed `UPSTREAM_RESULT_NOT_RECORDED`.
+stopped while it waited; `ork.result.upstream_unrecorded`
+counts the attempts that failed `UPSTREAM_RESULT_NOT_RECORDED`; and
+`ork.provider.unrevoked` counts what a provider issued an attempt that it
+should have revoked and could not, by `ork.provider` (its declared name) and
+`ork.kind`: `pki`, a Vault certificate over `max_issue_ttl` or one
+`revoke_issued` could not revoke, `ssh`, an SSH certificate over the bound,
+which Vault cannot revoke, or `kubernetes`, a token over the bound whose lease
+could not be revoked. Each is logged at error with its serial number or lease
+id, so an operator can revoke it; alert on any increase
+([PROVIDERS.md](./PROVIDERS.md#the-vault-type)).
 
 A run whose results the engine records counts what only its own workflow code
 decides, through the Temporal SDK's handler: so these leave on the default
@@ -7469,6 +7770,7 @@ policy names one — they can land on a different sink than the process default
 | `ork.runs` | `status`, `ork.run.resumption`, `ork.failure.reason` | engine, once per terminal run (succeeded/failed/canceled), and once more for each ending a resume led to, labelled `ork.run.resumption="true"`; the label is absent from a run's first ending. Leave those out to count runs, and keep them in a failure ratio, where each ending is one outcome. A resumed run that ended with no event of its own is not counted again; `ork.failure.reason` only on a run that ended `RUN_HISTORY_LIMIT` |
 | `ork.run.duration` | `status`, `ork.run.resumption` | engine, same event, `finished_at - started_at`; for a resumed run, `started_at` is its first start's |
 | `ork.runs.force_canceled` | `ork.cancel.outcome`, `ork.cancel.resumed_from` | engine, on the default sink alone, with no namespace: each force cancel once as it ends, by its state (`force_canceled`, `canceled`, `ended`, `already_ended`, `failed`) and, on those endings alone, `ork.cancel.resumed_from`: what the run it ended was resumed from, read from that resume's plan record (`none`, `failed`, `force_canceled`, or `unknown` when it cannot be told: no execution of the run is known, the cluster no longer holds it, or the record cannot be read within a few seconds; a count waits for nothing and fails nothing), and, for each request for one, what it found named as a force cancel of its run: `squatter` (forged, ended), `superseded`, `unknown_execution` (could not be judged, left alone), `unsigned_left` (nobody signed it, left alone), and `direct` for a run it ended itself |
+| `ork.runs.bulk_canceled` | `ork.cancel.outcome` | engine, on the default sink alone, with no namespace: each run a bulk cancel confirm acted on, by its outcome (`cancel_requested`, `already_ended`, `skipped_changed`, `failed`, `not_reached`) |
 | `ork.run.timeouts` | `ork.namespace` | engine, once per terminal run its own `timeout:` ended (`RUN_TIMED_OUT`, `docs/DSL.md` "Run timeout"); a run already failing when its deadline passed keeps its own cause and counts only on `ork.run.timeout.hard_ends`, if its handlers were stopped |
 | `ork.run.timeout.hard_ends` | `ork.namespace` | engine, once per terminal run whose failure handlers were stopped, or never started, at its run timeout's hard end (`engine.run_timeout_handler_grace`) |
 | `ork.run.resumes` | `ork.namespace`, `action` (`resume`, `retry_from`), `from_state` (`failed`, `canceled_force`), `outcome` (`resumed`, `already`, `refused`, `preview_refused`, `unavailable`, `unconfirmed`), `ork.refusal.reason` | engine, once per request to resume a run that was answered one of these; a preview that planned is none |
@@ -7497,6 +7799,7 @@ policy names one — they can land on a different sink than the process default
 | `ork.orker.task.memory.utilization` | — | Orker, once per attempt whose peak is the kernel's own and whose container had a limit: peak over limit |
 | `ork.orker.task.reserved.cpu_time`, `.memory_time` | — | Orker, once per attempt with a reservation: reserved cpu-seconds and GiB-seconds, reserved × held, not used |
 | `ork.orker.task.oom_kills` | — | Orker, once per attempt whose container was stopped at its memory limit |
+| `ork.orker.task.oom_unknown` | — | Orker, once per attempt whose runtime could not say whether its container was stopped at its memory limit, counted in place of `oom_kills`; its usage log record carries `ork.usage.oom_unknown` in place of `ork.usage.oom_killed` |
 | `ork.orker.task.usage.unmeasured` | `ork.unmeasured_reason` | Orker, once per attempt whose usage was not measured, by why (`CGROUP_NOT_VISIBLE`, `NO_CGROUP`, `ENDED_BEFORE_FIRST_SAMPLE`, `READ_FAILED`, `NOT_RUN`, `DISABLED`, `START_FAILED`, `CGROUP_UNVERIFIED`: the container's cgroup directory was not on a cgroup filesystem, so its identity was not trusted and nothing was read; an Orker whose `/sys/fs/cgroup` is not cgroupfs says so once at boot) |
 | `ork.orker.usage.sampler_failures` | — | Orker, process-level, once per usage sampler that panicked and was recovered: that attempt's usage is `READ_FAILED`, its outcome untouched |
 | `ork.orker.containers.memory`, `.cpu`, `.measured` | — | Orker, process-level gauges read when collected: the memory and CPU cores every running attempt's container uses now, summed over their latest readings, and how many containers the sums cover |
@@ -7601,6 +7904,8 @@ carry no namespace and go to the default sink.
 | `ork.cleanup.passes`, `ork.cleanup.pass.duration` | `outcome` | engine, each pass: `completed` (it reached the end of the index), `drain` (it stopped at a full batch and the next pass continues at once) or `failed` (the walk itself failed: the policy, the namespace list, the index list) |
 | `ork.cleanup.errors` | `ork.cleanup.step` | engine, each failure, by the step that failed: `policy`, `namespaces`, `backstop`, `list`, `state`, `lookup`, `archive_check`, `retire`, `delete`, `mark` |
 | `ork.retention.backstop.refused` | `outcome` | engine, each time the cluster refuses the engine the right to set its namespace's retention, at boot or in a cleanup pass: `covered` (the retention it keeps is at least the backstop) or `short` (it is less; the boot refuses) |
+| `ork.temporal.retention_check` | `outcome` | engine, each archive sweep pass: whether the cluster's retention holds what the maximum run retention needs: `confirmed`, `short` or `failed` (it could not be read; never a pass) ("A cluster OrkStack does not administer") |
+| `ork.temporal.retention_short` | — | engine, each archive sweep pass that checked: seconds the cluster's retention is short of what is needed, 0 when it is not. **Alert above 0** |
 | `ork.cleanup.last_pass` | — | engine: unix time of the last complete walk whose every run could be read. **Alert** when cleanup is enabled and it is older than three intervals |
 | `ork.cleanup.retention_lag` | `ork.namespace` | engine, from the last walk that could tell: how far past its own due time the most overdue run the walk left unretired is, 0 when none is. Twin: `ork.deployment.cleanup.retention_lag`, the deployment maximum |
 
@@ -7785,6 +8090,7 @@ sink is visible on the default sink through its twins alone.
 | `ork.deployment.orker.memo.lookups` | `ork.pool`, `ork.cache.outcome` |
 | `ork.deployment.orker.memo.writes` | `ork.pool`, `outcome` |
 | `ork.deployment.orker.task.oom_kills` | `ork.pool` |
+| `ork.deployment.orker.task.oom_unknown` | `ork.pool` |
 | `ork.deployment.orker.task.usage.unmeasured` | `ork.pool`, `ork.unmeasured_reason` |
 
 Twins are exported only when the default sink exports metrics.

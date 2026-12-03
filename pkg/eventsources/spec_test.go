@@ -192,3 +192,73 @@ func TestReadServiceSpec_ANumberNobodyWouldWrite(t *testing.T) {
 		}
 	}
 }
+
+// TestServiceSpec_ASecretsGrantIsInItsDigest: a secret's grant, ciphertext
+// and unmask are part of the spec an instance runs, so each changes the
+// digest when set; a spec with none of them is the same bytes as before
+// they existed, and they read back as written.
+func TestServiceSpec_ASecretsGrantIsInItsDigest(t *testing.T) {
+	built, _, _, err := BuildServiceSpec(specSource(), specImage, Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(secs ...SpecSecret) ServiceSpec {
+		spec := built
+		spec.Secrets = secs
+		return spec
+	}
+	raw, base, err := EncodeServiceSpec(with(SpecSecret{Name: "q", Source: "vault:kv/q"}))
+	if err != nil || strings.Contains(string(raw), "grant") || strings.Contains(string(raw), "ciphertext") || strings.Contains(string(raw), "unmasked") {
+		t.Fatalf("a secret with no grant writes the new keys: %s, %v", raw, err)
+	}
+	seen := map[string]string{base: "none"}
+	for name, sec := range map[string]SpecSecret{
+		"grant":      {Name: "q", Source: "vault:kv/q", Grant: "reader"},
+		"ciphertext": {Name: "q", Source: "vault:kv/q", Grant: "reader", Ciphertext: "YWJj"},
+		"unmasked":   {Name: "q", Source: "vault:kv/q", Grant: "reader", Unmasked: true},
+	} {
+		raw, digest, err := EncodeServiceSpec(with(sec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, dup := seen[digest]; dup {
+			t.Errorf("%s has the digest of %s", name, other)
+		}
+		seen[digest] = name
+		back, err := ReadServiceSpec(raw)
+		if err != nil || len(back.Secrets) != 1 || back.Secrets[0] != sec {
+			t.Errorf("%s read back as %+v, %v", name, back.Secrets, err)
+		}
+	}
+}
+
+// TestServiceSpec_DeclaresIdentityReadsTheGrant: a secret read through a
+// grant is one whose grant is set, as a source document writes it. A
+// source written "grant:<name>" declares nothing: slice 1 of P14e read that
+// prefix, which no document writes, and so held no source's grant secret.
+func TestServiceSpec_DeclaresIdentityReadsTheGrant(t *testing.T) {
+	for name, tc := range map[string]struct {
+		secrets []SpecSecret
+		want    bool
+	}{
+		"none":                       {nil, false},
+		"an Orker's own":             {[]SpecSecret{{Name: "t", Source: "env:TOKEN"}}, false},
+		"read through a grant":       {[]SpecSecret{{Name: "q", Source: "vault:kv/q", Grant: "reader"}}, true},
+		"a grant: source, no grant":  {[]SpecSecret{{Name: "q", Source: "grant:reader"}}, false},
+		"one of two through a grant": {[]SpecSecret{{Name: "t", Source: "env:TOKEN"}, {Name: "q", Source: "vault:kv/q", Grant: "g"}}, true},
+		"decrypted through a grant":  {[]SpecSecret{{Name: "k", Source: "aws-kms:key", Grant: "g", Ciphertext: "YWJj"}}, true},
+	} {
+		if got := (ServiceSpec{Secrets: tc.secrets}).DeclaresIdentity(); got != tc.want {
+			t.Errorf("%s: DeclaresIdentity = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
+// TestBuildServiceSpec_CarriesASecretsGrant: what a document's secret says
+// of its grant reaches the spec its instances run.
+func TestBuildServiceSpec_CarriesASecretsGrant(t *testing.T) {
+	got := specSecrets([]*orkstackv1.SecretRef{{Name: "q", Source: "vault:kv/q", Grant: "reader", Ciphertext: "YWJj", Unmasked: true}})
+	if len(got) != 1 || got[0] != (SpecSecret{Name: "q", Source: "vault:kv/q", Grant: "reader", Ciphertext: "YWJj", Unmasked: true}) {
+		t.Fatalf("secrets = %+v", got)
+	}
+}

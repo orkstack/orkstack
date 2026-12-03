@@ -15,12 +15,17 @@ import (
 	"sync/atomic"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/internal/provider/image"
+	"github.com/orkstack/orkstack/internal/provider/vault"
+	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // credentialsMountPath is where a task's credentials are in its container.
@@ -38,14 +43,60 @@ func (d *OCIDispatcher) SetProviders(set provider.Set, maxConcurrent int, callTi
 }
 
 // describeProviders is what DescribeOrker says this Orker declares, in name
-// order: the name and the type, nothing else of the declaration.
+// order: the name and the type, the settings that decide what a task's
+// credentials carry (an aws provider's session tags, a vault provider's write
+// mounts, an image provider's digest and contracts), and how this Orker's
+// last call to it ended; nothing else of the declaration.
 func (d *OCIDispatcher) describeProviders() []*orkstackv1.ProviderInfo {
 	var out []*orkstackv1.ProviderInfo
+	d.providerResultsMu.Lock()
+	defer d.providerResultsMu.Unlock()
 	for _, name := range d.providers.Names() {
 		p, _ := d.providers.ByName(name)
-		out = append(out, &orkstackv1.ProviderInfo{Name: name, Type: p.Type()})
+		info := &orkstackv1.ProviderInfo{Name: name, Type: p.Type()}
+		if last := d.providerResults[name]; last != nil {
+			info.LastResult = proto.CloneOf(last)
+		}
+		if tagged, ok := p.(interface{ SessionTags() (bool, []string) }); ok {
+			on, transitive := tagged.SessionTags()
+			info.AwsSessionTags = &orkstackv1.AwsSessionTags{Enabled: on, Transitive: transitive}
+			if on {
+				info.AwsSessionTags.Keys = slices.Clone(artifacts.SessionTagKeys)
+			}
+		}
+		if mounted, ok := p.(interface{ WriteMounts() []vault.WriteMount }); ok {
+			for _, m := range mounted.WriteMounts() {
+				info.VaultWriteMounts = append(info.VaultWriteMounts, &orkstackv1.VaultWriteMount{Mount: m.Mount, Kind: m.Kind})
+			}
+		}
+		if ip, ok := p.(*image.Provider); ok {
+			// The image, by digest, and the provider profile's versions this
+			// build runs it under, compiled in (docs/PROVIDER_CONTRACT.md,
+			// "What it can reach, and where it runs").
+			// The digest alone: a registry's name is the operator's.
+			info.ImageDigest = imageDigest(ip.Image())
+			hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
+			info.Contracts = hosted
+		}
+		out = append(out, info)
 	}
 	return out
+}
+
+// providerCalled keeps how a call to provider ended: by its code, or its
+// class when it names none, and never its message, which may name a path or
+// a principal.
+func (d *OCIDispatcher) providerCalled(name string, err error) {
+	result := &orkstackv1.ProviderResult{At: timestamppb.Now(), Ok: err == nil}
+	if err != nil {
+		result.Code = provider.SafeCode(err)
+	}
+	d.providerResultsMu.Lock()
+	defer d.providerResultsMu.Unlock()
+	if d.providerResults == nil {
+		d.providerResults = map[string]*orkstackv1.ProviderResult{}
+	}
+	d.providerResults[name] = result
 }
 
 // providerUse is what a task asks of providers, each reference accepted by
@@ -163,6 +214,9 @@ type providerAttempt struct {
 	declared []provider.CredentialSpec
 	grants   map[string]provider.Grant
 	dir      string
+	// log is the attempt's log and masker, carried to the provider images
+	// its engine logs in to while it runs (image.WithAttempt).
+	log image.AttemptLog
 	// remove gives back the attempt's own directory in the identity storage,
 	// when it is this attempt's to give back.
 	base    string
@@ -226,14 +280,17 @@ func (d *OCIDispatcher) setupProviders(ctx context.Context, deadline time.Time, 
 		Attempt: provider.Attempt{Namespace: in.GetNamespace(), RunID: in.GetRunId(), TaskID: in.GetTaskId(), Attempt: int(attempt)},
 		Grants:  grants, Credentials: use.creds, Root: pa.dir, Masker: mask, Clock: providerClock{},
 		Limiters: d.providerLimiters, RetryMin: d.identityConfig.RetryMin, CallTimeout: d.providerCallTimeout, MaskGrace: d.identityConfig.MaskGrace,
-		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger},
+		Hooks: provider.Hooks{TaskLine: mask.note, Stop: pa.stop, Logger: logger, Called: d.providerCalled,
+			Unrevoked: identityObserverOr(d.Identities).ProviderUnrevoked},
 	})
 	if err != nil {
 		logger.Error("an attempt's logins could not be prepared", "error", err)
 		return fail(providerFailure(ctx, in, err))
 	}
 	pa.engine = engine
-	budget, cancel := context.WithDeadline(ctx, deadline)
+	pa.log = mask.attemptLog()
+	pa.log.CheckImage = func(ctx context.Context, uses string) error { return d.checkProviderImage(ctx, in, uses) }
+	budget, cancel := context.WithDeadline(image.WithAttempt(ctx, pa.log), deadline)
 	defer cancel()
 	if err := engine.Open(budget); err != nil {
 		return fail(providerFailure(ctx, in, err))
@@ -433,7 +490,7 @@ func (t *grantTokens) mint(ctx context.Context, names []string) error {
 func (pa *providerAttempt) start(ctx context.Context, onStop func(*Failure)) {
 	pa.onStop.Store(&onStop)
 	pa.tell()
-	ctx, pa.cancel = context.WithCancel(ctx)
+	ctx, pa.cancel = context.WithCancel(image.WithAttempt(ctx, pa.log))
 	pa.done = make(chan struct{})
 	go func() {
 		defer close(pa.done)
@@ -555,6 +612,25 @@ func newProviderMasker(mask *attemptMask, secrets []providerSecret) *providerMas
 	return m
 }
 
+// attemptLog is this attempt's log and masker, for the provider images its
+// engine logs in to (image.WithAttempt). A trace line is stored before it
+// returns; a handle that holds one of the attempt's secret values is one.
+func (m *providerMasker) attemptLog() image.AttemptLog {
+	return image.AttemptLog{
+		Trace: func(_ context.Context, line string) error {
+			if m.mask == nil || m.mask.stored == nil {
+				return errors.New("this attempt stores no log lines")
+			}
+			return m.mask.stored(line)
+		},
+		Mask: m.mask.text,
+		// Held to the attempt's values themselves, never to what the
+		// masker changes: a pool that masks nothing still never shows a
+		// secret as a handle.
+		IsSecret: m.mask.holds,
+	}
+}
+
 func (m *providerMasker) note(line string) {
 	if m.mask != nil && m.mask.note != nil {
 		m.mask.note(line)
@@ -637,4 +713,13 @@ func (pa *providerAttempt) report() []*orkstackv1.AttemptCredential {
 		out = append(out, c)
 	}
 	return out
+}
+
+// imageDigest is the digest of a reference pinned by digest
+// ("sha256:<hex>"), or the reference as it is when it holds none.
+func imageDigest(ref string) string {
+	if _, digest, ok := strings.Cut(ref, "@"); ok {
+		return digest
+	}
+	return ref
 }

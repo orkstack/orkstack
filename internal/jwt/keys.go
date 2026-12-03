@@ -154,6 +154,62 @@ type KeySet struct {
 // issuer's set serves more than OrkStack. A kid that appears twice is never
 // used.
 func ParseKeySet(data []byte) (KeySet, error) {
+	return parseKeySet(data, func(use string) bool { return use == "" || use == "sig" })
+}
+
+// spiffeJWTUse is the use a SPIFFE bundle gives a JWT authority's key; its
+// X.509 authorities say "x509-svid" and never verify a token.
+const spiffeJWTUse = "jwt-svid"
+
+// ParseSPIFFEKeySet reads the JWT authorities of trustDomain from either form
+// a SPIFFE deployment keeps them in: a SPIFFE bundle (an object with "keys",
+// as SPIRE's bundle endpoint serves it), or the JWT bundle file spiffe-helper
+// writes, a JSON object of trust domain to the standard base64 of a JWK set
+// (spiffe-helper 0.12.1; its README describes another shape). A key counts
+// when its use is "jwt-svid" or "sig", or, in spiffe-helper's file alone,
+// absent; one that says "x509-svid", or any other use, never does. A bundle
+// names no trust domain, so it must be this issuer's own. In the wrapper only trustDomain's member is
+// read: another trust domain's keys are a federation's, not this issuer's.
+// The bounds and refusals of ParseKeySet hold for the decoded set too.
+func ParseSPIFFEKeySet(data []byte, trustDomain string) (KeySet, error) {
+	if trustDomain == "" {
+		return KeySet{}, errors.New("no SPIFFE trust domain to read the key set for")
+	}
+	// A SPIFFE bundle's keys say their use, so a key with none is not taken
+	// for a JWT authority; spiffe-helper's file holds JWT authorities only,
+	// with no use.
+	inBundle := func(use string) bool { return use == "sig" || use == spiffeJWTUse }
+	inHelperFile := func(use string) bool { return use == "" || inBundle(use) }
+	if len(data) > MaxKeySetBytes {
+		return KeySet{}, fmt.Errorf("key set is %d bytes; at most %d", len(data), MaxKeySetBytes)
+	}
+	members, err := decodeObject(data)
+	if err != nil {
+		return KeySet{}, fmt.Errorf("key set is not one JSON object: %w", err)
+	}
+	if _, bundle := members["keys"]; bundle {
+		return parseKeySet(data, inBundle)
+	}
+	encoded, present, err := stringMember(members, trustDomain)
+	if err != nil {
+		return KeySet{}, fmt.Errorf("JWT bundle of trust domain %q: %w", trustDomain, err)
+	}
+	if !present {
+		return KeySet{}, fmt.Errorf("key set has neither \"keys\" nor a JWT bundle of trust domain %q", trustDomain)
+	}
+	inner, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil {
+		return KeySet{}, fmt.Errorf("JWT bundle of trust domain %q is not standard base64: %w", trustDomain, err)
+	}
+	set, err := parseKeySet(inner, inHelperFile)
+	if err != nil {
+		return KeySet{}, fmt.Errorf("JWT bundle of trust domain %q: %w", trustDomain, err)
+	}
+	return set, nil
+}
+
+// parseKeySet is ParseKeySet with the uses a key may say to be kept.
+func parseKeySet(data []byte, keepUse func(string) bool) (KeySet, error) {
 	if len(data) > MaxKeySetBytes {
 		return KeySet{}, fmt.Errorf("key set is %d bytes; at most %d", len(data), MaxKeySetBytes)
 	}
@@ -187,7 +243,7 @@ func ParseKeySet(data []byte) (KeySet, error) {
 		if kErr != nil || kid == "" || len(kid) > maxKidBytes {
 			continue
 		}
-		if use, _, _ := stringMember(fields, "use"); use != "" && use != "sig" {
+		if use, _, uErr := stringMember(fields, "use"); uErr != nil || !keepUse(use) {
 			continue
 		}
 		var jwk jose.JSONWebKey

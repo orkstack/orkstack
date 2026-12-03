@@ -294,8 +294,11 @@ func resolveIndexed(spec *Spec, field *Field, decl *orkstackv1.FilterableField) 
 	// A field of the resource a filter could read is never shadowed: the
 	// index would answer what the row already says, and every row would fail
 	// it under Match. A message field may share the name (ListRuns' queued is
-	// the run's queued message, which a filter never reads).
+	// the run's queued message, which a filter never reads), and so may a bool
+	// field that a flag stands for: the row says what the index holds
+	// (Run.results_recorded), and the index still decides the match.
 	if fd := spec.Resource.Fields().ByName(protoreflect.Name(field.Path)); fd != nil &&
+		!(decl.GetFlag() && fd.Kind() == protoreflect.BoolKind && !fd.IsList()) &&
 		(fd.Kind() != protoreflect.MessageKind || fd.IsMap() || fd.Message().FullName() == "google.protobuf.Timestamp") {
 		return nil, fmt.Errorf("an indexed path cannot name a filterable field of %s", spec.Resource.FullName())
 	}

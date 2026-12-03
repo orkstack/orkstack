@@ -2,6 +2,8 @@
 // filter keeps, what each binding's pin says in words, what a save sends, and
 // the words of an explanation's outcomes.
 import { create } from '@bufbuild/protobuf';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { instantWords } from '#lib/issuer.ts';
 import { BindingMatch, BindingPin, BindingSchema, type Binding } from '#lib/gen/orkstack/v1/access_pb.ts';
 
 export interface BindingFilter {
@@ -40,6 +42,14 @@ export function pinWords(b: Binding): { word: string; tip: string; stale: boolea
 	return null;
 }
 
+/** pinSince is what a binding is pinned to and since when: the namespace's
+ * or Orkflow's immutable id and the instant it was last pinned. Null for a
+ * binding that matches by name or is not pinned at all. */
+export function pinSince(b: Binding): { id: string; since: string } | null {
+	if ((b.pin !== BindingPin.PINNED && b.pin !== BindingPin.STALE) || !b.scopeId) return null;
+	return { id: b.scopeId, since: b.pinnedAt ? instantWords(timestampDate(b.pinnedAt)) : '' };
+}
+
 /** parseSubjects reads the subjects field: one per line, blanks dropped. */
 export function parseSubjects(text: string): string[] {
 	return text
@@ -57,6 +67,19 @@ export function sharedCredentialMark(b: Binding): { word: string; why: string } 
 		word: 'hosts no event source',
 		why: 'Its Orkers share one credential, so this binding lets none of them host an event source.'
 	};
+}
+
+/** attestedMark is what an auth.orkers entry that requires an attestor
+ * (`attested:`) admits; null for any other binding. Only configuration makes
+ * one: a written binding never says it. */
+export function attestedMark(b: Binding): { word: string; why: string } | null {
+	switch (b.attested) {
+		case 'kubernetes':
+			return { word: 'attested by Kubernetes', why: 'Only an Orker whose pod’s service-account token matches it holds this role here.' };
+		case 'spiffe':
+			return { word: 'attested by SPIFFE', why: 'Only an Orker whose SPIRE JWT-SVID matches it holds this role here.' };
+	}
+	return null;
 }
 
 /** What the binding form holds. */

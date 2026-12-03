@@ -93,7 +93,9 @@
           "enum": [
             "queue",
             "refuse",
-            "skip"
+            "skip",
+            "cancel_oldest",
+            "replace"
           ]
         },
         "queue_timeout": {

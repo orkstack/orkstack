@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package orkstack.v1;
 
+import "google/protobuf/timestamp.proto";
 import "orkstack/v1/filter.proto";
 import "orkstack/v1/namespace.proto";
 
@@ -62,6 +63,63 @@ service NamespaceService {
   // when something is already wrong, and a refusal hides the healthy pools
   // beside the broken one.
   rpc ListPools(ListPoolsRequest) returns (ListPoolsResponse);
+  // ListNamespaceIdentityRevisions lists the namespace's identity policy
+  // history newest first, followed back from the policy it holds now by
+  // each revision's link to the one before it: a write that lost its race
+  // and an earlier namespace of the same name are never in it. A revision
+  // a bucket's lifecycle rule removed ends the history there. Needs
+  // namespace.read in the namespace.
+  rpc ListNamespaceIdentityRevisions(ListNamespaceIdentityRevisionsRequest) returns (ListNamespaceIdentityRevisionsResponse);
+  // GetNamespaceIdentityRevision reads one revision of that history, with
+  // the policy it held; one behind a removed revision is
+  // FAILED_PRECONDITION. Needs namespace.read in the namespace.
+  rpc GetNamespaceIdentityRevision(GetNamespaceIdentityRevisionRequest) returns (GetNamespaceIdentityRevisionResponse);
+}
+
+// NamespaceIdentityRevision is one revision of a namespace's identity
+// policy.
+message NamespaceIdentityRevision {
+  // revision is its number, NamespaceIdentity.revision when it was
+  // written.
+  int64 revision = 1;
+  // sha256 is the SHA-256 of its stored bytes, which name it.
+  string sha256 = 2;
+  // written_at is when the engine that wrote it swapped it in, on its clock.
+  google.protobuf.Timestamp written_at = 3;
+  // written_by is who wrote it, as the request recorded the caller: verified
+  // when written_by_verified, else asserted by a gateway; empty when
+  // nothing named the caller.
+  string written_by = 4;
+  bool written_by_verified = 5;
+  // identity is the policy it held: set by GetNamespaceIdentityRevision and
+  // left out of a list. Its etag is never set; its revision and
+  // namespace_id are this revision's.
+  NamespaceIdentity identity = 6;
+}
+
+message ListNamespaceIdentityRevisionsRequest {
+  // namespace is the namespace; empty is default.
+  string namespace = 1;
+  // page_size is at most 500; 0 is 50.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListNamespaceIdentityRevisionsResponse {
+  repeated NamespaceIdentityRevision revisions = 1;
+  string next_page_token = 2;
+}
+
+message GetNamespaceIdentityRevisionRequest {
+  // namespace is the namespace; empty is default.
+  string namespace = 1;
+  // revision is the revision to read, 1 or more, at most 4096 behind
+  // the policy the namespace holds now.
+  int64 revision = 2;
+}
+
+message GetNamespaceIdentityRevisionResponse {
+  NamespaceIdentityRevision revision = 1;
 }
 
 message CreateNamespaceRequest {

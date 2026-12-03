@@ -17,11 +17,14 @@ func TestDeliveryBodies_StoreReadAndDelete(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &BlobDeliveryBodyStore{blobBase{b}}
 			body := []byte(`{"runId":"ork-1","run":{}}`)
-			sum, err := store.PutDeliveryBody(ctx, testDeliveryID, body)
+			sum, created, err := store.PutDeliveryBody(ctx, testDeliveryID, body)
 			if err != nil {
 				t.Fatalf("PutDeliveryBody: %v", err)
 			}
-			if again, err := store.PutDeliveryBody(ctx, testDeliveryID, body); err != nil || again != sum {
+			if !created {
+				t.Error("the first put did not say it created the body")
+			}
+			if again, createdAgain, err := store.PutDeliveryBody(ctx, testDeliveryID, body); err != nil || again != sum || createdAgain {
 				t.Fatalf("a retried PutDeliveryBody = %q, %v; want the same digest", again, err)
 			}
 			got, err := store.GetDeliveryBody(ctx, testDeliveryID, sum)
@@ -38,7 +41,7 @@ func TestDeliveryBodies_StoreReadAndDelete(t *testing.T) {
 			if _, err := store.GetDeliveryBody(ctx, testDeliveryID, sum); !errors.Is(err, ErrDeliveryBodyAltered) {
 				t.Fatalf("an altered body = %v, want ErrDeliveryBodyAltered", err)
 			}
-			if _, err := store.PutDeliveryBody(ctx, testDeliveryID, body); err == nil {
+			if _, _, err := store.PutDeliveryBody(ctx, testDeliveryID, body); err == nil {
 				t.Fatal("PutDeliveryBody accepted other bytes already at the key")
 			}
 			for range 2 {

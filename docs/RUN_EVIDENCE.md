@@ -168,7 +168,7 @@ that exported a bundle verifies it, so keep that release for bundles an engine
 before 0.4.0 exported (versions 1 and 2). A change an older reader could misread
 bumps the version.
 
-Version 3 may carry `event_gaps`, the `withheld` state, `endings`,
+Version 3 may carry `event_gaps`, `record_losses`, the `withheld` state, `endings`,
 `orkflow_namespace`, an artifact's `source_*` keys, and the record members
 below with their `missing` state, `record_state`, `resume_scope` and the
 `missing` count.
@@ -224,6 +224,26 @@ it was archived", or "never published".
 Every member is exactly what it would be without one — `run.jsonl` is still the
 archive body verbatim, gap lines included, and still `present` — so the
 bundle is exactly what the archive holds.
+
+A run whose record lost part of itself before it was archived (the record of
+its tasks, or the plan it started with, so its ending names no task) says so in
+its error, and states each loss in a `loss` line of `run.jsonl`
+(`docs/STORAGE.md`). The bundle names every such line of every ending, the
+first ending's first, each with the `scope` of the ending whose body states it
+(0 for the run's first), in the engine's own sentence, and never anything the
+run's error says, which a task wrote part of:
+
+```json
+  "record_losses": [
+    {"scope": 0, "reason": "the plan this run started with can no longer be read from its history, so its ending names no task"}
+  ]
+```
+
+`orkctl run evidence verify` prints each under `record losses`, naming its
+ending for a run that ended more than once: a notice, like a gap. It also holds
+each ending's body to the manifest: a body whose loss lines are not exactly the
+losses the manifest states of that ending, one left out or one added, fails
+(`losses are not the ones its manifest states`).
 
 ### A resumed run
 

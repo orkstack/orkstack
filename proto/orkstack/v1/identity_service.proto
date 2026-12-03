@@ -2,7 +2,9 @@ syntax = "proto3";
 
 package orkstack.v1;
 
+import "orkstack/v1/activity.proto";
 import "orkstack/v1/common.proto";
+import "orkstack/v1/event_source.proto";
 import "google/protobuf/timestamp.proto";
 import "orkstack/v1/identity.proto";
 
@@ -30,12 +32,19 @@ service IdentityService {
   // task holds, for the Orker that holds the attempt. Served only when
   // callers are authenticated (auth.mode enforce). Needs
   // identity.token.mint and task.result.commit at the task's pool, asked
-  // once the run's admission names the pool.
+  // once the run's admission names the pool. With instance set it signs
+  // what an event source's instance holds instead, and needs
+  // eventsource.host and identity.token.mint at the source's pool.
   rpc MintAttemptTokens(MintAttemptTokensRequest) returns (MintAttemptTokensResponse);
   // ListIssuedTokens lists what was issued for a run's attempts, in key
   // order: who asked, and each token's claims, never a token. Needs
   // run.read on the run's Orkflow.
   rpc ListIssuedTokens(ListIssuedTokensRequest) returns (ListIssuedTokensResponse);
+  // ListProviders answers the providers each pool's Orkers declare, read
+  // from each live Orker's own answer as ListOrkers reads them: per pool,
+  // each declared provider with every Orker that declares it, and the Orkers
+  // that did not answer. Needs identity.read at the deployment.
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
 }
 
 message MintAttemptTokensRequest {
@@ -59,7 +68,12 @@ message MintAttemptTokensRequest {
   uint64 resume_scope = 10;
   // root_scope is the root run's resume scope, for a run below a root.
   uint64 root_scope = 11;
-  reserved 12, 13;
+  // instance names an event source's instance instead of a run's task:
+  // every field from run_id to root_scope is then unset.
+  InstanceRef instance = 12;
+  // service_spec_sha256 is the instance's service spec, as the Orker was
+  // confirmed with it; it must equal instance.service_digest.
+  string service_spec_sha256 = 13;
 }
 
 message TokenRequest {
@@ -75,6 +89,15 @@ message MintAttemptTokensResponse {
   // tasks that produced them: the only ones its attempt stages. One a failure
   // handler passed, whose producer has no record, is its name alone.
   repeated ArtifactRef input_artifacts = 2;
+  // instance_max_ttl_seconds is, for an event source's instance's mint only,
+  // identity.token.instance_max_ttl: the longest the Orker may let what it
+  // logs in to with these tokens live before it asks again. Unset for a task.
+  int64 instance_max_ttl_seconds = 3;
+  // instance_grants are, for an event source's instance's mint only, the
+  // grants its grant tokens are for, as the confirmed save's admission
+  // record holds them: the provider and principal to log in as, and the
+  // audience the token is for. The Orker logs in through these alone.
+  repeated IdentityGrant instance_grants = 4;
 }
 
 message IssuedToken {
@@ -101,7 +124,12 @@ message ListIssuedTokensRequest {
   // page_size is at most 100; 0 is 50.
   int32 page_size = 5;
   string page_token = 6;
-  reserved 7, 8;
+  // event_source lists what a source's instances were issued instead of a
+  // run's attempts: run_id, task_id and item are then unset. Needs
+  // eventsource.read on the source's Orkflow.
+  string event_source = 7;
+  // instance narrows a source's list to one instance, every epoch of it.
+  optional int32 instance = 8;
 }
 
 message ListIssuedTokensResponse {
@@ -121,6 +149,12 @@ message IssuedTokenRecord {
   string orker_id = 5;
   google.protobuf.Timestamp issued_at = 6;
   repeated IssuedTokenEntry tokens = 7;
+  // instance is the event source instance the tokens were issued to; set
+  // only on an event source instance's rows, unset on a run's.
+  optional int32 instance = 8;
+  // epoch is that instance's epoch; set only on an event source instance's
+  // rows, unset (0) on a run's.
+  int64 epoch = 9;
 }
 
 // IssuedTokenEntry is one issued token's claims.
@@ -192,4 +226,49 @@ message RetireSigningKeyRequest {
 message RetireSigningKeyResponse {
   // key is the key as retired.
   SigningKey key = 1;
+}
+
+message ListProvidersRequest {
+  // pool narrows the answer to one pool; empty answers every pool a live
+  // Orker serves.
+  string pool = 1;
+}
+
+message ListProvidersResponse {
+  // pools are the pools live Orkers serve, by name.
+  repeated PoolProviders pools = 1;
+  // read_at is when this engine finished reading the fleet, on its own clock.
+  google.protobuf.Timestamp read_at = 2;
+}
+
+// PoolProviders is one pool's providers.
+message PoolProviders {
+  string pool = 1;
+  // providers are the providers any Orker of the pool declares, by name.
+  repeated DeclaredProvider providers = 2;
+  // unanswered_orkers are the live Orkers that did not answer, by id. Which
+  // pool such an Orker serves cannot be told, so they are listed with every
+  // pool the answer holds, and they count for no provider's differs.
+  repeated string unanswered_orkers = 3;
+}
+
+// DeclaredProvider is one provider name as a pool's Orkers declare it.
+message DeclaredProvider {
+  string name = 1;
+  // type is the type the most Orkers of the pool declare it with; the first
+  // by name on a tie.
+  string type = 2;
+  // orkers are the Orkers of the pool that declare it, by id, each as it
+  // declares it.
+  repeated OrkerProvider orkers = 3;
+  // differs is set when an Orker of the pool that answered lacks it, or
+  // declares it otherwise than another: any field of ProviderInfo but what
+  // the provider did last, which never makes it differ.
+  bool differs = 4;
+}
+
+// OrkerProvider is one Orker's declaration of a provider.
+message OrkerProvider {
+  string orker_id = 1;
+  ProviderInfo info = 2;
 }

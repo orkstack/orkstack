@@ -35,7 +35,23 @@ const (
 	// ConcurrencyGrantSignal is what a gate sends a run whose queued entry it
 	// granted.
 	ConcurrencyGrantSignal = "ork-concurrency-grant"
+	// ConcurrencySupersedeSignal is what a gate sends a run that
+	// cancel_oldest or replace superseded (§6).
+	ConcurrencySupersedeSignal = "ork-concurrency-supersede"
 )
+
+// ConcurrencySupersede is a supersede's payload: the slot of Run it ends,
+// the run By that superseded it, and under which Strategy.
+type ConcurrencySupersede struct {
+	Gate     string `json:"gate"`
+	Run      string `json:"run"`
+	TaskIx   int    `json:"task_ix"`
+	SeqBase  int64  `json:"seq_base"`
+	Seq      int64  `json:"seq"`
+	N        int64  `json:"n,omitempty"`
+	By       string `json:"by_run"`
+	Strategy string `json:"strategy"`
+}
 
 // gateSignals are the signals a gate takes.
 var gateSignals = []string{GateSignalRelease, GateSignalReleaseAll, GateSignalVerify, GateSignalUnfreeze}
@@ -145,14 +161,16 @@ type ListConcurrencyEntriesResult struct {
 // gateRun is one execution of the gate: its state and what its handlers and
 // main loop share. Every field is touched only from workflow coroutines.
 type gateRun struct {
-	in       GateStart
-	g        *gateState
-	wake     workflow.Channel
-	updates  int
-	signals  int // grant signal commands awaiting their result
-	passWant bool
-	passing  bool
-	passSeq  int
+	in      GateStart
+	g       *gateState
+	wake    workflow.Channel
+	updates int
+	signals int // grant and supersede signal commands awaiting their result
+	// delivering is each supersede a coroutine is delivering now.
+	delivering map[gateSupersede]bool
+	passWant   bool
+	passing    bool
+	passSeq    int
 	// emptySince is when the gate last became empty; zero while it holds
 	// or queues anything.
 	emptySince time.Time
@@ -420,6 +438,7 @@ func (w *gateRun) loop(ctx workflow.Context) (GateResult, error) {
 		}
 		w.reclaim(w.g.dropExpiredQueued(now))
 		w.grant(ctx, w.g.admitHeads(now))
+		w.supersede(ctx)
 		if err := w.syncPhase(ctx); err != nil {
 			return GateResult{}, err
 		}
@@ -632,6 +651,84 @@ func (w *gateRun) grant(ctx workflow.Context, granted []gateEntry) {
 				backoff = min(2*backoff, w.g.Tunables.GrantBackoffMax)
 			}
 		})
+	}
+}
+
+// supersede delivers the supersedes the gate has still to deliver, at most
+// supersede_batch at once (§6.2): first the audit record (RecordSupersede),
+// then the signal. A run the cluster does not know is recorded not applied,
+// and a cancel_oldest victim's slot is released. Any other failure retries
+// with grant_backoff until the gate drains: then the supersede is carried
+// and the next execution delivers it.
+func (w *gateRun) supersede(ctx workflow.Context) {
+	if w.delivering == nil {
+		w.delivering = map[gateSupersede]bool{}
+	}
+	batch := w.g.Tunables.SupersedeBatch
+	if batch < 1 {
+		batch = DefaultGateTunables().SupersedeBatch
+	}
+	for _, s := range w.g.Supersedes {
+		if w.delivering[s] || len(w.delivering) >= batch || w.g.Draining {
+			continue
+		}
+		w.delivering[s] = true
+		w.signals++
+		workflow.Go(ctx, func(ctx workflow.Context) {
+			defer w.poke()
+			defer delete(w.delivering, s)
+			payload := ConcurrencySupersede{Gate: w.in.GateID, Run: s.Run, TaskIx: s.TaskIx, SeqBase: s.SeqBase, Seq: s.Seq, N: s.N,
+				By: s.SupersededBy, Strategy: s.Strategy}
+			at := workflow.Now(ctx)
+			w.recordSupersede(ctx, payload, at, SupersedeRecordApplied)
+			backoff := w.g.Tunables.GrantBackoffMin
+			for attempt := 0; ; attempt++ {
+				if attempt > 0 {
+					w.signals++
+				}
+				err := workflow.SignalExternalWorkflow(ctx, payload.Run, "", ConcurrencySupersedeSignal, payload).Get(ctx, nil)
+				w.signals--
+				switch {
+				case err == nil:
+					w.g.dropSupersede(s)
+					w.g.retarget()
+					return
+				case categoryOf(err).unknownRun:
+					w.recordSupersede(ctx, payload, at, SupersedeRecordNotApplied)
+					w.g.dropSupersede(s)
+					if s.Strategy == gateStrategyCancelOldest {
+						w.g.release(s.Run, s.SeqBase, s.TaskIx, s.N, workflow.Now(ctx))
+					}
+					w.g.retarget()
+					return
+				}
+				workflow.GetLogger(ctx).Warn("a concurrency supersede could not be delivered; retrying",
+					"gate", w.in.GateID, "run", payload.Run, "by", payload.By, "error", err)
+				drained, waitErr := workflow.AwaitWithTimeout(ctx, backoff, func() bool { return w.g.Draining })
+				if waitErr != nil || drained {
+					workflow.GetLogger(ctx).Info("a concurrency supersede is left pending for the next execution",
+						"gate", w.in.GateID, "run", payload.Run)
+					return
+				}
+				backoff = min(2*backoff, w.g.Tunables.GrantBackoffMax)
+			}
+		})
+	}
+}
+
+// recordSupersede writes a supersede's audit record (§6.4), before its
+// signal, and its not_applied record. A record that cannot be written is
+// logged: the supersede itself goes on.
+func (w *gateRun) recordSupersede(ctx workflow.Context, s ConcurrencySupersede, at time.Time, kind string) {
+	lctx := workflow.WithLocalActivityOptions(ctx, workflow.LocalActivityOptions{
+		StartToCloseTimeout:    w.g.Tunables.RecordTimeout,
+		ScheduleToCloseTimeout: 3 * w.g.Tunables.RecordTimeout,
+		RetryPolicy:            &temporal.RetryPolicy{InitialInterval: w.g.Tunables.GrantBackoffMin, MaximumInterval: w.g.Tunables.GrantBackoffMax},
+	})
+	rec := ConcurrencySupersedeRecord{Kind: kind, Namespace: w.in.Namespace, Key: w.in.Key, At: at, Supersede: s}
+	if err := workflow.ExecuteLocalActivity(lctx, ActivityRecordSupersede, rec).Get(lctx, nil); err != nil {
+		workflow.GetLogger(ctx).Error("a concurrency supersede's record could not be written; the supersede itself goes on",
+			"gate", w.in.GateID, "run", s.Run, "by", s.By, "record", kind, "error", err)
 	}
 }
 

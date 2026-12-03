@@ -48,6 +48,9 @@ const (
 	// IdentityServiceListIssuedTokensProcedure is the fully-qualified name of the IdentityService's
 	// ListIssuedTokens RPC.
 	IdentityServiceListIssuedTokensProcedure = "/orkstack.v1.IdentityService/ListIssuedTokens"
+	// IdentityServiceListProvidersProcedure is the fully-qualified name of the IdentityService's
+	// ListProviders RPC.
+	IdentityServiceListProvidersProcedure = "/orkstack.v1.IdentityService/ListProviders"
 )
 
 // IdentityServiceClient is a client for the orkstack.v1.IdentityService service.
@@ -69,12 +72,19 @@ type IdentityServiceClient interface {
 	// task holds, for the Orker that holds the attempt. Served only when
 	// callers are authenticated (auth.mode enforce). Needs
 	// identity.token.mint and task.result.commit at the task's pool, asked
-	// once the run's admission names the pool.
+	// once the run's admission names the pool. With instance set it signs
+	// what an event source's instance holds instead, and needs
+	// eventsource.host and identity.token.mint at the source's pool.
 	MintAttemptTokens(context.Context, *connect.Request[v1.MintAttemptTokensRequest]) (*connect.Response[v1.MintAttemptTokensResponse], error)
 	// ListIssuedTokens lists what was issued for a run's attempts, in key
 	// order: who asked, and each token's claims, never a token. Needs
 	// run.read on the run's Orkflow.
 	ListIssuedTokens(context.Context, *connect.Request[v1.ListIssuedTokensRequest]) (*connect.Response[v1.ListIssuedTokensResponse], error)
+	// ListProviders answers the providers each pool's Orkers declare, read
+	// from each live Orker's own answer as ListOrkers reads them: per pool,
+	// each declared provider with every Orker that declares it, and the Orkers
+	// that did not answer. Needs identity.read at the deployment.
+	ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the orkstack.v1.IdentityService service. By
@@ -118,6 +128,12 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("ListIssuedTokens")),
 			connect.WithClientOptions(opts...),
 		),
+		listProviders: connect.NewClient[v1.ListProvidersRequest, v1.ListProvidersResponse](
+			httpClient,
+			baseURL+IdentityServiceListProvidersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProviders")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -128,6 +144,7 @@ type identityServiceClient struct {
 	retireSigningKey  *connect.Client[v1.RetireSigningKeyRequest, v1.RetireSigningKeyResponse]
 	mintAttemptTokens *connect.Client[v1.MintAttemptTokensRequest, v1.MintAttemptTokensResponse]
 	listIssuedTokens  *connect.Client[v1.ListIssuedTokensRequest, v1.ListIssuedTokensResponse]
+	listProviders     *connect.Client[v1.ListProvidersRequest, v1.ListProvidersResponse]
 }
 
 // GetIssuer calls orkstack.v1.IdentityService.GetIssuer.
@@ -155,6 +172,11 @@ func (c *identityServiceClient) ListIssuedTokens(ctx context.Context, req *conne
 	return c.listIssuedTokens.CallUnary(ctx, req)
 }
 
+// ListProviders calls orkstack.v1.IdentityService.ListProviders.
+func (c *identityServiceClient) ListProviders(ctx context.Context, req *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error) {
+	return c.listProviders.CallUnary(ctx, req)
+}
+
 // IdentityServiceHandler is an implementation of the orkstack.v1.IdentityService service.
 type IdentityServiceHandler interface {
 	// GetIssuer answers the issuer, its documents as this engine serves and
@@ -174,12 +196,19 @@ type IdentityServiceHandler interface {
 	// task holds, for the Orker that holds the attempt. Served only when
 	// callers are authenticated (auth.mode enforce). Needs
 	// identity.token.mint and task.result.commit at the task's pool, asked
-	// once the run's admission names the pool.
+	// once the run's admission names the pool. With instance set it signs
+	// what an event source's instance holds instead, and needs
+	// eventsource.host and identity.token.mint at the source's pool.
 	MintAttemptTokens(context.Context, *connect.Request[v1.MintAttemptTokensRequest]) (*connect.Response[v1.MintAttemptTokensResponse], error)
 	// ListIssuedTokens lists what was issued for a run's attempts, in key
 	// order: who asked, and each token's claims, never a token. Needs
 	// run.read on the run's Orkflow.
 	ListIssuedTokens(context.Context, *connect.Request[v1.ListIssuedTokensRequest]) (*connect.Response[v1.ListIssuedTokensResponse], error)
+	// ListProviders answers the providers each pool's Orkers declare, read
+	// from each live Orker's own answer as ListOrkers reads them: per pool,
+	// each declared provider with every Orker that declares it, and the Orkers
+	// that did not answer. Needs identity.read at the deployment.
+	ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -219,6 +248,12 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("ListIssuedTokens")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceListProvidersHandler := connect.NewUnaryHandler(
+		IdentityServiceListProvidersProcedure,
+		svc.ListProviders,
+		connect.WithSchema(identityServiceMethods.ByName("ListProviders")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/orkstack.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetIssuerProcedure:
@@ -231,6 +266,8 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceMintAttemptTokensHandler.ServeHTTP(w, r)
 		case IdentityServiceListIssuedTokensProcedure:
 			identityServiceListIssuedTokensHandler.ServeHTTP(w, r)
+		case IdentityServiceListProvidersProcedure:
+			identityServiceListProvidersHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -258,4 +295,8 @@ func (UnimplementedIdentityServiceHandler) MintAttemptTokens(context.Context, *c
 
 func (UnimplementedIdentityServiceHandler) ListIssuedTokens(context.Context, *connect.Request[v1.ListIssuedTokensRequest]) (*connect.Response[v1.ListIssuedTokensResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.ListIssuedTokens is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.ListProviders is not implemented"))
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -34,8 +35,58 @@ func TestAuthFromEnv_Orkers(t *testing.T) {
 	}
 }
 
+const testAttestingIssuers = `issuers:
+  spire:
+    issuer: https://spire.acme.dev
+    kind: service
+    attests: spiffe
+    spiffe_id_prefix: spiffe://orkers.acme.dev/orker/
+    dedicated: true
+    audiences:
+      - https://ork.acme.dev/orker
+    algorithms:
+      - ES256
+    max_lifetime: 10m
+`
+
+const testAttestedOrkers = `orkers:
+  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/*
+    pool: main
+    attested: spiffe
+  - subject: serviceaccount:orker-edge
+    pool: edge
+`
+
+// TestAuthFromEnv_AttestedOrkers: auth.orkers' attested: is read, held to
+// §4.1's boot refusals against auth.issuers, and compiled for the
+// authenticator; a pool bound otherwise is unchanged.
+func TestAuthFromEnv_AttestedOrkers(t *testing.T) {
+	env := map[string]string{"ORK_AUTH_MODE": "enforce", "ORK_AUTH_ISSUERS": testAttestingIssuers, "ORK_AUTH_ORKERS": testAttestedOrkers}
+	c, err := authFromEnv(lookupFrom(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.orkers[0].Attested != "spiffe" || c.orkers[1].Attested != "" || len(c.attested["spire"]) != 1 {
+		t.Fatalf("orkers %+v, attested %v", c.orkers, c.attested)
+	}
+	for name, orkers := range map[string]string{
+		"an attestor no issuer declares": "orkers:\n  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/o1\n    pool: main\n    attested: kubernetes\n",
+		"a kind outside the set":         "orkers:\n  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/o1\n    pool: main\n    attested: tpm\n",
+		"with orker_ids: any":            "orkers:\n  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/o1\n    pool: main\n    attested: spiffe\n    orker_ids: any\n",
+		"outside the prefix":             "orkers:\n  - subject: claims:spire:sub=spiffe://orkers.acme.dev/other/*\n    pool: main\n    attested: spiffe\n",
+	} {
+		env["ORK_AUTH_ORKERS"] = orkers
+		if _, err := authFromEnv(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), "attested") {
+			t.Errorf("%s: %v; want a refusal naming attested", name, err)
+		}
+	}
+}
+
 func FuzzParseOrkers(f *testing.F) {
 	f.Add(testOrkers)
+	f.Add(testAttestedOrkers)
+	f.Add("orkers:\n  - subject: claims:spire:sub=spiffe://orkers.acme.dev/orker/main/o1\n    pool: main\n    attested: tpm\n")
+	f.Add("orkers:\n  - subject: claims:spire:sub=x\n    pool: main\n    attested: spiffe\n    orker_ids: any\n")
 	f.Add("orkers: []\n")
 	f.Add("orkers:\n  - subject: user:corp:x\n    pool: p\n    orker_ids: any\n")
 	f.Fuzz(func(t *testing.T, doc string) {
@@ -47,6 +98,9 @@ func FuzzParseOrkers(f *testing.F) {
 		for _, e := range entries {
 			if e.Subject == "" || e.Pool == "" {
 				t.Fatalf("parsed an entry with no subject or pool: %+v", e)
+			}
+			if e.Attested != "" && (e.Attested != "kubernetes" && e.Attested != "spiffe" || e.OrkerIDsAny) {
+				t.Fatalf("parsed an attested: entry §4.1 refuses: %+v", e)
 			}
 		}
 	})

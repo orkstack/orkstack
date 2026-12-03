@@ -127,6 +127,13 @@ func compile(pkg, name string, static bool, flags ...string) (string, error) {
 	cmd := exec.Command("go", append(append([]string{"build"}, flags...), "-o", out, pkg)...)
 	cmd.Dir = root
 	cmd.Env = GoBuildEnv(os.Environ())
+	// A tool that is a module of its own (test/tools/temporal-authz, whose
+	// graph the binaries must never link) is built from its own directory.
+	if _, err := os.Stat(filepath.Join(root, pkg, "go.mod")); err == nil {
+		cmd = exec.Command("go", append(append([]string{"build"}, flags...), "-o", out, ".")...)
+		cmd.Dir = filepath.Join(root, pkg)
+		cmd.Env = append(GoBuildEnv(os.Environ()), "GOWORK=off")
+	}
 	if static {
 		cmd.Env = append(cmd.Env, "CGO_ENABLED=0")
 	}

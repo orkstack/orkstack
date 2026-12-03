@@ -117,6 +117,10 @@ a task holds them, and a source does not yet. `env:` is configuration, never a s
 
 `resources.memory` must cover a message in hand on every lane:
 `2 × concurrency × max_bytes + 32 MiB`. Less is refused, with the arithmetic.
+A source that leaves `resources.cpu` or `resources.memory` unset runs its
+instances with the pool's most for it, `orker.event_sources.max_request.cpu`
+or `.memory` ([DEPLOY.md](DEPLOY.md) §1), the same on every source host of
+the pool.
 
 ## Mapping
 
@@ -207,6 +211,7 @@ most two evaluations at once on an engine.
 | `orkctl event-source restart NAME [--refresh-image] [--in-place]` | replace its instances, one at a time |
 | `orkctl event-source receipts NAME [--filter …] [--since D]` | what was decided about its messages, newest first |
 | `orkctl event-source logs NAME [--instance N] [--start N] [--stderr] [-f]` | one instance's output |
+| `orkctl event-source tokens NAME [--instance N] [--page-token T]` | the identity tokens its instances were issued, fifty records a page ([TASK_IDENTITY.md](TASK_IDENTITY.md#an-event-sources-instance)) |
 | `orkctl event-source delete NAME [--no-wait]` | delete it, by the id read under the name, and wait until it is gone |
 | `orkctl event-source evaluate` | evaluate a message (above) |
 | `orkctl event-source images [REFERENCE]` | what a source image declares |

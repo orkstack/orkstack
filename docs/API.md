@@ -77,7 +77,7 @@ Defined in `proto/orkstack/v1/activity_service.proto`.
 |---|---|---|---|
 | `ListActivities` | [`ListActivitiesRequest`](#listactivitiesrequest) | [`ListActivitiesResponse`](#listactivitiesresponse) |  |
 | `DescribeOrker` | [`DescribeOrkerRequest`](#describeorkerrequest) | [`DescribeOrkerResponse`](#describeorkerresponse) | DescribeOrker is the pool-liveness probe (§6.5). It is answered by an Orker of that pool, so it answers only when an Orker is actually polling that pool. |
-| `ListOrkers` | [`ListOrkersRequest`](#listorkersrequest) | [`ListOrkersResponse`](#listorkersresponse) | ListOrkers is the fleet: one row per live Orker of the deployment, derived on read. Like Pool, nothing WRITES an Orker — the list comes from the cluster's own poller records and each Orker's own answer, so any replica answers and none holds state of its own (AGENTS.md §7). It NARROWS rather than refusing: an Orker that did not answer keeps its row and carries unavailable_reason. Two conditions are distinct: a known poller whose describe failed is a row with unavailable_reason; an orker_id that NO live poller answers to is an EMPTY list, never NOT_FOUND — a read for an id nothing polls is an empty answer, and the drain loop relies on it (CordonOrker, a write, is the one that answers NOT_FOUND for that id).<br><br>An orker_id EQUALS filter asks exactly that one Orker, and no other, and returns at most one row: it is what `orkctl orker get` and the drain loop send, so a drain costs one activity per poll and not one per Orker of the fleet. Every other filter is applied to the inventory; an unreachable row is kept under a pool, build_id or cordoned filter, since none of those was measured on it. A malformed orker_id in an equals, not-equals or in filter is INVALID_ARGUMENT before any read. |
+| `ListOrkers` | [`ListOrkersRequest`](#listorkersrequest) | [`ListOrkersResponse`](#listorkersresponse) | ListOrkers is the fleet: one row per live Orker of the deployment, derived on read. Like Pool, nothing WRITES an Orker — the list comes from the cluster's own poller records and each Orker's own answer, so any replica answers and none holds state of its own (AGENTS.md §7). It NARROWS rather than refusing: an Orker that did not answer keeps its row and carries unavailable_reason. Two conditions are distinct: a known poller whose describe failed is a row with unavailable_reason; an orker_id that NO live poller answers to is an EMPTY list, never NOT_FOUND — a read for an id nothing polls is an empty answer, and the drain loop relies on it (CordonOrker, a write, is the one that answers NOT_FOUND for that id).<br><br>An orker_id EQUALS filter asks exactly that one Orker, and no other, and returns at most one row: it is what `orkctl orker get` and the drain loop send, so a drain costs one activity per poll and not one per Orker of the fleet. Every other filter is applied to the inventory; an unreachable row is kept under a pool, build_id, cordoned or attestor filter, since none of those was measured on it. A malformed orker_id in an equals, not-equals or in filter is INVALID_ARGUMENT before any read. |
 | `CordonOrker` | [`CordonOrkerRequest`](#cordonorkerrequest) | [`CordonOrkerResponse`](#cordonorkerresponse) | CordonOrker sets or clears ONE Orker's cordon: a process-local flag delivered to that Orker alone, lost when the process exits. A cordoned Orker takes no new task and opens no new pin; everything already in flight on it is untouched. The response is the Orker's state AFTER the change, as the Orker itself reported it. This is the operator's cordon: it neither sets nor clears the cordon an Orker holds on itself during a store outage (Orker.store_outage), so an Orker cleared here can still answer cordoned. |
 | `InspectActivity` | [`InspectActivityRequest`](#inspectactivityrequest) | [`InspectActivityResponse`](#inspectactivityresponse) | InspectActivity resolves ONE reference on demand — a catalog name or any registry reference `uses:` would accept — and reports it as ListActivities would: the pinned digest, platforms, and the interface, icon and docs the image declares. It resolves afresh on every call, unless the request sets allow_cached for a reference that pins a digest. It reads engine configuration and the registry only, never asks an Orker, and writes nothing. |
 
@@ -258,8 +258,9 @@ Defined in `proto/orkstack/v1/identity_service.proto`.
 | `GetIssuer` | [`GetIssuerRequest`](#getissuerrequest) | [`GetIssuerResponse`](#getissuerresponse) | GetIssuer answers the issuer, its documents as this engine serves and exports them, and what this engine last read of the published keys and of the issuer URL. Needs identity.read at the deployment. |
 | `ListSigningKeys` | [`ListSigningKeysRequest`](#listsigningkeysrequest) | [`ListSigningKeysResponse`](#listsigningkeysresponse) | ListSigningKeys answers every published key and every key this engine holds. Needs identity.read at the deployment. |
 | `RetireSigningKey` | [`RetireSigningKeyRequest`](#retiresigningkeyrequest) | [`RetireSigningKeyResponse`](#retiresigningkeyresponse) | RetireSigningKey retires a key: no engine signs with it again, and it is no longer served. The key stays in the published keys. Retiring a retired key answers it as it is; marking it compromised from another instant than it was is FAILED_PRECONDITION. Needs identity.keys.retire at the deployment. |
-| `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. |
+| `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. With instance set it signs what an event source's instance holds instead, and needs eventsource.host and identity.token.mint at the source's pool. |
 | `ListIssuedTokens` | [`ListIssuedTokensRequest`](#listissuedtokensrequest) | [`ListIssuedTokensResponse`](#listissuedtokensresponse) | ListIssuedTokens lists what was issued for a run's attempts, in key order: who asked, and each token's claims, never a token. Needs run.read on the run's Orkflow. |
+| `ListProviders` | [`ListProvidersRequest`](#listprovidersrequest) | [`ListProvidersResponse`](#listprovidersresponse) | ListProviders answers the providers each pool's Orkers declare, read from each live Orker's own answer as ListOrkers reads them: per pool, each declared provider with every Orker that declares it, and the Orkers that did not answer. Needs identity.read at the deployment. |
 
 ### NamespaceService
 
@@ -280,6 +281,8 @@ Defined in `proto/orkstack/v1/namespace_service.proto`.
 | `UpdateNamespace` | [`UpdateNamespaceRequest`](#updatenamespacerequest) | [`UpdateNamespaceResponse`](#updatenamespaceresponse) | UpdateNamespace replaces a namespace's mutable fields.<br><br>It is a compare-and-swap on Namespace.etag: the token a read handed back. A stale token is FailedPrecondition, so two operators editing at once cannot silently clobber each other — the loser re-reads and re-applies. |
 | `DeleteNamespace` | [`DeleteNamespaceRequest`](#deletenamespacerequest) | [`DeleteNamespaceResponse`](#deletenamespaceresponse) | DeleteNamespace removes a namespace that holds no orkflows.<br><br>It refuses while any orkflow is still stored in it, and says how many: deleting the registry entry would not delete the definitions, so they would survive under a namespace nothing lists. The default namespace is refused unconditionally — every orkflow that names none is in it. |
 | `ListPools` | [`ListPoolsRequest`](#listpoolsrequest) | [`ListPoolsResponse`](#listpoolsresponse) | ListPools reports every pool a namespace may dispatch onto, each with the number of Orkers serving it right now.<br><br>The answer is read from the cluster, never from process memory, so any replica answers — including one that started nothing.<br><br>It NARROWS rather than refusing. A source that cannot be reached costs this read what that source knew and nothing else: a pool the cluster did not answer for is still listed, carrying Pool.unavailable_reason instead of a count; an orkflow store that cannot be read narrows the answer to the pools the namespace document itself names. An admin read is opened when something is already wrong, and a refusal hides the healthy pools beside the broken one. |
+| `ListNamespaceIdentityRevisions` | [`ListNamespaceIdentityRevisionsRequest`](#listnamespaceidentityrevisionsrequest) | [`ListNamespaceIdentityRevisionsResponse`](#listnamespaceidentityrevisionsresponse) | ListNamespaceIdentityRevisions lists the namespace's identity policy history newest first, followed back from the policy it holds now by each revision's link to the one before it: a write that lost its race and an earlier namespace of the same name are never in it. A revision a bucket's lifecycle rule removed ends the history there. Needs namespace.read in the namespace. |
+| `GetNamespaceIdentityRevision` | [`GetNamespaceIdentityRevisionRequest`](#getnamespaceidentityrevisionrequest) | [`GetNamespaceIdentityRevisionResponse`](#getnamespaceidentityrevisionresponse) | GetNamespaceIdentityRevision reads one revision of that history, with the policy it held; one behind a removed revision is FAILED_PRECONDITION. Needs namespace.read in the namespace. |
 
 ### OrkflowService
 
@@ -321,6 +324,7 @@ Defined in `proto/orkstack/v1/run_service.proto`.
 | `CancelRun` | [`CancelRunRequest`](#cancelrunrequest) | [`CancelRunResponse`](#cancelrunresponse) |  |
 | `ForceCancelRun` | [`ForceCancelRunRequest`](#forcecancelrunrequest) | [`ForceCancelRunResponse`](#forcecancelrunresponse) | ForceCancelRun ends an open run an ordinary cancel does not end. The run is asked to cancel as CancelRun asks it, and is ended only once it has made no progress for the grace, or still has not ended at the deployment's ceiling. Nothing of a run ended that way runs afterwards: no failure handler, no output; its tasks read as of its last event, and it ends CANCELED with RUN_FORCE_CANCELED (docs/REASONS.md). Its child runs are only asked to cancel, unless the request cascades.<br><br>It answers once the force cancel has been started, or one of the run in flight joined, not once the run has ended: read the run for that. A request made again joins, or finishes, what an earlier one left, and two force cancels that were given their whole time and left the run open are followed by its direct end. |
 | `GetForceCancel` | [`GetForceCancelRequest`](#getforcecancelrequest) | [`GetForceCancelResponse`](#getforcecancelresponse) | GetForceCancel reads one force cancel of a run: where it stands while it runs, and what it did once it is over. The run's own status and error say how the run ended; this says what the force cancel reports of itself. |
+| `CancelRuns` | [`CancelRunsRequest`](#cancelrunsrequest) | [`CancelRunsResponse`](#cancelrunsresponse) | CancelRuns cancels the open runs of one namespace that a filter matches, in two steps. A preview (confirm false) lists them, newest first, up to max_runs, and answers a digest of what it listed; nothing is cancelled. A confirm acts on exactly the run_ids of a preview whose digest it carries, never on a run the caller did not see: each is checked again and asked to cancel as CancelRun asks it. A child run is never acted on: cancelling its root reaches it. Best-effort: every run has its own outcome, and the call succeeds whenever it acted (docs/OPERATIONS.md, "Ending runs"). |
 | `PauseRun` | [`PauseRunRequest`](#pauserunrequest) | [`PauseRunResponse`](#pauserunresponse) | PauseRun stops a running run starting anything new, failure handlers included, and pauses its running child runs too; the one exception is what an already-open pin needs to finish. Work it already started finishes under its own rules, and every clock keeps running: a task's or the run's timeout, an await's deadline and a sleep's wake-up are not stretched. The run's status is PAUSED from its RUN_PAUSED event until RUN_UNPAUSED or its end. A pause lasts at most its timeout (the deployment's default when the request names none): a run that is not failing then ends FAILED with RUN_PAUSE_TIMEOUT, and a failing run ends with its own reason, its held failure handlers never started.<br><br>It answers once the run has recorded the request, not once it has applied it: the RUN_PAUSED event carrying the response's request_id says it did, read from after_sequence. The checks before sending read the run as the read model has it and refuse FAILED_PRECONDITION with a reason (docs/REASONS.md, "Pausing a run"); in a race the run's own decision is final. A request that recording would take past the run's history limit is not applied: the run stops RUN_HISTORY_LIMIT naming the request, or, a run already failing, drops the request, records no event for it and ends with its own reason. A pause cannot be changed: unpause and pause again. |
 | `UnpauseRun` | [`UnpauseRunRequest`](#unpauserunrequest) | [`UnpauseRunResponse`](#unpauserunresponse) | UnpauseRun lifts a run's own pause, and the pauses of its child runs that it caused; a child paused on its own stays paused. The run then starts what it held, in the order it would have with no pause. The RUN_UNPAUSED event carrying the response's request_id says it applied (pause_transition NOT_PAUSED when the run was not paused). A run paused because its parent run is paused is refused RUN_PAUSE_INHERITED: unpause the parent. |
 | `StreamEvents` | [`StreamEventsRequest`](#streameventsrequest) | stream [`Event`](#event) | StreamEvents server-streams realtime events for a run. from_sequence allows resuming after a disconnect (0 = from start): the stream continues after that event, so a client that passes the last sequence it received sees nothing repeated and nothing skipped, from any replica. A stream that ends Unavailable is resumed that way; `orkctl run watch` and the UI's run page do it, a bounded number of times in a row. Numbers the run never published (an event whose record object storage refused) read two ways. Read live, the stream serves a STREAM_GAP event naming them and goes on to the run's terminal event. Read from the archive, they are a gap in the run's events, as are events lost from object storage before the run was archived: the stream ends DataLoss, after the events before the gap, naming the range and its cause. A live read that meets lost events ends Unavailable. Resuming past a DataLoss gap's last number serves what follows it. |
@@ -883,6 +887,16 @@ Part of canonicalOrkflow(Task), emitted ONLY when set (see Task.pin).
 | `callback` | `bool` | callback asks SubmitRun to mint a one-time bearer token for this await and disclose it once, in SubmitRunResponse.await_callbacks, so a caller outside the deployment's API can resolve it over plain HTTP. False means the await is resolved through RunService.ResolveAwait only. |
 | `schema` | `google.protobuf.Struct` | schema declares the values a completion must carry, in the vocabulary Orkflow.inputs uses — a map from key to {type, required}; no default. Unset means any JSON object is accepted. |
 
+### AwsSessionTags
+
+AwsSessionTags is an aws provider's session_tags and transitive_tags.
+
+| Field | Type | Description |
+|---|---|---|
+| `enabled` | `bool` |  |
+| `keys` | repeated `string` | keys are the tags each token for the provider's audience carries, when enabled: a closed set. |
+| `transitive` | repeated `string` | transitive are the keys marked transitive. |
+
 ### BackfillScheduleRequest
 
 | Field | Type | Description |
@@ -914,6 +928,7 @@ Binding grants a role to subjects at a scope.
 | `pinned_at` | `google.protobuf.Timestamp` | pinned_at is when the binding was last pinned. Output only. |
 | `orker_ids_any` | `bool` | orker_ids_any says a binding to the `orker` role is for a credential that a pool's Orkers share, which names no Orker. Such a credential serves no task identity, has no result of a run that holds one recorded, and hosts no event source: an Orker that does any of them needs a credential of its own. |
 | `from_configuration` | `bool` | from_configuration is true for a binding that comes from configuration (auth.admins, auth.orkers), not from the document; it is shown, never written. Output only: a write that sets it is refused. |
+| `attested` | `string` | attested is the attestor (`kubernetes` or `spiffe`) an auth.orkers entry requires of its subject's credential (`attested:`), empty for every other binding. Output only: a write that sets it is refused. |
 
 ### Budget
 
@@ -1028,6 +1043,41 @@ runs: every TaskRun (and fan-out item) whose cache.outcome is set.
 | Field | Type | Description |
 |---|---|---|
 | `run` | [`Run`](#run) |  |
+
+### CancelRunsRequest
+
+CancelRunsRequest is a preview, or the confirm of one.
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is required: a bulk cancel names the tenant it acts in. |
+| `filters` | repeated [`FieldFilter`](#fieldfilter) | filters selects the runs, in ListRuns' grammar; at least one is required. Only open runs (PENDING, RUNNING, PAUSED) are ever listed. |
+| `reason` | `string` | reason is required: at most 512 bytes, with no control or invisible characters. Each run cancelled records it. |
+| `max_runs` | `int32` | max_runs bounds how many runs a preview lists: 0 is the deployment's engine.runs.bulk_cancel_default_max, and above engine.runs.bulk_cancel_max is refused BULK_CANCEL_TOO_MANY. |
+| `confirm` | `bool` | confirm acts on run_ids; false previews. |
+| `run_ids` | repeated `string` | run_ids and preview_digest are a preview's, unchanged; a confirm requires them. The digest binds a confirm to the preview it names, so drift between the two is refused; it is no proof the server listed those ids, and each run is checked again before it is acted on. |
+| `preview_digest` | `string` |  |
+
+### CancelRunsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `matched` | `int32` | matched is how many runs a preview listed as would_cancel; on a confirm, how many ids it was given. |
+| `scanned` | `int32` | scanned is how many open runs a preview read, child runs included. |
+| `truncated` | `bool` | truncated says a preview stopped before it had read every open run the filter matches: at max_runs, at its scan bound, or at its time bound. |
+| `preview_digest` | `string` | preview_digest names a preview's namespace, filters and listed runs; a confirm carries it back. |
+| `results` | repeated [`CancelRunsResult`](#cancelrunsresult) |  |
+| `request_id` | `string` | request_id names a confirm in the audit trail: each run's run.cancel record and the run.cancel.bulk summary carry it. |
+
+### CancelRunsResult
+
+| Field | Type | Description |
+|---|---|---|
+| `run_id` | `string` |  |
+| `orkflow` | `string` |  |
+| `status` | [`Status`](#status) |  |
+| `outcome` | [`CancelRunsOutcome`](#cancelrunsoutcome) |  |
+| `message` | `string` | message says why, for skipped_changed, failed and not_reached. |
 
 ### CapacityWait
 
@@ -1414,6 +1464,17 @@ of the schedule's consecutive fire times.
 | `start_date` | `string` | start_date and end_date are the bounds' local dates, YYYY-MM-DD. |
 | `end_date` | `string` |  |
 
+### DeclaredProvider
+
+DeclaredProvider is one provider name as a pool's Orkers declare it.
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` |  |
+| `type` | `string` | type is the type the most Orkers of the pool declare it with; the first by name on a tie. |
+| `orkers` | repeated [`OrkerProvider`](#orkerprovider) | orkers are the Orkers of the pool that declare it, by id, each as it declares it. |
+| `differs` | `bool` | differs is set when an Orker of the pool that answered lacks it, or declares it otherwise than another: any field of ProviderInfo but what the provider did last, which never makes it differ. |
+
 ### DeleteBindingRequest
 
 | Field | Type | Description |
@@ -1622,7 +1683,7 @@ is alive by answering DescribeOrker (§6.5).
 | `running` | repeated [`RunningAttempt`](#runningattempt) | running lists the attempts this Orker has claimed and not ended, and those whose container it has not removed yet, for the engine's own checks: it is never part of an API answer, so run ids stay in their namespaces. |
 | `running_truncated` | `bool` | running_truncated says running may be short of some: an attempt missing from it then says nothing. |
 | `namespaces` | repeated `string` | namespaces are the namespaces this Orker serves (orker.namespaces), sorted; empty when it serves every namespace. A task or an event-source instance of another is refused NAMESPACE_NOT_SERVED. |
-| `engine_attestor` | `string` | engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine named for this Orker's credential at its latest check of it, empty when it named none. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
+| `engine_attestor` | `string` | engine_attestor is the attestor (`kubernetes` or `spiffe`) the engine named for this Orker's credential at its latest check of it, `none` when it named none, and empty when this Orker has not checked. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
 | `principal_id` | `string` | principal_id is the principal the engine named for this Orker's credential at that check. The Orker's own report: display only, never a decision. Not set by this release; set once Orker attestation ships. |
 | `credential_refused` | [`CredentialRefused`](#credentialrefused) | credential_refused is set while this Orker has cordoned itself because the engine refuses its credential (CredentialRefused); cordoned is true beside it. Not set by this release; set once Orker attestation ships. |
 | `each_lines_supported` | `bool` | each_lines_supported is true when this Orker indexes the lines of an artifact a fan-out reads, resolves such an item's span and stages a batch's slice file. Submit refuses a fan-out over lines on a pool where an uncordoned Orker answers false. |
@@ -1789,6 +1850,7 @@ Error captures a structured failure for a run or task run.
 | `retryable` | `bool` |  |
 | `category` | [`FailureCategory`](#failurecategory) | category is the AGENTS.md §4 failure category this error belongs to. It is recorded in history, so it is part of the replay-visible contract and not merely display data. |
 | `task_code` | `string` | task_code is the code of the task a run failed at, for a run whose results the engine records; unset otherwise. |
+| `cause` | [`Error`](#error) | cause is, on the error of a run that ended without recording its own ending, what its close itself said (code and message) where that is not this error: the reason its last state could not be stored, or the failure its execution closed with. It is one level deep: a cause has no cause of its own. |
 
 ### EvaluateEventSourceMessageRequest
 
@@ -2547,6 +2609,19 @@ No fields.
 | `live_key_ids` | repeated `string` |  |
 | `live_error` | `string` |  |
 
+### GetNamespaceIdentityRevisionRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+| `revision` | `int64` | revision is the revision to read, 1 or more, at most 4096 behind the policy the namespace holds now. |
+
+### GetNamespaceIdentityRevisionResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | [`NamespaceIdentityRevision`](#namespaceidentityrevision) |  |
+
 ### GetNamespaceRequest
 
 | Field | Type | Description |
@@ -2642,7 +2717,7 @@ No fields.
 | `access_revision` | `int64` | access_revision is the access document's revision the answer was computed against. |
 | `orker_id` | `string` | orker_id is the one Orker the caller's credential names (its issuer's orker_id_claim, or a service account's or certificate's Orker); empty when it names none. An Orker refuses to boot unless it is its own id. |
 | `image_policy` | [`ImagePolicySelection`](#imagepolicyselection) | image_policy is what the deployment's image policy holds every image to now: require_digest and allowed_registries, and never a signer, which is a namespace's. It is set only for a verified credential, in observe as in enforce, that names an Orker and holds eventsource.host at any scope: the Orker judges its own probe image by it, and the policy is the deployment's whatever the scope. Unset says that the policy was not read, and set and empty that the deployment has none. |
-| `attestor` | `string` | attestor is `kubernetes` or `spiffe` when the caller's credential is an attestor's own token, from a trusted issuer marked `attests:`; empty otherwise. Not set by this release; set once Orker attestation ships. |
+| `attestor` | `string` | attestor is `kubernetes` or `spiffe` when the caller's credential is an attestor's own token, from a trusted issuer marked `attests:`; empty otherwise. |
 | `orker_refusals` | repeated [`OrkerRefusal`](#orkerrefusal) | orker_refusals are the engine's refusals of this caller as an Orker: a pool at which a binding grants it an Orker's permission that the pool's attestation rule refuses, or one row with no pool when the caller is disabled. The engine's decision, never the Orker's. Not set by this release; set once Orker attestation ships. |
 | `policy_unavailable` | `bool` | policy_unavailable is true when this answer was built from configuration and the last set of disabled principals, because the access document could not be read within its stale limit: it may miss a binding or a disable written meanwhile. Not set by this release; set once Orker attestation ships. |
 
@@ -2747,6 +2822,16 @@ and which of its Orkflows may use it.
 | `orkflows` | repeated `string` | orkflows may use the grant: a name of this namespace, `*` for every Orkflow of it, or `<owner>/<name>` for one another namespace shares. |
 | `current_only` | `bool` | current_only, true, lets only a run of its Orkflow's current version use the grant. |
 | `origins` | repeated `string` | origins are the kinds of start the grant serves: submit, schedule, trigger, event-source, parent-run, run-again. Empty serves every kind. A child run is judged by its root's. |
+| `event_sources` | repeated [`GrantEventSource`](#granteventsource) | event_sources are the event sources whose instances may use the grant, each by its name and the Orkflow it binds: a source rebound to another Orkflow is admitted only by an entry that names that one. An entry of orkflows never admits a source. |
+
+### GrantEventSource
+
+GrantEventSource is one event source a grant admits.
+
+| Field | Type | Description |
+|---|---|---|
+| `source` | `string` | source is the event source's name, in the grant's namespace. |
+| `orkflow` | `string` | orkflow is the Orkflow the source binds, as orkflows names one. |
 
 ### IconAttribute
 
@@ -2767,6 +2852,19 @@ IconElement is one element of an ActivityIcon.
 | `name` | `string` | name is path, circle, ellipse, rect, line, polyline, polygon or g. |
 | `attributes` | repeated [`IconAttribute`](#iconattribute) | attributes are its geometry and presentation attributes, in the order the SVG gave them. |
 | `children` | repeated [`IconElement`](#iconelement) | children are a g's elements; every other element has none. |
+
+### IdentityGrant
+
+IdentityGrant is one of a namespace's grants as a run was admitted with
+it: which provider a task logs in to through it, and as whom
+(docs/PROVIDERS.md).
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | name is the grant's name in its namespace's identity policy. |
+| `provider` | `string` | provider is the name of the declared provider. |
+| `principal` | `string` | principal is whom a login through the grant is, in the provider's terms. |
+| `audience` | `string` | audience is the audience its identity token is for. |
 
 ### IdentityRef
 
@@ -2969,6 +3067,8 @@ IssuedTokenRecord is what one granted mint issued.
 | `orker_id` | `string` | orker_id is the Orker its credential names. |
 | `issued_at` | `google.protobuf.Timestamp` |  |
 | `tokens` | repeated [`IssuedTokenEntry`](#issuedtokenentry) |  |
+| `instance` | optional `int32` | instance is the event source instance the tokens were issued to; set only on an event source instance's rows, unset on a run's. |
+| `epoch` | `int64` | epoch is that instance's epoch; set only on an event source instance's rows, unset (0) on a run's. |
 
 ### JudgingSpec
 
@@ -3121,6 +3221,8 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | `item` | optional `int32` | item narrows it to one item of task_id. |
 | `page_size` | `int32` | page_size is at most 100; 0 is 50. |
 | `page_token` | `string` |  |
+| `event_source` | `string` | event_source lists what a source's instances were issued instead of a run's attempts: run_id, task_id and item are then unset. Needs eventsource.read on the source's Orkflow. |
+| `instance` | optional `int32` | instance narrows a source's list to one instance, every epoch of it. |
 
 ### ListIssuedTokensResponse
 
@@ -3128,6 +3230,21 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 |---|---|---|
 | `records` | repeated [`IssuedTokenRecord`](#issuedtokenrecord) |  |
 | `next_page_token` | `string` | next_page_token continues the list; empty at its end. |
+
+### ListNamespaceIdentityRevisionsRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+| `page_size` | `int32` | page_size is at most 500; 0 is 50. |
+| `page_token` | `string` |  |
+
+### ListNamespaceIdentityRevisionsResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `revisions` | repeated [`NamespaceIdentityRevision`](#namespaceidentityrevision) |  |
+| `next_page_token` | `string` |  |
 
 ### ListNamespacesRequest
 
@@ -3246,6 +3363,19 @@ No fields.
 | `principals` | repeated [`SeenPrincipal`](#seenprincipal) |  |
 | `next_page_token` | `string` |  |
 | `window_start` | `google.protobuf.Timestamp` | window_start is the earliest instant the answer read. |
+
+### ListProvidersRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` | pool narrows the answer to one pool; empty answers every pool a live Orker serves. |
+
+### ListProvidersResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `pools` | repeated [`PoolProviders`](#poolproviders) | pools are the pools live Orkers serve, by name. |
+| `read_at` | `google.protobuf.Timestamp` | read_at is when this engine finished reading the fleet, on its own clock. |
 
 ### ListReceiptsRequest
 
@@ -3598,7 +3728,8 @@ wrote. It never decides an attempt's outcome.
 | `container_started_at` | `google.protobuf.Timestamp` |  |
 | `container_exited_at` | `google.protobuf.Timestamp` |  |
 | `unmeasured_reason` | [`UnmeasuredReason`](#unmeasuredreason) | unmeasured_reason is set when method is UNMEASURED. |
-| `oom_killed` | `bool` | oom_killed: the container was stopped at its memory limit. |
+| `oom_killed` | `bool` | oom_killed: the container was stopped at its memory limit. False says it was not only while oom_unknown is empty. |
+| `oom_unknown` | `string` | oom_unknown is the runtime's words when it could not say whether the container was stopped at its memory limit (its inspect refused or not answered); oom_killed is then false and says nothing. A reader shows that it is unknown, never "not stopped at its memory limit". |
 
 ### MessageEnvelope
 
@@ -3653,6 +3784,8 @@ it.
 | `spec_members` | map&lt;`string`, `string`&gt; | spec_members maps each member of the task's digest to its own digest, used only to say what differs. |
 | `resume_scope` | `uint64` | resume_scope is the resume the attempt runs under; 0 for none. |
 | `root_scope` | `uint64` | root_scope is the root run's resume scope, for a run below a root. |
+| `instance` | [`InstanceRef`](#instanceref) | instance names an event source's instance instead of a run's task: every field from run_id to root_scope is then unset. |
+| `service_spec_sha256` | `string` | service_spec_sha256 is the instance's service spec, as the Orker was confirmed with it; it must equal instance.service_digest. |
 
 ### MintAttemptTokensResponse
 
@@ -3660,6 +3793,8 @@ it.
 |---|---|---|
 | `tokens` | repeated [`IssuedToken`](#issuedtoken) |  |
 | `input_artifacts` | repeated [`ArtifactRef`](#artifactref) | input_artifacts are the artifacts of the run's start the task names, each under its input's name, as the engine read them from the records of the tasks that produced them: the only ones its attempt stages. One a failure handler passed, whose producer has no record, is its name alone. |
+| `instance_max_ttl_seconds` | `int64` | instance_max_ttl_seconds is, for an event source's instance's mint only, identity.token.instance_max_ttl: the longest the Orker may let what it logs in to with these tokens live before it asks again. Unset for a task. |
+| `instance_grants` | repeated [`IdentityGrant`](#identitygrant) | instance_grants are, for an event source's instance's mint only, the grants its grant tokens are for, as the confirmed save's admission record holds them: the provider and principal to log in as, and the audience the token is for. The Orker logs in through these alone. |
 
 ### NamedArtifact
 
@@ -3739,6 +3874,21 @@ nothing else (docs/TASK_IDENTITY.md).
 | `revision` | `int64` | revision counts the policy's changes: each change writes an immutable revision. Output only. |
 | `attempts_extra` | optional `int32` | attempts_extra is how many attempts past a task's own retries may hold its identity, inside the deployment's identity.attempts.max_extra. Unset takes the deployment's identity.attempts.extra. |
 | `namespace_id` | `string` | namespace_id is the namespace's immutable id: a namespace deleted and created again under its name has another one, and a binding pinned to this one does not match it (docs/ACCESS.md, "Pinned bindings"). `default` is always `ns_default`. Empty when none was made yet: one is made on first need, never by a read. Opaque: nothing parses it, and no request takes it where it takes a name. Output only. |
+| `attempts_extra_max` | `int32` | attempts_extra_max is the deployment's bound on attempts_extra (its identity.attempts.max_extra setting), answered with the namespace's own allowance. Output only, and only where identity is answered: by GetNamespace and by an UpdateNamespace that changes the policy, never by ListNamespaces, CreateNamespace or an update of the document alone. |
+
+### NamespaceIdentityRevision
+
+NamespaceIdentityRevision is one revision of a namespace's identity
+policy.
+
+| Field | Type | Description |
+|---|---|---|
+| `revision` | `int64` | revision is its number, NamespaceIdentity.revision when it was written. |
+| `sha256` | `string` | sha256 is the SHA-256 of its stored bytes, which name it. |
+| `written_at` | `google.protobuf.Timestamp` | written_at is when the engine that wrote it swapped it in, on its clock. |
+| `written_by` | `string` | written_by is who wrote it, as the request recorded the caller: verified when written_by_verified, else asserted by a gateway; empty when nothing named the caller. |
+| `written_by_verified` | `bool` |  |
+| `identity` | [`NamespaceIdentity`](#namespaceidentity) | identity is the policy it held: set by GetNamespaceIdentityRevision and left out of a list. Its etag is never set; its revision and namespace_id are this revision's. |
 
 ### OfferMessageRequest
 
@@ -3818,9 +3968,17 @@ Orker is one execution process, observed live.
 | `profile_cordons` | repeated [`ProfileCordon`](#profilecordon) | profile_cordons are the profile causes that hold the Orker's cordon: cause, profile, reason and since. |
 | `service_host` | [`ServiceHost`](#servicehost) | service_host is what the Orker hosts of services and whether it is fit to, as it answered; unset for an Orker that hosts none. |
 | `metadata_probes` | repeated [`MetadataProbe`](#metadataprobe) | metadata_probes is DescribeOrkerResult's: what this Orker's metadata probe found at boot, empty when none ran. |
-| `engine_attestor` | `string` | engine_attestor, principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. The listing shows `unknown` for an unset attestor. Not set by this release; set once Orker attestation ships. |
+| `attestor` | `string` | attestor (DescribeOrkerResult's engine_attestor), principal_id and credential_refused are DescribeOrkerResult's, as this Orker reported them: the Orker's own report, display only, never a decision. attestor is `kubernetes`, `spiffe` or `none` as the Orker reported it, and `unknown` for an Orker that reported nothing or another value; empty for an Orker that could not be asked, which the listing shows as `unknown`. credential_refused is not set by this release; it is set once Orker attestation ships. |
 | `principal_id` | `string` |  |
 | `credential_refused` | [`CredentialRefused`](#credentialrefused) |  |
+| `identity_supported` | `bool` | identity_supported is whether this Orker serves task identity now. |
+| `identity_unsupported_reason` | `string` | identity_unsupported_reason says why it does not; empty while identity_supported. |
+| `identity_storage` | [`IdentityStorage`](#identitystorage) | identity_storage is where this Orker keeps identity token and credential files. |
+| `store_scope` | [`StoreScope`](#storescope) | store_scope is this Orker's verdict on its own storage credential; unspecified for an Orker that never ran the check. |
+| `store_scope_detail` | `string` | store_scope_detail is the last round's result: the first prefix the credential reached, or the store's code for an unclear answer. It never holds a credential. |
+| `store_scope_confirmed_at` | `google.protobuf.Timestamp` | store_scope_confirmed_at is when a round of the scope check last ended scoped; unset when none has. |
+| `results_scope` | [`ResultsScope`](#resultsscope) | results_scope is how far this Orker's storage credential reaches among results. |
+| `providers` | repeated [`ProviderInfo`](#providerinfo) | providers are the providers this Orker declares (ORK_PROVIDERS). |
 
 ### OrkerProfile
 
@@ -3852,6 +4010,15 @@ identity_digest travels only on the Orker's own answer to the engine.
 | `label` | `string` | label names the contract, the one an image declares or a run pins. |
 | `identity_digest` | `string` | identity_digest is the SHA-256 (hex) of this contract's structural identity. |
 | `accepts` | repeated `string` | accepts are the other labels this contract also serves: the operator's assertion that a run pinned to one of them may run under this one. |
+
+### OrkerProvider
+
+OrkerProvider is one Orker's declaration of a provider.
+
+| Field | Type | Description |
+|---|---|---|
+| `orker_id` | `string` |  |
+| `info` | [`ProviderInfo`](#providerinfo) |  |
 
 ### OrkerRefusal
 
@@ -4255,6 +4422,16 @@ one that started nothing and holds no state of its own.
 | `last_seen` | `google.protobuf.Timestamp` | last_seen is the most recent moment an Orker of this pool was observed STILL POLLING.<br><br>Temporal remembers a poller for minutes after its worker died, so the probe drops a record older than the freshness window before counting or timestamping anything (internal/engine/pool_probe.go). One consequence is load-bearing and stated here rather than discovered: a pool whose Orkers have all gone quiet reports NO last_seen at all, not the moment the last of them was heard. This field answers "how fresh is the number beside it", never "when did this pool die". |
 | `unavailable_reason` | `string` | unavailable_reason says that this pool COULD NOT BE ASKED, and why.<br><br>Empty is the normal case: live_orker_count is a measurement. Non-empty means nothing was measured — the cluster did not answer for this pool — and live_orker_count is 0 because there is no number to report, NOT because nobody is serving it. The two need opposite reactions: an empty pool is fixed by starting an Orker, an unreachable one by asking again, and a renderer that showed them alike would tell an operator to scale a pool that may be perfectly healthy.<br><br>It exists so that ListPools can NARROW instead of refusing. One pool the cluster could not answer for used to fail the whole call, hiding every healthy pool beside it — and an admin read is opened precisely when something is already wrong. Each pool carries its own verdict now. |
 
+### PoolProviders
+
+PoolProviders is one pool's providers.
+
+| Field | Type | Description |
+|---|---|---|
+| `pool` | `string` |  |
+| `providers` | repeated [`DeclaredProvider`](#declaredprovider) | providers are the providers any Orker of the pool declares, by name. |
+| `unanswered_orkers` | repeated `string` | unanswered_orkers are the live Orkers that did not answer, by id. Which pool such an Orker serves cannot be told, so they are listed with every pool the answer holds, and they count for no provider's differs. |
+
 ### PreviewArtifactReclaimRequest
 
 | Field | Type | Description |
@@ -4331,6 +4508,21 @@ since; detail travels only on the Orker's own answer.
 | `routing_confirmed` | `bool` |  |
 | `revision` | `string` |  |
 
+### ProviderDeclaration
+
+ProviderDeclaration is what a provider image says it answers. Each
+operation it does not declare is never asked of it.
+
+| Field | Type | Description |
+|---|---|---|
+| `secrets` | `bool` | secrets: it answers `secret`. |
+| `credentials` | `bool` | credentials: it answers `credential`. |
+| `ciphertext` | `bool` | ciphertext: a secret may carry a ciphertext for it to decrypt. |
+| `renew` | `bool` | renew: it answers `renew`; otherwise a new credential is asked for at each refresh. |
+| `close` | `bool` | close: it wants `close` at the end of the attempt, to revoke what it issued. |
+| `idempotent` | `bool` | idempotent: a `credential` operation repeated for the same attempt issues nothing new, so one that ended with no answer may be tried again. |
+| `params` | repeated `string` | params are the parameter names a credential may send; any other is refused when the Orkflow is created. |
+
 ### ProviderInfo
 
 ProviderInfo is one provider an Orker declares (ORK_PROVIDERS): what
@@ -4342,7 +4534,20 @@ providers document holds none.
 | `name` | `string` | name is the declared name: the scheme of the provider's sources. |
 | `type` | `string` | type is the provider's compiled-in type ("aws", "vault", "image"). |
 | `image_digest` | `string` | image_digest is a provider image's digest; empty for any other type. |
-| `contracts` | repeated `int32` | contracts are the provider profile versions this Orker runs a provider image under; empty for any other type. |
+| `contracts` | repeated `int32` | contracts are the provider profile versions this Orker runs a provider image under: its build's compiled-in set, the same for every image it declares and fixed for the process's life, so it changes only with a release. Empty for any other type. |
+| `last_result` | [`ProviderResult`](#providerresult) | last_result is this Orker's last call to the provider, kept in its memory only and gone with its process; unset before any call. It is what the provider did, never how it is declared. |
+| `aws_session_tags` | [`AwsSessionTags`](#awssessiontags) | aws_session_tags is what an aws provider's tag settings say; unset for any other type. |
+| `vault_write_mounts` | repeated [`VaultWriteMount`](#vaultwritemount) | vault_write_mounts are a vault provider's mounts whose credentials are issued by a write, by mount; empty for any other type. |
+
+### ProviderResult
+
+ProviderResult is how one call to a provider ended.
+
+| Field | Type | Description |
+|---|---|---|
+| `at` | `google.protobuf.Timestamp` | at is when the call ended, on the Orker's clock. |
+| `ok` | `bool` |  |
+| `code` | `string` | code is the provider's error code ("AccessDenied", "Timeout"), or its class ("refused", "unavailable") when it named none; empty when ok. It never holds a value, a path or a message. |
 
 ### PurgeCacheRequest
 
@@ -5076,6 +5281,8 @@ Run is one execution of an Orkflow.
 | `dispatch_hold` | [`RunDispatchHold`](#rundispatchhold) | dispatch_hold is why the run itself is holding back work it could start, as of the last time it looked: it is at its in-flight limit, or it is carrying on. Unspecified when nothing is held, and while the run is paused (pause says why). A task waiting behind this hold reads PENDING. |
 | `force_cancel_record` | `string` | force_cancel_record is the record of the force cancel that ended this run (RUN_FORCE_CANCELED), as the engine that ended it signed it, or unsigned where the deployment signs nothing. Only the archive's own body carries it, and so an evidence bundle's run.jsonl: who ended the run can be checked after the run's history is gone, and a read of the archive answers canceled_by as verified only where this record verifies. It is unset on every run an API call, a list or a webhook answers. |
 | `traceparent` | `string` | traceparent is the W3C trace context the run was started in, whose span is its run span's parent; for a child run that is its parent's run span. Only a read of the run carries it: a response to a submit or a cancel, and a webhook body, do not. Empty when the submission was not traced. |
+| `last_failure` | [`Error`](#error) | last_failure is, for a run that ended without recording its own ending, the last failure it did record: the error of the task it failed at. Where the run was already failing, it is that original reason. Unset for every other run. |
+| `results_recorded` | `bool` | results_recorded is whether the engine records this run's results: the run, or a run of its tree, holds a task identity. It is what ListRuns' `results_recorded` filter matches. A run, and a row of a list, says it from the run's own start whether or not the cluster indexes the filter's mark; the filter itself needs that index. |
 
 ### RunArtifact
 
@@ -5300,8 +5507,8 @@ the cluster's live state, merged for this one read and never stored.
 | `created_at` | `google.protobuf.Timestamp` |  |
 | `updated_at` | `google.protobuf.Timestamp` |  |
 | `unavailable_reason` | `string` | unavailable_reason is set on a LIST row whose live state the cluster did not answer for. The identity fields (1–4) are then from the list entry and fields 5–17 are unset — never zero, never a guess. A GetSchedule that cannot describe is an error instead, because it would have nothing to return. |
-| `created_by` | `string` | created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `created_by_verified` | `bool` | created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `created_by` | `string` | created_by is output only: the schedule's binder, the principal recorded with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a schedule runs as"), never the caller of the read. Empty when the record cannot be read, holds no entry for it, or names nobody. |
+| `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
 | `overlap_skipped` | `int64` | overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch). |
 | `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
@@ -5435,9 +5642,10 @@ label, authored as `kind: ServiceInterface`.
 | Field | Type | Description |
 |---|---|---|
 | `schema_version` | `int32` | schema_version is 1. |
-| `profile` | `string` | profile is the profile the image implements: "event-source". |
+| `profile` | `string` | profile is the profile the image implements: "event-source" or "provider". |
 | `with` | map&lt;`string`, [`FieldSchema`](#fieldschema)&gt; | with declares the keys of the image's `with:` block, in the activity interface's grammar. |
 | `event_source` | [`EventSourceDeclaration`](#eventsourcedeclaration) | event_source is what an image of the event-source profile declares. |
+| `provider` | [`ProviderDeclaration`](#providerdeclaration) | provider is what an image of the provider profile declares (docs/PROVIDER_CONTRACT.md, "A provider image"). |
 
 ### ServiceProfileVersions
 
@@ -5549,11 +5757,12 @@ SigningKey is one signing key as the engine that answers sees it.
 | `retired_at` | `google.protobuf.Timestamp` | retired_at and retired_by: a retired key never signs again. |
 | `retired_by` | `string` |  |
 | `held_here` | `bool` | held_here says this engine's identity.signing.key_files lists it. |
-| `active` | `bool` | active says this engine would sign with it now; inactive_reason says why not. |
+| `active` | `bool` | active says the key is eligible to sign on this engine: published, not retired and activated, and its engine holds it; inactive_reason says why not. Several keys may be active at once; signing says which one signs. |
 | `inactive_reason` | `string` |  |
 | `holders` | repeated [`SigningKeyHolder`](#signingkeyholder) | holders are the engines that confirmed holding it within the last week. |
 | `unheld` | `bool` | unheld says no engine confirmed holding it within the last week and it is not retired: a report, never a control. |
 | `compromised_from` | `google.protobuf.Timestamp` | compromised_from, set, is the instant from which the key, retired as compromised, verifies nothing it signed. |
+| `signing` | `bool` | signing is true for exactly the key this engine signs a task's token with at the moment of the answer: the first active key in its identity.signing.key_files order, while its copy of the published keys is fresh. It is false for every key when the engine can sign with none. It is per engine: during a rotation it may differ between engines. |
 
 ### SigningKeyHolder
 
@@ -5949,7 +6158,7 @@ TaskRun is the execution record of a single Task within a Run.
 | `sleep` | [`TaskSleep`](#tasksleep) | sleep is this task's sleep state, set for a task whose definition declares `sleep:` and unset otherwise (see TaskSleep). |
 | `interruptions` | [`TaskInterruptions`](#taskinterruptions) | interruptions is set from E92; unset until it lands (v0.4.0 proto batch). |
 | `queued` | [`ConcurrencyQueued`](#concurrencyqueued) | queued is present while the task waits in line for a slot of its own concurrency limit (status PENDING), or while a composed task's child run waits for a slot of its own: then it is the child's Run.queued, shown only to a caller who may read the child run. Its position is read live by GetRun only, for at most engine.concurrency.api_holders_shown of a run's tasks of each kind. |
-| `pending_reason` | `string` | pending_reason says why a task, or a fan-out item, of a live run is not running yet. GetRun derives it on read and nothing stores it. It is one of: the instant the task waits for to run again after an interruption; that no Orker of its pool (on a versioned fleet, of its run's release) takes work, for a task the run dispatched that no Orker has started; or that its pin waits for a pin host. It is empty when none applies, and when the reason cannot be known: the Orker inventory or the run's release could not be read, or a live Orker did not answer. |
+| `pending_reason` | `string` | pending_reason says why a task, or a fan-out item, of a live run is not running yet. GetRun derives it on read and nothing stores it. It is one of: the instant the task waits for to run again after an interruption; that no Orker of its pool (on a versioned fleet, of its run's release) takes work, for a task the run dispatched that no Orker has started; or that its pin waits for a pin host. It is empty when none applies, and when the reason cannot be known: the Orker inventory or the run's release could not be read, or a live Orker did not answer.<br><br>On a run that ended without recording its own ending (its last state could not be stored), it explains a row of any status that had not ended: "stopped when the run ended, as of an earlier event". The row keeps the status it last recorded, and the archive keeps the sentence. |
 | `result_epoch` | `int64` | result_epoch is set from E85; unset until it lands (v0.4.0 proto batch). |
 | `resume_disposition` | [`ResumeDisposition`](#resumedisposition) | resume_disposition is set from E85; unset until it lands (v0.4.0 proto batch). |
 | `wake_at` | `google.protobuf.Timestamp` | wake_at is set from E85; unset until it lands (v0.4.0 proto batch). |
@@ -5957,6 +6166,8 @@ TaskRun is the execution record of a single Task within a Run.
 | `reading_back` | `bool` | reading_back is set from E85; unset until it lands (v0.4.0 proto batch). |
 | `record` | [`RecordRef`](#recordref) | record is the engine's record an awaited or a composed task's result was taken from, of a run whose results the engine records; unset otherwise. |
 | `dispatch_held` | `bool` | dispatch_held is true while the run holds this ready task back from dispatch, or a fan-out's next items: its in-flight cap is reached, or it is quiescing before carrying on into a fresh history. A pause holds dispatch too, and is said by the run's own pause state, not here. The row stays PENDING (a fan-out RUNNING) with nothing emitted; the flag is cleared when the row dispatches, and on any row that starts or ends. It is in the run's saved state and snapshot only, and a run written before it reads false. |
+| `follows` | repeated `string` | follows is, for a run whose tree holds a task identity, the tasks of this run whose record of success this task needs before it starts, in the order its needs name them (docs/TASK_IDENTITY.md, "What a task follows"), as PlanTask.follows previews them, set by GetRun only; empty for any other read and any other run, for a task that follows only what the run's start follows, and when the caller may not read the definition the run pinned or it cannot be read. |
+| `unrecorded_upstream` | `string` | unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED, the task the refusal named as having no result on record: one of this run, or of the run that started it, which the run's start follows; empty for any other failure, and for a refusal that named none. |
 
 ### TaskSleep
 
@@ -6061,8 +6272,8 @@ A zero duration is only ever a value somebody measured.
 | `description` | `string` | optional operator label |
 | `created_at` | `google.protobuf.Timestamp` |  |
 | `name` | `string` | name is the operator's handle for this trigger: a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), unique among the named triggers of its namespace. Empty means unnamed, which every trigger created before this field existed is; an unnamed trigger is outside every automation document. The name is not part of the invoke URL and never selects what a run starts: the stored namespace and orkflow do, as before. |
-| `created_by` | `string` | created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `created_by_verified` | `bool` | created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `created_by` | `string` | created_by is output only: the trigger's binder, as its record holds it (docs/ORKFLOW_TRIGGERS.md), never the caller of the read. Empty for a trigger nobody has bound. |
+| `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
 | `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
 | `asks_for` | [`AsksFor`](#asksfor) | asks_for is what the Orkflow asks for now, as a consent digest; output only. |
@@ -6333,6 +6544,16 @@ grouped by". The total row has every key empty.
 | `message` | `string` |  |
 | `severity` | [`ValidationSeverity`](#validationseverity) |  |
 
+### VaultWriteMount
+
+VaultWriteMount is a vault provider's mount whose credentials are issued
+by a write.
+
+| Field | Type | Description |
+|---|---|---|
+| `mount` | `string` |  |
+| `kind` | `string` | kind is "pki", "ssh" or "kubernetes". |
+
 ### Webhook
 
 | Field | Type | Description |
@@ -6481,6 +6702,19 @@ CacheScope is who may reuse a cached task's memo (docs/DSL.md "Caching").
 | `CACHE_SCOPE_UNSPECIFIED` | 0 | Never stored: the compiler writes ORKFLOW when `scope:` is absent. |
 | `CACHE_SCOPE_ORKFLOW` | 1 | Runs of the same Orkflow, in the same namespace. |
 | `CACHE_SCOPE_NAMESPACE` | 2 | Runs of any Orkflow of the same namespace whose task of the same id computes the same key. The Orkflow's name is then not part of the key. |
+
+### CancelRunsOutcome
+
+| Value | Number | Description |
+|---|---|---|
+| `CANCEL_RUNS_OUTCOME_UNSPECIFIED` | 0 |  |
+| `CANCEL_RUNS_OUTCOME_WOULD_CANCEL` | 1 | A preview: a confirm of it would ask this run to cancel. |
+| `CANCEL_RUNS_OUTCOME_EXCLUDED_CHILD` | 2 | A preview: a child run, never acted on; cancelling its root reaches it. |
+| `CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED` | 3 | A confirm: the run was asked to cancel. It stays open until it ends. |
+| `CANCEL_RUNS_OUTCOME_ALREADY_ENDED` | 4 | A confirm: the run had already ended. |
+| `CANCEL_RUNS_OUTCOME_SKIPPED_CHANGED` | 5 | A confirm: the run no longer matches the filter, is no longer in the namespace, or is a child run. |
+| `CANCEL_RUNS_OUTCOME_FAILED` | 6 | A confirm: asking it to cancel failed. |
+| `CANCEL_RUNS_OUTCOME_NOT_REACHED` | 7 | A confirm: its time bound ended before it was asked. |
 
 ### ConcurrencyQueueCause
 

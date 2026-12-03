@@ -234,7 +234,10 @@ type Activities struct {
 	metadataProbe MetadataProbeMode
 	// identityConfig is Options.Identity.
 	identityConfig *IdentityConfig
-	metadata       atomic.Pointer[[]MetadataFinding]
+	// storageProbe is where the boot looks for memory-backed storage
+	// (hostIdentityStorage; a test's directories).
+	storageProbe func(readable func(ctx context.Context, dir string) error) identityStorageProbe
+	metadata     atomic.Pointer[[]MetadataFinding]
 	// identityLock is held for the process's lifetime once Boot claims this
 	// Orker's identity, so no second live Orker can reap by the same label.
 	identityLock *os.File
@@ -1428,6 +1431,7 @@ func (a *Activities) Boot(ctx context.Context) error {
 		return err
 	}
 	a.reapServiceNetworks(ctx)
+	a.reapStateVolumes(ctx)
 	// The GPU host lock and the lock-scoped reap (gpu_boot.go), after the
 	// by-id reap and before any device-bearing probe.
 	if err := a.bootGPU(ctx); err != nil {

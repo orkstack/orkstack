@@ -365,6 +365,20 @@ func TestFoldUsage_MeasuredUsageNeverMisstates(t *testing.T) {
 			t.Fatalf("p50 %v, p95 %v; want 0.305 and 1 (the OOM at its limit)", row.GetMemoryUtilizationP50(), row.GetMemoryUtilizationP95())
 		}
 	})
+	t.Run("an attempt whose OOM state is unknown counts only by the kernel's own peak", func(t *testing.T) {
+		// The kernel's own peak is what the container reached, killed or not:
+		// it counts. A sampled one could understate an attempt stopped at its
+		// limit, which nobody could say: it is left out, never placed below it.
+		const words = "exit 1: Error response from daemon: inspect is forbidden here"
+		sampled := measuredRecord(1, 1, 60, 100, false)
+		sampled.Measured.OomUnknown = words
+		exact := measuredRecord(2, 1, 90, 100, true)
+		exact.Measured.OomUnknown = words
+		row := fold(sampled, exact)
+		if math.Abs(row.GetMemoryUtilizationP95()-0.905) > 1e-9 || math.Abs(row.GetMemoryUtilizationP50()-0.905) > 1e-9 {
+			t.Fatalf("p50 %v, p95 %v; want only the exact peak's 0.905", row.GetMemoryUtilizationP50(), row.GetMemoryUtilizationP95())
+		}
+	})
 	t.Run("efficiency is one population", func(t *testing.T) {
 		unpriced := measuredRecord(1, 50, 1, 100, true)
 		unpriced.Resources = nil

@@ -62,7 +62,20 @@ const (
 	// ForceCancelRecord the caller verified. Its state is the reader's own
 	// synthesized terminal state.
 	ResumeBaseForceCanceled
+	// ResumeBaseUnended is a base that closed FAILED with no ending of its
+	// own: it scheduled no terminal event, because its last state could not
+	// be stored (E85-14, E85-17). Whatever its close said, its state is the
+	// reader's synthesized one, as of an earlier event, and a row it had not
+	// ended is unfinished, as a force-cancelled base's is.
+	ResumeBaseUnended
 )
+
+// Unfinished reports a class whose base can hold rows it never ended: they
+// are judged by their commits, its open pins run again whole, and a composed
+// task still running is named so (design §24.1, G-d).
+func (c ResumeBaseClass) Unfinished() bool {
+	return c == ResumeBaseForceCanceled || c == ResumeBaseUnended
+}
 
 // ResumeUnit names one planned unit: a task, a fan-out's node (Item -1), or
 // one item of a fan-out.
@@ -321,6 +334,9 @@ const (
 	RefuseTooManyResumes      ResumeRefusalCode = "TOO_MANY_RESUMES"
 	RefuseCheckUnavailable    ResumeRefusalCode = "RESUME_CHECK_UNAVAILABLE"
 	RefuseTooLarge            ResumeRefusalCode = "RESUME_TOO_LARGE"
+	// RefuseNothingToResume: a run that ended with no ending of its own left
+	// nothing to run: it failed only to save its state.
+	RefuseNothingToResume ResumeRefusalCode = "NOTHING_TO_RESUME"
 )
 
 // ResumeRefusalClass says what a caller can do about a refusal.
@@ -344,6 +360,9 @@ const (
 	ComposedResultGone   ComposedCause = "result_gone"
 	// ComposedRunningAtForceCancel: its child was open at the force cancel.
 	ComposedRunningAtForceCancel ComposedCause = "running_at_force_cancel"
+	// ComposedRunningAtRunEnd: its child was open when its run ended with no
+	// ending of its own.
+	ComposedRunningAtRunEnd ComposedCause = "running_at_run_end"
 	// ComposedFollowsChanged: what its child's values followed has changed.
 	ComposedFollowsChanged ComposedCause = "follows_changed"
 	// ComposedChildRunning: in a recorded run, the child of a task that may be
@@ -546,7 +565,7 @@ func planOnce(in ResumePlanInput, action ResumeAction, from string) (*ResumePlan
 func RefuseResumeState(base *orkstackv1.Run, class ResumeBaseClass) *ResumeRefusal {
 	status := base.GetStatus()
 	switch class {
-	case ResumeBaseFailed:
+	case ResumeBaseFailed, ResumeBaseUnended:
 		if status != orkstackv1.Status_STATUS_FAILED {
 			return refuse(RefuseStateNotResumable, RefusalPermanent,
 				"run %s is %s; only failed or force-cancelled runs can be resumed. Run again starts a fresh run",
@@ -590,6 +609,9 @@ func refuseBase(in ResumePlanInput) *ResumeRefusal {
 			"this run was started by run %s's task %s; resuming it isn't supported yet. Run again on that run reruns everything",
 			in.Base.GetOrigin().GetId(), in.Base.GetOrigin().GetParentTaskId())
 	}
+	// An unended base is resumable whatever its close said (E85-17): its
+	// close's reason is why it could not save its state, not why its work
+	// stopped.
 	if in.Class == ResumeBaseFailed {
 		if code == "" {
 			return refuse(RefuseFailureNotRecorded, RefusalPermanent, "its ending was never recorded. Run again")
@@ -651,8 +673,8 @@ func newPlanner(in ResumePlanInput) (*planner, error) {
 	if in.Facts.Dispatched == nil {
 		return nil, errors.New("engine: plan resume: the history facts carry no dispatch set")
 	}
-	if in.Class == ResumeBaseForceCanceled && in.Facts.OpenPins == nil {
-		return nil, errors.New("engine: plan resume: a force-cancelled base's facts carry no open pins")
+	if in.Class.Unfinished() && in.Facts.OpenPins == nil {
+		return nil, errors.New("engine: plan resume: the facts of a base with unfinished rows carry no open pins")
 	}
 	p := &planner{
 		in:         in,
@@ -821,7 +843,7 @@ func keptCandidate(row *orkstackv1.TaskRun) bool {
 // whatever the synthesized snapshot says, decides it (design §24.1), so it is
 // verified as a kept candidate is. A recorded failure stays a failure.
 func lateCandidate(in ResumePlanInput, kind taskKind, u ResumeUnit, row *orkstackv1.TaskRun) bool {
-	return in.Class == ResumeBaseForceCanceled && kind == kindContainer && in.Facts.Dispatched[u] &&
+	return in.Class.Unfinished() && kind == kindContainer && in.Facts.Dispatched[u] &&
 		!keptCandidate(row) && !isFailedSeed(row)
 }
 
@@ -894,8 +916,8 @@ func (p *planner) classify() error {
 			}
 		}
 	}
-	if p.in.Class == ResumeBaseForceCanceled {
-		// G-d: every member of a pin open at the force cancel reruns.
+	if p.in.Class.Unfinished() {
+		// G-d: every member of a pin open at the base's end reruns.
 		for pin := range p.in.Facts.OpenPins {
 			for _, id := range p.pins[pin] {
 				if !p.in.Facts.Earlier[id] {
@@ -1123,6 +1145,10 @@ func (p *planner) solve(action ResumeAction, from string) (*ResumePlan, error) {
 		r.Tasks = []string{u.Task}
 		return nil, r
 	}
+	if len(p.inS) == 0 && len(p.waits) == 0 && p.in.Class == ResumeBaseUnended {
+		return nil, refuse(RefuseNothingToResume, RefusalPermanent,
+			"nothing of this run is left to run; it failed only to save its state. Run again")
+	}
 	if len(p.inS) == 0 && len(p.waits) == 0 {
 		return nil, refuse(RefuseNotATaskFailure, RefusalPermanent,
 			"none of its tasks failed or was left unfinished, so rerunning tasks can't fix how it ended. Run again")
@@ -1295,6 +1321,8 @@ func (p *planner) refuseComposed() *ResumeRefusal {
 			cause = ComposedResultGone
 		case p.in.Class == ResumeBaseForceCanceled && status == orkstackv1.Status_STATUS_RUNNING:
 			cause = ComposedRunningAtForceCancel
+		case p.in.Class == ResumeBaseUnended && status == orkstackv1.Status_STATUS_RUNNING:
+			cause = ComposedRunningAtRunEnd
 		case status == orkstackv1.Status_STATUS_FAILED:
 			cause = ComposedFailed
 		case status == orkstackv1.Status_STATUS_PENDING:
@@ -1567,11 +1595,11 @@ func checkResumePlan(in ResumePlanInput, plan *ResumePlan) error {
 			}
 		}
 	}
-	if in.Class == ResumeBaseForceCanceled {
+	if in.Class.Unfinished() {
 		for pin := range in.Facts.OpenPins {
 			for _, m := range p.pins[pin] {
 				if !in.Facts.Earlier[m] && !inS(nodeUnit(m)) {
-					return fmt.Errorf("pin %s was open at the force cancel, but member %s is not in S", pin, m)
+					return fmt.Errorf("pin %s was open at the base's end, but member %s is not in S", pin, m)
 				}
 			}
 		}
@@ -1599,7 +1627,7 @@ func checkOutsideS(in ResumePlanInput, task *planTask, u ResumeUnit, pu ResumePl
 		if in.Evidence.Kept[u] != KeptValid {
 			return fmt.Errorf("%s is adopted without a verified result", u)
 		}
-		late := in.Class == ResumeBaseForceCanceled && in.Facts.Dispatched[u] && pu.Detail == lateCommitDetail
+		late := in.Class.Unfinished() && in.Facts.Dispatched[u] && pu.Detail == lateCommitDetail
 		if !keptCandidate(row) && !late {
 			return fmt.Errorf("%s is adopted but did not succeed in the base", u)
 		}

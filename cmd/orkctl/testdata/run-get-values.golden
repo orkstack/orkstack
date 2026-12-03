@@ -1,13 +1,14 @@
-Run:       run-values
-Orkflow:   values
-Version:   1.0.0
-Status:    SUCCEEDED
-Created:   -
-Started:   -
-Finished:  -
-Origin:    unrecorded (started before origins were recorded)
-Input:     -
-Output:    -
+Run:          run-values
+Orkflow:      values
+Version:      1.0.0
+Status:       SUCCEEDED
+Created:      -
+Started:      -
+Finished:     -
+Origin:       unrecorded (started before origins were recorded)
+Run context:  none recorded: its tasks may be told nothing of the run
+Input:        -
+Output:       -
 
 TASK           STATUS     POOL  PIN  ORKER  ATTEMPT  EXIT  SCHEDULED  STARTED  FINISHED  ERROR
 short          SUCCEEDED  -     -    -      0        0     -          -        -         -

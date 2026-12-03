@@ -75,6 +75,12 @@ type Options struct {
 	// lease of Vault's own lease manager, with no server beside it. There is
 	// no KV version 2 on such a server.
 	LeasedKV bool
+	// NetworkContainer, when set, runs Vault in that container's network
+	// namespace instead of publishing its own port: one that publishes 8200
+	// for it, as kubeapitest's does, so Vault reaches what listens there on
+	// loopback (a Kubernetes API server). Its address is that container's
+	// published 8200.
+	NetworkContainer string
 }
 
 // Vault is one server that runs.
@@ -115,8 +121,12 @@ func Start(ctx context.Context, o Options) (*Vault, error) {
 		flags = " -dev-leased-kv"
 	}
 	args := []string{"run", "-d", "--rm", "--pull", "never",
-		"-p", dockerport.Publish("8200"),
 		"-e", "SKIP_SETCAP=true", "-e", "VAULT_DEV_ROOT_TOKEN_ID"}
+	if o.NetworkContainer != "" {
+		args = append(args, "--network", "container:"+o.NetworkContainer)
+	} else {
+		args = append(args, "-p", dockerport.Publish("8200"))
+	}
 	if o.Owner != "" {
 		args = append(args, "--label", "orkstack.proof="+o.ProofID, "--label", "orkstack.proof.owner="+o.Owner)
 	}
@@ -129,19 +139,30 @@ func Start(ctx context.Context, o Options) (*Vault, error) {
 		return nil, fmt.Errorf("vaulttest: docker run %s: %v: %s", image, err, strings.TrimSpace(string(out)))
 	}
 	v.ID = strings.TrimSpace(string(out))
-	if err := v.ready(ctx, o.Dir); err != nil {
+	published := v.ID
+	if o.NetworkContainer != "" {
+		published = o.NetworkContainer
+	}
+	if err := v.ready(ctx, o.Dir, published); err != nil {
 		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		logs, _ := exec.CommandContext(cleanup, "docker", "logs", "--tail", "40", v.ID).CombinedOutput()
-		return nil, errors.Join(fmt.Errorf("%w; its log:\n%s", err, bytes.ReplaceAll(logs, []byte(v.rootToken), []byte("***"))), v.Stop(cleanup))
+		return nil, errors.Join(fmt.Errorf("%w; its log:\n%s", err, v.Redact(logs)), v.Stop(cleanup))
 	}
 	return v, nil
 }
 
-func (v *Vault) ready(ctx context.Context, dir string) error {
+// Redact is b with the server's root token, which a development server
+// prints at boot, written as ***: what a test may log of the server's own
+// output.
+func (v *Vault) Redact(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte(v.rootToken), []byte("***"))
+}
+
+func (v *Vault) ready(ctx context.Context, dir, published string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	addr, err := dockerport.Addr(ctx, v.ID, "8200")
+	addr, err := dockerport.Addr(ctx, published, "8200")
 	if err != nil {
 		return err
 	}

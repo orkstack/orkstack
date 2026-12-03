@@ -489,3 +489,22 @@ func TestSourceStarter_RelaysWhatIsWaitedFor(t *testing.T) {
 		t.Error("a signal that failed said nothing")
 	}
 }
+
+// TestSourceStarter_RelaysARevoke: a revoke an instance's mint answered is
+// signalled to the source's workflow with its digest, save and cause; a
+// signal that fails says so, and one to a closed workflow is no error.
+func TestSourceStarter_RelaysARevoke(t *testing.T) {
+	s, c := newStarter(t)
+	c.is("r1", running, "", "")
+	if err := s.Revoked(t.Context(), workSource, "d1", "s1", "grant gone"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fmt.Sprintf("%s  revoked %+v", workSource, SourceRevoked{Cause: "grant gone", Digest: "d1", Save: "s1"})}
+	if !slices.Equal(c.signals, want) {
+		t.Fatalf("signals = %v, want %v", c.signals, want)
+	}
+	c.fail["signal2"] = serviceerror.NewUnavailable("x")
+	if err := s.Revoked(t.Context(), workSource, "d1", "s1", "grant gone"); err == nil {
+		t.Fatal("a relay that failed said nothing")
+	}
+}

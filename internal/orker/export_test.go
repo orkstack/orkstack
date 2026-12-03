@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/orkstack/orkstack/internal/orker/servicehost"
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"math"
 	"os"
 	"strconv"
@@ -301,4 +303,60 @@ func (h *hangContext) Value(key any) any {
 		return true
 	}
 	return h.Context.Value(key)
+}
+
+// StateMount is a provider session's state mount, for the runtime's
+// integration tests.
+type StateMount interface {
+	Volume() string
+	Alive(context.Context) error
+	Close(context.Context) error
+}
+
+// OpenStateMount opens a provider session's state mount on rt, labelled
+// with orkerID.
+func OpenStateMount(ctx context.Context, rt *DockerRuntime, orkerID string, bytes int64) (StateMount, error) {
+	m, err := openStateMount(ctx, rt, stateOpen{OrkerID: orkerID, Bytes: bytes})
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// ImageProviderHost is an Orker that runs provider images, for the
+// runtime's integration tests: its runner, bound to rt, keeping its files
+// in storage, fit to host as a clean reach probe would leave it.
+type ImageProviderHost struct{ a *Activities }
+
+// NewImageProviderHostAt is NewImageProviderHost with its work root given,
+// for a child process that has no test of its own.
+func NewImageProviderHostAt(rt *DockerRuntime, orkerID, workRoot, storage string) *ImageProviderHost {
+	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: workRoot, OrkerID: orkerID})
+	a.services.setStorage(storage)
+	a.services.setAnswerFS(true)
+	a.services.setProbe(servicehost.ProbeResult{Ran: true, Fitness: servicehost.Fitness{Fit: true}}, time.Now())
+	return &ImageProviderHost{a: a}
+}
+
+// NewImageProviderHost is an Orker named orkerID on rt.
+func NewImageProviderHost(t *testing.T, rt *DockerRuntime, orkerID, storage string) *ImageProviderHost {
+	a := NewActivitiesWithOptions(nil, Options{Runtime: rt, WorkRoot: t.TempDir(), OrkerID: orkerID})
+	a.services.setStorage(storage)
+	a.services.setAnswerFS(true)
+	a.services.setProbe(servicehost.ProbeResult{Ran: true, Fitness: servicehost.Fitness{Fit: true}}, time.Now())
+	return &ImageProviderHost{a: a}
+}
+
+// ImageProviderCallTimeout is the call timeout BindProviders binds with.
+const ImageProviderCallTimeout = 30 * time.Second
+
+// BindProviders binds each provider image to this host's runner.
+func (h *ImageProviderHost) BindProviders(ps ...*image.Provider) error {
+	r := newImageRunner(h.a, "proof")
+	for _, p := range ps {
+		if err := p.Bind(r, ImageProviderCallTimeout); err != nil {
+			return err
+		}
+	}
+	return nil
 }

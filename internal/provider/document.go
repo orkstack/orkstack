@@ -390,6 +390,13 @@ func (c *Config) StringMap(key string) (map[string]string, bool) {
 	return out, true
 }
 
+// Node is a key's value as it was written, for a type that holds a value to
+// a mapping of its own (a provider image's `with:`, which is authored data
+// and is read by the strict mapping of docs/JSON.md). It is marked read.
+func (c *Config) Node(key string) (*yaml.Node, bool) {
+	return c.take(key)
+}
+
 // File is an absolute, clean path to a file the Orker reads (a CA bundle).
 // It joins the Orker's own paths, which no secret floor admits.
 func (c *Config) File(key string) (string, bool) {

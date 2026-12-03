@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.temporal.io/api/workflowservice/v1"
@@ -81,8 +82,14 @@ var errRunNotFinished = errors.New("its history holds no close: it has not finis
 // that may heal is an error and nothing is decided from it.
 // lastResort settles a force cancel nobody can verify now instead.
 func (r *TemporalRunReader) readForArchive(ctx context.Context, runID string, lastResort bool) (*orkstackv1.Run, ArchiveRead, error) {
+	return r.readForArchiveAt(ctx, runID, lastResort, false)
+}
+
+// readForArchiveAt is readForArchive; withoutKey reads a run whose key no
+// engine holds from what is plaintext, at its final pass (ArchiveWithoutKey).
+func (r *TemporalRunReader) readForArchiveAt(ctx context.Context, runID string, lastResort, withoutKey bool) (*orkstackv1.Run, ArchiveRead, error) {
 	st := newScanState(true)
-	st.forArchive, st.lastResort = true, lastResort
+	st.forArchive, st.lastResort, st.withoutKey = true, lastResort, withoutKey
 	projection, err := r.scanWith(ctx, runID, false, 0, false, nil, st)
 	if err != nil {
 		return nil, ArchiveRead{}, err
@@ -90,7 +97,7 @@ func (r *TemporalRunReader) readForArchive(ctx context.Context, runID string, la
 	if !st.closed {
 		return nil, ArchiveRead{}, fmt.Errorf("engine: archive run %s: %w", runID, errRunNotFinished)
 	}
-	return projection.run, ArchiveRead{Events: projection.events, Gaps: st.gaps, CanceledBy: projection.canceledBy, Scope: st.scope, AsBase: st.readAsBase}, nil
+	return projection.run, ArchiveRead{Events: projection.events, Gaps: st.gaps, Losses: st.losses, Ending: st.ending, CanceledBy: projection.canceledBy, Scope: st.scope, AsBase: st.readAsBase}, nil
 }
 
 // loadRecordForArchive loads the newest record of the run's tasks it can read,
@@ -102,10 +109,11 @@ func (r *TemporalRunReader) readForArchive(ctx context.Context, runID string, la
 func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID string, st *scanState) error {
 	projection := st.projection
 	if projection.snapshotURI == "" {
-		st.recordLoss = recordNeverSentence
 		if st.carryRefused {
-			st.recordLoss = recordLostSentence
+			st.lose(recordLostSentence)
+			return nil
 		}
+		st.lose(recordNeverSentence)
 		return nil
 	}
 	for i, uri := range []string{projection.snapshotURI, projection.priorSnapshotURI} {
@@ -117,7 +125,7 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 			projection.run = mergeRunSnapshot(projection.run, run)
 			projection.snapshotLoaded = true
 			if i > 0 {
-				st.recordLoss = recordStaleSentence
+				st.lose(recordStaleSentence)
 			}
 			return nil
 		}
@@ -127,7 +135,7 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 		slog.Warn("archiving a run from its history: a record of its tasks cannot be recovered",
 			"run_id", runID, "uri", uri, "error", err)
 	}
-	st.recordLoss = recordLostSentence
+	st.lose(recordLostSentence)
 	return nil
 }
 
@@ -156,6 +164,13 @@ func settleRunForArchive(projection *runProjection, st *scanState, status orksta
 			run.Error = cause
 		}
 	}
+	if st.carryLoss != "" {
+		if st.recordLoss == "" {
+			st.recordLoss = st.carryLoss
+		} else {
+			st.recordLoss += "; " + st.carryLoss
+		}
+	}
 	if st.recordLoss == "" {
 		return
 	}
@@ -174,10 +189,34 @@ func settleRunForArchive(projection *runProjection, st *scanState, status orksta
 	run.Error.Details = st.recordLoss
 }
 
+// EndingNotifier queues a run's ending that the run did not publish itself
+// to its webhooks, each delivery under an id stable across sweeps
+// (webhooks.EndingDeliveryID), so each is sent once however often it is
+// queued. The API's webhook notifier is one.
+type EndingNotifier interface {
+	// QueueEnding queues the ending's deliveries now, and answers those it
+	// could not queue, recording none; an error says the subscriptions could
+	// not be read.
+	QueueEnding(ctx context.Context, event *orkstackv1.Event, run *orkstackv1.Run) (EndingNotQueued, error)
+	// CountEndingUnread counts, on the not-queued metric, an ending whose
+	// subscriptions could not be read at the archive's last chance.
+	CountEndingUnread(ctx context.Context, namespace string)
+}
+
+// EndingNotQueued is the deliveries of an ending that could not be queued.
+type EndingNotQueued interface {
+	// Webhooks names the subscriptions, by id.
+	Webhooks() []string
+	// Record writes each one's not-queued record and counts it.
+	Record(ctx context.Context)
+}
+
 // HistoryArchiver writes a finished run's archive from its Temporal history.
 type HistoryArchiver struct {
 	reader  *TemporalRunReader
 	archive *RunArchiver
+	// endings queues the endings of runs that published none, nil for none.
+	endings EndingNotifier
 	// backfill writes the audit records a force-canceled run's lacks.
 	backfill func(ctx context.Context, namespace, runID string) error
 }
@@ -187,6 +226,13 @@ type HistoryArchiver struct {
 // the store refuses is left to the next pass, unless there will be none.
 func (h *HistoryArchiver) WithForceCancelBackfill(backfill func(ctx context.Context, namespace, runID string) error) *HistoryArchiver {
 	h.backfill = backfill
+	return h
+}
+
+// WithEndingNotifier has the ending of a run that closed failed with none of
+// its own queued to its webhooks before the run is archived.
+func (h *HistoryArchiver) WithEndingNotifier(endings EndingNotifier) *HistoryArchiver {
+	h.endings = endings
 	return h
 }
 
@@ -200,7 +246,7 @@ func NewHistoryArchiver(reader *TemporalRunReader, archive *RunArchiver) *Histor
 // holds is an error matching artifacts.ErrNotFound. Like every archive write it
 // is safe to repeat and safe beside a second writer (RunArchiver.Archive).
 func (h *HistoryArchiver) ArchiveFromHistory(ctx context.Context, runID string) error {
-	_, err := h.archiveFromHistory(ctx, runID, false)
+	_, err := h.archiveFromHistory(ctx, runID, false, false)
 	return err
 }
 
@@ -209,11 +255,11 @@ func (h *HistoryArchiver) ArchiveFromHistory(ctx context.Context, runID string) 
 // CANCELED RUN_FORCE_CANCEL_UNVERIFIED, naming nobody, which unverified
 // reports. The cluster is about to delete the run, so no later read can.
 func (h *HistoryArchiver) ArchiveLastResort(ctx context.Context, runID string) (unverified bool, err error) {
-	return h.archiveFromHistory(ctx, runID, true)
+	return h.archiveFromHistory(ctx, runID, true, false)
 }
 
-func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, lastResort bool) (bool, error) {
-	run, read, err := h.reader.readForArchive(ctx, runID, lastResort)
+func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, lastResort, withoutKey bool) (bool, error) {
+	run, read, err := h.reader.readForArchiveAt(ctx, runID, lastResort, withoutKey)
 	if err != nil {
 		return false, err
 	}
@@ -222,14 +268,68 @@ func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, 
 	if err := h.backfilled(ctx, run, lastResort); err != nil {
 		return false, err
 	}
+	if err := h.queueEnding(ctx, run, &read, lastResort); err != nil {
+		return false, err
+	}
 	if read.AsBase {
 		// No scope is known for an ending of its own: its base's body, which
 		// the archive holds, stays, and says how the base ended (FR-1).
 		slog.ErrorContext(ctx, "archive: a run reset under a plan key the engine cannot read is archived as its base ended; its own ending is in its history alone",
 			"run_id", runID, "scope", read.Scope, "code", run.GetError().GetCode())
 	}
-	return unverified, h.archive.ArchiveEnding(ctx, run, read.Scope, read.Events, read.Gaps...)
+	return unverified, h.archive.ArchiveRead(ctx, run, read)
 }
+
+// queueEnding queues to its webhooks the ending of a run that closed failed
+// with none of its own, before the run is archived: once archived, the sweep
+// never reads it again. A sweep that cannot queue them all archives nothing,
+// and the next pass queues them again, each under its one id. At the last
+// chance the run is archived all the same, and each delivery that could not
+// be queued is recorded, counted and stated in the archive body.
+func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, read *ArchiveRead, lastResort bool) error {
+	if h.endings == nil || read.Ending == nil || read.AsBase {
+		return nil
+	}
+	refused, err := h.endings.QueueEnding(ctx, read.Ending, run)
+	var hooks []string
+	if refused != nil {
+		hooks = refused.Webhooks()
+	}
+	if err == nil && len(hooks) == 0 {
+		return nil
+	}
+	if !lastResort {
+		if err != nil {
+			return fmt.Errorf("engine: archive run %s: %w: %w", run.GetId(), ErrEndingNotQueued, err)
+		}
+		return fmt.Errorf("engine: archive run %s: %w: webhooks %s", run.GetId(), ErrEndingNotQueued, strings.Join(hooks, ", "))
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "archive: a run's ending is archived without its webhooks: their subscriptions could not be read at the last chance",
+			"run_id", run.GetId(), "error", err)
+		h.endings.CountEndingUnread(ctx, artifacts.ResolveNamespace(run.GetNamespace()))
+		read.Losses = append(read.Losses, endingUnreadSentence)
+		return nil
+	}
+	refused.Record(ctx)
+	for _, hook := range hooks {
+		read.Losses = append(read.Losses, fmt.Sprintf(endingNotQueuedSentence, hook))
+	}
+	return nil
+}
+
+// ErrEndingNotQueued is an archive refused because the ending a run did not
+// publish itself could not be queued to its webhooks: their subscriptions
+// could not be read, or a delivery could not be started. A later pass
+// tries again; the last chance archives the run all the same.
+var ErrEndingNotQueued = errors.New("its ending could not be queued to its webhooks")
+
+// What an archive states of an ending it could not queue to its webhooks.
+const (
+	endingNotQueuedSentence = "this run's ending could not be queued to webhook %s before the run was archived"
+	endingUnreadSentence    = "this run's ending could not be queued to its webhooks before the run was archived: " +
+		"their subscriptions could not be read"
+)
 
 // backfilled writes the audit records a force-canceled run lacks.
 func (h *HistoryArchiver) backfilled(ctx context.Context, run *orkstackv1.Run, lastResort bool) error {

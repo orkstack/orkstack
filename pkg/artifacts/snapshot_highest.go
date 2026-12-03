@@ -11,19 +11,32 @@ import (
 // names, full or overlay, or 0 for a run with none. A resume takes a sequence
 // above it, so no snapshot another execution wrote is ever overwritten.
 func (s *BlobRunSnapshotStore) HighestSnapshot(ctx context.Context, namespace, runID string) (int64, error) {
+	highest, _, err := s.HighestSnapshotURI(ctx, namespace, runID)
+	return highest, err
+}
+
+// HighestSnapshotURI is HighestSnapshot with the URI of that object, a full
+// snapshot's or an overlay's as it is stored; "" for a run with none.
+func (s *BlobRunSnapshotStore) HighestSnapshotURI(ctx context.Context, namespace, runID string) (int64, string, error) {
 	prefix, err := RunSnapshotPrefix(namespace, runID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	var highest int64
+	var key string
 	err = listObjects(ctx, s.b, blobListInput{Prefix: prefix}, func(object blobObject) (bool, error) {
-		highest = max(highest, snapshotSequence(strings.TrimPrefix(object.Key, prefix)))
+		if seq := snapshotSequence(strings.TrimPrefix(object.Key, prefix)); seq > highest {
+			highest, key = seq, object.Key
+		}
 		return false, nil
 	})
 	if err != nil {
-		return 0, fmt.Errorf("artifacts: list the snapshots of run %q: %w", runID, err)
+		return 0, "", fmt.Errorf("artifacts: list the snapshots of run %q: %w", runID, err)
 	}
-	return highest, nil
+	if key == "" {
+		return 0, "", nil
+	}
+	return highest, s.b.locate(key), nil
 }
 
 // snapshotSequence is the sequence a leaf of a run's snapshot prefix names,

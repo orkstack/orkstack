@@ -107,7 +107,10 @@ test.beforeAll(async () => {
 		ORK_AUTH_PUBLIC_URL: ENGINE,
 		ORK_AUTH_ADMINS: 'group:people:admins',
 		// A pool whose Orkers share one credential, bound by configuration.
-		ORK_AUTH_ORKERS: ['orkers:', '  - subject: serviceaccount:orker-main', '    pool: main', '    orker_ids: any'].join('\n'),
+		// And a pool whose Orkers must hold a SPIRE JWT-SVID (attested:), which
+		// the Access page marks.
+		ORK_AUTH_ORKERS: ['orkers:', '  - subject: serviceaccount:orker-main', '    pool: main', '    orker_ids: any',
+			'  - subject: claims:spire:sub=spiffe://orkers.orkstack.test/orker/gpu/*', '    pool: gpu', '    attested: spiffe'].join('\n'),
 		ORK_AUTH_POLICY_REFRESH: '1s',
 		ORK_AUTH_SIGNIN_KEY_FILES: signinKey,
 		ORK_AUTH_SIGNIN_REVALIDATE_INTERVAL: '4s',
@@ -131,7 +134,16 @@ test.beforeAll(async () => {
 			'      client_secret:',
 			'        source: env:SIGNIN_SPEC_WEB_SECRET',
 			'      cli_client_id: orkctl',
-			'      scopes: [openid, email, groups, offline_access]'
+			'      scopes: [openid, email, groups, offline_access]',
+			'  spire:',
+			'    issuer: https://spire.orkstack.test',
+			'    kind: service',
+			'    attests: spiffe',
+			'    spiffe_id_prefix: spiffe://orkers.orkstack.test/orker/',
+			'    dedicated: true',
+			'    audiences: [https://ork.orkstack.test/orker]',
+			'    algorithms: [ES256]',
+			'    max_lifetime: 10m'
 		].join('\n')
 	});
 	await waitFor('the engine', async () => (await fetch(`${ENGINE}/signin`).catch(() => null))?.ok === true);
@@ -305,6 +317,12 @@ test('a binding for a credential Orkers share says what it does not grant, keeps
 	await expect(configured).toContainText('From configuration');
 	await expect(page.getByRole('row').filter({ hasText: 'group:people:admins' })).not.toContainText('hosts no event source');
 	await expect(page.locator('[data-testid^="binding-shared-"]')).toHaveCount(2);
+	// The entry that requires an attestor says which; no other binding says one.
+	const attested = page.getByRole('row').filter({ hasText: 'spiffe://orkers.orkstack.test/orker/gpu/*' });
+	await expect(attested).toContainText('attested by SPIFFE');
+	await expect(attested).toContainText('Only an Orker whose SPIRE JWT-SVID matches it holds this role here.');
+	await expect(page.locator('[data-testid^="binding-attested-"]')).toHaveCount(1);
+	await shot(page, 'signin-binding-attested.png');
 	await page.getByTestId('binding-edit-edge').click();
 	await expect(page.getByTestId('binding-shared-note')).toContainText('Saving keeps that.');
 	await page.getByTestId('binding-subjects').fill(`${subject}\nuser:people:edge-2@example.test`);

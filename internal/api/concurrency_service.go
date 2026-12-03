@@ -206,6 +206,10 @@ func strategyProto(s string) orkstackv1.ConcurrencyStrategy {
 		return orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_REFUSE
 	case engine.ConcurrencyStrategySkip:
 		return orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_SKIP
+	case engine.ConcurrencyStrategyCancelOldest:
+		return orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_CANCEL_OLDEST
+	case engine.ConcurrencyStrategyReplace:
+		return orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_REPLACE
 	}
 	return orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_UNSPECIFIED
 }

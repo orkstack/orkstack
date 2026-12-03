@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/identity"
 )
 
@@ -20,6 +21,25 @@ const ReasonIdentitySpecSkew = "IDENTITY_SPEC_SKEW"
 // engineBuildHeader is the metadata a TASK_NOT_AS_ADMITTED refusal carries:
 // the build of the engine that admitted the run.
 const engineBuildHeader = "Ork-Engine-Build"
+
+// unrecordedTaskHeader is the metadata a REQUIRED_RESULT_NOT_RECORDED
+// refusal carries: the task the engine names as having no result on record.
+const unrecordedTaskHeader = "Ork-Unrecorded-Task"
+
+// upstreamOf is the task a REQUIRED_RESULT_NOT_RECORDED refusal names, held
+// to the task-id rule: a value that is not a task id is no task, and the
+// attempt's failure names none. Never read from the message.
+func upstreamOf(err error) string {
+	var cerr *connect.Error
+	if !errors.As(err, &cerr) {
+		return ""
+	}
+	v := cerr.Meta().Get(unrecordedTaskHeader)
+	if v == "" || dsl.ValidSlug("task", v) != nil {
+		return ""
+	}
+	return v
+}
 
 // mintThen is what an attempt does with a mint's answer.
 type mintThen int
@@ -58,6 +78,16 @@ type mintAnswer struct {
 	Count string
 	// Message says what the engine answered, for the attempt's failure.
 	Message string
+	// Upstream is, for REQUIRED_RESULT_NOT_RECORDED, the task the engine
+	// named (upstreamOf).
+	Upstream string
+}
+
+// fail is the attempt's failure for ans, naming the task it named.
+func (ans mintAnswer) fail() *Failure {
+	f := Fail(ans.Reason, "%s", ans.Message)
+	f.UnrecordedUpstream = ans.Upstream
+	return f
 }
 
 // mapMintAnswer is the Orker's mapping of a failed mint
@@ -99,7 +129,11 @@ func mapMintAnswer(err error, orkerBuild string) mintAnswer {
 				fmt.Sprintf("%s (this Orker's build %q, the admitting engine's %q)", msg, orkerBuild, engine))
 		}
 		return mintRow(reason, mintEnd, "", msg)
-	case identity.ReasonAttemptsExhausted, identity.ReasonAttemptExpired, identity.ReasonRequiredResultNotRecorded:
+	case identity.ReasonRequiredResultNotRecorded:
+		ans := mintRow(reason, mintEnd, "", msg)
+		ans.Upstream = upstreamOf(err)
+		return ans
+	case identity.ReasonAttemptsExhausted, identity.ReasonAttemptExpired:
 		return mintRow(reason, mintEnd, "", msg)
 	case identity.ReasonRevoked:
 		return mintRow(reason, mintStop, "", msg)

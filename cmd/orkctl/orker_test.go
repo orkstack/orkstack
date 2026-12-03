@@ -111,11 +111,13 @@ func newScriptedFleet() *scriptedFleet {
 		},
 		described: map[string]*orkstackv1.DescribeOrkerResult{
 			"orker-7f3a": {OrkerId: "orker-7f3a", Pool: "build", BuildId: "2026.08.16-a1b2", RunningTasks: 2, OpenPins: 1,
+				EngineAttestor: "kubernetes", PrincipalId: "service:cluster:system:serviceaccount:build:orker#7f3a",
 				MaxConcurrentPins: 2, Cordoned: true, CordonReason: "CVE-2026-1234 runtime patch",
 				CordonedAt: timestamppb.New(cordonedAt),
 				Pins: []*orkstackv1.OpenPin{{RunId: "ork-20260922-1", Pin: "build",
 					Since: timestamppb.New(cordonedAt.Add(-time.Hour)), ExpiresAt: timestamppb.New(pinExpires)}}},
 			"orker-91c0": {OrkerId: "orker-91c0", Pool: "build", BuildId: "2026.08.16-a1b2", MaxConcurrentPins: 2,
+				EngineAttestor: "none", PrincipalId: "serviceaccount:orker-91c0",
 				Capacity: &orkstackv1.ResourceQuantity{Cpu: 16, MemoryBytes: 64 << 30},
 				Reserved: &orkstackv1.ResourceQuantity{Cpu: 2.5, MemoryBytes: 5 << 29}},
 			"orker-b45e": {OrkerId: "orker-b45e", Pool: "build", BuildId: "2026.08.09-9f8e", RunningTasks: 3},

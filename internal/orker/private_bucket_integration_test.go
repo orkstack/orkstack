@@ -23,5 +23,8 @@ func TestMain(m *testing.M) {
 	if spec := os.Getenv(heldOrkerVar); spec != "" {
 		os.Exit(runHeldOrker(spec))
 	}
+	if spec := os.Getenv(heldProviderVar); spec != "" {
+		os.Exit(runHeldProvider(spec))
+	}
 	os.Exit(s3bucket.Main(m, "orker"))
 }

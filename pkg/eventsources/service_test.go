@@ -2,6 +2,7 @@ package eventsources
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,6 +140,70 @@ func TestFirstPartyNames(t *testing.T) {
 	for _, ref := range []string{"ghcr.io/acme/nats", "nats:2", "docker.io/library/sqs"} {
 		if IsFirstPartyName(ref) {
 			t.Errorf("%s is a reference", ref)
+		}
+	}
+}
+
+// TestReadProfileLabels: the family's label reader, for any profile the
+// release hosts. A provider image reads as provider/1, not as a source; an
+// image with only revision 12's provider label carries no contract label.
+func TestReadProfileLabels(t *testing.T) {
+	tests := []struct {
+		name     string
+		labels   map[string]string
+		profile  string
+		reason   string
+		profiles []int32
+	}{
+		{"a provider image", map[string]string{ContractLabel: "1", ProfileLabel: "provider/1"}, ProfileProvider, "", []int32{1}},
+		{"a provider image with an interface", map[string]string{ContractLabel: "1", ProfileLabel: "provider/1", InterfaceLabel: "{}"}, ProfileProvider, "", []int32{1}},
+		{"a source image read as a provider", map[string]string{ContractLabel: "1", ProfileLabel: "event-source/1"}, ProfileProvider, ReasonServiceProfileUnknown, nil},
+		{"a provider image read as a source", map[string]string{ContractLabel: "1", ProfileLabel: "provider/1"}, ProfileEventSource, ReasonServiceProfileUnknown, nil},
+		{"only the withdrawn org.orkstack.provider.contract label (revision 12)", map[string]string{"org.orkstack.provider.contract": "1"}, ProfileProvider, ReasonServiceContractUnknown, nil},
+		{"a provider version this release does not host", map[string]string{ContractLabel: "1", ProfileLabel: "provider/2"}, ProfileProvider, ReasonServiceProfileUnknown, nil},
+		{"an unknown profile name", map[string]string{ContractLabel: "1", ProfileLabel: "provider/1"}, "telemetry", ReasonServiceProfileUnknown, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ReadProfileLabels(tt.labels, tt.profile)
+			if tt.reason == "" {
+				if err != nil {
+					t.Fatalf("ReadProfileLabels = %v", err)
+				}
+				if !slices.Equal(got.Profiles, tt.profiles) || !slices.Equal(got.Contracts, []int32{1}) {
+					t.Fatalf("versions = %+v", got)
+				}
+				if _, present := tt.labels[InterfaceLabel]; present != got.HasInterface {
+					t.Fatalf("HasInterface = %v", got.HasInterface)
+				}
+				return
+			}
+			var e *Error
+			if !errors.As(err, &e) || e.Reason != tt.reason {
+				t.Fatalf("ReadProfileLabels = %v, want %s", err, tt.reason)
+			}
+		})
+	}
+}
+
+// TestReadServiceLabels_RefusalTextUnchanged pins the exact text of a
+// source image's refusals, as the reader wrote them before it served every
+// profile: the family's reader must not change a source's words.
+func TestReadServiceLabels_RefusalTextUnchanged(t *testing.T) {
+	tests := []struct {
+		labels map[string]string
+		want   string
+	}{
+		{map[string]string{}, "SERVICE_CONTRACT_UNSUPPORTED: the image's org.orkstack.service.contract label is missing or unreadable"},
+		{map[string]string{ContractLabel: "2", ProfileLabel: "event-source/1"}, "SERVICE_CONTRACT_UNSUPPORTED: the image implements Orker Service Contract 2; this release hosts 1"},
+		{map[string]string{ContractLabel: "1", ProfileLabel: "provider/1"}, `SERVICE_PROFILE_UNSUPPORTED: the image's org.orkstack.service.profile label says "provider/1"; a source image implements event-source/1`},
+		{map[string]string{ContractLabel: "1", ProfileLabel: "event-source/2"}, "SERVICE_PROFILE_UNSUPPORTED: the image implements event-source 2; this release hosts 1"},
+	}
+	for _, tt := range tests {
+		_, err := ReadServiceLabels(tt.labels)
+		var e *Error
+		if !errors.As(err, &e) || e.Reason != ReasonImageUnsupported || e.Field != "uses" || e.Message != tt.want {
+			t.Errorf("ReadServiceLabels(%v) = %#v\nwant message %q", tt.labels, err, tt.want)
 		}
 	}
 }

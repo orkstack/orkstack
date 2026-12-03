@@ -147,6 +147,15 @@ type Hooks struct {
 	Refreshed func(provider, outcome string)
 	// Closed counts one session's close (ork.provider.close).
 	Closed func(provider string, err error)
+	// Called hears how each call to a provider ended: its error, nil for a
+	// success, a timeout included. A call that never reached the provider
+	// (no slot of its limiter) and one the attempt itself gave up on (its
+	// own context ended) are not the provider's answer and are not heard,
+	// best effort: an attempt cancelled as a call ends may drop it.
+	Called func(provider string, err error)
+	// Unrevoked counts one thing a provider issued that it should have
+	// revoked and could not (ork.provider.unrevoked), by kind.
+	Unrevoked func(provider, kind string)
 }
 
 // EngineConfig is one attempt's engine.
@@ -435,6 +444,12 @@ func (e *Engine) setupEnded(ctx context.Context, last error, call Call, what str
 // setupAnswer decides what a failed call at setup does: wait and ask again,
 // or end the attempt.
 func (e *Engine) setupAnswer(confirm *RefusalConfirm, err error, call Call, attempt int, what string) (time.Duration, *Failure) {
+	if errors.Is(err, ErrContractViolation) {
+		return 0, &Failure{Outcome: OutcomeContractViolation, Detail: what + ": the provider's answer broke its contract: " + describe(err)}
+	}
+	if errors.Is(err, ErrUnusableAnswer) {
+		return 0, &Failure{Outcome: Classify(ClassOf(err), AtSetup, call), Detail: what + ": the provider's answer cannot be used: " + describe(err)}
+	}
 	class := ClassOf(err)
 	if class == Unavailable {
 		confirm.Observe(nil, time.Time{})
@@ -472,8 +487,12 @@ func (e *Engine) tokenFailure(refused *TokenRefused, what string) *Failure {
 
 func (e *Engine) login(ctx context.Context, g *grantState) (Session, error) {
 	provider := g.grant.Provider.Name()
+	who := e.cfg.Attempt
+	if count := e.cfg.Hooks.Unrevoked; count != nil {
+		who.Unrevoked = func(kind string) { count(provider, kind) }
+	}
 	return within(ctx, e, provider, func(callCtx context.Context) (Session, error) {
-		return g.grant.Provider.Login(callCtx, g.grant.Principal, e.cfg.Attempt, g.grant.Token)
+		return g.grant.Provider.Login(callCtx, g.grant.Principal, who, g.grant.Token)
 	}, func(late Session) {
 		// A login that answered after it was given up on is closed at once:
 		// nobody holds it, and its token would otherwise live to its end.
@@ -487,13 +506,30 @@ func (e *Engine) login(ctx context.Context, g *grantState) (Session, error) {
 // The limiter's slot is held until the call really returns, so an abandoned
 // call still counts against the bound. late, when not nil, receives a result
 // that arrived after the call was given up on.
+// callTimeout is the bound of one call to the named provider: its own, for
+// a provider that states one (CallBounder), else the Orker's.
+func (e *Engine) callTimeout(name string) time.Duration {
+	for _, g := range e.grants {
+		if g.grant.Provider.Name() != name {
+			continue
+		}
+		if b, ok := g.grant.Provider.(CallBounder); ok {
+			if d := b.CallTimeout(); d > 0 {
+				return d
+			}
+		}
+		break
+	}
+	return e.cfg.CallTimeout
+}
+
 func within[T any](ctx context.Context, e *Engine, provider string, call func(context.Context) (T, error), late func(T)) (T, error) {
 	var zero T
 	release, err := e.acquire(ctx, provider)
 	if err != nil {
 		return zero, err
 	}
-	callCtx, cancel := context.WithTimeout(ctx, e.cfg.CallTimeout)
+	callCtx, cancel := context.WithTimeout(ctx, e.callTimeout(provider))
 	type result struct {
 		v   T
 		err error
@@ -530,6 +566,7 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 	select {
 	case r := <-done:
 		cancel()
+		e.called(ctx, provider, r.err)
 		return r.v, r.err
 	case <-callCtx.Done():
 		mu.Lock()
@@ -537,6 +574,7 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 		case r := <-done:
 			mu.Unlock()
 			cancel()
+			e.called(ctx, provider, r.err)
 			return r.v, r.err
 		default:
 			abandoned = true
@@ -546,7 +584,17 @@ func within[T any](ctx context.Context, e *Engine, provider string, call func(co
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
-		return zero, &Error{Class: Unavailable, Op: "call", Code: "Timeout", Err: context.DeadlineExceeded}
+		timeout := &Error{Class: Unavailable, Op: "call", Code: "Timeout", Err: context.DeadlineExceeded}
+		e.called(ctx, provider, timeout)
+		return zero, timeout
+	}
+}
+
+// called tells Hooks.Called how a call ended, unless the attempt's own
+// context ended first.
+func (e *Engine) called(ctx context.Context, provider string, err error) {
+	if e.cfg.Hooks.Called != nil && ctx.Err() == nil {
+		e.cfg.Hooks.Called(provider, err)
 	}
 }
 
@@ -1256,6 +1304,11 @@ func (e *Engine) refreshFailed(c *credState, err error, what string) {
 	if refused, ok := tokenRefusal(err); ok {
 		e.refusedLocked(c, tokenOutcome(refused, e.cfg.Attempt.Instance), what+": the identity token was refused")
 		e.count(provider, "refused")
+		return
+	}
+	if errors.Is(err, ErrContractViolation) || errors.Is(err, ErrUnusableAnswer) {
+		e.unusableLocked(c, "the provider's answer cannot be put in place: "+describe(err))
+		e.count(provider, "unusable")
 		return
 	}
 	class := ClassOf(err)

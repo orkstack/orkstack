@@ -139,6 +139,10 @@ var Schema = []Var{
 	{Path: "temporal.tls.key_file", Env: "ORK_TEMPORAL_TLS_KEY_FILE", Binaries: usesBoth, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set with cert_file"},
 	{Path: "temporal.tls.server_name", Env: "ORK_TEMPORAL_TLS_SERVER_NAME", Binaries: usesBoth, Kind: KindString, Default: EmptyDefault, DerivedNote: "empty is the address's host"},
 	{Path: "temporal.api_key_file", Env: "ORK_TEMPORAL_API_KEY_FILE", Binaries: usesBoth, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "a file holding the key, never the key"},
+	// Off, neither binary registers the namespace, its search attributes or
+	// its retention: it describes and checks them instead (docs/DEPLOY.md,
+	// "A cluster OrkStack does not administer").
+	{Path: task.ManageNamespaceSetting, Env: task.ManageNamespaceVar, Binaries: usesBoth, Kind: KindBool, Default: formatBool(task.DefaultManageNamespace)},
 
 	{Path: "deployment.name", Env: "ORK_DEPLOYMENT_NAME", Binaries: usesBoth, Kind: KindString, Default: task.DefaultDeploymentName},
 	{Path: "deployment.build_id", Env: "ORK_BUILD_ID", Binaries: usesBoth, Kind: KindString, Default: EmptyDefault, DerivedNote: "empty means versioning is off"},
@@ -165,6 +169,11 @@ var Schema = []Var{
 	// constants (ReadHeaderTimeout, MaxHeaderBytes). ORK_REQUEST_MAX_BYTES
 	// falls back to api.RequestMaxBytesFor(engine.orkflow_max_tasks), so it
 	// scales with the task ceiling, and cmd/ork refuses a value under that.
+	// The API listener's TLS (api.ListenerTLS): with a certificate the port
+	// serves HTTP/1.1 and HTTP/2 over TLS and no plaintext.
+	{Path: api.SettingTLSCertFile, Env: api.EnvTLSCertFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "empty serves plaintext; set with key_file"},
+	{Path: api.SettingTLSKeyFile, Env: api.EnvTLSKeyFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set with cert_file"},
+	{Path: api.SettingTLSClientCAFile, Env: api.EnvTLSClientCAFile, Binaries: usesOrk, Kind: KindString, File: true, Default: EmptyDefault, DerivedNote: "set, a client certificate is requested, not required"},
 	{Path: "engine.http_idle_timeout", Env: "ORK_HTTP_IDLE_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultIdleTimeout)},
 	{Path: "engine.request_max_bytes", Env: "ORK_REQUEST_MAX_BYTES", Binaries: usesOrk, Kind: KindInt, Default: DerivedDefault,
 		DerivedNote: formatBytes(api.RequestBaseBytes) + " + " + formatBytes(api.RequestBytesPerTask) +
@@ -279,6 +288,7 @@ var Schema = []Var{
 	{Path: "engine.concurrency.verify_await", Env: "ORK_CONCURRENCY_VERIFY_AWAIT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().VerifyAwait)},
 	{Path: "engine.concurrency.verify_parallel", Env: "ORK_CONCURRENCY_VERIFY_PARALLEL", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().VerifyParallel))},
 	{Path: "engine.concurrency.verify_batch", Env: "ORK_CONCURRENCY_VERIFY_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().VerifyBatch))},
+	{Path: "engine.concurrency.supersede_batch", Env: "ORK_CONCURRENCY_SUPERSEDE_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().SupersedeBatch))},
 	{Path: "engine.concurrency.verify_timeout", Env: "ORK_CONCURRENCY_VERIFY_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().VerifyTimeout)},
 	{Path: "engine.concurrency.task_ack_grace", Env: "ORK_CONCURRENCY_TASK_ACK_GRACE", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultGateTunables().TaskAckGrace)},
 	{Path: "engine.concurrency.task_confirm_batch", Env: "ORK_CONCURRENCY_TASK_CONFIRM_BATCH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultGateTunables().TaskConfirmBatch))},
@@ -337,6 +347,12 @@ var Schema = []Var{
 	{Path: "engine.runs.force_cancel_cascade_poll", Env: "ORK_FORCE_CANCEL_CASCADE_POLL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().Poll)},
 	{Path: "engine.runs.force_cancel_cascade_list_timeout", Env: "ORK_FORCE_CANCEL_CASCADE_LIST_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().ListTimeout)},
 	{Path: "engine.runs.force_cancel_cascade_settle_slack", Env: "ORK_FORCE_CANCEL_CASCADE_SETTLE_SLACK", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(engine.DefaultForceCancelCascadeSettings().SettleSlack)},
+	{Path: "engine.runs.bulk_cancel_default_max", Env: "ORK_BULK_CANCEL_DEFAULT_MAX", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().DefaultMax)},
+	{Path: "engine.runs.bulk_cancel_max", Env: "ORK_BULK_CANCEL_MAX", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().Max)},
+	{Path: "engine.runs.bulk_cancel_scan_factor", Env: "ORK_BULK_CANCEL_SCAN_FACTOR", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().ScanFactor)},
+	{Path: "engine.runs.bulk_cancel_parallel", Env: "ORK_BULK_CANCEL_PARALLEL", Binaries: usesOrk, Kind: KindInt, Default: strconv.Itoa(api.DefaultBulkCancelSettings().Parallel)},
+	{Path: "engine.runs.bulk_cancel_list_timeout", Env: "ORK_BULK_CANCEL_LIST_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultBulkCancelSettings().ListTimeout)},
+	{Path: "engine.runs.bulk_cancel_timeout", Env: "ORK_BULK_CANCEL_TIMEOUT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(api.DefaultBulkCancelSettings().Timeout)},
 	// ORK_COMPOSE_MAX_DEPTH's fallback is engine.DefaultComposeMaxDepth, the
 	// built-in ceiling (engine.MaxComposeDepth) it may lower and never raise.
 	{Path: "engine.compose_max_depth", Env: "ORK_COMPOSE_MAX_DEPTH", Binaries: usesOrk, Kind: KindInt, Default: formatInt(int64(engine.DefaultComposeMaxDepth))},
@@ -567,6 +583,7 @@ var Schema = []Var{
 	{Path: "identity.token.ttl", Env: "ORK_IDENTITY_TOKEN_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenTTL)},
 	{Path: "identity.token.min_ttl", Env: "ORK_IDENTITY_TOKEN_MIN_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenMinTTL)},
 	{Path: "identity.token.max_ttl", Env: "ORK_IDENTITY_TOKEN_MAX_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultTokenMaxTTL)},
+	{Path: "identity.token.instance_max_ttl", Env: "ORK_IDENTITY_TOKEN_INSTANCE_MAX_TTL", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultInstanceMaxTTL)},
 	{Path: "identity.results.commit_wait", Env: "ORK_IDENTITY_RESULTS_COMMIT_WAIT", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(identity.DefaultCommitWait)},
 	{Path: "identity.issuance.records", Env: "ORK_IDENTITY_ISSUANCE_RECORDS", Binaries: usesOrk, Kind: KindString, Default: identity.IssuanceRequired},
 	{Path: "identity.unscoped_orkers", Env: "ORK_IDENTITY_UNSCOPED_ORKERS", Binaries: usesOrk, Kind: KindString, Default: identity.UnscopedRefuse},

@@ -687,6 +687,14 @@ func dockerContainerFlags(spec ContainerSpec, name string, spoken dialect) ([]st
 	for _, key := range sortedKeys(spec.Env) {
 		args = append(args, "--env", key+"="+spec.Env[key])
 	}
+	destinations := map[string]bool{}
+	for _, v := range spec.Volumes {
+		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) || destinations[v.Destination] {
+			return nil, errors.New("create container: a provider volume is named ork-state-… or ork-answer-… and bound at a plain absolute path of its own")
+		}
+		destinations[v.Destination] = true
+		args = append(args, "--mount", spoken.stateVolumeMount(v))
+	}
 	for _, m := range spec.Mounts {
 		if err := checkMount(m); err != nil {
 			return nil, err
@@ -1408,7 +1416,7 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	// in a CONTAINER_EXIT_NONZERO message), so a successful container costs no
 	// extra inspect.
 	if status.Code != 0 {
-		status.OOMKilled = d.oomKilled(ctx, id)
+		status.OOMKilled, status.OOMUnknown = d.oomKilled(ctx, id)
 	}
 
 	if attach := d.takeAttach(id); attach != nil {
@@ -1515,12 +1523,22 @@ func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost) func(conte
 	}
 }
 
-func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) bool {
+func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) (killed bool, unknown string) {
 	answer, err := d.control(ctx, "inspect", "--format", "{{.State.OOMKilled}}", string(id))
-	if err != nil || answer.code != 0 {
-		return false
+	if err == nil {
+		err = refusedBy(answer)
 	}
-	return strings.TrimSpace(answer.stdout) == "true"
+	if err != nil {
+		// Not "not killed": the runtime did not say.
+		return false, terminalSafe(err.Error(), 512)
+	}
+	switch strings.TrimSpace(answer.stdout) {
+	case "true":
+		return true, ""
+	case "false":
+		return false, ""
+	}
+	return false, fmt.Sprintf("an unreadable answer %q", terminalSafeShort(answer.stdout))
 }
 
 // Remove force-removes the container. Callers pass a DETACHED context: cleanup
@@ -2493,6 +2511,9 @@ func (d *DockerRuntime) CreateServiceNetwork(ctx context.Context, name string, l
 		return "", err
 	}
 	answer, err := d.control(ctx, args...)
+	if err == nil {
+		err = refusedBy(answer)
+	}
 	if err != nil {
 		return "", fmt.Errorf("create service network %s: %w", name, err)
 	}
@@ -2501,6 +2522,9 @@ func (d *DockerRuntime) CreateServiceNetwork(ctx context.Context, name string, l
 		// The podman CLI answers with the name it was given; the id is read
 		// back, so everything after this names the network by id.
 		byName, err := d.control(ctx, serviceNetworkIDArgs(name)...)
+		if err == nil {
+			err = refusedBy(byName)
+		}
 		if err != nil {
 			return "", fmt.Errorf("create service network %s: read its id: %w", name, err)
 		}
@@ -2512,6 +2536,9 @@ func (d *DockerRuntime) CreateServiceNetwork(ctx context.Context, name string, l
 	// An engine may ignore an option rather than refuse it: the network is
 	// read back, and one that is not what was asked for is removed.
 	inspected, err := d.control(ctx, serviceNetworkInspectArgs(spoken, id)...)
+	if err == nil {
+		err = refusedBy(inspected)
+	}
 	if err == nil {
 		err = verifyServiceNetwork(spoken, inspected.stdout)
 	}
@@ -2576,6 +2603,9 @@ func (d *DockerRuntime) ContainerAddress(ctx context.Context, id ContainerID, ne
 		return "", fmt.Errorf("inspect container: %q on %q is not a container and a network", id, network)
 	}
 	answer, err := d.control(ctx, "inspect", "--type", "container", "--format", "{{json .NetworkSettings.Networks}}", string(id))
+	if err == nil {
+		err = refusedBy(answer)
+	}
 	if err != nil {
 		return "", fmt.Errorf("inspect container %s: %w", id, err)
 	}
@@ -2631,6 +2661,9 @@ func (d *DockerRuntime) NetworkGateway(ctx context.Context, network string) (str
 		return "", fmt.Errorf("inspect network %s: %w", terminalSafeShort(network), err)
 	}
 	answer, err := d.control(ctx, "network", "inspect", "--format", networkGatewayFormat(spoken), network)
+	if err == nil {
+		err = refusedBy(answer)
+	}
 	if err != nil {
 		return "", fmt.Errorf("inspect network %s: %w", terminalSafeShort(network), err)
 	}
@@ -2662,16 +2695,33 @@ func (d *DockerRuntime) RemoveServiceNetwork(ctx context.Context, id string) err
 		return fmt.Errorf("remove service network: %q is not a network id", id)
 	}
 	answer, err := d.control(ctx, "network", "rm", id)
-	if err != nil && !strings.Contains(answer.stderr, "No such network") && !strings.Contains(answer.stderr, "network not found") {
+	switch {
+	case err != nil:
 		return fmt.Errorf("remove service network %s: %w", id, err)
+	case answer.code == 0, networkGone(id, answer.said()):
+		return nil
 	}
-	return nil
+	return fmt.Errorf("remove service network %s: %w", id, refusedBy(answer))
+}
+
+// networkGone recognizes the engine's word that network id itself no longer
+// exists, and nothing else a refusal might also say was not found: Docker's
+// "No such network: id" and "network id not found", Podman's "unable to find
+// network with name or ID id: network not found".
+func networkGone(id, said string) bool {
+	said = strings.TrimSpace(said)
+	return containsFold(said, "no such network") ||
+		containsFold(said, "network "+id+" not found") ||
+		containsFold(said, "unable to find network with name or id "+id)
 }
 
 // ListServiceNetworks lists the ids of the service networks carrying label
 // (key=value).
 func (d *DockerRuntime) ListServiceNetworks(ctx context.Context, label string) ([]string, error) {
 	answer, err := d.control(ctx, "network", "ls", "-q", "--no-trunc", "--filter", "label="+ServiceNetworkLabel, "--filter", "label="+label)
+	if err == nil {
+		err = refusedBy(answer)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("list service networks: %w", err)
 	}
@@ -2692,16 +2742,45 @@ func (d *DockerRuntime) ContainerPid(ctx context.Context, id ContainerID) (int, 
 	if err != nil {
 		return 0, fmt.Errorf("inspect container %s: %w", id, err)
 	}
+	if answer.code != 0 {
+		// Gone is the engine's answer about the container; any other
+		// refusal is an engine that did not answer, which says nothing of it.
+		if d.grammar().inspectGone(answer.said()) {
+			return 0, fmt.Errorf("inspect container %s: %w: %s", id, errNoRunningProcess, terminalSafeShort(strings.TrimSpace(answer.said())))
+		}
+		return 0, fmt.Errorf("inspect container %s: exit %d: %s", id, answer.code, terminalSafeShort(strings.TrimSpace(answer.said())))
+	}
 	pid, err := strconv.Atoi(strings.TrimSpace(answer.stdout))
-	if err != nil || pid <= 0 {
-		return 0, fmt.Errorf("inspect container %s: no running process (%q)", id, terminalSafeShort(answer.stdout))
+	if err != nil {
+		return 0, fmt.Errorf("inspect container %s: an unreadable process id %q", id, terminalSafeShort(answer.stdout))
+	}
+	if pid <= 0 {
+		return 0, fmt.Errorf("inspect container %s: %w", id, errNoRunningProcess)
 	}
 	return pid, nil
 }
 
-func terminalSafeShort(s string) string {
-	if len(s) > 80 {
-		s = s[:80]
+// errNoRunningProcess is a container the engine answered for that has no
+// running process: it is gone, or it has stopped.
+var errNoRunningProcess = errors.New("no running process")
+
+func terminalSafeShort(s string) string { return terminalSafe(s, 80) }
+
+// refusedBy is the daemon's refusal of a command the CLI ran, quoting its
+// words, or nil for an answer it gave. control reports only a CLI that could
+// not be run: a refusal is an exit code, which every caller asks here
+// rather than read a later step's failure, or a success, in its place.
+func refusedBy(answer cliAnswer) error {
+	if answer.code == 0 {
+		return nil
+	}
+	return fmt.Errorf("exit %d: %s", answer.code, terminalSafe(answer.said(), 512))
+}
+
+// terminalSafe is s cut to n bytes with its control characters replaced.
+func terminalSafe(s string, n int) string {
+	if len(s) > n {
+		s = s[:n]
 	}
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
@@ -2769,4 +2848,163 @@ func (d *DockerRuntime) CDISpecDirs(ctx context.Context) (dirs []string, reporte
 		return nil, false, fmt.Errorf("the container engine answered %q for its CDI spec directories: %w", truncateString(text, 200), err)
 	}
 	return dirs, true, nil
+}
+
+// StateVolumeLabel marks every state volume the Orker makes for a provider
+// session, so the boot reap finds them; StateHolderLabel names, on the
+// holder container, the volume it holds.
+const (
+	StateVolumeLabel = "ork.service.state"
+	StateHolderLabel = "ork.state.volume"
+)
+
+// stateVolumeNamePattern is a provider volume's name, a session's state
+// (ork-state-…) or an operation's answer (ork-answer-…): the Orker makes it,
+// so it holds no character a mount's option list or the CLI could read as
+// more.
+var stateVolumeNamePattern = regexp.MustCompile(`^ork-(state|answer)-[a-z0-9-]{1,100}$`)
+
+// stateVolumeArgs is `volume create` for a provider session's state mount
+// (provider-contract.md D1): a tmpfs of the local driver, bounded in bytes
+// and inodes, owned by the Orker's uid, and with nothing on it executable.
+// Docker mounts such a volume when its first user starts and unmounts it,
+// contents and all, when its last user stops (S4's spike, 2026-12-01), so
+// a holder container keeps it mounted for the session's life
+// (provider_state.go). The podman CLI takes the same options, which it
+// passes to mount(8) as Docker's local driver does; the podman workflow's
+// tests prove that spelling.
+func stateVolumeArgs(x dialect, name string, spec StateVolumeSpec, labels map[string]string) ([]string, error) {
+	_ = x // one spelling for both CLIs; kept so a difference lands here
+	if !stateVolumeNamePattern.MatchString(name) {
+		return nil, fmt.Errorf("create state volume: %q is not a state volume's name", name)
+	}
+	if spec.Bytes <= 0 || spec.Inodes <= 0 || spec.UID < 0 || spec.GID < 0 {
+		return nil, errors.New("create state volume: a state volume has a size, an inode count and an owner")
+	}
+	args := []string{"volume", "create", "--driver", "local", "--opt", "type=tmpfs", "--opt", "device=tmpfs",
+		"--opt", "o=" + stateVolumeOptions(spec), "--label", StateVolumeLabel + "=1"}
+	for _, key := range sortedKeys(labels) {
+		if !plainArgument(key) || !plainArgument(labels[key]) || strings.Contains(key, "=") {
+			return nil, fmt.Errorf("create state volume %s: label %q is not plain", name, key)
+		}
+		args = append(args, "--label", key+"="+labels[key])
+	}
+	return append(args, name), nil
+}
+
+func stateVolumeOptions(spec StateVolumeSpec) string {
+	return fmt.Sprintf("size=%d,nr_inodes=%d,mode=0700,uid=%d,gid=%d,nosuid,nodev,noexec", spec.Bytes, spec.Inodes, spec.UID, spec.GID)
+}
+
+// verifyStateVolume holds what the engine reports of a volume it made
+// (`volume inspect --format '{{json .Options}}'`) to what was asked: an
+// engine may ignore an option rather than refuse it.
+func verifyStateVolume(x dialect, raw string, spec StateVolumeSpec) error {
+	_ = x
+	var opts struct {
+		Type   string `json:"type"`
+		Device string `json:"device"`
+		O      string `json:"o"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &opts); err != nil {
+		return fmt.Errorf("the state volume's options do not read: %s", terminalSafeShort(raw))
+	}
+	if opts.Type != "tmpfs" || opts.Device != "tmpfs" || !sameOptions(opts.O, stateVolumeOptions(spec)) {
+		return fmt.Errorf("the state volume is not the tmpfs asked for: type %q, device %q, options %q",
+			terminalSafeShort(opts.Type), terminalSafeShort(opts.Device), terminalSafeShort(opts.O))
+	}
+	return nil
+}
+
+// sameOptions compares two mount option lists as sets: an engine may write
+// back what it was given in another order.
+func sameOptions(a, b string) bool {
+	as, bs := strings.Split(a, ","), strings.Split(b, ",")
+	slices.Sort(as)
+	slices.Sort(bs)
+	return slices.Equal(as, bs)
+}
+
+// CreateStateVolume makes a provider session's state volume and reads it
+// back; one that is not what was asked for is removed.
+func (d *DockerRuntime) CreateStateVolume(ctx context.Context, name string, spec StateVolumeSpec, labels map[string]string) error {
+	spoken, err := d.dialect(ctx)
+	if err != nil {
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	args, err := stateVolumeArgs(spoken, name, spec, labels)
+	if err != nil {
+		return err
+	}
+	// control reports only a CLI that could not be run: a refusal is an
+	// exit code, and is the daemon's words, never a later step's error.
+	created, err := d.control(ctx, args...)
+	if err != nil {
+		// A create that was not answered may yet have made the volume: it is
+		// removed if it was, under a bound of its own, and otherwise carries
+		// the Orker's label for the boot reap.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
+		if rmErr := d.RemoveStateVolume(cleanup, name); rmErr != nil {
+			err = errors.Join(err, rmErr)
+		}
+		cancel()
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	if err := refusedBy(created); err != nil {
+		// Refused: nothing was made, and a volume of that name, if any, is
+		// not this create's to remove.
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	inspected, err := d.control(ctx, "volume", "inspect", "--format", "{{json .Options}}", name)
+	switch {
+	case err != nil:
+	case inspected.code != 0:
+		err = fmt.Errorf("inspect it: %w", refusedBy(inspected))
+	default:
+		err = verifyStateVolume(spoken, inspected.stdout, spec)
+	}
+	if err != nil {
+		if rmErr := d.RemoveStateVolume(context.WithoutCancel(ctx), name); rmErr != nil {
+			err = errors.Join(err, rmErr)
+		}
+		return fmt.Errorf("create state volume %s: %w", name, err)
+	}
+	return nil
+}
+
+// RemoveStateVolume removes a state volume, and everything a session kept
+// on it; one already gone is removed. It is never forced: the podman CLI's
+// --force also removes the containers that use the volume, and a holder is
+// removed by its own call, never as a side effect.
+func (d *DockerRuntime) RemoveStateVolume(ctx context.Context, name string) error {
+	if !stateVolumeNamePattern.MatchString(name) {
+		return fmt.Errorf("remove state volume: %q is not a state volume's name", name)
+	}
+	answer, err := d.control(ctx, "volume", "rm", name)
+	switch {
+	case err != nil:
+		return fmt.Errorf("remove state volume %s: %w", name, err)
+	case answer.code == 0, containsFold(answer.said(), "no such volume"):
+		return nil
+	}
+	return fmt.Errorf("remove state volume %s: %w", name, refusedBy(answer))
+}
+
+// ListStateVolumes lists the names of the state volumes carrying label
+// (key=value).
+func (d *DockerRuntime) ListStateVolumes(ctx context.Context, label string) ([]string, error) {
+	answer, err := d.control(ctx, "volume", "ls", "-q", "--filter", "label="+StateVolumeLabel, "--filter", "label="+label)
+	if err != nil {
+		return nil, fmt.Errorf("list state volumes: %w", err)
+	}
+	if err := refusedBy(answer); err != nil {
+		return nil, fmt.Errorf("list state volumes: %w", err)
+	}
+	var names []string
+	for _, line := range strings.Fields(answer.stdout) {
+		if stateVolumeNamePattern.MatchString(line) {
+			names = append(names, line)
+		}
+	}
+	return names, nil
 }

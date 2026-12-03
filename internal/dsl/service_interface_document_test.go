@@ -28,6 +28,66 @@ event_source:
   extends_leases: true
 `
 
+// providerDoc is provider-contract.md §3's example.
+const providerDoc = serviceHeader + `profile: provider
+with:
+  project:
+    type: string
+    required: true
+provider:
+  secrets: true
+  credentials: true
+  ciphertext: false
+  renew: false
+  close: true
+  params:
+    - scopes
+    - lifetime
+`
+
+// TestServiceInterfaceDocument_Provider: the provider profile's block reads
+// as the contract's example does, is held to its rules, and packs to a
+// label the family's reader takes back unchanged.
+func TestServiceInterfaceDocument_Provider(t *testing.T) {
+	got, err := ParseServiceInterfaceDocument([]byte(providerDoc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := got.GetProvider()
+	if got.GetProfile() != eventsources.ProfileProvider || !d.GetSecrets() || !d.GetCredentials() || d.GetCiphertext() || d.GetRenew() ||
+		!d.GetClose() || d.GetIdempotent() || strings.Join(d.GetParams(), ",") != "scopes,lifetime" || !got.GetWith()["project"].GetRequired() {
+		t.Fatalf("read %v", got)
+	}
+	label, err := PackServiceInterfaceLabel(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := eventsources.ParseServiceInterfaceLabel(label)
+	if err != nil || !proto.Equal(back, got) {
+		t.Fatalf("round trip: %v\n%v\n%v", err, back, got)
+	}
+	if _, err := eventsources.ParseInterfaceLabel(label); err == nil {
+		t.Fatal("a source's reader took a provider image's interface")
+	}
+	for name, c := range map[string]struct{ source, want string }{
+		"provider under the source profile": {serviceHeader + "profile: event-source\nprovider:\n  secrets: true\n", "provider: is the provider profile's block"},
+		"event_source under provider":       {serviceHeader + "profile: provider\nprovider:\n  secrets: true\nevent_source: {}\n", "event_source: is the event-source profile's block"},
+		"answers nothing":                   {serviceHeader + "profile: provider\nprovider: {}\n", "answers secrets, credentials or both"},
+		"no block":                          {serviceHeader + "profile: provider\n", "answers secrets, credentials or both"},
+		"ciphertext without secrets":        {serviceHeader + "profile: provider\nprovider:\n  credentials: true\n  ciphertext: true\n", "needs secrets"},
+		"renew without credentials":         {serviceHeader + "profile: provider\nprovider:\n  secrets: true\n  renew: true\n", "need credentials"},
+		"a flag yes":                        {serviceHeader + "profile: provider\nprovider:\n  secrets: yes\n", "yes"},
+		"params not a list":                 {serviceHeader + "profile: provider\nprovider:\n  credentials: true\n  params: ttl\n", "list of parameter names"},
+		"a param name twice":                {serviceHeader + "profile: provider\nprovider:\n  credentials: true\n  params: [ttl, ttl]\n", "named twice"},
+		"a param name with a space":         {serviceHeader + "profile: provider\nprovider:\n  credentials: true\n  params: [\"a b\"]\n", "parameter name"},
+		"an unknown provider key":           {serviceHeader + "profile: provider\nprovider:\n  secrets: true\n  revoke: true\n", "revoke"},
+	} {
+		if _, err := ParseServiceInterfaceDocument([]byte(c.source)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want one containing %q", name, err, c.want)
+		}
+	}
+}
+
 func TestServiceInterfaceDocument_Table(t *testing.T) {
 	tests := []struct {
 		name, source, wantErr string
@@ -163,6 +223,8 @@ func FuzzServiceInterfaceDocument(f *testing.F) {
 	f.Add(serviceHeader + "profile: event-source\nwith:\n  required: [stream]\n")
 	f.Add(serviceHeader + "profile: event-source\nevent_source:\n  delivery: at-most-once\n  max_concurrency: 64\n")
 	f.Add("apiVersion: orkstack/v1\nkind: ActivityInterface\n")
+	f.Add(providerDoc)
+	f.Add(serviceHeader + "profile: provider\nprovider:\n  secrets: true\n  params: [ttl]\n")
 	f.Fuzz(func(t *testing.T, source string) {
 		iface, err := ParseServiceInterfaceDocument([]byte(source))
 		if err != nil {
@@ -175,7 +237,7 @@ func FuzzServiceInterfaceDocument(f *testing.F) {
 			}
 			t.Fatalf("a document that parses does not pack: %v", err)
 		}
-		back, err := eventsources.ParseInterfaceLabel(label)
+		back, err := eventsources.ParseServiceInterfaceLabel(label)
 		if err != nil {
 			t.Fatalf("the engine refuses a packed label: %v\n%s", err, label)
 		}

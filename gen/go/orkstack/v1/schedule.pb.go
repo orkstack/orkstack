@@ -313,9 +313,13 @@ type Schedule struct {
 	// that cannot describe is an error instead, because it would have nothing
 	// to return.
 	UnavailableReason string `protobuf:"bytes,18,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
-	// created_by is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// created_by is output only: the schedule's binder, the principal recorded
+	// with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a
+	// schedule runs as"), never the caller of the read. Empty when the record
+	// cannot be read, holds no entry for it, or names nobody.
 	CreatedBy string `protobuf:"bytes,19,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	// created_by_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// created_by_verified is output only: whether OrkStack verified the binder,
+	// as the record says; false for a binder a gateway asserted.
 	CreatedByVerified bool `protobuf:"varint,20,opt,name=created_by_verified,json=createdByVerified,proto3" json:"created_by_verified,omitempty"`
 	// overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch).
 	OverlapSkipped int64 `protobuf:"varint,21,opt,name=overlap_skipped,json=overlapSkipped,proto3" json:"overlap_skipped,omitempty"`

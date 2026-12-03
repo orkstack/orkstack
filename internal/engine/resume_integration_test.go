@@ -5,10 +5,12 @@ package engine_test
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -39,6 +42,41 @@ import (
 // dispatched over both.
 func resumeAFailedRun(t *testing.T, ctx context.Context, label string) (stack *canStack, id string, resumeScope uint64, keys []string) {
 	t.Helper()
+	return resumeAFailedRunWith(t, ctx, label, false)
+}
+
+// terminalRefused is a snapshot store that refuses, while down is set, the
+// write of every terminal snapshot: the store's outage at a run's end.
+type terminalRefused struct {
+	engine.SnapshotStore
+	down *atomic.Bool
+}
+
+func (s terminalRefused) WriteSnapshot(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, error) {
+	run := &orkstackv1.Run{}
+	if s.down.Load() && proto.Unmarshal(data, run) == nil && isTerminalStatus(run.GetStatus()) {
+		return "", errors.New("object storage unavailable")
+	}
+	return s.SnapshotStore.WriteSnapshot(ctx, namespace, runID, sequence, data)
+}
+
+func isTerminalStatus(s orkstackv1.Status) bool {
+	return s == orkstackv1.Status_STATUS_FAILED || s == orkstackv1.Status_STATUS_SUCCEEDED || s == orkstackv1.Status_STATUS_CANCELED
+}
+
+// resumeAFailedRunWith is resumeAFailedRun whose base, when outageAtEnd, ends
+// while the store refuses its terminal snapshot: it closes failed with no
+// ending of its own, and the store is back before it is resumed.
+func resumeAFailedRunWith(t *testing.T, ctx context.Context, label string, outageAtEnd bool) (stack *canStack, id string, resumeScope uint64, keys []string) {
+	t.Helper()
+	var down atomic.Bool
+	if outageAtEnd {
+		down.Store(true)
+		canStackSnapshotWrap = func(inner engine.SnapshotStore) engine.SnapshotStore {
+			return terminalRefused{SnapshotStore: inner, down: &down}
+		}
+		defer func() { canStackSnapshotWrap = nil }()
+	}
 	commits := artifacts.NewMemoryCommitStore()
 	var mu sync.Mutex
 	var dispatched []string
@@ -81,15 +119,29 @@ func resumeAFailedRun(t *testing.T, ctx context.Context, label string) (stack *c
 		t.Fatal("the base run succeeded; deploy was meant to fail")
 	}
 	baseExecution := base.GetRunID()
+	down.Store(false) // the store is back
 	recorded := s.history(runID, baseExecution)
 	scanned, err := engine.ScanResumeBase(recorded.GetEvents(), converter.GetDefaultDataConverter())
 	must.OKf(t, err, "scan the base")
+	if scanned.EndedOwn == outageAtEnd {
+		t.Fatalf("the base ended itself: %v, want %v", scanned.EndedOwn, !outageAtEnd)
+	}
 	var terminal int64
 	for _, e := range s.bus.Events(runID, 0) {
 		terminal = max(terminal, e.GetSequence())
 	}
 	if terminal < 3 {
 		t.Fatalf("the base published up to sequence %d", terminal)
+	}
+	if outageAtEnd {
+		// Its ending is read from its history, after everything it
+		// scheduled (SynthesizedTerminalEvent).
+		terminal = max(terminal, scanned.MaxPublishedSequence) + 1
+		read, err := s.reader.GetRun(ctx, runID)
+		must.OKf(t, err, "read the base")
+		if read.GetStatus() != orkstackv1.Status_STATUS_FAILED {
+			t.Fatalf("the base reads %s, want FAILED", read.GetStatus())
+		}
 	}
 
 	// The plan ResumeRun would record, and the identity record that makes it
@@ -293,3 +345,137 @@ func (l lazyHistory) GetWorkflowExecutionHistory(ctx context.Context, in *workfl
 }
 
 func lazyNamespace(**canStack) string { return "" }
+
+// TestIntegration_ResumeAfterStoreOutageAtRunEnd (E85-14): a run whose
+// store refused its terminal snapshot closes failed with no ending of its
+// own; once the store is back it is resumed by a real reset, keeps build
+// from its commit and runs deploy again, and ends succeeded.
+func TestIntegration_ResumeAfterStoreOutageAtRunEnd(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	s, runID, scope, dispatched := resumeAFailedRunWith(t, ctx, "resume-outage", true)
+	var builds, reruns int
+	for _, k := range dispatched {
+		switch {
+		case strings.HasSuffix(k, "/build"):
+			builds++
+		case strings.HasSuffix(k, fmt.Sprintf("/deploy@r%d", scope)):
+			reruns++
+		}
+	}
+	if builds != 1 || reruns != 1 {
+		t.Fatalf("dispatched %v: want build once (the base only) and deploy once under scope %d", dispatched, scope)
+	}
+	read, err := s.reader.GetRun(ctx, runID)
+	must.OKf(t, err, "read the resumed run")
+	if read.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
+		t.Fatalf("the resumed run reads %s, want SUCCEEDED", read.GetStatus())
+	}
+}
+
+// TestIntegration_AnUnendedBaseWhoseResumeCannotRunEndsFromItsArchive (E85-W,
+// PR 10 (b)): a run whose store refused its terminal snapshot closes failed
+// with no ending of its own. Its ending is archived from its history, in
+// the S3 run archive, as ResumeRun does before a reset; the reset's plan
+// cannot be run (its record was never written), so the reset run ends from
+// the archived ending: its terminal event at the plan's scope, its rows the
+// archived ending's, written by WriteResumeEnding with the archive wired as
+// cmd/ork wires it.
+func TestIntegration_AnUnendedBaseWhoseResumeCannotRunEndsFromItsArchive(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	var down atomic.Bool
+	down.Store(true)
+	canStackSnapshotWrap = func(inner engine.SnapshotStore) engine.SnapshotStore {
+		return terminalRefused{SnapshotStore: inner, down: &down}
+	}
+	defer func() { canStackSnapshotWrap = nil }()
+	commits := artifacts.NewMemoryCommitStore()
+	behavior := func(actx context.Context, s *canStack, in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
+		if in.GetTaskId() == "deploy" {
+			return nil, temporal.NewNonRetryableApplicationError("deploy failed", "ActivityFailed", nil)
+		}
+		commit := &orkstackv1.ActivityCommit{
+			SchemaVersion: artifacts.CommitSchemaVersion, Namespace: artifacts.ResolveNamespace(in.GetNamespace()),
+			RunId: in.GetRunId(), TaskId: in.GetTaskId(), OrkflowDefinitionDigest: in.GetOrkflowDefinitionDigest(),
+			IdempotencyKey: in.GetIdempotencyKey(), Image: in.GetImage(), Attempt: 1, OrkerId: "orker-it",
+		}
+		record, err := commits.Create(actx, in.GetCommitUri(), commit)
+		if err != nil {
+			return nil, err
+		}
+		result := succeeded(in.GetTaskId(), map[string]any{"ok": true})
+		result.Commit = &orkstackv1.CommitRef{Uri: in.GetCommitUri(), Sha256: record.SHA256}
+		return result, nil
+	}
+	records, err := artifacts.NewRecordStore(ctx, s3Config())
+	must.OKf(t, err, "record store")
+	// The deployment's run archive, in object storage, as cmd/ork opens it.
+	archiveStore, err := artifacts.NewRunArchive(s3Config())
+	must.OKf(t, err, "S3 run archive")
+	archive := engine.NewRunArchiver(archiveStore)
+	var s *canStack
+	s = startCANStack(t, ctx, "resume-unended", false, behavior, func(w worker.Worker) {
+		acts := engine.NewResumeActivities(commits, nil).WithHistory(lazyHistory{&s}, lazyNamespace(&s), records)
+		w.RegisterActivityWithOptions(acts.ReadResetFacts, activity.RegisterOptions{Name: engine.ActivityReadResetFacts})
+		w.RegisterActivityWithOptions(acts.LoadResumePlan, activity.RegisterOptions{Name: engine.ActivityLoadResumePlan})
+		w.RegisterActivityWithOptions(acts.AdoptRecorded, activity.RegisterOptions{Name: engine.ActivityAdoptRecorded})
+		w.RegisterActivityWithOptions(func(actx context.Context, in engine.ResumeEndingInput) (string, error) {
+			return engine.NewSnapshotActivities(s.snapshots).WithArchivedEndings(archive).WriteResumeEnding(actx, in)
+		}, activity.RegisterOptions{Name: engine.ActivityWriteResumeEnding})
+	})
+
+	runID := fmt.Sprintf("ork-resume-unended-%d", time.Now().UnixNano())
+	must.OKf(t, s.starter.StartRun(ctx, runID, compile(t, resumeTwoTaskDocument), nil, s.plan(10_000, nil)), "StartRun")
+	base := s.client.GetWorkflow(ctx, runID, "")
+	if err := base.Get(ctx, nil); err == nil {
+		t.Fatal("the base run succeeded; deploy was meant to fail")
+	}
+	down.Store(false) // the store is back
+	scanned, err := engine.ScanResumeBase(s.history(runID, base.GetRunID()).GetEvents(), converter.GetDefaultDataConverter())
+	must.OKf(t, err, "scan the base")
+	if scanned.EndedOwn {
+		t.Fatal("the base ended itself; its terminal snapshot was meant to be refused")
+	}
+	// What ResumeRun's archiveSetAside does before it resets.
+	must.OKf(t, engine.NewHistoryArchiver(s.reader, archive).ArchiveFromHistory(ctx, runID), "archive the base's ending")
+	ended, err := archive.LoadRun(ctx, runID)
+	must.OKf(t, err, "read the archived ending")
+
+	// A reset whose plan key names a record that was never written.
+	scope := uint64(scanned.MaxPublishedSequence + 2)
+	key := engine.ResumePlanKey{Scope: scope, N: 0, PlanDigest: strings.Repeat("a", 64)}
+	reset, err := s.client.WorkflowService().ResetWorkflowExecution(ctx, &workflowservice.ResetWorkflowExecutionRequest{
+		Namespace:                 s.namespace,
+		WorkflowExecution:         &commonpb.WorkflowExecution{WorkflowId: runID, RunId: base.GetRunID()},
+		Reason:                    key.String(),
+		WorkflowTaskFinishEventId: scanned.ResetPoint.CompletedEventID,
+		RequestId:                 uuid.NewString(),
+		ResetReapplyExcludeTypes: []enumspb.ResetReapplyExcludeType{
+			enumspb.RESET_REAPPLY_EXCLUDE_TYPE_SIGNAL, enumspb.RESET_REAPPLY_EXCLUDE_TYPE_UPDATE, enumspb.RESET_REAPPLY_EXCLUDE_TYPE_NEXUS,
+		},
+	})
+	must.OKf(t, err, "reset the base to R")
+	if err := s.client.GetWorkflow(ctx, runID, reset.GetRunId()).Get(ctx, nil); err == nil {
+		t.Fatal("a reset run with no plan to run succeeded")
+	}
+	var terminal *orkstackv1.Event
+	for _, e := range s.bus.Events(runID, 0) {
+		if e.GetSequence() == int64(scope) {
+			terminal = e
+		}
+	}
+	if terminal.GetType() != orkstackv1.EventType_EVENT_TYPE_RUN_FAILED {
+		t.Fatalf("event at %d = %v, want the reset run's RUN_FAILED", scope, terminal)
+	}
+	read, err := s.reader.GetRun(ctx, runID)
+	must.OKf(t, err, "read the reset run")
+	if read.GetStatus() != orkstackv1.Status_STATUS_FAILED || len(read.GetTaskRuns()) != len(ended.GetTaskRuns()) {
+		t.Fatalf("the reset run reads %s with %d rows; want FAILED with the archived ending's %d", read.GetStatus(), len(read.GetTaskRuns()), len(ended.GetTaskRuns()))
+	}
+	for i, row := range read.GetTaskRuns() {
+		if want := ended.GetTaskRuns()[i]; row.GetTaskId() != want.GetTaskId() || row.GetStatus() != want.GetStatus() {
+			t.Errorf("row %d = %s %s, want the archived ending's %s %s", i, row.GetTaskId(), row.GetStatus(), want.GetTaskId(), want.GetStatus())
+		}
+	}
+}

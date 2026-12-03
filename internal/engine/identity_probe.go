@@ -12,6 +12,7 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // ReasonPoolNoIdentitySupport refuses a run that holds an identity on a pool
@@ -24,9 +25,10 @@ const ReasonPoolNoIdentitySupport = "POOL_NO_IDENTITY_SUPPORT"
 const ReasonPoolNoProvider = "POOL_NO_PROVIDER"
 
 // ProviderNeed is the provider a grant is for: the name a deployment declares
-// it under, and its type as this engine's declaration says.
+// it under, its type as this engine's declaration says, and for a provider
+// image the image, by digest (docs/PROVIDER_CONTRACT.md).
 type ProviderNeed struct {
-	Name, Type string
+	Name, Type, Image string
 }
 
 // PoolNoProviderError names the pool, the tasks that need the provider there,
@@ -41,11 +43,18 @@ type PoolNoProviderError struct {
 	// Declared is the type the Orker declares under the name, "" when it
 	// declares none.
 	Declared string
+	// Why is, for a provider image the Orker declares, why it cannot run it
+	// as this engine declares it: another image, no provider profile version
+	// in common, or a host unfit to run services.
+	Why string
 }
 
 func (e *PoolNoProviderError) Error() string {
 	what := fmt.Sprintf("does not declare provider %q, or predates providers", e.Provider)
-	if e.Declared != "" {
+	switch {
+	case e.Why != "":
+		what = fmt.Sprintf("cannot run provider image %q: %s", e.Provider, boundedOrkerText(e.Why))
+	case e.Declared != "":
 		what = fmt.Sprintf("declares provider %q as type %q, and this engine as type %q", e.Provider, boundedOrkerText(e.Declared), e.Type)
 	}
 	return fmt.Sprintf("%s: pool %q (namespace %q, tasks: %s) is served by Orker %q (build %q), which %s: "+
@@ -171,19 +180,56 @@ func lackingProvider(orkers []*orkstackv1.DescribeOrkerResult, needs map[Provide
 	})
 	for _, need := range ordered {
 		for _, o := range orkers {
-			declared := ""
+			var info *orkstackv1.ProviderInfo
 			for _, p := range o.GetProviders() {
 				if p.GetName() == need.Name {
-					declared = p.GetType()
+					info = p
 				}
 			}
-			if declared != need.Type {
+			refuse := func(why string) *PoolNoProviderError {
 				return &PoolNoProviderError{Tasks: needs[need], OrkerID: o.GetOrkerId(), BuildID: o.GetBuildId(),
-					Provider: need.Name, Type: need.Type, Declared: declared}
+					Provider: need.Name, Type: need.Type, Declared: info.GetType(), Why: why}
+			}
+			if info.GetType() != need.Type {
+				return refuse("")
+			}
+			if need.Type != "image" {
+				continue
+			}
+			if need.Image == "" {
+				// Never asked as no image at all: that would pass any Orker.
+				return refuse("this engine names no image for it")
+			}
+			if why := imageProviderUnrunnable(o, info, need.Image); why != "" {
+				return refuse(why)
 			}
 		}
 	}
 	return nil
+}
+
+// imageProviderUnrunnable is why Orker o cannot run the provider image
+// image as info declares it, "" when it can (provider-contract.md §8, §9):
+// it runs that image, under a provider profile version this engine knows,
+// on a host fit to run services.
+func imageProviderUnrunnable(o *orkstackv1.DescribeOrkerResult, info *orkstackv1.ProviderInfo, image string) string {
+	if info.GetImageDigest() != image {
+		return fmt.Sprintf("it declares it as image %q, and this engine as %q", info.GetImageDigest(), image)
+	}
+	hosted, _ := eventsources.HostedProfileVersions(eventsources.ProfileProvider)
+	if !slices.ContainsFunc(info.GetContracts(), func(v int32) bool { return slices.Contains(hosted, v) }) {
+		return fmt.Sprintf("it runs it under provider profile versions %v, and this engine knows %v", info.GetContracts(), hosted)
+	}
+	host := o.GetServiceHost()
+	if !slices.ContainsFunc(host.GetProfiles(), func(p *orkstackv1.ServiceProfileVersions) bool {
+		return p.GetName() == eventsources.ProfileProvider
+	}) {
+		return "it does not host the provider profile"
+	}
+	if !host.GetFit() {
+		return "it is not fit to host services: " + strings.Join(host.GetUnfit(), "; ")
+	}
+	return ""
 }
 
 // PoolPollers is a PoolProbe that also names who polls a channel, from the

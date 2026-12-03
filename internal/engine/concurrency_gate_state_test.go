@@ -44,8 +44,6 @@ func TestGateValidateAcquire(t *testing.T) {
 		"ok":                {mutate: func(*gateState, *gateAcquire) {}},
 		"newer protocol":    {mutate: func(_ *gateState, a *gateAcquire) { a.Proto = gateProtoOrdinal + 1 }, protocol: true},
 		"no protocol":       {mutate: func(_ *gateState, a *gateAcquire) { a.Proto = 0 }, protocol: true},
-		"cancel_oldest":     {mutate: func(_ *gateState, a *gateAcquire) { a.Strategy = gateStrategyCancelOldest }, protocol: true},
-		"replace":           {mutate: func(_ *gateState, a *gateAcquire) { a.Strategy = gateStrategyReplace }, protocol: true},
 		"unknown strategy":  {mutate: func(_ *gateState, a *gateAcquire) { a.Strategy = "lifo" }, protocol: true},
 		"no run":            {mutate: func(_ *gateState, a *gateAcquire) { a.Run = "" }, protocol: true},
 		"zero limit":        {mutate: func(_ *gateState, a *gateAcquire) { a.Limit = 0 }, protocol: true},
@@ -269,7 +267,7 @@ func TestGateTunables_Check(t *testing.T) {
 // (§5.1.9), so a change that grows the carry must change this number on
 // purpose, and the boot check still holds it to the bound.
 func TestWorstCaseGateState_FitsAtTheDefaults(t *testing.T) {
-	const pinned = 243059
+	const pinned = 243260
 	size, err := worstCaseGateBytes(DefaultGateTunables())
 	if err != nil {
 		t.Fatal(err)

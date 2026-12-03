@@ -72,6 +72,8 @@ type admissionOptions struct {
 	// trustDomain makes the issuer's tokens carry the SPIFFE form too.
 	trustDomain string
 	sessionTags map[string]artifacts.SessionTagging
+	// tokenTTL is identity.token.ttl; zero leaves it unset.
+	tokenTTL time.Duration
 	// fleet is the Orkers a submit asks; nil wires no inventory.
 	fleet engine.OrkerFleet
 	pools engine.PoolProbe
@@ -127,7 +129,7 @@ func newAdmissionWorld(t *testing.T, o admissionOptions) *admissionWorld {
 		IdentityAdmissions:     store,
 		IdentityUnscopedOrkers: identity.UnscopedReport,
 		IdentityAttemptsMax:    o.attemptsMax,
-		IdentityTokenTTL:       time.Hour,
+		IdentityTokenTTL:       o.tokenTTL,
 		SessionTags:            o.sessionTags,
 		IdentityCommitWait:     2 * time.Minute,
 		Incarnations:           incarnations,

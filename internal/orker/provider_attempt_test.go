@@ -3,6 +3,7 @@ package orker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,6 +47,8 @@ type loginProvider struct {
 	closed     int
 	secret     []byte
 	secretErr  error
+	// also are further forms of the secret it asks the Orker to mask.
+	also [][]byte
 }
 
 func (p *loginProvider) Name() string                 { return p.name }
@@ -73,7 +76,7 @@ func (p *loginProvider) Login(ctx context.Context, principal string, _ provider.
 type loginSession struct{ p *loginProvider }
 
 func (s loginSession) Secret(context.Context, provider.Parsed) (provider.Value, error) {
-	return provider.Value{Bytes: s.p.secret}, s.p.secretErr
+	return provider.Value{Bytes: s.p.secret, Also: s.p.also}, s.p.secretErr
 }
 func (loginSession) Credential(context.Context, provider.Parsed) (provider.Bundle, error) {
 	return provider.Bundle{Files: map[string][]byte{"password": []byte("a-leased-password-value"), "config": []byte("region = eu")},
@@ -405,6 +408,62 @@ func TestProviderMasker(t *testing.T) {
 	}
 	if _, err := newProviderMasker(nil, nil).Add("secret/x", []byte("v")); err == nil {
 		t.Fatal("an attempt with no masker took a value")
+	}
+}
+
+// TestProviderMasker_IsSecretFailsClosed: a handle that holds one of the
+// attempt's secret values is told apart whether or not the pool masks its
+// logs, so a pool that masks nothing still never shows a secret as a handle;
+// an attempt with no masker reads every handle as a secret.
+func TestProviderMasker_IsSecretFailsClosed(t *testing.T) {
+	for _, logs := range []bool{true, false} {
+		t.Run(map[bool]string{true: "masking on", false: "masking off"}[logs], func(t *testing.T) {
+			mask := &attemptMask{logs: logs, values: true, note: func(string) {}, finder: logstream.NewSecretFinder}
+			if f := mask.register([]secretValue{{name: "task", value: []byte("a-task-secret-value")},
+				{name: "short", value: []byte("pw7")},
+				{name: "open", value: []byte("an-open-task-value"), unmasked: true}}); f != nil {
+				t.Fatalf("register: %v", f)
+			}
+			m := newProviderMasker(mask, nil)
+			if _, err := m.Add("credential/lease/1", []byte("a-leased-value")); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			isSecret := m.attemptLog().IsSecret
+			for handle, want := range map[string]bool{
+				"lease/a-task-secret-value": true,
+				"a-leased-value":            true,
+				// Too short to mask, and still never a handle: refused.
+				"lease/pw7":                true,
+				"lease/an-open-task-value": false,
+				"lease/abc":                false,
+			} {
+				if got := isSecret(handle); got != want {
+					t.Errorf("IsSecret(%q) = %v, want %v", handle, got, want)
+				}
+			}
+			// A value replaced is still one the attempt held: it is never a
+			// handle for the rest of the attempt.
+			mask.Drop("credential/lease/1")
+			if !isSecret("a-leased-value") {
+				t.Error("a dropped value became a valid handle")
+			}
+		})
+	}
+	// Past the bound on replaced values none is forgotten: every handle is
+	// refused instead.
+	full := &attemptMask{note: func(string) {}}
+	for i := range retiredLimit + 1 {
+		holder := fmt.Sprintf("credential/lease/%d", i)
+		if _, err := full.Add(holder, []byte(fmt.Sprintf("replaced-value-%06d", i))); err != nil {
+			t.Fatal(err)
+		}
+		full.Drop(holder)
+	}
+	if !full.holds("lease/abc") {
+		t.Error("an attempt past the bound on replaced values read a handle as no secret")
+	}
+	if !newProviderMasker(nil, nil).attemptLog().IsSecret("lease/abc") {
+		t.Error("an attempt with no masker read a handle as no secret")
 	}
 }
 

@@ -169,6 +169,29 @@ orkctl run cancel <run-id> --force --reason "stuck after the 0.4.1 roll" --wait
 
 **When a force cancel does nothing.** It ends `FAILED` with a cause ([REASONS.md](./REASONS.md#force-cancel)), and the run is as it was. The usual ones: `keys_unavailable` and `no_signing_key` (this engine cannot read or hold the keys it must sign with), `audit_unwritable` (nothing is signed here and the request could not be recorded), `decision_stale` (the run was resumed since).
 
+### Many runs need cancelling at once
+
+**Cause.** A bad deploy, a stuck dependency or a schedule that fired too often leaves many open runs to end, and cancelling them one by one is slow and easy to get wrong.
+
+**Fix.** Cancel the runs a filter matches, in one namespace, in two steps. First preview, which lists them and cancels nothing:
+
+```bash
+orkctl run cancel -n payments -F orkflow_name=nightly-sync -F 'created_at>=2026-12-01T00:00:00Z' --reason "bad deploy 0.4.1"
+```
+
+Then add `--yes`, which previews again and cancels exactly what that preview lists. On the runs list, **Cancel matching runs** does the same for the list's own filters: it previews, and its confirm cancels what that preview listed.
+
+```bash
+orkctl run cancel -n payments -F orkflow_name=nightly-sync -F 'created_at>=2026-12-01T00:00:00Z' --reason "bad deploy 0.4.1" --yes
+```
+
+- **It lists open runs only, newest first,** up to `--max` (`engine.runs.bulk_cancel_default_max`, 100 by default; at most `engine.runs.bulk_cancel_max`, 500). A listing cut short says so: cancel what it lists, wait for those runs to close, then preview again.
+- **Child runs are listed but never acted on.** Cancelling their root reaches them.
+- **Only what you saw is cancelled.** The confirm carries the preview's run ids and digest, and a confirm whose ids, namespace or filters differ from the digest's is refused. The digest guards against drift between the two steps; what keeps a run out is that each run is checked again first, and one that ended, moved out of the filter or became a child run is reported, not cancelled.
+- **Each run is asked as `orkctl run cancel <run-id>` asks it,** with your reason, and records who asked. A run asked stays open until it ends, and still matches the filter until then: repeating is safe but does not by itself make progress. A run that never ends needs `orkctl run cancel <run-id> --force`.
+- **Every run has its own outcome:** `cancel_requested`, `already_ended`, `skipped_changed`, `failed` or `not_reached`. The command exits 1 when any run was skipped, failed or not reached, and 5 when the request was refused ([REASONS.md](./REASONS.md#bulk-cancel)).
+- **It needs `run.cancel.bulk` and `run.read` in the namespace** ([ACCESS.md](./ACCESS.md)). The audit trail has a `run.cancel.bulk` record of the request, written before any run is asked, one `run.cancel` record per run asked, naming the request, and a `run.cancel.bulk.completed` record with the counts.
+
 ### `orkctl pool list` counts an Orker more than is running, after a restart
 
 **Symptom.** Just after an Orker restarted, `orkctl pool list` counts one Orker too many, and `orkctl orker list` shows an extra row as `unknown (unreachable)`. Within about 90 seconds both go back to the real number by themselves.

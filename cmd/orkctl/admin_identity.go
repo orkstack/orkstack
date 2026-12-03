@@ -34,7 +34,7 @@ func newAdminIdentityCommand(g *globalFlags) *cobra.Command {
 	issuer.AddCommand(newAdminIdentityIssuerGetCommand(g), newAdminIdentityIssuerExportCommand(g))
 	keys := &cobra.Command{Use: "keys", Short: "List or retire the issuer's signing keys"}
 	keys.AddCommand(newAdminIdentityKeysListCommand(g), newAdminIdentityKeysRetireCommand(g))
-	cmd.AddCommand(issuer, keys)
+	cmd.AddCommand(issuer, keys, newAdminIdentityProvidersCommand(g))
 	return cmd
 }
 

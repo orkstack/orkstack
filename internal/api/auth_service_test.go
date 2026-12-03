@@ -53,8 +53,15 @@ func TestGetSignin_AnswersTheCallerItself(t *testing.T) {
 	orkerCtx := authn.WithPrincipal(t.Context(), &authn.Principal{Kind: authn.KindService, ID: "service:dev:orker-1",
 		Method: authn.MethodJWT, Issuer: "dev", OrkerID: "orker-1"})
 	resp, err = h.GetSignin(orkerCtx, connect.NewRequest(&orkstackv1.GetSigninRequest{}))
-	if err != nil || resp.Msg.GetOrkerId() != "orker-1" {
-		t.Fatalf("an Orker's credential = %v, %v; want it to name orker-1", resp, err)
+	if err != nil || resp.Msg.GetOrkerId() != "orker-1" || resp.Msg.GetAttestor() != "" {
+		t.Fatalf("an Orker's credential = %v, %v; want it to name orker-1 and no attestor", resp, err)
+	}
+	attested := authn.WithPrincipal(t.Context(), &authn.Principal{Kind: authn.KindService,
+		ID: "service:cluster:system:serviceaccount:orkers:orker#3f1c", Method: authn.MethodJWT, Issuer: "cluster",
+		OrkerID: "cluster/orkers/orker-0/3f1c", Attestor: authn.AttestsKubernetes})
+	resp, err = h.GetSignin(attested, connect.NewRequest(&orkstackv1.GetSigninRequest{}))
+	if err != nil || resp.Msg.GetAttestor() != "kubernetes" || resp.Msg.GetOrkerId() != "cluster/orkers/orker-0/3f1c" {
+		t.Fatalf("an attested Orker's credential = %v, %v; want attestor kubernetes and its per-pod Orker id", resp, err)
 	}
 	anonymous := authn.WithMode(t.Context(), authn.ModeObserve)
 	if _, err := h.GetSignin(anonymous, connect.NewRequest(&orkstackv1.GetSigninRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {

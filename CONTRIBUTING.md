@@ -347,8 +347,12 @@ an image a `deploy/*-image.txt` file pins by its multi-arch index digest, and
 pull it once when the host lacks it: Dex (`dex-image.txt`), Moto
 (`moto-image.txt`), Vault (`vault-image.txt`), a Kubernetes API server and its
 etcd (`kube-apiserver-image.txt`, `etcd-image.txt`; `internal/testsupport/kubeapitest`),
-and SPIRE's server, agent and spiffe-helper (`spire-server-image.txt`,
-`spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`).
+SPIRE's server, agent and spiffe-helper (`spire-server-image.txt`,
+`spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`),
+Toxiproxy (`toxiproxy-image.txt`; `internal/testsupport/toxiproxytest`), for a
+fault in one direction of a connection, and the OpenTelemetry Collector
+(`otelcol-image.txt`; `internal/testsupport/otelcoltest`), the image the
+development stack's observability profile runs.
 None needs privileges, and none ships in a release.
 
 ### The usb-serial test device

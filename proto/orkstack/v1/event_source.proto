@@ -544,13 +544,40 @@ message MatchResult {
 message ServiceInterface {
   // schema_version is 1.
   int32 schema_version = 1;
-  // profile is the profile the image implements: "event-source".
+  // profile is the profile the image implements: "event-source" or
+  // "provider".
   string profile = 2;
   // with declares the keys of the image's `with:` block, in the activity
   // interface's grammar.
   map<string, FieldSchema> with = 3;
   // event_source is what an image of the event-source profile declares.
   EventSourceDeclaration event_source = 4;
+  // provider is what an image of the provider profile declares
+  // (docs/PROVIDER_CONTRACT.md, "A provider image").
+  ProviderDeclaration provider = 5;
+}
+
+// ProviderDeclaration is what a provider image says it answers. Each
+// operation it does not declare is never asked of it.
+message ProviderDeclaration {
+  // secrets: it answers `secret`.
+  bool secrets = 1;
+  // credentials: it answers `credential`.
+  bool credentials = 2;
+  // ciphertext: a secret may carry a ciphertext for it to decrypt.
+  bool ciphertext = 3;
+  // renew: it answers `renew`; otherwise a new credential is asked for at
+  // each refresh.
+  bool renew = 4;
+  // close: it wants `close` at the end of the attempt, to revoke what it
+  // issued.
+  bool close = 5;
+  // idempotent: a `credential` operation repeated for the same attempt issues
+  // nothing new, so one that ended with no answer may be tried again.
+  bool idempotent = 6;
+  // params are the parameter names a credential may send; any other is
+  // refused when the Orkflow is created.
+  repeated string params = 7;
 }
 
 // EventSourceDeclaration is what a source image declares about how it

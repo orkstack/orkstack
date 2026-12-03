@@ -3,6 +3,7 @@ package identity
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -96,6 +97,74 @@ func BuildClaims(in ClaimsInput) (map[string]any, error) {
 	}
 	if tagging, ok := adm.SessionTags[in.Audience]; ok {
 		c[ClaimAWSTags] = sessionTags(c, in.Grant, tagging)
+	}
+	return c, nil
+}
+
+// InstanceClaimsInput is what one token of an event source's instance is
+// issued for (workload-identity §3.7, I1).
+type InstanceClaimsInput struct {
+	Issuer, Deployment         string
+	Namespace, NamespaceID     string
+	EventSource, EventSourceID string
+	SubjectFormat, TrustDomain string // as the save's admission record pinned them
+	Index                      int32
+	Epoch                      int64
+	Attempt                    int32
+	ServiceDigest              string // the attempt's confirmed digest, lowercase hex
+	Identity, Grant, Audience  string
+	Pool                       string // the pool the source's document gives
+	Orker                      string // the caller's Orker id
+	Now                        time.Time
+	Lifetime                   time.Duration
+	JTI                        string
+}
+
+// BuildInstanceClaims is one token's claims for an event source's
+// instance: §4's, less every claim of a run, a task and an Orkflow, with
+// the source's, the instance's and its confirmed digest. The subject names
+// the source, in the format and trust domain its save was admitted with.
+func BuildInstanceClaims(in InstanceClaimsInput) (map[string]any, error) {
+	switch {
+	case in.Lifetime <= 0:
+		return nil, errors.New("a token needs a lifetime")
+	case in.ServiceDigest == "":
+		return nil, errors.New("an instance's token names its service spec")
+	case in.Index < 0 || in.Epoch < 0 || in.Attempt < 1:
+		return nil, fmt.Errorf("instance %d, epoch %d, attempt %d is no instance's attempt", in.Index, in.Epoch, in.Attempt)
+	}
+	format, err := ParseFormat(in.SubjectFormat)
+	if err != nil {
+		return nil, fmt.Errorf("the save's subject format: %w", err)
+	}
+	subject := Subject{Namespace: in.Namespace, EventSource: in.EventSource, Grant: in.Grant}
+	sub, otherClaim, otherValue, err := subject.Claims(format, in.TrustDomain)
+	if err != nil {
+		return nil, fmt.Errorf("the token's subject: %w", err)
+	}
+	c := map[string]any{
+		"iss":                 in.Issuer,
+		"sub":                 sub,
+		"aud":                 in.Audience,
+		"iat":                 in.Now.Unix(),
+		"nbf":                 in.Now.Add(-notBeforeSkew).Unix(),
+		"exp":                 in.Now.Add(in.Lifetime).Unix(),
+		"jti":                 in.JTI,
+		"ork_deployment":      in.Deployment,
+		"ork_namespace":       in.Namespace,
+		"ork_namespace_id":    in.NamespaceID,
+		"ork_event_source":    in.EventSource,
+		"ork_event_source_id": in.EventSourceID,
+		"ork_instance":        strconv.FormatInt(int64(in.Index), 10),
+		"ork_epoch":           strconv.FormatInt(in.Epoch, 10),
+		"ork_attempt":         in.Attempt,
+		"ork_service_digest":  "sha256:" + in.ServiceDigest,
+		"ork_identity":        in.Identity,
+		"ork_pool":            in.Pool,
+		"ork_orker":           in.Orker,
+	}
+	if otherClaim != "" {
+		c[otherClaim] = otherValue
 	}
 	return c, nil
 }

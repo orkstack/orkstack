@@ -56,6 +56,7 @@ func FuzzRecords_ADocumentThatDecodesIsOneTheStoreWritesBack(f *testing.F) {
 	f.Add(uint8(12), marshalS3NameManifest("objects/a", "name"))
 	f.Add(uint8(12), marshalS3NameManifest("objects/a", ""))
 	f.Add(uint8(13), []byte(`{"schemaVersion":1}`))
+	f.Add(uint8(0), []byte(`{"runId":"ork-1-1","taskId":"build","attempt":1,"error":{"code":"A","cause":{"code":"B","cause":{"code":"C"}}}}`))
 	for kind := uint8(0); kind < kinds; kind++ {
 		for _, bad := range []string{``, `{`, `[]`, `null`, `{"x":1}`, "{\"runId\":\"\xff\"}"} {
 			f.Add(kind, []byte(bad))
@@ -67,6 +68,9 @@ func FuzzRecords_ADocumentThatDecodesIsOneTheStoreWritesBack(f *testing.F) {
 			attempt, err := UnmarshalAttempt(document)
 			if err != nil {
 				return
+			}
+			if attempt.GetError().GetCause().GetCause() != nil {
+				t.Fatalf("an attempt read back with an error more than one cause deep: %q", document)
 			}
 			bounded, err := BoundAttempt(attempt)
 			if err != nil {

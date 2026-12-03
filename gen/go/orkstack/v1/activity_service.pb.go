@@ -1356,14 +1356,16 @@ const file_orkstack_v1_activity_service_proto_rawDesc = "" +
 	"activities\"\x16\n" +
 	"\x14DescribeOrkerRequest\"O\n" +
 	"\x15DescribeOrkerResponse\x126\n" +
-	"\x05orker\x18\x01 \x01(\v2 .orkstack.v1.DescribeOrkerResultR\x05orker\"\x80\x02\n" +
+	"\x05orker\x18\x01 \x01(\v2 .orkstack.v1.DescribeOrkerResultR\x05orker\"\x9f\x02\n" +
 	"\x11ListOrkersRequest\x122\n" +
-	"\afilters\x18\x03 \x03(\v2\x18.orkstack.v1.FieldFilterR\afilters:\x9a\x01\xa2\xbb\x18\x95\x01\n" +
+	"\afilters\x18\x03 \x03(\v2\x18.orkstack.v1.FieldFilterR\afilters:\xb9\x01\xa2\xbb\x18\xb4\x01\n" +
 	"\x11orkstack.v1.Orker\x12\x1a\n" +
 	"\borker_id\x12\x05Orker\x1a\x05\x01\x02\x03\x04\x058\x02\x12\x17\n" +
 	"\x04pool\x12\x04Pool\x1a\x05\x01\x02\x03\x04\x05(\x018\x01\x12\x1c\n" +
 	"\bbuild_id\x12\aRelease\x1a\x05\x01\x02\x03\x04\x05(\x01\x12\x19\n" +
-	"\bcordoned\x12\bCordoned\x1a\x01\x01(\x01\x1a\x12unavailable_reasonJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x04poolR\borker_id\"u\n" +
+	"\bcordoned\x12\bCordoned\x1a\x01\x01(\x01\x12\x1d\n" +
+	"\battestor\x12\n" +
+	"Credential\x1a\x03\x01\x02\x03(\x01\x1a\x12unavailable_reasonJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x04poolR\borker_id\"u\n" +
 	"\x12ListOrkersResponse\x12*\n" +
 	"\x06orkers\x18\x01 \x03(\v2\x12.orkstack.v1.OrkerR\x06orkers\x123\n" +
 	"\aread_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\"c\n" +

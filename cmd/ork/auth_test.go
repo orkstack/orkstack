@@ -304,3 +304,50 @@ func TestSigninSecret(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckAttesting_AtBoot: the engine refuses to start with an attesting
+// issuer whose audience is auth.public_url, or whose spiffe_id_prefix is in
+// task identity's own trust domain (E63 §3.3); a deployment that keeps them
+// apart starts.
+func TestCheckAttesting_AtBoot(t *testing.T) {
+	const spire = `issuers:
+  spire:
+    issuer: https://spire.acme.dev
+    kind: service
+    attests: spiffe
+    spiffe_id_prefix: spiffe://orkers.acme.dev/orker/
+    dedicated: true
+    audiences:
+      - AUDIENCE
+    algorithms:
+      - ES256
+    max_lifetime: 10m
+    max_stale: 15m
+`
+	for _, tc := range []struct {
+		name, audience, publicURL, trustDomain, want string
+	}{
+		{"kept apart", "https://ork.acme.dev/orker", "https://ork.acme.dev", "tasks.acme.dev", ""},
+		{"the public URL as audience", "https://ork.acme.dev", "https://ork.acme.dev", "", "auth.public_url"},
+		{"task identity's trust domain", "https://ork.acme.dev/orker", "https://ork.acme.dev", "orkers.acme.dev", "identity.spiffe.trust_domain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"ORK_AUTH_MODE": "enforce", "ORK_AUTH_PUBLIC_URL": tc.publicURL,
+				"ORK_AUTH_ISSUERS": strings.Replace(spire, "AUDIENCE", tc.audience, 1)}
+			a, err := authFromEnv(lookupFrom(env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = checkAttesting(a, identityConfig{trustDomain: tc.trustDomain})
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v; want a refusal naming %s", err, tc.want)
+			}
+		})
+	}
+}

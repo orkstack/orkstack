@@ -87,6 +87,12 @@ type NamespacePolicy struct {
 	ChangedBy         string    `json:"changed_by,omitzero"`
 	ChangedByVerified bool      `json:"changed_by_verified,omitzero"`
 	ChangedAt         time.Time `json:"changed_at"`
+	// Previous is the SHA-256 of the revision this generation replaced,
+	// empty for its incarnation's first, and NamespaceID the id of the
+	// incarnation it was written for: the links its history is followed
+	// back by (NamespacePolicyRevision).
+	Previous    string `json:"previous,omitzero"`
+	NamespaceID string `json:"namespace_id,omitzero"`
 }
 
 // Grant is a named principal a namespace's tasks may act as, the
@@ -95,9 +101,21 @@ type NamespacePolicy struct {
 type Grant struct {
 	Provider    string   `json:"provider"`
 	Principal   string   `json:"principal"`
-	Orkflows    []string `json:"orkflows"`
+	Orkflows    []string `json:"orkflows,omitempty"`
 	CurrentOnly bool     `json:"current_only,omitzero"`
 	Origins     []string `json:"origins,omitempty"`
+	// EventSources are the event sources whose instances may use the grant
+	// for their own identities, credentials and secrets: each a source's
+	// name and the Orkflow it binds, never a wildcard. A grant lists
+	// Orkflows, sources or both.
+	EventSources []GrantEventSource `json:"event_sources,omitempty"`
+}
+
+// GrantEventSource is one event source a grant admits: its name and the
+// Orkflow it binds (<owner>/<name> for a shared one).
+type GrantEventSource struct {
+	Source  string `json:"source"`
+	Orkflow string `json:"orkflow"`
 }
 
 type policyWire struct {
@@ -164,11 +182,15 @@ func (s *IncarnationStore) SetNamespacePolicy(ctx context.Context, namespace str
 		}
 		next := p
 		next.Generation, next.ChangedBy, next.ChangedByVerified, next.ChangedAt = generation+1, by.Principal, by.Verified, s.now().UTC()
+		next.Previous, next.NamespaceID = "", rec.ID
+		if len(rec.Policy) > 0 {
+			next.Previous = hexDigest(rec.Policy)
+		}
 		raw, err := encodePolicy(next)
 		if err != nil {
 			return NamespacePolicy{}, err
 		}
-		revision := fmt.Sprintf("%s/namespaces/%s/revisions/%012d-%s.json", IncarnationPrefix, namespace, next.Generation, hexDigest(raw))
+		revision := policyRevisionKey(namespace, next.Generation, hexDigest(raw))
 		if err := s.b.create(ctx, revision, "application/json", raw); err != nil && !errors.Is(err, errBlobExists) {
 			return NamespacePolicy{}, fmt.Errorf("artifacts: write %s: %w", s.b.uri(revision), err)
 		}
@@ -239,9 +261,17 @@ func (s *IncarnationStore) ClearNamespacePolicy(ctx context.Context, namespace s
 			if policyIsEmpty(current) {
 				return nil
 			}
-			empty := NamespacePolicy{Generation: current.Generation + 1, ChangedAt: s.now().UTC()}
+			// The cleared generation is on the history like any other: it
+			// names what it replaced and has a revision of its own, so a
+			// policy put back over it keeps its history.
+			empty := NamespacePolicy{Generation: current.Generation + 1, ChangedAt: s.now().UTC(),
+				Previous: hexDigest(rec.Policy), NamespaceID: rec.ID}
 			if cleared, err = encodePolicy(empty); err != nil {
 				return err
+			}
+			revision := policyRevisionKey(namespace, empty.Generation, hexDigest(cleared))
+			if err := s.b.create(ctx, revision, "application/json", cleared); err != nil && !errors.Is(err, errBlobExists) {
+				return fmt.Errorf("artifacts: write %s: %w", s.b.uri(revision), err)
 			}
 		}
 		rec.Policy = cleared
@@ -318,6 +348,12 @@ func decodePolicy(raw []byte) (NamespacePolicy, error) {
 
 // checkPolicy says why p cannot be stored, or "".
 func checkPolicy(p NamespacePolicy) string {
+	if p.Previous != "" && !shaPattern.MatchString(p.Previous) {
+		return "previous is not a SHA-256"
+	}
+	if !plainText(p.NamespaceID, false) {
+		return "namespace_id is not plain text"
+	}
 	if len(p.Audiences) > MaxAudiences {
 		return fmt.Sprintf("%d audiences is more than %d", len(p.Audiences), MaxAudiences)
 	}
@@ -343,8 +379,17 @@ func checkPolicy(p NamespacePolicy) string {
 		if !slug(g.Provider) || !text(g.Principal) || !plainText(g.Principal, false) {
 			return fmt.Sprintf("grant %q needs a provider and a principal", name)
 		}
-		if len(g.Orkflows) < 1 || len(g.Orkflows) > MaxGrantOrkflows {
-			return fmt.Sprintf("grant %q lists %d Orkflows, not 1 to %d", name, len(g.Orkflows), MaxGrantOrkflows)
+		if len(g.Orkflows) == 0 && len(g.EventSources) == 0 {
+			return fmt.Sprintf("grant %q lists no Orkflows or event sources", name)
+		}
+		if len(g.Orkflows) > MaxGrantOrkflows {
+			return fmt.Sprintf("grant %q lists %d Orkflows, more than %d", name, len(g.Orkflows), MaxGrantOrkflows)
+		}
+		if g.Orkflows != nil && len(g.Orkflows) == 0 {
+			return fmt.Sprintf("grant %q's empty Orkflows are written as none", name)
+		}
+		if reason := checkGrantEventSources(name, g.EventSources); reason != "" {
+			return reason
 		}
 		if reason := distinct("grant "+name+"'s Orkflow", g.Orkflows, grantOrkflow); reason != "" {
 			return reason
@@ -358,6 +403,29 @@ func checkPolicy(p NamespacePolicy) string {
 	}
 	if p.Generation < 1 || len(p.ChangedBy) > maxAdmittedText || !plainText(p.ChangedBy, true) || (p.ChangedByVerified && p.ChangedBy == "") || p.ChangedAt.IsZero() {
 		return "a policy needs a generation and when it was changed, and a verified writer is named"
+	}
+	return ""
+}
+
+// checkGrantEventSources says why a grant's event sources cannot be
+// stored, or "": at most MaxGrantOrkflows entries, each a source's name and
+// the Orkflow it binds, neither a wildcard, none twice.
+func checkGrantEventSources(grant string, entries []GrantEventSource) string {
+	if entries != nil && len(entries) == 0 {
+		return fmt.Sprintf("grant %q's empty event sources are written as none", grant)
+	}
+	if len(entries) > MaxGrantOrkflows {
+		return fmt.Sprintf("grant %q lists %d event sources, more than %d", grant, len(entries), MaxGrantOrkflows)
+	}
+	seen := map[GrantEventSource]bool{}
+	for _, e := range entries {
+		if !slug(e.Source) || e.Orkflow == "*" || !grantOrkflow(e.Orkflow) {
+			return fmt.Sprintf("grant %q's event source %q/%q is not a source's name and the Orkflow it binds", grant, e.Source, e.Orkflow)
+		}
+		if seen[e] {
+			return fmt.Sprintf("grant %q lists event source %q bound to %q twice", grant, e.Source, e.Orkflow)
+		}
+		seen[e] = true
 	}
 	return ""
 }

@@ -379,6 +379,10 @@ func UnmarshalAttempt(document []byte) (*orkstackv1.TaskAttempt, error) {
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(document, attempt); err != nil {
 		return nil, fmt.Errorf("artifacts: decode task attempt document: %w", err)
 	}
+	// An error's cause is one level deep (Error.cause), whatever wrote it.
+	if cause := attempt.GetError().GetCause(); cause != nil {
+		cause.Cause = nil
+	}
 	return attempt, nil
 }
 

@@ -96,6 +96,10 @@ asserted binder is never recorded as a verified one. A `--rebind` of what the
 schedule already submits records you only once the cluster has accepted the
 save, so a refused one leaves the binder as it was; one that names nobody (no
 `Ork-Principal` in `asserted` mode) is refused `failed_precondition`.
+`orkctl schedule get` shows the binder (`Bound by:`, marked verified or
+asserted), and `Schedule.created_by` and `Schedule.created_by_verified` carry
+it: the binder recorded for what the cluster holds, never whoever reads it,
+and unset when the record cannot be read or holds no entry for it.
 
 With the binder the API records a **consent**: the digest of what the
 schedule's Orkflow asks for, given to the digest you were shown (`c1:` and 64
@@ -219,6 +223,16 @@ that has closed. In Airflow's terms, `nominalTime` is the interval's **end**
 - **The lookup fails.** A fire whose matching times cannot be read is retried
   within the preparation's budget, and then refused, saying it could not read
   the schedule's matching times; `pause_on_failure` counts it.
+
+People read the same record. `orkctl run get` prints a `Fire:` line (on
+schedule or by hand, the nominal time in the schedule's zone, and when it
+fired) and a `Data interval:` line (its bounds in the zone, or why there are
+none), and `--json` carries `origin.schedule` itself. The run page's header
+shows **Fire** and **Data interval** facts, with the full times and the zone in
+their tips. To try a task against a fire without one, run it locally with
+`orkctl task run -f FILE --context RUN.json`, where `RUN.json` is what
+`orkctl run get RUN -j` prints, edited or not
+([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md#104-running-one-task-locally), "§10.4").
 
 ## A refused fire is a record, not a gap
 

@@ -183,3 +183,14 @@ func (unreachableKeys) Read(context.Context) (artifacts.PublishedKeys, error) {
 func (unreachableKeys) Update(context.Context, func(*artifacts.PublishedKeys) (bool, error)) (artifacts.PublishedKeys, error) {
 	return artifacts.PublishedKeys{}, errors.New("artifacts: write s3://secret-bucket/metadata/identity/issuer/jwks.json: boom")
 }
+
+// TestSigningKeyMessage_SaysWhichKeySigns: the answer carries the issuer's
+// own mark of the key it signs with, beside active.
+func TestSigningKeyMessage_SaysWhichKeySigns(t *testing.T) {
+	for _, tc := range []struct{ active, signing bool }{{true, true}, {true, false}, {false, false}} {
+		got := signingKeyMessage(identity.KeyStatus{KeyID: "k", Active: tc.active, Signing: tc.signing}, nil)
+		if got.GetActive() != tc.active || got.GetSigning() != tc.signing {
+			t.Errorf("active %v, signing %v answered active %v, signing %v", tc.active, tc.signing, got.GetActive(), got.GetSigning())
+		}
+	}
+}

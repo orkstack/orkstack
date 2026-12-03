@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/workflow"
 )
@@ -124,4 +126,64 @@ func RegisterSourceActivities(w ActivityRegistrar, work SourceWork) {
 	w.RegisterActivityWithOptions(work.PurgeEventSource, activity.RegisterOptions{Name: ActivityPurgeEventSource})
 	w.RegisterActivityWithOptions(work.PauseEventSource, activity.RegisterOptions{Name: ActivityPauseEventSource})
 	w.RegisterActivityWithOptions(work.CheckEventSource, activity.RegisterOptions{Name: ActivityCheckEventSource})
+}
+
+// RunActivities are the engine's own local activities of a run's workflow
+// code, every part required: a worker built without one would fail only the
+// run that first reaches it (RegisterRunActivities).
+type RunActivities struct {
+	// Snapshots writes a run's records and its continuation objects, and
+	// reads a saved state back.
+	Snapshots *SnapshotActivities
+	// Each counts a fan-out's task-sourced array.
+	Each *EachActivities
+	// Resume reads what a resumed run loads at its reset point.
+	Resume *ResumeActivities
+	// Compose renders and stores a composed task's values.
+	Compose *ComposeActivities
+	// Claims claims the artifacts a run tree's runs pass each other.
+	Claims *ArtifactClaimActivities
+	// ValueRecords and Resolutions record and read the results of a run
+	// whose results the engine records.
+	ValueRecords *ValueRecordActivities
+	Resolutions  *ResolutionReadActivities
+}
+
+// RegisterRunActivities registers every local activity of a run's workflow
+// code on w, the worker of RunWorkflow: cmd/ork's and every test harness's,
+// one list for both. A part that is missing is refused, naming it.
+func RegisterRunActivities(w ActivityRegistrar, a RunActivities) error {
+	for name, missing := range map[string]bool{
+		"Snapshots": a.Snapshots == nil, "Each": a.Each == nil, "Resume": a.Resume == nil, "Compose": a.Compose == nil,
+		"Claims": a.Claims == nil, "ValueRecords": a.ValueRecords == nil, "Resolutions": a.Resolutions == nil,
+	} {
+		if missing {
+			return fmt.Errorf("engine: register a run's activities: RunActivities.%s is nil", name)
+		}
+	}
+	for name, fn := range map[string]any{
+		ActivityWriteSnapshot:           a.Snapshots.WriteSnapshot,
+		ActivityWriteSnapshotOrOverlay:  a.Snapshots.WriteSnapshotOrOverlay,
+		ActivityWriteFailedRunSnapshot:  a.Snapshots.WriteFailedRunSnapshot,
+		ActivityWriteEventSegment:       a.Snapshots.WriteEventSegment,
+		ActivityWriteSwitchSnapshot:     a.Snapshots.WriteSwitchSnapshot,
+		ActivityWriteCheckpoint:         a.Snapshots.WriteCheckpoint,
+		ActivityReadContinuationChunk:   a.Snapshots.ReadContinuationChunk,
+		ActivityWriteResumeEnding:       a.Snapshots.WriteResumeEnding,
+		ActivityCountEachItems:          a.Each.CountEachItems,
+		ActivityReadResetFacts:          a.Resume.ReadResetFacts,
+		ActivityLoadResumePlan:          a.Resume.LoadResumePlan,
+		ActivityAdoptRecorded:           a.Resume.AdoptRecorded,
+		ActivityRenderComposedValues:    a.Compose.RenderComposedValues,
+		ActivityStoreComposedValues:     a.Compose.StoreComposedValues,
+		ActivityStatAndClaimChildInputs: a.Claims.StatAndClaimChildInputs,
+		ActivityClaimReceivedArtifacts:  a.Claims.ClaimReceivedArtifacts,
+		ActivityClaimReturnedArtifacts:  a.Claims.ClaimReturnedArtifacts,
+		ActivityRecordOutputs:           a.ValueRecords.RecordOutputs,
+		ActivityRecordComposed:          a.ValueRecords.RecordComposed,
+		ActivityReadResolution:          a.Resolutions.ReadResolution,
+	} {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	return nil
 }

@@ -34,6 +34,16 @@ func (p *resumePolicies) SetNamespacePolicy(context.Context, string, time.Time, 
 	panic("a resume writes no policy")
 }
 
+// NamespacePolicyHead and NamespacePolicyRevision: the fake keeps no
+// history.
+func (p *resumePolicies) NamespacePolicyHead(context.Context, string, time.Time) (artifacts.PolicyRevision, bool, error) {
+	return artifacts.PolicyRevision{}, false, nil
+}
+
+func (p *resumePolicies) NamespacePolicyRevision(context.Context, string, int64, string, string) (artifacts.PolicyRevision, bool, error) {
+	return artifacts.PolicyRevision{}, false, nil
+}
+
 func (p *resumePolicies) ClearNamespacePolicy(context.Context, string, time.Time) error {
 	panic("a resume writes no policy")
 }

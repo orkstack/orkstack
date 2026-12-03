@@ -40,6 +40,17 @@ providers:
     audience: vault.internal
 ```
 
+`IdentityService.ListProviders` (`identity.read` at the deployment) shows
+what each pool's Orkers declare, read from each live Orker's own answer:
+every provider any Orker of the pool declares, each Orker's declaration, and
+`differs` when an Orker that answered lacks it or declares it otherwise.
+Each Orker's declaration carries an aws provider's session tag setting, a
+vault provider's write mounts with their kind, and
+how that Orker's last call to the provider ended (its time, and the
+provider's error code when it failed), kept in the Orker's memory only; a
+last call never makes a provider differ. Orkers that did not answer are
+listed apart and count for nothing.
+
 Each type's own keys are in its section below. Rules every
 declaration follows, checked at boot on both binaries:
 
@@ -121,6 +132,17 @@ dispatch, `PROVIDER_NOT_CONFIGURED`.
 A run's admission records, for each run of its tree, the grants its tasks use
 with the provider, principal and audience each selects, and which task uses
 which.
+
+A grant may also list event sources whose instances may use it, each by its
+name and the Orkflow it binds (`event_sources:`; `orkctl namespace update
+--grant-event-source NAME=SOURCE:ORKFLOW`). An entry of `orkflows:` never
+admits a source, and a source rebound to another Orkflow is admitted only by
+an entry that names that one. A source's save still refuses a secret read
+through a grant (`EVENT_SOURCE_IDENTITY_UNSUPPORTED`,
+[EVENT_SOURCES.md](./EVENT_SOURCES.md#secrets-and-resources)); what its
+instances are issued once it may is in
+[TASK_IDENTITY.md](./TASK_IDENTITY.md#an-event-sources-instance), "An event
+source's instance".
 
 ## What a credential looks like in the container
 
@@ -308,6 +330,9 @@ providers:
 | `vault_namespace` | *(none)* | the Vault Enterprise namespace of every call |
 | `max_login_ttl` | `1h` | the longest login accepted, from 1m to 24h |
 | `kv2_mounts` | *(none)* | the mounts that are KV version 2. It is configuration, never guessed from an answer |
+| `write_mounts` | *(none)* | the mounts that issue on a write, each with its kind: `pki`, `ssh` or `kubernetes`. It is configuration, never guessed |
+| `max_issue_ttl` | `24h` | the longest a certificate or lease issued on a write may live, from 1m to 744h |
+| `revoke_issued` | `false` | revoke every PKI certificate an attempt was issued when the attempt ends |
 
 Of the Orker's own environment only the proxy settings (`HTTPS_PROXY` and
 `NO_PROXY`, in either case) are followed; no `VAULT_*` variable is read. Name
@@ -367,6 +392,9 @@ A task may not return the login's token, or a field named `password`,
 `client_secret`, in its `values.json`. Any other value of a credential is
 masked in logs and may be returned.
 
+A lease of under 30 s is refused, `CREDENTIAL_REFUSED`
+(`lease-ttl-20s-under-30s`), and not asked for again: give the role, or the
+secret, a longer `ttl`.
 A lease is renewed at a third of its life. When Vault will not extend it (its
 role's `max_ttl`), a new one is read: **a new username and password**. A
 process that opened a connection with the old one keeps it until Vault revokes
@@ -378,11 +406,84 @@ call's time, for the calls that make it. A role whose logins are shorter is
 refused, and no login is made again for it
 (`login-ttl-32s-under-45s`).
 
+**Engines that issue on a write.** A mount named in `write_mounts` is
+written, never read, and its kind is taken as declared: a mount given the
+wrong kind is sent a task's `params:` all the same. A credential's `path` there has its kind's one shape,
+and `params:` are what is sent with it:
+
+```yaml
+providers:
+  vault:
+    type: vault
+    address: https://vault.internal:8200
+    audience: vault.internal
+    write_mounts:
+      pki-int: pki
+      ssh-client: ssh
+      k8s-prod: kubernetes
+```
+
+```yaml
+credentials:
+  - name: tls
+    grant: vault-app
+    path: pki-int/issue/payments-server
+    params:
+      common_name: payments.internal
+      ttl: 12h
+```
+
+| Kind | `path` | `params:` a task may set | Files (plain ones are not masked) |
+|---|---|---|---|
+| `pki` | `<mount>/issue/<role>` | `common_name`, `alt_names`, `ip_sans`, `uri_sans`, `other_sans`, `ttl`, `not_after`, `exclude_cn_from_sans`, `user_ids` | `private_key.pem` (PKCS #8), `certificate.pem`, `issuing_ca.pem`, `ca_chain.pem`, `bundle.pem` (key, certificate, chain), `serial_number`, `secret.json`; plain: the certificate, the CA files and the serial number |
+| `ssh` | `<mount>/sign/<role>` | `valid_principals`, `ttl`, `cert_type`, `key_id`, `extensions`, `critical_options` | `id_ed25519`, `id_ed25519.pub`, `id_ed25519-cert.pub`, `secret.json`; plain: the public key and the certificate |
+| `kubernetes` | `<mount>/creds/<role>` | `kubernetes_namespace`, `cluster_role_binding`, `ttl`, `audiences` | `token`, `service_account_name`, `service_account_namespace`, `secret.json`; plain: the two names |
+
+Any other path under a write mount, any other key, `params:` on a path that
+is not under one, and a secret read from one are refused when the Orkflow is
+created (`PROVIDER_REQUEST_INVALID`). `params:` are literals: a template is
+refused, so no run's input chooses a certificate's name or a login's
+principal. What they may say is the role's to bound (its allowed domains,
+users or namespaces); Vault refuses the rest, `CREDENTIAL_REFUSED`. The
+provider sets `format: pem` and `private_key_format: pkcs8` for PKI and the
+`public_key` for SSH itself. The SSH key pair is made by the Orker for each
+sign, in memory, and exists only in the attempt's files: load it with
+`ssh-add - < /orkstack/credentials/<name>/id_ed25519`, since OpenSSH
+refuses a key file others could read. Each attempt issues for itself.
+
+A certificate is issued again at a third of its life, with a new key, and a
+Kubernetes token's lease is renewed while Vault allows and then issued again:
+a task that outlives one must read the files again. When the attempt ends, a
+Kubernetes token is revoked with the login; a PKI certificate lives to its
+expiry unless `revoke_issued` is on (its tokens then need `update` on
+`<mount>/revoke`, and each revocation grows the CA's list); an SSH certificate
+cannot be revoked and lives to its expiry.
+
+An issue that would outlive `max_issue_ttl` (with a minute's allowance for
+the two clocks) is not used: the credential is refused, `CREDENTIAL_REFUSED`,
+with a code such as `issue-ttl-48h0m0s-over-24h0m0s-role-payments-server`, so
+the role's `max_ttl` is lowered. Such a PKI certificate is revoked where the
+login may, and such a Kubernetes token's lease where it may update
+`sys/leases/revoke`; one that could not be, and every such SSH certificate, is
+logged at error by its serial number or lease id and counted, `ork.provider.unrevoked`
+([DEPLOY.md](./DEPLOY.md)). One that never expires
+(`issue-never-expires-role-…`) is refused the same way, and one shorter than
+30 s (`issue-ttl-…-under-30s-role-…`) is refused too.
+
 | Vault answers | Classified |
 |---|---|
 | 429, 412, 472, 473, any 5xx, a redirect, a code not listed here | unavailable: retried. A 404 at login, which is a wrong `auth_mount`, is one, and is logged at error |
 | 400 or 403 to a login or a credential, 403 to a read | refused |
 | 404 to a secret or a credential, or a field that is not there | `SECRET_NOT_FOUND` |
+
+## The `image` type
+
+A provider image is an OCI image the operator names by digest, which an
+Orker runs one container an operation under the provider profile of the
+Orker Service Contract: how to declare one, what the image reads and writes,
+and how to test it are in [PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md). It
+is still this one compiled-in type: no code is loaded into `ork` or
+`orker`, and a namespace, an Orkflow or a task can name no image.
 
 ## Adding a provider type
 
@@ -391,4 +492,6 @@ is built: there is no plugin, no command run on the host and no discovery.
 To add one: implement it under `internal/provider/<type>/`, add one line to
 `internal/provider/types/types.go`, give it a `LoginScheme`, name in each bundle's `Secrets` what is certainly secret, give its `Parse` a fuzz target, and pass
 `providertest.Conformance` against the real system it talks to (for
-example LocalStack for AWS, a Vault dev server for Vault).
+example LocalStack for AWS, a Vault dev server for Vault). A provider that
+needs no release of OrkStack is a provider image instead
+([PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md)).

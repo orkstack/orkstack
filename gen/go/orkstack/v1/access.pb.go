@@ -438,8 +438,12 @@ type Binding struct {
 	// (auth.admins, auth.orkers), not from the document; it is shown, never
 	// written. Output only: a write that sets it is refused.
 	FromConfiguration bool `protobuf:"varint,9,opt,name=from_configuration,json=fromConfiguration,proto3" json:"from_configuration,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// attested is the attestor (`kubernetes` or `spiffe`) an auth.orkers entry
+	// requires of its subject's credential (`attested:`), empty for every other
+	// binding. Output only: a write that sets it is refused.
+	Attested      string `protobuf:"bytes,10,opt,name=attested,proto3" json:"attested,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Binding) Reset() {
@@ -533,6 +537,13 @@ func (x *Binding) GetFromConfiguration() bool {
 		return x.FromConfiguration
 	}
 	return false
+}
+
+func (x *Binding) GetAttested() string {
+	if x != nil {
+		return x.Attested
+	}
+	return ""
 }
 
 // ServiceAccountKey is one public key a service account signs its
@@ -1608,7 +1619,7 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12 \n" +
 	"\vpermissions\x18\x03 \x03(\tR\vpermissions\x12\x19\n" +
-	"\bbuilt_in\x18\x04 \x01(\bR\abuiltIn\"\xb5\x02\n" +
+	"\bbuilt_in\x18\x04 \x01(\bR\abuiltIn\"\xd1\x02\n" +
 	"\aBinding\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x14\n" +
@@ -1618,7 +1629,9 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\x03pin\x18\x06 \x01(\x0e2\x17.orkstack.v1.BindingPinR\x03pin\x127\n" +
 	"\tpinned_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bpinnedAt\x12\"\n" +
 	"\rorker_ids_any\x18\b \x01(\bR\vorkerIdsAny\x12-\n" +
-	"\x12from_configuration\x18\t \x01(\bR\x11fromConfiguration\"\x82\x01\n" +
+	"\x12from_configuration\x18\t \x01(\bR\x11fromConfiguration\x12\x1a\n" +
+	"\battested\x18\n" +
+	" \x01(\tR\battested\"\x82\x01\n" +
 	"\x11ServiceAccountKey\x12\x10\n" +
 	"\x03kid\x18\x01 \x01(\tR\x03kid\x12$\n" +
 	"\x0epublic_key_pem\x18\x02 \x01(\tR\fpublicKeyPem\x125\n" +

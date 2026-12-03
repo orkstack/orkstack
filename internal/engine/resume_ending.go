@@ -57,25 +57,9 @@ func (a *SnapshotActivities) WriteResumeEnding(ctx context.Context, in ResumeEnd
 	if !ok {
 		return "", temporal.NewNonRetryableApplicationError("this engine's snapshot store cannot name a snapshot by its sequence", ReasonResumePlanUnreadable, nil)
 	}
-	from, err := loc.SnapshotURI(in.Namespace, in.RunID, in.From)
+	run, err := a.baseEnding(ctx, loc, in)
 	if err != nil {
-		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot: %v", err), ReasonResumePlanUnreadable, err)
-	}
-	data, err := a.store.ReadSnapshot(ctx, from)
-	if errors.Is(err, artifacts.ErrNotFound) {
-		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot %s is gone", from), ReasonResumePlanUnreadable, err)
-	}
-	if err != nil {
-		return "", fmt.Errorf("read the base's last snapshot %s: %w", from, err)
-	}
-	run := &orkstackv1.Run{}
-	if err := proto.Unmarshal(data, run); err != nil {
-		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot %s does not decode: %v", from, err), ReasonResumePlanUnreadable, err)
-	}
-	// Only the base's own last, terminal snapshot is an ending's rows.
-	if run.GetId() != in.RunID || !isTerminal(run.GetStatus()) {
-		return "", temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("the snapshot at %s is not run %s's last, terminal one", from, in.RunID), ReasonResumePlanUnreadable, nil)
+		return "", err
 	}
 	run.Status, run.Error = resumeEnding(in.Code, in.Message)
 	run.FinishedAt = timestamppb.New(in.FinishedAt)
@@ -99,6 +83,77 @@ func (a *SnapshotActivities) WriteResumeEnding(ctx context.Context, in ResumeEnd
 		return "", fmt.Errorf("write the ending of run %s: %w", in.RunID, err)
 	}
 	return uri, nil
+}
+
+// baseEnding is the run as its base ended, whose rows a reset run that
+// cannot run its plan ends with: the base's last, terminal snapshot, at
+// in.From; or, for a base that closed with no ending of its own and so no
+// terminal snapshot (E85-14, E85-W), the newest ending archived below in.To,
+// which ResumeRun archived from the base's history before it reset it.
+func (a *SnapshotActivities) baseEnding(ctx context.Context, loc snapshotLocator, in ResumeEndingInput) (*orkstackv1.Run, error) {
+	from, err := loc.SnapshotURI(in.Namespace, in.RunID, in.From)
+	if err != nil {
+		return nil, temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot: %v", err), ReasonResumePlanUnreadable, err)
+	}
+	data, err := a.store.ReadSnapshot(ctx, from)
+	switch {
+	case err == nil:
+		run := &orkstackv1.Run{}
+		if err := proto.Unmarshal(data, run); err != nil {
+			return nil, temporal.NewNonRetryableApplicationError(fmt.Sprintf("the base's last snapshot %s does not decode: %v", from, err), ReasonResumePlanUnreadable, err)
+		}
+		BoundErrorCauses(run)
+		if run.GetId() == in.RunID && isTerminal(run.GetStatus()) {
+			return run, nil
+		}
+		if run.GetId() != in.RunID {
+			return nil, temporal.NewNonRetryableApplicationError(
+				fmt.Sprintf("the snapshot at %s is not run %s's", from, in.RunID), ReasonResumePlanUnreadable, nil)
+		}
+	case !errors.Is(err, artifacts.ErrNotFound):
+		return nil, fmt.Errorf("read the base's last snapshot %s: %w", from, err)
+	}
+	// No terminal snapshot: the base ended with none of its own.
+	return a.archivedBaseEnding(ctx, in, from)
+}
+
+// archivedBaseEnding is the newest ending of the run archived below in.To:
+// the base's, set aside before the reset.
+func (a *SnapshotActivities) archivedBaseEnding(ctx context.Context, in ResumeEndingInput, from string) (*orkstackv1.Run, error) {
+	missing := func() error {
+		return temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("the base left no terminal snapshot at %s and no archived ending", from), ReasonResumePlanUnreadable, nil)
+	}
+	if a.endings == nil {
+		return nil, missing()
+	}
+	endings, err := a.endings.RunEndings(ctx, in.RunID)
+	if err != nil {
+		return nil, fmt.Errorf("list the archived endings of run %s: %w", in.RunID, err)
+	}
+	scope, found := uint64(0), false
+	for _, s := range append([]uint64{0}, endings.Archived...) {
+		if int64(s) < in.To && s >= scope {
+			scope, found = s, true
+		}
+	}
+	if !found {
+		return nil, missing()
+	}
+	body, err := a.endings.LoadEnding(ctx, in.RunID, scope)
+	if errors.Is(err, artifacts.ErrNotFound) {
+		return nil, missing()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the archived ending %d of run %s: %w", scope, in.RunID, err)
+	}
+	run, err := UnmarshalRunLine(body)
+	if err != nil || run.GetId() != in.RunID || !isTerminal(run.GetStatus()) {
+		return nil, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("the archived ending %d of run %s is not its base's ending", scope, in.RunID), ReasonResumePlanUnreadable, err)
+	}
+	BoundErrorCauses(run)
+	return run, nil
 }
 
 // endResumeUnrunnable ends a reset run whose plan cannot be run (§30.3):

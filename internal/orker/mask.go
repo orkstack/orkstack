@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/orkstack/orkstack/internal/provider/image"
 	"github.com/orkstack/orkstack/pkg/logstream"
 )
 
@@ -29,6 +30,9 @@ type attemptMask struct {
 	logs   bool // orker.log.mask_secrets
 	values bool // orker.values.refuse_secrets
 	note   func(line string)
+	// stored writes one line to the task's own log as note does and
+	// returns once it is in the store (nil: lines are noted, not stored).
+	stored func(line string) error
 	// finder builds the values check's automaton: logstream.NewSecretFinder,
 	// or a test's, to prove a check that cannot be built fails the attempt.
 	finder func([]logstream.NamedValue) (*logstream.SecretFinder, error)
@@ -46,6 +50,14 @@ type attemptMask struct {
 	// sizes is every registered secret's own forms, for a refusal's
 	// contributors.
 	sizes []maskContributor
+	// known is every value the attempt holds as a secret, by holder, as it
+	// is and in the forms a masker would match, whatever
+	// orker.log.mask_secrets says: what a provider image names as a handle
+	// is held to it (holds). retired is what dropped holders held, and
+	// retiredFull an attempt that dropped more than retiredLimit of them.
+	known       map[string][][]byte
+	retired     map[string]struct{}
+	retiredFull bool
 }
 
 // The two switches, orker.log.mask_secrets and orker.values.refuse_secrets.
@@ -153,6 +165,7 @@ func (m *attemptMask) register(secrets []secretValue) *Failure {
 			continue
 		}
 		forms := logstream.MaskForms(s.value)
+		m.know("secret:"+s.name, s.value)
 		if m.values {
 			m.checked = append(m.checked, logstream.NamedValue{Name: s.name, Value: s.value})
 		}
@@ -297,6 +310,9 @@ func (m *attemptMask) maskValue(holder string, value []byte) (bool, error) {
 	if m == nil {
 		return false, nil
 	}
+	m.mu.Lock()
+	m.know(holder, value)
+	m.mu.Unlock()
 	if !m.logs {
 		// Said once for a value, at its first generation, not at every refresh.
 		if m.note != nil && strings.HasSuffix(holder, ":1") {
@@ -323,10 +339,84 @@ func (m *attemptMask) Drop(holder string) {
 	// A value replaced and past its grace is no secret any more: kept for
 	// the attempt's life, a long task's refreshes would outgrow the check.
 	delete(m.guarded, holder)
+	// A value replaced was still the attempt's: it is never a handle for the
+	// rest of the attempt. Past retiredLimit no value is forgotten: every
+	// handle is refused instead.
+	for _, v := range m.known[holder] {
+		if _, ok := m.retired[string(v)]; ok {
+			continue
+		}
+		if len(m.retired) >= retiredLimit {
+			m.retiredFull = true
+			break
+		}
+		if m.retired == nil {
+			m.retired = map[string]struct{}{}
+		}
+		m.retired[string(v)] = struct{}{}
+	}
+	delete(m.known, holder)
 	m.mu.Unlock()
 	if masker != nil {
 		masker.Drop(holder)
 	}
+}
+
+// retiredLimit bounds the distinct values dropped holders held that holds
+// keeps, each at most image.MaxHandleBytes; an attempt past it reads every
+// handle as a secret.
+const retiredLimit = 1024
+
+// know records holder's value, as it is and in its masked forms, where it
+// could fit inside a handle; the caller holds m.mu.
+func (m *attemptMask) know(holder string, value []byte) {
+	if len(value) == 0 {
+		return
+	}
+	var keep [][]byte
+	for _, f := range append([][]byte{value}, logstream.MaskForms(value)...) {
+		if len(f) > 0 && len(f) <= image.MaxHandleBytes {
+			keep = append(keep, bytes.Clone(f))
+		}
+	}
+	if len(keep) == 0 {
+		return
+	}
+	if m.known == nil {
+		m.known = map[string][][]byte{}
+	}
+	m.known[holder] = append(m.known[holder], keep...)
+}
+
+// holds reports whether s is, or holds, a value the attempt holds as a
+// secret, with log masking on or off: one of its own secrets, a value that
+// reached it since (a token, a credential's file), or one it held before a
+// refresh replaced it. It fails closed: a value too short to mask still
+// refuses any handle that holds it, and an attempt with no mask reads
+// everything as a secret. A secret its author declared mask: false is not
+// one, and is not held to.
+func (m *attemptMask) holds(s string) bool {
+	if m == nil {
+		return true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, values := range m.known {
+		for _, v := range values {
+			if strings.Contains(s, string(v)) {
+				return true
+			}
+		}
+	}
+	if m.retiredFull {
+		return true
+	}
+	for v := range m.retired {
+		if strings.Contains(s, v) {
+			return true
+		}
+	}
+	return false
 }
 
 // active reports whether any value is masked.

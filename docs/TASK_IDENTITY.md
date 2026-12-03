@@ -95,6 +95,10 @@ outage during a rolling restart cannot stop signing.
 An engine signs with the first key in its list that qualifies. When none
 qualifies, the attempt to sign fails with `IDENTITY_KEY_NOT_ACTIVE`, and
 `orkctl admin identity keys list` shows which condition each key fails.
+A key is `active` when it is eligible to sign, and several may be; `signing`
+is true for the one the answering engine signs with at that moment, and for
+none when it can sign with none. It is per engine: during a rotation it may
+differ between engines.
 
 The delay is a bound the operator owns. It must be longer than the longest
 time any relying party keeps an old key set, plus the time an export takes
@@ -186,6 +190,14 @@ A token's `sub` names the task, broadest first, using names only:
 ork:namespace:<namespace>:orkflow:<orkflow>:task:<task>
 ork:namespace:<namespace>:orkflow:<orkflow>:task:<task>:grant:<grant>
 ork:namespace:<namespace>:orkflow:<owner>/<orkflow>:task:<task>
+```
+
+An event source's instance is named by its source, never by an Orkflow or a
+task ([An event source's instance](#an-event-sources-instance)):
+
+```text
+ork:namespace:<namespace>:event-source:<name>
+ork:namespace:<namespace>:event-source:<name>:grant:<grant>
 ```
 
 The third form is a shared Orkflow, named by its owner. A name holds no `:`
@@ -323,11 +335,13 @@ try a trust policy with your own account.
 
 Each namespace has an identity policy: the token audiences its tasks may
 ask for (a trailing `*` matches any rest), its grants (a provider, the
-principal there, the Orkflows that may use it, whether only a current
-version may, and the kinds of start it serves), `identities_current_only`,
+principal there, the Orkflows and the event sources that may use it, whether
+only a current version may, and the kinds of start it serves), `identities_current_only`,
 and `attempts_extra`, how many attempts past a task's own retries may hold
 its identity, at most the deployment's `identity.attempts.max_extra`. The
-API shows it as `Namespace.identity`, beside the namespace's id. It is kept
+API shows it as `Namespace.identity`, beside the namespace's id and, as
+`attempts_extra_max`, the deployment's bound on `attempts_extra`, whether or not
+the namespace sets one. It is kept
 beside the id, never in the namespace document, and belongs to that
 incarnation of the namespace: deleting the namespace removes it first, and
 a namespace made again under the name starts with none.
@@ -335,7 +349,13 @@ a namespace made again under the name starts with none.
 An `UpdateNamespace` that changes the policy changes nothing else: it names
 the policy's own `identity.etag` and needs `namespace.policy.update`. An
 update whose policy is as stored leaves it alone. Each change writes an
-immutable revision (`docs/STORAGE.md`). An audience is allowed by a
+immutable revision (`docs/STORAGE.md`) that names the one it replaced and
+the namespace's id. `NamespaceService.ListNamespaceIdentityRevisions` lists
+the history newest first, with who wrote each and when, and
+`GetNamespaceIdentityRevision` reads one with the policy it held; both need
+`namespace.read`. History is followed back from the policy held now, so a
+write that lost its race and an earlier namespace of the same name are
+never in it, and a revision a bucket's lifecycle rule removed ends it there. An audience is allowed by a
 pattern equal to it or one whose trailing `*` matches any rest; a policy that
 lists none allows none. An Orkflow whose task asks for an audience its
 namespace does not allow is refused `IDENTITY_NOT_PERMITTED` when it is
@@ -666,7 +686,9 @@ orkctl run records -n NS --not-applied
 ```
 
 It lists the namespace's runs whose results the engine records (the
-`results_recorded=true` run filter: the open ones, and with `--include-ended`
+`results_recorded=true` run filter, which a run's `results_recorded` field
+says the same of, in a run and in a row of a list, whether or not the cluster
+indexes the filter: the open ones, and with `--include-ended`
 those that ended since `--since`, 24 hours ago unless given), at most
 `--max-runs` of them (200 unless given), which it says before it starts. For
 each it prints one line a record not applied: the run, the task, who gave it,
@@ -714,6 +736,12 @@ a binding that is gone or a verdict that lapses ends support, logged at
 error. A credential that names no Orker, shared by a pool's Orkers
 (`orker_ids: any`), never serves it, and the engine records no result it
 hands over: give each such Orker a credential of its own.
+`ActivityService.ListOrkers` carries each Orker's own answer on its row:
+`identity_supported` with its reason, `identity_storage`, its storage
+credential's `store_scope` (with its detail and when it was last confirmed),
+`results_scope` and the `providers` it declares, to callers holding
+`orker.read`, as `DescribeOrker` does. A row of an Orker that did not answer
+carries none of them.
 The clock check is not yet part of the verdict. An Orker with no engine
 configured serves none. A submission of a run that holds an identity asks
 every uncordoned Orker of every pool the run, or any child it plans, runs a
@@ -820,6 +848,55 @@ and lifetime. No token is ever recorded. `orkctl run tokens RUN [-t TASK]
 which needs `run.read`). While an attempt runs, `orkctl run inspect` shows
 each identity it holds: when it was last minted and when that expires,
 `FRESH` until then and `EXPIRED` after.
+
+What an event source's instances were issued is recorded beside the source
+the same way, by instance, epoch and attempt. `orkctl event-source tokens
+NAME [--instance N]` lists it, fifty records a page (`ListIssuedTokens` with
+`event_source`, which needs `eventsource.read` at the source's Orkflow).
+
+## An event source's instance
+
+An Orker that hosts an event source's instance asks the same mint for what
+the instance holds, naming the instance and its service spec's digest in
+place of a run's task. The engine answers in this order, and nothing the
+request chooses pauses a source:
+
+1. Each calling Orker's instance mints are held to a token bucket in the
+   replica's memory, and each instance's to a smaller one, before anything
+   is read. A credential that names no Orker is refused
+   `SOURCE_HOST_NOT_PERMITTED` before anything is read.
+2. The held check ([EVENT_SOURCES.md](./EVENT_SOURCES.md#how-its-instances-are-kept)):
+   the Orker holds the instance's attempt, the source is neither deleted,
+   paused nor being deleted, and the Orker holds `eventsource.host` and
+   `identity.token.mint` at the source's pool.
+3. Nothing is given for a save whose revoke is pending.
+4. Each token asked must be in the admission record of the save the attempt
+   was confirmed with, and, where a newer save withdraws at once, in that
+   save's record too. A grant's token may name no audience: the engine
+   answers the provider's.
+5. The save is still allowed: each audience listed, each grant there with
+   its provider and principal and still listing the source and the Orkflow
+   it binds, and the save's writer still holding `eventsource.write` through
+   the binding that let them save. A revocation is relayed to the source's
+   workflow, whose hold-down decides any pause.
+6. The tokens are signed with the instance's claims (`ork_event_source`,
+   `ork_event_source_id`, `ork_instance`, `ork_epoch`, `ork_service_digest`;
+   none of a run's, a task's or an Orkflow's), each living at most
+   `identity.token.instance_max_ttl` (2 hours), and the record of what was
+   issued is written first. The answer names that ceiling and each grant's
+   provider, principal and audience, from the save's record: the Orker logs
+   in through those alone, never through what the spec says of a grant.
+
+Every answer that is not a refusal is `IDENTITY_UNAVAILABLE`, with which of
+a closed set in the `Ork-Held` header and never in the message: `not-held`,
+`tombstoned`, `other-id`, `no-document`, `paused-or-marked`, `unanswered`,
+`revoke-pending`, `request-not-declared` and `record-missing`. The Orker asks
+again within `orker.identity.setup_budget` at an instance's start; only
+`SOURCE_HOST_NOT_PERMITTED` ends a start at once, and an instance is never
+stopped for `IDENTITY_REVOKED`. A source's save still refuses identities,
+credentials and grant secrets, so no instance is issued anything yet, and
+until a source's workflow names its newest save every instance's mint
+answers `record-missing`.
 
 ## Which run a token is for
 
@@ -961,7 +1038,9 @@ is not staged. The artifacts a composed task returns are
 in its record and in its child's outputs record, and count in their results'
 digests.
 
-`orkctl run plan` shows what each task follows. Creating and validating an
+`orkctl run plan` shows what each task follows, and so does each task row of
+the run that `GetRun` answers (`TaskRun.follows`), read from the definition
+it pinned when the caller may read it. Creating and validating an
 Orkflow warn of a task that holds an identity and does not follow an
 approval or a composed task upstream of it (under its join, or through a
 need that may be skipped), and of one directly behind a sleeping task: a
@@ -973,7 +1052,7 @@ sleep has no record, so it does not hold the identity back.
 |---|---|
 | `orkctl admin identity issuer get` | the issuer URL, the subject format and trust domain, when this engine last read the keys and what the issuer URL served |
 | `orkctl admin identity issuer export --out DIR` | writes `.well-known/openid-configuration` and `jwks.json`, and `spiffe-bundle.json` with a trust domain set |
-| `orkctl admin identity keys list` | every key: its id, algorithm, when it was published and activated, whether it is retired, whether this engine would sign with it and why not, and the engines that hold it |
+| `orkctl admin identity keys list` | every key: its id, algorithm, when it was published and activated, whether it is retired, whether it is eligible to sign here and why not, and whether this engine signs with it, and the engines that hold it |
 | `orkctl admin identity keys retire [--] KID` | retires a key: no engine signs with it again, and it is no longer served. A key id may begin with `-`; give it after `--`, with every flag before the `--` |
 
 The reads need `identity.read` at the deployment. Retiring needs

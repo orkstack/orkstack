@@ -13,6 +13,7 @@
 	import { navigating, page } from '$app/state';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import ScopeNote from '#lib/components/ScopeNote.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import { errorMessage } from '#lib/client.ts';
@@ -147,6 +148,15 @@
 		The engine returned no retention policy.
 	</p>
 {:else}
+	{#if data.retention.clusterRetentionWarning}
+		<!-- The archive sweep's check of the cluster's retention: short of
+		     what the maximum needs, or not confirmed for three passes. An
+		     operator must act on it, so it leads the page. -->
+		<div class="alert alert-fail mb-6 max-w-prose" role="alert" data-testid="retention-cluster-warning">
+			<span class="alert-ic"><Icon name="alert" /></span>
+			<span class="min-w-0 flex-1">{data.retention.clusterRetentionWarning}</span>
+		</div>
+	{/if}
 	<section class="mb-10" data-testid="retention-info">
 		<!-- The policy in the title block's anatomy: caps label over value. -->
 		<dl class="grid border-t-(length:--rule-frame) border-b border-ink sm:grid-cols-[minmax(14rem,1fr)_3fr]">

@@ -699,9 +699,13 @@ func (s *Service) lineChecks(ctx context.Context, namespace, gateID, key, strate
 	if err != nil {
 		return unavailable("key", "the line for key "+key, err)
 	}
+	// refuses is a strategy decided at submit: refuse and skip (§7.1 step
+	// 6). The others wait in the line, and cancel_oldest and replace
+	// supersede in the run, never here (§6).
+	refuses := strategy == engine.ConcurrencyStrategyRefuse || strategy == engine.ConcurrencyStrategySkip
 	// A rebuilding gate does not yet know its holders, so it cannot say a
-	// refuse or skip limit's key is full (a queue run waits in its line).
-	if strategy != engine.ConcurrencyStrategyQueue && line.Rebuilding {
+	// refuse or skip limit's key is full (a run that waits waits in its line).
+	if refuses && line.Rebuilding {
 		return unavailableCheck(connect.CodeUnavailable, fmt.Errorf(
 			"%s (scope=key): the limit on key %s is rebuilding its record of running runs, so it cannot say whether the key is full; try again",
 			engine.ConcurrencyCheckUnavailableCode, key))
@@ -721,15 +725,22 @@ func (s *Service) lineChecks(ctx context.Context, namespace, gateID, key, strate
 		}
 		return nil
 	}
-	if strategy != engine.ConcurrencyStrategyQueue {
+	if refuses {
 		return s.fullKeyCheck(ctx, gateID, key, strategy, spec, line)
 	}
 	if line.Holders < int(spec.GetLimit()) {
 		return nil // it would hold a slot at once
 	}
-	if bound := int(spec.GetMaxQueued()); bound > 0 && line.Queued >= bound {
+	// A replace arrival removes the queued replace entries before it joins
+	// the line (§6.2): it is held to the entries it leaves, which other
+	// declarations of the key queued, and itself.
+	waiting := line.Queued
+	if strategy == engine.ConcurrencyStrategyReplace {
+		waiting -= line.QueuedReplace
+	}
+	if bound := int(spec.GetMaxQueued()); bound > 0 && waiting >= bound {
 		return full("max_queued", "the line for key %s already has %d runs waiting, its max_queued; submit again later",
-			key, line.Queued)
+			key, waiting)
 	}
 	if bound := s.gateTunables.MaxEntries; line.Holders+line.Queued >= bound {
 		return full("max_entries", "key %s already has %d runs holding or waiting, the most one key holds "+
@@ -785,9 +796,13 @@ func planStrategy(s orkstackv1.ConcurrencyStrategy) (string, error) {
 		return engine.ConcurrencyStrategyRefuse, nil
 	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_SKIP:
 		return engine.ConcurrencyStrategySkip, nil
+	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_CANCEL_OLDEST:
+		return engine.ConcurrencyStrategyCancelOldest, nil
+	case orkstackv1.ConcurrencyStrategy_CONCURRENCY_STRATEGY_REPLACE:
+		return engine.ConcurrencyStrategyReplace, nil
 	}
 	return "", connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, "CONCURRENCY_LIMIT_INVALID", fmt.Errorf(
-		"concurrency.on_limit %s is not one this release holds; create a version with queue, refuse or skip", enumname.Of(s))))
+		"concurrency.on_limit %s is not one this release holds; create a version with queue, refuse, skip, cancel_oldest or replace", enumname.Of(s))))
 }
 
 // fullKeyCheck is §7.1 step 6 for refuse and skip: a key at its limit

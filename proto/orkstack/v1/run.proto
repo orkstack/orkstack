@@ -254,6 +254,11 @@ message TaskRun {
   // that its pin waits for a pin host. It is empty when none applies, and when
   // the reason cannot be known: the Orker inventory or the run's release could
   // not be read, or a live Orker did not answer.
+  //
+  // On a run that ended without recording its own ending (its last state
+  // could not be stored), it explains a row of any status that had not ended:
+  // "stopped when the run ended, as of an earlier event". The row keeps the
+  // status it last recorded, and the archive keeps the sentence.
   string pending_reason = 30;
 
   // result_epoch is set from E85; unset until it lands (v0.4.0 proto batch).
@@ -285,6 +290,21 @@ message TaskRun {
   // It is in the run's saved state and snapshot only, and a run written
   // before it reads false.
   bool dispatch_held = 38;
+
+  // follows is, for a run whose tree holds a task identity, the tasks of
+  // this run whose record of success this task needs before it starts, in
+  // the order its needs name them (docs/TASK_IDENTITY.md, "What a task
+  // follows"), as PlanTask.follows previews them, set by GetRun only;
+  // empty for any other read and any other run,
+  // for a task that follows only what the run's start follows, and when the
+  // caller may not read the definition the run pinned or it cannot be read.
+  repeated string follows = 39;
+
+  // unrecorded_upstream is, for a task refused REQUIRED_RESULT_NOT_RECORDED,
+  // the task the refusal named as having no result on record: one of this
+  // run, or of the run that started it, which the run's start follows;
+  // empty for any other failure, and for a refusal that named none.
+  string unrecorded_upstream = 40;
 }
 
 // TimingReason is why one timing quantity cannot be known. Each names a cause
@@ -872,6 +892,18 @@ message Run {
   // Only a read of the run carries it: a response to a submit or a cancel,
   // and a webhook body, do not. Empty when the submission was not traced.
   string traceparent = 38;
+  // last_failure is, for a run that ended without recording its own ending,
+  // the last failure it did record: the error of the task it failed at.
+  // Where the run was already failing, it is that original reason. Unset
+  // for every other run.
+  Error last_failure = 39;
+
+  // results_recorded is whether the engine records this run's results: the
+  // run, or a run of its tree, holds a task identity. It is what ListRuns'
+  // `results_recorded` filter matches. A run, and a row of a list, says it
+  // from the run's own start whether or not the cluster indexes the filter's
+  // mark; the filter itself needs that index.
+  bool results_recorded = 40;
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the
@@ -1332,8 +1364,14 @@ message MeasuredUsage {
   google.protobuf.Timestamp container_exited_at = 10;
   // unmeasured_reason is set when method is UNMEASURED.
   UnmeasuredReason unmeasured_reason = 11;
-  // oom_killed: the container was stopped at its memory limit.
+  // oom_killed: the container was stopped at its memory limit. False says
+  // it was not only while oom_unknown is empty.
   bool oom_killed = 12;
+  // oom_unknown is the runtime's words when it could not say whether the
+  // container was stopped at its memory limit (its inspect refused or not
+  // answered); oom_killed is then false and says nothing. A reader shows
+  // that it is unknown, never "not stopped at its memory limit".
+  string oom_unknown = 13;
 }
 
 // NamedArtifact is one artifact a run takes in or hands out, by the name

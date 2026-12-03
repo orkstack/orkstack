@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
+	import NamespaceIdentityPanel from '#lib/components/NamespaceIdentityPanel.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import SignerField from '#lib/components/SignerField.svelte';
 	import TelemetryFields from '#lib/components/TelemetryFields.svelte';
@@ -560,4 +561,6 @@
 			</p>
 		{/if}
 	</section>
+
+	<NamespaceIdentityPanel {record} grants={data.grants} />
 {/if}

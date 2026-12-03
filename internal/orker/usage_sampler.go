@@ -66,6 +66,9 @@ type measuredUsage struct {
 	firstSample time.Time
 	lastSample  time.Time
 	oomKilled   bool
+	// oomUnknown is the runtime's words when it could not say whether the
+	// container was stopped at its memory limit: oomKilled false says nothing.
+	oomUnknown string
 	// started and exited are when the container started and when the
 	// sampler was asked for its final read, on the sampler's clock.
 	started time.Time
@@ -394,6 +397,12 @@ func locateReason(err error) usageReason {
 // stops the sampler and returns the attempt's usage. oomByRuntime is the
 // runtime's own OOMKilled. A second call returns the first's result.
 func (s *usageSampler) finish(oomByRuntime bool) measuredUsage {
+	return s.finishWith(oomByRuntime, "")
+}
+
+// finishWith is finish with the runtime's words when it could not say
+// whether the container was stopped at its memory limit.
+func (s *usageSampler) finishWith(oomByRuntime bool, oomUnknown string) measuredUsage {
 	s.once.Do(func() {
 		exited := s.deps.now()
 		select {
@@ -413,7 +422,7 @@ func (s *usageSampler) finish(oomByRuntime bool) measuredUsage {
 			}
 		}
 		s.cancel()
-		s.result = usageOf(s.snapshot(), oomByRuntime)
+		s.result = usageOf(s.snapshot(), oomByRuntime, oomUnknown)
 		s.result.started, s.result.exited = s.started, exited
 		if s.deps.ended != nil {
 			s.deps.ended()
@@ -425,12 +434,16 @@ func (s *usageSampler) finish(oomByRuntime bool) measuredUsage {
 // usageOf is the final usage from what was seen: unmeasured with its reason,
 // or the last reading, its peak exact only when the kernel's own peak was
 // read by the final read itself.
-func usageOf(st usageState, oomByRuntime bool) measuredUsage {
+func usageOf(st usageState, oomByRuntime bool, oomUnknown string) measuredUsage {
 	if st.reason == reasonNone && st.samples == 0 {
 		st.reason = reasonEndedBeforeFirstSample
 	}
 	if st.reason != reasonNone {
-		return measuredUsage{method: usageUnmeasured, reason: st.reason, oomKilled: oomByRuntime}
+		u := measuredUsage{method: usageUnmeasured, reason: st.reason, oomKilled: oomByRuntime}
+		if !u.oomKilled {
+			u.oomUnknown = oomUnknown
+		}
+		return u
 	}
 	r := st.reading
 	u := measuredUsage{
@@ -446,6 +459,11 @@ func usageOf(st usageState, oomByRuntime bool) measuredUsage {
 		firstSample: st.first,
 		lastSample:  st.last,
 		oomKilled:   r.oomKills > 0 || oomByRuntime,
+	}
+	if !u.oomKilled {
+		// A kill the cgroup counted is known; otherwise what the runtime
+		// could not say stays unknown.
+		u.oomUnknown = oomUnknown
 	}
 	// Killed at its limit with no peak of its own: the peak was the limit,
 	// but it was not read.

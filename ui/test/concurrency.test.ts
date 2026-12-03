@@ -132,12 +132,15 @@ test('a rebuild this build does not know is not read as fine', () => {
 
 test('an entry names its level and strategy as the CLI does, and a stalled holder what must be done', () => {
 	expect([entryLevel(false), entryLevel(true)]).toEqual(['run', 'task']);
-	expect([ConcurrencyStrategy.QUEUE, ConcurrencyStrategy.REFUSE, ConcurrencyStrategy.SKIP, ConcurrencyStrategy.UNSPECIFIED].map(strategyName)).toEqual([
-		'queue',
-		'refuse',
-		'skip',
-		'-'
-	]);
+	const strategies = [
+		ConcurrencyStrategy.QUEUE,
+		ConcurrencyStrategy.REFUSE,
+		ConcurrencyStrategy.SKIP,
+		ConcurrencyStrategy.CANCEL_OLDEST,
+		ConcurrencyStrategy.REPLACE,
+		ConcurrencyStrategy.UNSPECIFIED
+	];
+	expect(strategies.map(strategyName)).toEqual(['queue', 'refuse', 'skip', 'cancel_oldest', 'replace', '-']);
 	expect(holderNote(create(ConcurrencySlotHolderSchema, { stalled: true }))).toBe('not making progress; an operator must end it');
 	expect(holderNote(create(ConcurrencySlotHolderSchema, {}))).toBe('');
 });

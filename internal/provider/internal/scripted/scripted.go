@@ -68,6 +68,8 @@ type Provider struct {
 	loginRenewals int
 	renewedLife   time.Duration
 	panicClose    bool
+	// same is SetSameValues'.
+	same bool
 }
 
 // SetSessionLifetime makes each new login report d as its lifetime.
@@ -357,6 +359,10 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 
 // bundle is one answer. mu is held.
 func (p *Provider) bundle(serial string, renewed int) provider.Bundle {
+	value, again := serial, renewed
+	if p.same {
+		value, again = "static", 0
+	}
 	files := map[string][]byte{}
 	plain := map[string]bool{}
 	names := p.files
@@ -365,11 +371,11 @@ func (p *Provider) bundle(serial string, renewed int) provider.Bundle {
 	}
 	for _, name := range names {
 		if name == "username" {
-			files[name] = []byte("user-" + serial)
+			files[name] = []byte("user-" + value)
 			plain[name] = true
 			continue
 		}
-		files[name] = []byte(fmt.Sprintf("%s-%s-secret-%d", name, serial, renewed))
+		files[name] = []byte(fmt.Sprintf("%s-%s-secret-%d", name, value, again))
 	}
 	return provider.Bundle{Files: files, Plain: plain, Lifetime: p.lifetime, Handle: &handle{serial: serial, renewed: renewed}}
 }
@@ -389,6 +395,10 @@ func (s *session) Renew(ctx context.Context, b provider.Bundle) (provider.Bundle
 }
 
 func (s *session) Lifetime() time.Duration { return s.life }
+
+// SetSameValues makes every bundle hold the same values, as a static secret
+// re-read at each refresh does: each still has a serial of its own.
+func (p *Provider) SetSameValues() { p.mu.Lock(); p.same = true; p.mu.Unlock() }
 
 // PanicOnClose makes every session's Close panic.
 func (p *Provider) PanicOnClose() { p.mu.Lock(); p.panicClose = true; p.mu.Unlock() }

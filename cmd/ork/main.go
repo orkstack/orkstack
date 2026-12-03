@@ -49,6 +49,7 @@ import (
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/telemetry"
 	"github.com/orkstack/orkstack/internal/temporalconn"
+	"github.com/orkstack/orkstack/internal/tlsfiles"
 	"github.com/orkstack/orkstack/internal/webui"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
@@ -67,8 +68,11 @@ const (
 type config struct {
 	temporalAddress   string
 	temporalNamespace string
-	httpAddr          string
-	allowedOrigins    []string
+	// manageNamespace is temporal.manage_namespace: off, the engine registers
+	// nothing on the cluster and checks what it finds instead.
+	manageNamespace bool
+	httpAddr        string
+	allowedOrigins  []string
 	// ui is engine.ui.* (uiFromEnv): whether, and from where, the API
 	// listener serves the web UI. uiErr is a refused pair, reported at boot.
 	ui    uiConfig
@@ -152,6 +156,8 @@ type config struct {
 	concurrency    engine.ConcurrencySettings
 	// forceCancel is engine.runs.force_cancel_* (forceCancelSettingsFromEnv).
 	forceCancel engine.ForceCancelSettings
+	// bulkCancel is engine.runs.bulk_cancel_* (bulkCancelSettingsFromEnv).
+	bulkCancel api.BulkCancelSettings
 	// definitionByReference is engine.definition_by_reference's effective
 	// value (definitionByReferenceFromEnv), and definitionByReferenceSet
 	// whether the key was set; the boot logs both.
@@ -230,6 +236,7 @@ func loadConfig() config {
 	runPauseTimeout, runPauseTimeoutMax, runPauseErr := runPauseTimeoutsFromEnv()
 	gateTunables, censusSettings, concurrencySettings, concurrencyErr := concurrencySettingsFromEnv()
 	forceCancel, forceCancelErr := forceCancelSettingsFromEnv()
+	bulkCancel, bulkCancelErr := bulkCancelSettingsFromEnv()
 	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight)
 	snapshotOverlays, overlaysErr := snapshotOverlaysFromEnv()
 	cacheMaxTTL, cacheErr := envPositiveDuration("ORK_CACHE_MAX_TTL", engine.DefaultCacheMaxTTL)
@@ -265,6 +272,7 @@ func loadConfig() config {
 		censusSettings:                censusSettings,
 		concurrency:                   concurrencySettings,
 		forceCancel:                   forceCancel,
+		bulkCancel:                    bulkCancel,
 		definitionByReference:         byReference,
 		definitionByReferenceSet:      byReferenceSet,
 		snapshotOverlays:              snapshotOverlays,
@@ -274,12 +282,18 @@ func loadConfig() config {
 		limitsErr: errors.Join(resumeErr, valuesErr, artifactCountErr, artifactBytesErr,
 			logErr, commitErr, transferErr, throughputErr, eachErr, tasksErr, composeErr, cacheErr, historyErr,
 			continuationErr, inFlightErr, pinCreationErr, runTimeoutGraceErr, runPauseErr, byReferenceErr, overlaysErr,
-			interruptionsErr, poolMetricsErr, concurrencyErr, forceCancelErr),
+			interruptionsErr, poolMetricsErr, concurrencyErr, forceCancelErr, bulkCancelErr),
 		deployment:       task.DeploymentFromEnv(),
 		registryAuthFile: env("ORK_REGISTRY_AUTH_FILE", ""),
 		cleanup:          archivecleanup.CleanupConfigFromEnv(),
 	}
 	cfg.cleanup.TemporalNamespace = cfg.temporalNamespace
+	manageNamespace, manageErr := task.ManageNamespaceFromEnv(os.Getenv)
+	cfg.manageNamespace = manageNamespace
+	cfg.limitsErr = errors.Join(cfg.limitsErr, manageErr)
+	if manageErr == nil && !manageNamespace {
+		cfg.limitsErr = errors.Join(cfg.limitsErr, archivecleanup.CheckUnmanagedInterval(cfg.cleanup))
+	}
 	// The artifact GC's settings are refused at boot rather than read as a
 	// safe default: an operator who wrote `delete` wrong should hear so.
 	if _, err := archivecleanup.ParseReclaimMode(os.Getenv("ORK_CLEANUP_ARTIFACT_GC")); err != nil {
@@ -482,6 +496,26 @@ func composeMaxDepthFromEnv() (int32, error) {
 			"ORK_COMPOSE_MAX_DEPTH=%d is above the %d ceiling; it may only lower it", value, engine.MaxComposeDepth)
 	}
 	return value, nil
+}
+
+// apiListenerTLS reads the API listener's engine.tls.* settings, checks them
+// as boot does and builds its TLS: nil, plaintext, when no certificate is
+// set. With TLS on it watches the files for the process's life.
+func apiListenerTLS(ctx context.Context, sinks *telemetry.Sinks, logger *slog.Logger) (*api.ListenerTLS, error) {
+	settings, err := api.ListenerTLSSettingsFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	metrics, err := telemetry.NewTLSMetrics(sinks.Default(), logger)
+	if err != nil {
+		return nil, err
+	}
+	l, err := api.NewListenerTLS(settings, tlsfiles.Options{Logger: logger, Observer: metrics})
+	if err != nil || l == nil {
+		return nil, err
+	}
+	go l.Watch(ctx)
+	return l, nil
 }
 
 // temporalSecurity reads the connection's TLS and API key settings, checks
@@ -967,10 +1001,10 @@ func bindAndServe(server *http.Server, logger *slog.Logger, serverErr chan<- err
 	bound := ln.Addr().String()
 	logger.Info("api listener ready", "addr", bound)
 	go func() {
-		logger.Info("serving connect api (h2c), websocket bridge, webhooks and triggers",
-			"addr", bound, "webhooks", api.WebhookCollectionPath,
+		logger.Info("serving connect api, websocket bridge, webhooks and triggers",
+			"addr", bound, "tls", server.TLSConfig != nil, "webhooks", api.WebhookCollectionPath,
 			"triggers", api.TriggerInvokePath)
-		if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := api.Serve(server, ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 			return
 		}
@@ -1223,6 +1257,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err := cfg.identity.checkBoot(artifacts.ConfigFromEnv().Backend, cfg.auth.mode); err != nil {
 		return err
 	}
+	if err := checkAttesting(cfg.auth, cfg.identity); err != nil {
+		return err
+	}
 	if err := cfg.identity.checkCopyFile(); err != nil {
 		return err
 	}
@@ -1290,7 +1327,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	defer temporalClient.Close()
-	if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+	if !cfg.manageNamespace {
+		if err := task.CheckNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
+			return err
+		}
+	} else if err := task.EnsureNamespace(ctx, temporalClient, cfg.temporalNamespace); err != nil {
 		return err
 	}
 	// A namespace registered a moment ago is not yet seen by the cluster's
@@ -1305,7 +1346,13 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err := task.WaitNamespaceVisible(indexCtx, temporalClient, cfg.temporalNamespace); err != nil {
 		return err
 	}
-	index, err := task.EnsureSearchAttributes(indexCtx, temporalClient, cfg.temporalNamespace, logger)
+	ensureIndex := task.EnsureSearchAttributes
+	if !cfg.manageNamespace {
+		ensureIndex = task.CheckSearchAttributes
+	}
+	// Payload encryption's required attribute is asked for once its setting
+	// is wired (E105); until then no engine needs it.
+	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{})
 	if err != nil {
 		return err
 	}
@@ -1321,6 +1368,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		"run_root_index", index.Root,
 		"run_paused_index", index.Paused,
 		"results_recorded_index", index.ResultsRecorded,
+		"payload_engine_key_index", index.PayloadEngineKey,
 		"concurrency_index", index.Limits())
 
 	// Every read is answered by Temporal and the archive (AGENTS.md §7), so
@@ -1410,6 +1458,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	warnEventSourceOptIn(logger, eventSourceSettings)
+	if cfg.identity.enabled() && eventSourceSettings.Enabled {
+		if err := checkInstanceTokenBounds(cfg.identity, eventSourceSettings.Readmit); err != nil {
+			return err
+		}
+	}
 	eventSourceStore, err := artifacts.NewEventSourceStore(ctx, artifacts.ConfigFromEnv())
 	if err != nil {
 		return fmt.Errorf("open event source store: %w", err)
@@ -1605,10 +1658,17 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	retention := archivecleanup.NewRetentionController(
 		retentionPolicies, reader, cfg.temporalNamespace, cfg.cleanup.RetentionBuffer, logger).
 		WithKeyLife(backstopLife(cfg.idempotencyTTL, cfg.gateTunables)).WithObserver(telemetry.NewRetentionObserver(sinks.Default(), logger))
+	if !cfg.manageNamespace {
+		retention.Unmanaged()
+	}
 	policy, err := retention.Ensure(ctx)
 	if err != nil {
 		// Fail closed: an engine that cannot establish the ceiling must not
 		// start deleting run history under one it never confirmed.
+		var short *archivecleanup.RetentionShortError
+		if errors.As(err, &short) {
+			return fmt.Errorf("establish retention policy: %w (%s)", err, short.Hint())
+		}
 		return fmt.Errorf("establish retention policy: %w", err)
 	}
 	// The image supply-chain floor (docs/DEPLOY.md "Image supply-chain policy"): one settings
@@ -1631,41 +1691,16 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	q := queuesFor(cfg)
 	runWorker := worker.New(temporalClient, q.run, runWorkerOptions(cfg))
 	engine.RegisterWorkflows(runWorker)
-	snapshotActivities := engine.NewSnapshotActivities(snapshots).WithBaseCache(snapshotBases)
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
-	)
-	// A large run's non-terminal snapshot: an overlay on its last full one
-	// when it can be (engine.snapshot_overlays).
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteSnapshotOrOverlay,
-		activity.RegisterOptions{Name: engine.ActivityWriteSnapshotOrOverlay},
-	)
-	// The terminal snapshot of a run that cannot carry on from its saved
-	// state (engine.RunWorkflow's restore refusals).
-	runWorker.RegisterActivityWithOptions(
-		snapshotActivities.WriteFailedRunSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteFailedRunSnapshot},
-	)
-	// A switch's three writes and a bootstrap's chunk read: the run's
-	// continuation into a fresh history (internal/engine/continuation.go).
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteEventSegment,
-		activity.RegisterOptions{Name: engine.ActivityWriteEventSegment})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteSwitchSnapshot,
-		activity.RegisterOptions{Name: engine.ActivityWriteSwitchSnapshot})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteCheckpoint,
-		activity.RegisterOptions{Name: engine.ActivityWriteCheckpoint})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.ReadContinuationChunk,
-		activity.RegisterOptions{Name: engine.ActivityReadContinuationChunk})
-	runWorker.RegisterActivityWithOptions(snapshotActivities.WriteResumeEnding,
-		activity.RegisterOptions{Name: engine.ActivityWriteResumeEnding})
-	// The local activity that counts a fan-out's task-sourced array, over the
-	// same store internal/api reads artifacts with.
-	runWorker.RegisterActivityWithOptions(
-		engine.NewEachActivities(artifactStore).CountEachItems,
-		activity.RegisterOptions{Name: engine.ActivityCountEachItems},
-	)
+	snapshotActivities := engine.NewSnapshotActivities(snapshots).WithBaseCache(snapshotBases).
+		// A reset run whose base ended with no terminal snapshot ends from
+		// the base's archived ending (WriteResumeEnding).
+		WithArchivedEndings(archive)
+	// The run's own local activities are registered together, once every
+	// part exists (engine.RegisterRunActivities, below): its snapshots and
+	// continuation objects; a fan-out's count, over the same store
+	// internal/api reads artifacts with; a resumed run's reads; a composed
+	// task's values; the claims a run tree writes; and the records of a run
+	// whose results the engine records.
 	// The two local activities of a resumed run (E85): the plan a reset run
 	// loads at R, and the read-back of its kept results. Both read what the
 	// Orkers committed and ResumeRun recorded; neither writes.
@@ -1676,20 +1711,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	resume := engine.NewResumeActivities(commitStore, artifactStore).
 		WithHistory(temporalClient.WorkflowService(), cfg.temporalNamespace, resumeRecords).
 		WithRecordReads(resumeRecords)
-	runWorker.RegisterActivityWithOptions(resume.ReadResetFacts,
-		activity.RegisterOptions{Name: engine.ActivityReadResetFacts})
-	runWorker.RegisterActivityWithOptions(resume.LoadResumePlan,
-		activity.RegisterOptions{Name: engine.ActivityLoadResumePlan})
-	runWorker.RegisterActivityWithOptions(resume.AdoptRecorded,
-		activity.RegisterOptions{Name: engine.ActivityAdoptRecorded})
 	// The two local activities a composed task and declared outputs use:
 	// render engine-side templates over upstream values.json, and store a
 	// composed task's values.
 	compose := engine.NewComposeActivities(artifactStore)
-	runWorker.RegisterActivityWithOptions(compose.RenderComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityRenderComposedValues})
-	runWorker.RegisterActivityWithOptions(compose.StoreComposedValues,
-		activity.RegisterOptions{Name: engine.ActivityStoreComposedValues})
 	// The claims a run tree writes for artifacts its runs pass each other:
 	// stat'd in the artifact store, held as markers in the run archive.
 	claimer, ok := archiveStore.(engine.ObjectClaimer)
@@ -1698,12 +1723,6 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			"artifact no marker holds", archiveStore)
 	}
 	claims := engine.NewArtifactClaimActivities(artifactStore, claimer)
-	runWorker.RegisterActivityWithOptions(claims.StatAndClaimChildInputs,
-		activity.RegisterOptions{Name: engine.ActivityStatAndClaimChildInputs})
-	runWorker.RegisterActivityWithOptions(claims.ClaimReceivedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReceivedArtifacts})
-	runWorker.RegisterActivityWithOptions(claims.ClaimReturnedArtifacts,
-		activity.RegisterOptions{Name: engine.ActivityClaimReturnedArtifacts})
 	// The concurrency gates' reads of the cluster, and the census's pass, as
 	// local activities of the worker that runs their workflow tasks (E88
 	// §5.1.8). The census reports nowhere until the telemetry gauges read it.
@@ -1772,15 +1791,31 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err != nil {
 		return fmt.Errorf("force cancel metrics: %w", err)
 	}
+	bulkCancelInstruments, err := telemetry.NewBulkCancelInstruments(sinks.Default())
+	if err != nil {
+		return fmt.Errorf("bulk cancel metrics: %w", err)
+	}
 	// What a force cancel could not record through an outage is written as its
 	// run is archived.
 	forceCancelRecords := engine.NewForceCancelActivities(engine.ForceCancelDeps{Client: temporalClient, ClusterNamespace: cfg.temporalNamespace,
 		Reader: reader, Keys: forceCancels, Mode: deployed.Mode, Audit: auditStore, Settings: cfg.forceCancel, Counter: forceCancelInstruments,
 		ResumePlans: resumeRecords, ResetKeys: engine.NewTemporalStarter(temporalClient, "").WithPayloads(reader.PayloadsOf)})
 	historyArchiver := engine.NewHistoryArchiver(reader, archive).WithForceCancelBackfill(forceCancelRecords.Backfill)
+	if runNotifier != nil {
+		// A run that closed failed with no ending of its own has it queued to
+		// its webhooks by the sweep that archives it.
+		historyArchiver = historyArchiver.WithEndingNotifier(runNotifier)
+	}
 	newestEndings := archivecleanup.NewNewestEndings(endings, reader, cfg.temporalNamespace)
 	sweeper := archivecleanup.NewSweeper(cfg.cleanup, reader, archiveStore, historyArchiver,
-		reader, archiveSweepObserver, logger).WithEndings(endings, newestEndings)
+		reader, archiveSweepObserver, logger).WithEndings(endings, newestEndings).
+		WithRetentionCheck(func(ctx context.Context) (time.Duration, error) {
+			policy, err := retention.Policy(ctx)
+			if err != nil {
+				return 0, err
+			}
+			return retention.Enforced(policy.GetMaxRunRetention().AsDuration()), nil
+		})
 	// Not before the deployment's mode is known: an archive is written once,
 	// and a force cancel's unsigned record is judged by it.
 	go func() {
@@ -2118,14 +2153,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// The two local activities that record a child run's outputs and a
 	// composed task's values, of a run whose results the engine records.
 	valuesRecorder := newValuesRecorder(minter, issuedRecords, orkflows.Get, compose, engineBuild(cfg.deployment.BuildID))
-	valueRecords := engine.NewValueRecordActivities(valuesRecorder)
-	runWorker.RegisterActivityWithOptions(valueRecords.RecordOutputs,
-		activity.RegisterOptions{Name: engine.ActivityRecordOutputs})
-	runWorker.RegisterActivityWithOptions(valueRecords.RecordComposed,
-		activity.RegisterOptions{Name: engine.ActivityRecordComposed})
-	// The read of an await's record, of such a run.
-	runWorker.RegisterActivityWithOptions(engine.NewResolutionReadActivities(resolutionReader(issuedRecords)).ReadResolution,
-		activity.RegisterOptions{Name: engine.ActivityReadResolution})
+	if err := engine.RegisterRunActivities(runWorker, engine.RunActivities{
+		Snapshots: snapshotActivities, Each: engine.NewEachActivities(artifactStore), Resume: resume,
+		Compose: compose, Claims: claims, ValueRecords: engine.NewValueRecordActivities(valuesRecorder),
+		// The read of an await's record, of such a run.
+		Resolutions: engine.NewResolutionReadActivities(resolutionReader(issuedRecords)),
+	}); err != nil {
+		return err
+	}
 	// The engines' pass over event sources, and the hand-over listing, which
 	// reads by the same walk.
 	sourcePass := &engine.SourcePass{Starter: sourceStarter, Documents: eventSourceStore, Confirmed: eventSourceInstances.Confirmed,
@@ -2228,8 +2263,19 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		// (NamespaceService). RetentionEnforced mirrors whether the cleanup
 		// worker above was actually started: without it, a namespace's own
 		// value has no effect yet, and GetRetentionPolicy says so.
-		Retention:                     retention,
-		RetentionEnforced:             cfg.cleanup.Enabled,
+		Retention:         retention,
+		RetentionEnforced: cfg.cleanup.Enabled,
+		RetentionWarning: func() string {
+			check, ok := sweeper.LastRetentionCheck()
+			if !ok {
+				return ""
+			}
+			interval := cfg.cleanup.Interval
+			if interval <= 0 {
+				interval = archivecleanup.DefaultCleanupInterval
+			}
+			return check.WarningAt(time.Now(), interval)
+		},
 		ArtifactReclaim:               artifactReclaim,
 		RestoreReconciler:             restoreReconciler,
 		AcceptedRuns:                  acceptedRuns,
@@ -2250,6 +2296,8 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		RunPauseTimeout:               cfg.runPauseTimeout,
 		RunPauseTimeoutMax:            cfg.runPauseTimeoutMax,
 		ForceCancels:                  engine.NewForceCancelStarter(forceCancelDeps, cfg.forceCancel),
+		BulkCancel:                    cfg.bulkCancel,
+		BulkCancelCounter:             bulkCancelInstruments,
 		RunPauseIndexed:               index.Paused,
 		ResultsRecordedIndexed:        index.ResultsRecorded,
 		DefinitionByReference:         cfg.definitionByReference,
@@ -2293,6 +2341,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	deployed.follow(auth.mode)
+	// An event source's instance's mint reads what a task's does not: wired
+	// here, where the access document's cache exists, before the API serves.
+	if auth.access != nil {
+		wireInstanceMint(logger, minter, cfg, eventSourceSettings.Enabled, sourceStillReads{specs: eventSourceStore, records: issuedRecords, namespaces: namespaces,
+			policies: incarnations, access: auth.access.Policies})
+	}
 	// This replica's one reader of the held check (internal/held), where
 	// callers are verified: the door's and the mint's reads, what is kept of
 	// them and their caps are one.
@@ -2362,10 +2416,18 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	})
 	// The Host allowlist is outermost: a request it refuses reaches no route,
 	// the UI and the sockets included, and is not traced.
-	server := api.NewServerWith(cfg.httpAddr, cfg.listener.hosts.Guard(apiHandler(tcfg, sinks, mux), logger),
-		api.ServerOptions{IdleTimeout: cfg.listener.idleTimeout})
+	listenerTLS, err := apiListenerTLS(ctx, sinks, logger)
+	if err != nil {
+		return err
+	}
+	serverOptions := api.ServerOptions{IdleTimeout: cfg.listener.idleTimeout}
+	if listenerTLS != nil {
+		serverOptions.TLS = listenerTLS.Config
+	}
+	server := api.NewServerWith(cfg.httpAddr, cfg.listener.hosts.Guard(apiHandler(tcfg, sinks, mux), logger), serverOptions)
 	logger.Info("API listener",
 		"addr", cfg.httpAddr,
+		"tls", listenerTLS != nil,
 		"idle_timeout", cfg.listener.idleTimeout,
 		"request_max_bytes", cfg.listener.requestMaxBytes,
 		"allowed_hosts", cfg.listener.allowedHosts)

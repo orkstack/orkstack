@@ -71,6 +71,7 @@ func TestSpec_AnIndexedDeclarationIsHeldToItsRules(t *testing.T) {
 		{"valuerule", &orkstackv1.FilterableField{Path: "x", Label: "X", Operators: EQ, Indexed: true, ValueRule: orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAME}, "an indexed field cannot declare requires, kept_when_unavailable, allowed_values or value_rule"},
 		{"nooperator", &orkstackv1.FilterableField{Path: "x", Label: "X", Indexed: true}, "an indexed field takes equals only"},
 		{"shadowscalar", &orkstackv1.FilterableField{Path: "orkflow_name", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
+		{"shadowbool", &orkstackv1.FilterableField{Path: "pausable", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
 		{"shadowtime", &orkstackv1.FilterableField{Path: "created_at", Label: "X", Operators: EQ, Indexed: true}, "an indexed path cannot name a filterable field of orkstack.v1.Run"},
 	}
 	for _, c := range cases {
@@ -78,6 +79,19 @@ func TestSpec_AnIndexedDeclarationIsHeldToItsRules(t *testing.T) {
 		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
 			t.Errorf("%s: declaration error %v, want one ending %q", c.name, err, c.want)
 		}
+	}
+	// A flag shares only the name of a bool field: a string and an enum stay
+	// refused (Run has no list of bool).
+	for _, path := range []string{"orkflow_name", "status"} {
+		err := declare(t, "flagover"+path, &orkstackv1.FilterableField{Path: path, Label: "X", Operators: EQ, Indexed: true, Flag: true})
+		if err == nil || !strings.HasSuffix(err.Error(), "an indexed path cannot name a filterable field of orkstack.v1.Run") {
+			t.Errorf("a flag over %s: %v, want the shadowing refusal", path, err)
+		}
+	}
+	// A flag may share the name of a bool field of the resource: the row says
+	// what the index holds, as Run.results_recorded does.
+	if err := declare(t, "flagoverbool", &orkstackv1.FilterableField{Path: "pausable", Label: "X", Operators: EQ, Indexed: true, Flag: true}); err != nil {
+		t.Errorf("an indexed flag over a bool field of the resource was refused: %v", err)
 	}
 	if err := declare(t, "fine", &orkstackv1.FilterableField{Path: "anything", Label: "A", Operators: EQ, Indexed: true}); err != nil {
 		t.Errorf("a plain indexed field was refused: %v", err)
@@ -207,5 +221,28 @@ func TestMatchIndexed_AsksTheIndexForEveryIndexedFilter(t *testing.T) {
 		if got := compile(t, spec, c.texts...).MatchIndexed(row, holds); got != c.want {
 			t.Errorf("MatchIndexed(%q) = %v, want %v", c.texts, got, c.want)
 		}
+	}
+}
+
+// TestMatchIndexed_AShadowedFlagIsDecidedByTheIndexNotTheRow: results_recorded
+// is also a field of the row, and a row's own value never decides an indexed
+// filter: the index's answer does, whatever the row says.
+func TestMatchIndexed_AShadowedFlagIsDecidedByTheIndexNotTheRow(t *testing.T) {
+	set := compile(t, servedRunsSpec(t), "results_recorded=true")
+	holds := func(held bool) func(path, value string) bool {
+		return func(path, value string) bool { return held && path == "results_recorded" && value == "true" }
+	}
+	for _, tc := range []struct {
+		name string
+		row  bool
+		held bool
+	}{{"the index holds it, the row says false", false, true}, {"the row says true, the index does not hold it", true, false}} {
+		got := set.MatchIndexed(&orkstackv1.Run{Id: "r", ResultsRecorded: tc.row}, holds(tc.held))
+		if got != tc.held {
+			t.Errorf("%s: matched %v, want %v", tc.name, got, tc.held)
+		}
+	}
+	if set.Match(&orkstackv1.Run{Id: "r", ResultsRecorded: true}) {
+		t.Error("Match, with no index, matched on the row's own value")
 	}
 }

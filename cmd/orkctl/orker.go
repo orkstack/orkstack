@@ -98,7 +98,8 @@ func newOrkerListCommand(g *globalFlags) *cobra.Command {
 			"The list comes from the cluster (who is polling) and from each Orker's own\n" +
 			"answer, so any replica answers the same. An Orker that could not be asked is\n" +
 			"listed as `unknown (unreachable)` with the reason under the table: its load\n" +
-			"is unknown, never zero, and a filter on pool, build_id or cordoned keeps it.\n" +
+			"is unknown, never zero, and a filter on pool, build_id, cordoned or attestor\n" +
+			"keeps it.\n" +
 			"An Orker that stopped reads this way for up to 90 seconds, because the cluster\n" +
 			"still remembers it polling.\n" +
 			"STATE names every cause that holds a cordon, an operator's first:\n" +
@@ -112,7 +113,12 @@ func newOrkerListCommand(g *globalFlags) *cobra.Command {
 			"declaring one admits tasks within, and RESERVED what stands reserved against\n" +
 			"it, pinned members included and each outstanding poll counted at the per-task\n" +
 			"cap, so an idle Orker shows its pollers' share; both are - for an Orker that\n" +
-			"declares none.",
+			"declares none.\n" +
+			"CREDENTIAL is what the Orker reported of its own credential: kubernetes or\n" +
+			"spiffe when an attestor's token, none when not attested, unknown for an Orker\n" +
+			"from before Orker attestation or one that could not be asked; PRINCIPAL is the\n" +
+			"principal it reported. Both are the Orker's own report, never a decision:\n" +
+			"--filter attestor!=kubernetes keeps every Orker that could not be asked.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			filters, err := parseFilterFlags(*filterTexts)
@@ -696,6 +702,17 @@ func orkerCount(n int) string { return orkerPlural(n, "orker", "orkers") }
 
 // renderOrkerList prints the fleet as a table, then the cordoned and the
 // unreachable Orkers with their reasons, one line each.
+// orkerCredential is what the Orker reported of its own credential: attested
+// by kubernetes or spiffe, none (not attested), or unknown (an Orker from
+// before Orker attestation, or one that could not be asked). The Orker's own
+// report, for display and the attestor filter, never a decision.
+func orkerCredential(row *orkstackv1.Orker) string {
+	if a := row.GetAttestor(); a != "" {
+		return a
+	}
+	return "unknown"
+}
+
 func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 	rows = safeOrkers(rows)
 	if len(rows) == 0 {
@@ -703,7 +720,7 @@ func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 		return nil
 	}
 	table := newTable(out)
-	fmt.Fprintln(table, "ORKER\tPOOL\tBUILD\tSTATE\tTASKS\tPINS\tPROFILES\tCAPACITY\tRESERVED\tLAST SEEN")
+	fmt.Fprintln(table, "ORKER\tPOOL\tBUILD\tSTATE\tCREDENTIAL\tTASKS\tPINS\tPROFILES\tCAPACITY\tRESERVED\tLAST SEEN\tPRINCIPAL")
 	var cordoned, outages, profiled, stopping, unreachable, exposed []*orkstackv1.Orker
 	for _, row := range rows {
 		if row.GetUnavailableReason() != "" {
@@ -725,10 +742,10 @@ func renderOrkerList(out io.Writer, rows []*orkstackv1.Orker) error {
 				exposed = append(exposed, row)
 			}
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			row.GetOrkerId(), orDash(row.GetPool()), orDash(row.GetBuildId()), orkerState(row),
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			row.GetOrkerId(), orDash(row.GetPool()), orDash(row.GetBuildId()), orkerState(row), orkerCredential(row),
 			orkerTasks(row), orkerPins(row), orkerProfiles(row), formatResources(row.GetCapacity()), formatResources(row.GetReserved()),
-			formatTime(row.GetLastSeen()))
+			formatTime(row.GetLastSeen()), orDash(row.GetPrincipalId()))
 	}
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
@@ -824,6 +841,8 @@ func renderOrker(out io.Writer, row *orkstackv1.Orker) error {
 	fmt.Fprintf(table, "pool\t%s\n", orDash(row.GetPool()))
 	fmt.Fprintf(table, "build\t%s\n", orDash(row.GetBuildId()))
 	fmt.Fprintf(table, "state\t%s\n", orkerState(row))
+	fmt.Fprintf(table, "credential\t%s\n", orkerCredential(row))
+	fmt.Fprintf(table, "principal\t%s\n", orDash(row.GetPrincipalId()))
 	if row.GetUnavailableReason() != "" {
 		fmt.Fprintf(table, "unavailable\t%s\n", row.GetUnavailableReason())
 	}

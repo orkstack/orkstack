@@ -275,10 +275,17 @@ func (s *Service) resumeBase(ctx context.Context, msg *orkstackv1.ResumeRunReque
 	if b.facts, err = b.history.Facts(run); err != nil {
 		return nil, err
 	}
-	if class == engine.ResumeBaseForceCanceled {
+	if class == engine.ResumeBaseFailed && !b.history.EndedOwn {
+		// It closed failed with no ending of its own: its last state could
+		// not be stored, and its rows are as of an earlier event (E85-14).
+		b.class = engine.ResumeBaseUnended
+	}
+	if b.class == engine.ResumeBaseForceCanceled {
 		if err := s.verifyForceCancel(ctx, b); err != nil {
 			return nil, err
 		}
+	}
+	if b.class.Unfinished() {
 		b.facts.OpenPins = engine.OpenPinsAt(b.definition, run, b.history)
 	}
 	return b, nil

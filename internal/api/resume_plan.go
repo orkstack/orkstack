@@ -64,7 +64,7 @@ func (s *Service) planResume(ctx context.Context, base *resumeBase, msg *orkstac
 	}
 	var recorded *engine.ResumeRecordedRun
 	if base.start.Plan.Identity != nil {
-		if recorded, err = s.resumeRecordedRun(ctx, base, p.input.Class == engine.ResumeBaseForceCanceled); err != nil {
+		if recorded, err = s.resumeRecordedRun(ctx, base, p.input.Class.Unfinished()); err != nil {
 			return nil, err
 		}
 	}

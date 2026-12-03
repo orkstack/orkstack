@@ -47,6 +47,8 @@ const (
 	// RunServiceGetForceCancelProcedure is the fully-qualified name of the RunService's GetForceCancel
 	// RPC.
 	RunServiceGetForceCancelProcedure = "/orkstack.v1.RunService/GetForceCancel"
+	// RunServiceCancelRunsProcedure is the fully-qualified name of the RunService's CancelRuns RPC.
+	RunServiceCancelRunsProcedure = "/orkstack.v1.RunService/CancelRuns"
 	// RunServicePauseRunProcedure is the fully-qualified name of the RunService's PauseRun RPC.
 	RunServicePauseRunProcedure = "/orkstack.v1.RunService/PauseRun"
 	// RunServiceUnpauseRunProcedure is the fully-qualified name of the RunService's UnpauseRun RPC.
@@ -107,6 +109,15 @@ type RunServiceClient interface {
 	// runs, and what it did once it is over. The run's own status and error say
 	// how the run ended; this says what the force cancel reports of itself.
 	GetForceCancel(context.Context, *connect.Request[v1.GetForceCancelRequest]) (*connect.Response[v1.GetForceCancelResponse], error)
+	// CancelRuns cancels the open runs of one namespace that a filter matches,
+	// in two steps. A preview (confirm false) lists them, newest first, up to
+	// max_runs, and answers a digest of what it listed; nothing is cancelled. A
+	// confirm acts on exactly the run_ids of a preview whose digest it carries,
+	// never on a run the caller did not see: each is checked again and asked to
+	// cancel as CancelRun asks it. A child run is never acted on: cancelling its
+	// root reaches it. Best-effort: every run has its own outcome, and the call
+	// succeeds whenever it acted (docs/OPERATIONS.md, "Ending runs").
+	CancelRuns(context.Context, *connect.Request[v1.CancelRunsRequest]) (*connect.Response[v1.CancelRunsResponse], error)
 	// PauseRun stops a running run starting anything new, failure handlers
 	// included, and pauses its running child runs too; the one exception is
 	// what an already-open pin needs to finish. Work it already started
@@ -326,6 +337,12 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(runServiceMethods.ByName("GetForceCancel")),
 			connect.WithClientOptions(opts...),
 		),
+		cancelRuns: connect.NewClient[v1.CancelRunsRequest, v1.CancelRunsResponse](
+			httpClient,
+			baseURL+RunServiceCancelRunsProcedure,
+			connect.WithSchema(runServiceMethods.ByName("CancelRuns")),
+			connect.WithClientOptions(opts...),
+		),
 		pauseRun: connect.NewClient[v1.PauseRunRequest, v1.PauseRunResponse](
 			httpClient,
 			baseURL+RunServicePauseRunProcedure,
@@ -421,6 +438,7 @@ type runServiceClient struct {
 	cancelRun             *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
 	forceCancelRun        *connect.Client[v1.ForceCancelRunRequest, v1.ForceCancelRunResponse]
 	getForceCancel        *connect.Client[v1.GetForceCancelRequest, v1.GetForceCancelResponse]
+	cancelRuns            *connect.Client[v1.CancelRunsRequest, v1.CancelRunsResponse]
 	pauseRun              *connect.Client[v1.PauseRunRequest, v1.PauseRunResponse]
 	unpauseRun            *connect.Client[v1.UnpauseRunRequest, v1.UnpauseRunResponse]
 	streamEvents          *connect.Client[v1.StreamEventsRequest, v1.Event]
@@ -465,6 +483,11 @@ func (c *runServiceClient) ForceCancelRun(ctx context.Context, req *connect.Requ
 // GetForceCancel calls orkstack.v1.RunService.GetForceCancel.
 func (c *runServiceClient) GetForceCancel(ctx context.Context, req *connect.Request[v1.GetForceCancelRequest]) (*connect.Response[v1.GetForceCancelResponse], error) {
 	return c.getForceCancel.CallUnary(ctx, req)
+}
+
+// CancelRuns calls orkstack.v1.RunService.CancelRuns.
+func (c *runServiceClient) CancelRuns(ctx context.Context, req *connect.Request[v1.CancelRunsRequest]) (*connect.Response[v1.CancelRunsResponse], error) {
+	return c.cancelRuns.CallUnary(ctx, req)
 }
 
 // PauseRun calls orkstack.v1.RunService.PauseRun.
@@ -561,6 +584,15 @@ type RunServiceHandler interface {
 	// runs, and what it did once it is over. The run's own status and error say
 	// how the run ended; this says what the force cancel reports of itself.
 	GetForceCancel(context.Context, *connect.Request[v1.GetForceCancelRequest]) (*connect.Response[v1.GetForceCancelResponse], error)
+	// CancelRuns cancels the open runs of one namespace that a filter matches,
+	// in two steps. A preview (confirm false) lists them, newest first, up to
+	// max_runs, and answers a digest of what it listed; nothing is cancelled. A
+	// confirm acts on exactly the run_ids of a preview whose digest it carries,
+	// never on a run the caller did not see: each is checked again and asked to
+	// cancel as CancelRun asks it. A child run is never acted on: cancelling its
+	// root reaches it. Best-effort: every run has its own outcome, and the call
+	// succeeds whenever it acted (docs/OPERATIONS.md, "Ending runs").
+	CancelRuns(context.Context, *connect.Request[v1.CancelRunsRequest]) (*connect.Response[v1.CancelRunsResponse], error)
 	// PauseRun stops a running run starting anything new, failure handlers
 	// included, and pauses its running child runs too; the one exception is
 	// what an already-open pin needs to finish. Work it already started
@@ -776,6 +808,12 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(runServiceMethods.ByName("GetForceCancel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runServiceCancelRunsHandler := connect.NewUnaryHandler(
+		RunServiceCancelRunsProcedure,
+		svc.CancelRuns,
+		connect.WithSchema(runServiceMethods.ByName("CancelRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runServicePauseRunHandler := connect.NewUnaryHandler(
 		RunServicePauseRunProcedure,
 		svc.PauseRun,
@@ -874,6 +912,8 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 			runServiceForceCancelRunHandler.ServeHTTP(w, r)
 		case RunServiceGetForceCancelProcedure:
 			runServiceGetForceCancelHandler.ServeHTTP(w, r)
+		case RunServiceCancelRunsProcedure:
+			runServiceCancelRunsHandler.ServeHTTP(w, r)
 		case RunServicePauseRunProcedure:
 			runServicePauseRunHandler.ServeHTTP(w, r)
 		case RunServiceUnpauseRunProcedure:
@@ -933,6 +973,10 @@ func (UnimplementedRunServiceHandler) ForceCancelRun(context.Context, *connect.R
 
 func (UnimplementedRunServiceHandler) GetForceCancel(context.Context, *connect.Request[v1.GetForceCancelRequest]) (*connect.Response[v1.GetForceCancelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.RunService.GetForceCancel is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) CancelRuns(context.Context, *connect.Request[v1.CancelRunsRequest]) (*connect.Response[v1.CancelRunsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.RunService.CancelRuns is not implemented"))
 }
 
 func (UnimplementedRunServiceHandler) PauseRun(context.Context, *connect.Request[v1.PauseRunRequest]) (*connect.Response[v1.PauseRunResponse], error) {

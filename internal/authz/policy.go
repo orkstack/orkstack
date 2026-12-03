@@ -54,6 +54,11 @@ type Subject struct {
 	Issuer string // the trusted issuer's name, "serviceaccount", "cert" or "config"
 	Groups []string
 	Claims map[string]string
+	// AttestedSub is the sub of a principal verified through an attesting
+	// issuer, whose id carries its pod's uid too (service:<issuer>:<sub>#<uid>);
+	// a claims: binding's sub= reads it. Empty for every other principal,
+	// whose sub is its id's (e63-design.md §3.3).
+	AttestedSub string
 }
 
 // Resource is what a request acts on, as narrow as the request names it. An
@@ -221,12 +226,39 @@ type claimSelector struct {
 // String is the subject as written.
 func (s Selector) String() string { return s.raw }
 
+// ClaimsOf reports a claims: subject's issuer; ok is false for any other kind.
+func (s Selector) ClaimsOf() (issuer string, ok bool) {
+	return s.issuer, s.kind == subjectClaims
+}
+
+// ClaimPattern is the selector a claims: subject holds for claim name: its
+// literal part and whether it ends in `*`; ok is false when it selects on
+// no such claim.
+func (s Selector) ClaimPattern(name string) (literal string, prefix, ok bool) {
+	for _, c := range s.claims {
+		if c.name == name {
+			return c.value.value, c.value.prefix, true
+		}
+	}
+	return "", false, false
+}
+
 // ParseSubject reads one subject: `user:<issuer>:<name>`,
 // `group:<issuer>:<group>`, `claims:<issuer>:<k>=<v>,…`,
 // `serviceaccount:<name>` or `cert:<name>`. A value is literal, or ends in
 // one `*` that matches any remainder; a value of only `*`, or a `*` anywhere
 // but the end, is refused, and so is a `claims:` subject with no selector.
-func ParseSubject(s string) (Selector, error) {
+func ParseSubject(s string) (Selector, error) { return parseSubject(s, false) }
+
+// ParseAttestedSubject is ParseSubject for configuration's attested: spiffe
+// entry of auth.orkers alone, which may select on wildcards only: a pool of
+// per-pod SPIFFE IDs is bound by its path (e63-design.md §4.1). The caller
+// holds the literal part under the issuer's spiffe_id_prefix, at a path
+// boundary (authn.CompileAttested); no binding of the access document is
+// ever parsed so.
+func ParseAttestedSubject(s string) (Selector, error) { return parseSubject(s, true) }
+
+func parseSubject(s string, wildcardsOnly bool) (Selector, error) {
 	if len(s) > MaxSubjectBytes {
 		return Selector{}, fmt.Errorf("subject is %d bytes, more than %d", len(s), MaxSubjectBytes)
 	}
@@ -275,7 +307,7 @@ func ParseSubject(s string) (Selector, error) {
 			}
 			sel.claims = append(sel.claims, claimSelector{name: name, value: p})
 		}
-		if !slices.ContainsFunc(sel.claims, func(c claimSelector) bool { return !c.value.prefix }) {
+		if !wildcardsOnly && !slices.ContainsFunc(sel.claims, func(c claimSelector) bool { return !c.value.prefix }) {
 			return Selector{}, fmt.Errorf("subject %q: every selector is a wildcard; at least one must be literal", s)
 		}
 		return sel, nil
@@ -325,6 +357,9 @@ func (s Selector) Matches(sub *Subject) bool {
 // its id is made of (service:<issuer>:<sub>).
 func claimValue(sub *Subject, name string) (string, bool) {
 	if name == "sub" {
+		if sub.AttestedSub != "" {
+			return sub.AttestedSub, true
+		}
 		prefix := "service:" + sub.Issuer + ":"
 		if strings.HasPrefix(sub.ID, prefix) {
 			return strings.TrimPrefix(sub.ID, prefix), true
@@ -395,6 +430,10 @@ type Binding struct {
 	Rule string
 	// FromConfiguration is true for a binding configuration makes.
 	FromConfiguration bool
+	// Attested is the attestor an auth.orkers entry requires of its
+	// subject's credential (attested:), empty for every other binding; shown
+	// on the Access page, never stored.
+	Attested string
 }
 
 // ConfigAdminsRule is the rule a decision admitted by auth.admins records.
@@ -504,7 +543,14 @@ type OrkerEntry struct {
 	Subject     string
 	Pool        string
 	OrkerIDsAny bool
+	// Attested is the attestor (kubernetes or spiffe) the subject must come
+	// from, or empty (e63-design.md §4.1).
+	Attested string
 }
+
+// attestedSPIFFE is the attested: kind whose entry may bind by a
+// wildcard-only subject (ParseAttestedSubject).
+const attestedSPIFFE = "spiffe"
 
 // ConfigOrkersRule prefixes the rule a decision admitted by an auth.orkers
 // entry records: config:orkers/<index>.
@@ -522,8 +568,15 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 			Subjects: []Selector{sel}, Rule: BreakGlassRule, FromConfiguration: true})
 	}
 	seenOrker := map[OrkerEntry]bool{}
+	// An attested: spiffe entry is parsed with ParseAttestedSubject, whose
+	// wildcards authn.CompileAttested bounds; whoever compiles auth.orkers
+	// compiles both.
 	for i, o := range c.Orkers {
-		sel, err := ParseSubject(o.Subject)
+		parse := ParseSubject
+		if o.Attested == attestedSPIFFE {
+			parse = ParseAttestedSubject
+		}
+		sel, err := parse(o.Subject)
 		if err != nil {
 			return nil, fmt.Errorf("auth.orkers[%d]: %w", i, err)
 		}
@@ -536,7 +589,7 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 		seenOrker[o] = true
 		name := fmt.Sprintf("%s/%d", ConfigOrkersRule, i)
 		out = append(out, Binding{Name: name, Role: RoleOrker, Scope: Scope{Kind: ScopePool, Pool: o.Pool},
-			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true})
+			Subjects: []Selector{sel}, OrkerIDsAny: o.OrkerIDsAny, Rule: name, FromConfiguration: true, Attested: o.Attested})
 	}
 	if len(c.Admins) == 0 {
 		return out, nil
@@ -663,6 +716,9 @@ func compileBinding(b *orkstackv1.Binding, p *Policy) (Binding, error) {
 	}
 	if b.GetFromConfiguration() {
 		return Binding{}, fmt.Errorf("binding %q: a stored binding is never from configuration", b.GetName())
+	}
+	if b.GetAttested() != "" {
+		return Binding{}, fmt.Errorf("binding %q: attested is output only: an attested binding is an auth.orkers entry's", b.GetName())
 	}
 	if b.GetPin() != orkstackv1.BindingPin_BINDING_PIN_UNSPECIFIED || b.GetPinnedAt() != nil {
 		return Binding{}, fmt.Errorf("binding %q: pin and pinned_at are output only, never stored", b.GetName())

@@ -449,6 +449,7 @@ func materializeSnapshot(ctx context.Context, store SnapshotStore, bases *Snapsh
 		if err := proto.Unmarshal(data, run); err != nil {
 			return nil, fmt.Errorf("%w %s: %w", errSnapshotUndecodable, uri, err)
 		}
+		BoundErrorCauses(run)
 		return run, nil
 	}
 	if err != nil {
@@ -480,7 +481,9 @@ func materializeSnapshot(ctx context.Context, store SnapshotStore, bases *Snapsh
 	if base.GetId() != header.GetId() || base.GetNamespace() != header.GetNamespace() {
 		return nil, overlayInvalid("its snapshot names a base of another run")
 	}
-	return proto.Clone(ApplySnapshotOverlay(base, overlay)).(*orkstackv1.Run), nil
+	run := proto.Clone(ApplySnapshotOverlay(base, overlay)).(*orkstackv1.Run)
+	BoundErrorCauses(run)
+	return run, nil
 }
 
 // overlayInvalid is one assembly failure; its text never wraps the store's

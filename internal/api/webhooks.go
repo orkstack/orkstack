@@ -331,15 +331,67 @@ func (n *WebhookNotifier) NotifyRunEvent(
 	event *orkstackv1.Event,
 	run *orkstackv1.Run,
 ) {
+	delivery, ok := n.deliveryOf(event, run)
+	if !ok {
+		return
+	}
+	n.notifier.Notify(ctx, delivery)
+}
+
+// Compile-time proof that the adapter queues the endings the archive sweep
+// builds.
+var _ engine.EndingNotifier = (*WebhookNotifier)(nil)
+
+// QueueEnding queues, now, the deliveries of a run's ending that the run did
+// not publish itself, each under its one id (webhooks.EndingDeliveryID), and
+// answers those it could not queue.
+func (n *WebhookNotifier) QueueEnding(ctx context.Context, event *orkstackv1.Event, run *orkstackv1.Run) (engine.EndingNotQueued, error) {
+	delivery, ok := n.deliveryOf(event, run)
+	if !ok {
+		return nil, nil
+	}
+	refused, err := n.notifier.QueueEnding(ctx, delivery)
+	if err != nil || len(refused) == 0 {
+		return nil, err
+	}
+	return endingNotQueued{n: n.notifier, refused: refused}, nil
+}
+
+// CountEndingUnread counts an ending whose subscriptions could not be read at
+// the archive's last chance, on the not-queued metric.
+func (n *WebhookNotifier) CountEndingUnread(ctx context.Context, namespace string) {
+	n.notifier.CountNotQueued(ctx, namespace, webhooks.NotQueuedUnknown)
+}
+
+// endingNotQueued is an ending's deliveries the launcher refused.
+type endingNotQueued struct {
+	n       *webhooks.Notifier
+	refused []webhooks.EndingNotQueued
+}
+
+func (e endingNotQueued) Webhooks() []string {
+	ids := make([]string, 0, len(e.refused))
+	for _, r := range e.refused {
+		ids = append(ids, r.Hook.ID)
+	}
+	return ids
+}
+
+func (e endingNotQueued) Record(ctx context.Context) { e.n.RecordNotQueued(ctx, e.refused) }
+
+// deliveryOf is the delivery of one run event, as every subscription that
+// wants it is sent it; false for an event no subscription can want, or one
+// that cannot be encoded.
+func (n *WebhookNotifier) deliveryOf(event *orkstackv1.Event, run *orkstackv1.Run) (webhooks.Delivery, bool) {
 	// The engine already gates on this; the same check here is the boundary
 	// where the event turns into wire JSON, and it must hold on its own.
 	if n == nil || !engine.IsSubscribableEvent(event) {
-		return
+		return webhooks.Delivery{}, false
 	}
 	transition, err := webhooks.ParseEvent(event.GetType().String())
 	if err != nil {
 		n.logger.Error("webhook transition", "run_id", event.GetRunId(), "error", err)
-		return
+		return webhooks.Delivery{}, false
 	}
 	// A delivery body never carries a fan-out's items: it stays small, and
 	// a subscriber reads items with GetRun. Nor the trace context the run was
@@ -347,14 +399,14 @@ func (n *WebhookNotifier) NotifyRunEvent(
 	encoded, err := MarshalJSON(withoutTraceparent(engine.WithoutItems(run)))
 	if err != nil {
 		n.logger.Error("webhook encode run", "run_id", event.GetRunId(), "error", err)
-		return
+		return webhooks.Delivery{}, false
 	}
 
 	timestamp := n.now().UTC()
 	if ts := event.GetTimestamp(); ts.IsValid() {
 		timestamp = ts.AsTime().UTC()
 	}
-	n.notifier.Notify(ctx, webhooks.Delivery{
+	return webhooks.Delivery{
 		Event:       transition,
 		RunID:       event.GetRunId(),
 		OrkflowName: run.GetOrkflowName(),
@@ -375,7 +427,7 @@ func (n *WebhookNotifier) NotifyRunEvent(
 		TaskID:          event.GetTaskId(),
 		Attempt:         taskAttempt(run, event.GetTaskId()),
 		Run:             encoded,
-	})
+	}, true
 }
 
 // resultsKept is a RUN_RESULTS_KEPT delivery's account, nil for every other.

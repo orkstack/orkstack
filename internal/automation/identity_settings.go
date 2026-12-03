@@ -2,6 +2,7 @@ package automation
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +20,10 @@ import (
 
 var identitySubKeys = []string{"attempts_extra", "audiences", "grants", "identities_current_only"}
 
-var grantSubKeys = []string{"current_only", "orkflows", "origins", "principal", "provider"}
+var grantSubKeys = []string{"current_only", "event_sources", "orkflows", "origins", "principal", "provider"}
+
+// grantSourceKeys are the keys of one entry of a grant's event_sources.
+var grantSourceKeys = []string{"orkflow", "source"}
 
 func parseIdentity(node *yaml.Node, ns *orkstackv1.Namespace) error {
 	if node.Kind != yaml.MappingNode {
@@ -102,6 +106,8 @@ func parseGrants(node *yaml.Node) (map[string]*orkstackv1.Grant, error) {
 				g.Origins, err = stringList(v)
 			case "current_only":
 				g.CurrentOnly, err = boolNode(at, v)
+			case "event_sources":
+				g.EventSources, err = grantEventSources(at, v)
 			default:
 				return nil, fmt.Errorf("line %d: %s is not a key; a grant's keys are %s", value.Content[j].Line, at, joinKeys(grantSubKeys))
 			}
@@ -110,6 +116,47 @@ func parseGrants(node *yaml.Node) (map[string]*orkstackv1.Grant, error) {
 			}
 		}
 		out[name] = g
+	}
+	return out, nil
+}
+
+// grantEventSources reads a grant's event_sources: a list of mappings, each
+// naming a source and the Orkflow it binds, both required.
+func grantEventSources(at string, node *yaml.Node) ([]*orkstackv1.GrantEventSource, error) {
+	if node.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("must be a list of mappings of %s, got %s", joinKeys(grantSourceKeys), describeNode(node))
+	}
+	var out []*orkstackv1.GrantEventSource
+	for i, item := range node.Content {
+		entry := fmt.Sprintf("%s[%d]", at, i)
+		if item.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("%s must be a mapping of %s, got %s", entry, joinKeys(grantSourceKeys), describeNode(item))
+		}
+		e := &orkstackv1.GrantEventSource{}
+		seen := map[string]bool{}
+		for j := 0; j+1 < len(item.Content); j += 2 {
+			key, v := item.Content[j].Value, item.Content[j+1]
+			if seen[key] {
+				return nil, fmt.Errorf("line %d: %s.%s is written twice", item.Content[j].Line, entry, key)
+			}
+			seen[key] = true
+			var err error
+			switch key {
+			case "source":
+				e.Source, err = stringScalar(v)
+			case "orkflow":
+				e.Orkflow, err = stringScalar(v)
+			default:
+				return nil, fmt.Errorf("line %d: %s.%s is not a key; an entry's keys are %s", item.Content[j].Line, entry, key, joinKeys(grantSourceKeys))
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", entry, key, err)
+			}
+		}
+		if e.GetSource() == "" || e.GetOrkflow() == "" {
+			return nil, fmt.Errorf("%s names its source and the Orkflow it binds", entry)
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }
@@ -138,6 +185,9 @@ func identityKey(id *orkstackv1.NamespaceIdentity) string {
 		g := id.GetGrants()[name]
 		fmt.Fprintf(&b, "grant %q=%q:%q orkflows=%q origins=%q current=%t;", name, g.GetProvider(), g.GetPrincipal(),
 			g.GetOrkflows(), g.GetOrigins(), g.GetCurrentOnly())
+		for _, e := range g.GetEventSources() {
+			fmt.Fprintf(&b, "source %q=%q;", e.GetSource(), e.GetOrkflow())
+		}
 	}
 	return b.String()
 }
@@ -158,7 +208,11 @@ func renderIdentity(ns *orkstackv1.Namespace) string {
 	sort.Strings(names)
 	for _, name := range names {
 		g := id.GetGrants()[name]
-		parts = append(parts, fmt.Sprintf("grant %s (%s:%s; %s)", name, g.GetProvider(), g.GetPrincipal(), strings.Join(g.GetOrkflows(), ", ")))
+		uses := slices.Clone(g.GetOrkflows())
+		for _, e := range g.GetEventSources() {
+			uses = append(uses, fmt.Sprintf("event source %s (%s)", e.GetSource(), e.GetOrkflow()))
+		}
+		parts = append(parts, fmt.Sprintf("grant %s (%s:%s; %s)", name, g.GetProvider(), g.GetPrincipal(), strings.Join(uses, ", ")))
 	}
 	if id.AttemptsExtra != nil {
 		parts = append(parts, fmt.Sprintf("attempts_extra %d", id.GetAttemptsExtra()))
@@ -191,7 +245,16 @@ func exportIdentity(ns *orkstackv1.Namespace) *yaml.Node {
 			if g.GetCurrentOnly() {
 				fields = append(fields, plainNode("current_only"), plainNode("true"))
 			}
-			fields = append(fields, plainNode("orkflows"), listNode(g.GetOrkflows()))
+			if len(g.GetEventSources()) > 0 {
+				var entries []*yaml.Node
+				for _, e := range g.GetEventSources() {
+					entries = append(entries, mapping(plainNode("orkflow"), strNode(e.GetOrkflow()), plainNode("source"), strNode(e.GetSource())))
+				}
+				fields = append(fields, plainNode("event_sources"), &yaml.Node{Kind: yaml.SequenceNode, Content: entries})
+			}
+			if len(g.GetOrkflows()) > 0 || len(g.GetEventSources()) == 0 {
+				fields = append(fields, plainNode("orkflows"), listNode(g.GetOrkflows()))
+			}
 			if len(g.GetOrigins()) > 0 {
 				fields = append(fields, plainNode("origins"), listNode(g.GetOrigins()))
 			}

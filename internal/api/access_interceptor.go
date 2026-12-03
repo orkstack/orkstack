@@ -123,7 +123,8 @@ func subjectOf(p *authn.Principal) *authz.Subject {
 	if p == nil {
 		return nil
 	}
-	return &authz.Subject{ID: p.ID, Kind: string(p.Kind), Issuer: p.Issuer, Groups: p.Groups, Claims: p.Claims}
+	return &authz.Subject{ID: p.ID, Kind: string(p.Kind), Issuer: p.Issuer, Groups: p.Groups, Claims: p.Claims,
+		AttestedSub: p.AttestedSub()}
 }
 
 // admission is one request's decision: each check's resource, kept so a

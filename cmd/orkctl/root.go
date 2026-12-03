@@ -211,7 +211,7 @@ func newRootCommand() (*cobra.Command, *globalFlags) {
 	root.PersistentFlags().StringVar(&g.creds.tokenFile, "token-file", "",
 		"a file holding the bearer token to present, read at every request (env "+tokenFileEnvVar+")")
 	root.PersistentFlags().StringVar(&g.creds.caFile, "ca-file", "",
-		"PEM roots to trust for an https server, in place of the system's")
+		"PEM roots to trust for an https server, in place of the system's (env "+caFileEnvVar+")")
 	root.PersistentFlags().StringVar(&g.creds.clientCert, "client-cert", "",
 		"a PEM client certificate to present to an https server (with --client-key)")
 	root.PersistentFlags().StringVar(&g.creds.clientKey, "client-key", "",
@@ -385,6 +385,9 @@ func (g *globalFlags) httpClient() *http.Client {
 		transport.Protocols.SetUnencryptedHTTP2(true)
 	}
 	var rt http.RoundTripper = connectionEndTransport{Transport: transport}
+	if g.creds.presented != nil {
+		rt = &clientCertNotice{Base: rt, presented: g.creds.presented, server: g.server, warn: g.warnWriter()}
+	}
 	if c := g.creds; c.signer != nil && c.clientCert == "" && c.tokenFile == "" {
 		rt = &authn.AssertionTransport{Base: rt, Signer: c.signer, Account: c.serviceAccount,
 			Audience: strings.TrimSuffix(g.server, "/"), Reason: c.reason}

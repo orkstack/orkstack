@@ -8,8 +8,17 @@ container reads a broker and hands the Orker one message at a time
 no OrkStack SDK, callback or socket; it reads files, writes files, logs to
 stdout and stderr, and exits.
 
-This release hosts contract version `1` and the `event-source` profile at
-version `1`, which [EVENT_SOURCE_IMAGES.md](EVENT_SOURCE_IMAGES.md) describes.
+This release hosts contract version `1` and two profiles, each at version
+`1`:
+
+| Profile | Lifetime | Described in |
+|---|---|---|
+| `event-source` | **standing**: started once, kept running until its Orker stops it | [EVENT_SOURCE_IMAGES.md](EVENT_SOURCE_IMAGES.md) |
+| `provider` | **per operation**: started for one exchange, exits when it has answered | [PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md) |
+
+What this page says of readiness, the beat and the stop of a running service
+is a standing service's; a per-operation container's ending is in the table
+under "Liveness, stopping, and what an exit means".
 No release yet runs a service: the Orker side is in place, and the engine
 side that starts instances comes with a later release.
 
@@ -18,7 +27,7 @@ side that starts instances comes with a later release.
 | Label | Value | Required |
 |---|---|---|
 | `org.orkstack.service.contract` | the contract versions the image implements, comma-separated: `1` | yes |
-| `org.orkstack.service.profile` | the profile and its versions: `event-source/1` | yes |
+| `org.orkstack.service.profile` | the profile and its versions: `event-source/1` or `provider/1` | yes |
 | `org.orkstack.service.interface` | the packed `kind: ServiceInterface` document | no |
 
 An image without the first two labels, or whose versions no Orker of this
@@ -200,15 +209,23 @@ A container not gone a minute after its SIGKILL ends the attempt
 `SERVICE_STOP_STUCK`. The Orker keeps its reservation and tries to remove it,
 stops writing its beat, and takes no further service until it is gone.
 
-| The container | Ends |
-|---|---|
-| exits after SIGTERM, with any code | stopped; never the image's failure |
-| exits `0` when nobody asked | `SERVICE_EXITED`, retried |
-| exits non-zero when nobody asked | `SERVICE_FAILED` with the code, retried |
-| is killed for memory | `SERVICE_OOM_KILLED`, retried |
-| was stopped by its runtime from outside | `CONTAINER_STOPPED_BY_RUNTIME` |
+| The container | Standing | Per operation |
+|---|---|---|
+| exits after SIGTERM, with any code | stopped; never the image's failure | the same |
+| exits `0` when nobody asked | `SERVICE_EXITED`, retried | its normal end if it answered; `SERVICE_EXITED` if it did not |
+| exits non-zero when nobody asked | `SERVICE_FAILED` with the code, retried | `SERVICE_FAILED` |
+| is killed for memory | `SERVICE_OOM_KILLED`, retried | the same |
+| was stopped by its runtime from outside | `CONTAINER_STOPPED_BY_RUNTIME` | the same |
 
-Who retries, and with what back-off, is the service's owner's.
+Who retries, and with what back-off, is the service's owner's: for a provider
+image, its attempt's ([PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md#what-an-exit-means)).
+
+A per-operation container exits as soon as it has answered, so its answer
+filesystem is not one of its own: it is a fresh memory volume, mounted first
+by a small holder container through whose root the Orker opens it, and read
+through that handle after the container has exited. The holder and the
+volume carry the Orker's label and are removed with the operation on every
+path, and by the Orker's next boot.
 
 ## Testing a service image
 
@@ -219,4 +236,6 @@ the labels and the interface, a first status within `startupSeconds`, the
 profile's own exchanges, the stop sequence, and that a container whose beat
 stops ends itself; it exits non-zero when a check fails. The checks of the
 `event-source` profile, and the mandatory Bash fixture that passes them, are
-in [EVENT_SOURCE_IMAGES.md](EVENT_SOURCE_IMAGES.md#testing-a-source-image).
+in [EVENT_SOURCE_IMAGES.md](EVENT_SOURCE_IMAGES.md#testing-a-source-image);
+`--profile provider` tests a provider image
+([PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md#testing-a-provider-image)).

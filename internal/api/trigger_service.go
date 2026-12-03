@@ -299,6 +299,9 @@ func triggerProto(trigger triggers.Trigger) *orkstackv1.Trigger {
 		CreatedAt:      timestamppb.New(trigger.CreatedAt),
 		Name:           trigger.Name,
 		Consented:      triggerConsentOf(trigger.Binding).view(),
+		// The binder is the binding's, never the caller's.
+		CreatedBy:         trigger.Binding.Binder,
+		CreatedByVerified: trigger.Binding.Verified,
 	}
 }
 

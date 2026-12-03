@@ -61,12 +61,28 @@ test('a sampled peak says it is not the kernel’s own', () => {
 
 test('stopped at its limit is flagged', () => {
 	expect(measuredFacts(create(MeasuredUsageSchema, { method: MeasurementMethod.CGROUP_V2, oomKilled: true })).oom).toBe(true);
+	// The runtime could not say: unknown, never "not stopped at its limit".
+	const unknown = measuredFacts(
+		create(MeasuredUsageSchema, {
+			method: MeasurementMethod.CGROUP_V2,
+			oomUnknown: 'exit 1: Error response from daemon: inspect is forbidden here'
+		})
+	);
+	expect(unknown.oom).toBe(false);
+	expect(unknown.oomUnknown).toBe(true);
+	expect(unknown.tip).toContain('Whether it was stopped at its memory limit is unknown');
+	expect(unknown.tip).toContain('inspect is forbidden here');
+	const unmeasuredUnknown = measuredFacts(
+		create(MeasuredUsageSchema, { method: MeasurementMethod.UNMEASURED, oomUnknown: 'exit 1: refused' })
+	);
+	expect(unmeasuredUnknown.oomUnknown).toBe(true);
+	expect(measuredFacts(create(MeasuredUsageSchema, { method: MeasurementMethod.CGROUP_V2 })).oomUnknown).toBe(false);
 });
 
 test('unmeasured, not run and older records never read as 0', () => {
 	expect(measuredFacts(undefined).used).toBe(UNSET);
 	expect(measuredFacts(create(MeasuredUsageSchema, {})).used).toBe(UNSET);
 	const off = measuredFacts(create(MeasuredUsageSchema, { method: MeasurementMethod.UNMEASURED, unmeasuredReason: UnmeasuredReason.DISABLED }));
-	expect(off).toEqual({ used: UNSET, tip: 'Not measured: measuring is off on its Orker.', oom: false });
+	expect(off).toEqual({ used: UNSET, tip: 'Not measured: measuring is off on its Orker.', oom: false, oomUnknown: false });
 	expect(measuredFacts(create(MeasuredUsageSchema, { method: MeasurementMethod.UNMEASURED, unmeasuredReason: UnmeasuredReason.NOT_RUN })).used).toBe('no container ran');
 });

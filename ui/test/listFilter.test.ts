@@ -104,7 +104,7 @@ test('a spec carries kinds, enum values, rules and the unreachable-row flag', ()
 	expect(releases.fields.find((f) => f.path === 'role')?.values).toEqual(['CURRENT', 'RAMPING', 'PREVIOUS', 'CANDIDATE']);
 	expect(releases.fields.find((f) => f.path === 'drained')?.kind).toBe('bool');
 	const orkers = specFor(ListOrkersRequestSchema);
-	expect(orkers.fields.filter((f) => f.keptWhenUnavailable).map((f) => f.path)).toEqual(['pool', 'build_id', 'cordoned']);
+	expect(orkers.fields.filter((f) => f.keptWhenUnavailable).map((f) => f.path)).toEqual(['pool', 'build_id', 'cordoned', 'attestor']);
 	expect(orkers.fields[0].valueRule).toBe(FilterValueRule.ORKER_ID);
 });
 

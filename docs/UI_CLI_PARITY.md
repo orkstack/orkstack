@@ -175,8 +175,10 @@ Lists that take filters: `ListNamespaces`, `ListOrkflows`, `ListWebhooks`,
 `ListReleases`, `ListDeliveries`, `ListAuditRecords`, `ListConcurrencyLimits` and
 `ListRuns`. Child listings of one parent
 (`ListOrkflowVersions`, `ListRunArtifacts`, `ListTaskAttempts`, `ListIssuedTokens`,
+`ListNamespaceIdentityRevisions`,
 `ListRecordedResults`, whose `task_id` names one task of its run and whose
-`unapplied_only` asks what the run did with a record), the `ListOrkflowCallers` report and `ListTelemetrySinks` take no filters.
+`unapplied_only` asks what the run did with a record), the `ListOrkflowCallers` and `ListProviders` reports (one `pool` narrows the
+latter) and `ListTelemetrySinks` take no filters.
 
 ### Scoping versus filtering
 
@@ -565,6 +567,20 @@ filters, kept in the URL as `filter` keys, and its **Origin** column; on a
 top-level run that composes, **Chain runs** beside **Child runs** opens the runs
 list filtered to its chain.
 
+A `SCHEDULE` origin also holds `schedule`, what the fire told the run
+([ORKFLOW_SCHEDULES.md](ORKFLOW_SCHEDULES.md#what-a-fire-tells-its-run)), and
+every run says in `run_context` whether its tasks are given its run context
+([OCI_ACTIVITY_CONTRACT.md](OCI_ACTIVITY_CONTRACT.md#32-inputtaskjson)). CLI:
+`run get`'s `Fire:` line (on schedule or by hand, the nominal time in the
+schedule's zone, when it fired) and `Data interval:` line (the bounds in the
+zone, or why there are none), and a `Run context:` line only for a run that
+records none; `--json` carries `origin.schedule` and `runContext`.
+UI: the run header's **Fire** (with the schedule's zone) and **Data interval**
+facts, each with its full times or reason in its tip, and a **Run context** fact, `None recorded`,
+only for a run that records none. Locally, `task run -f FILE
+--context RUN.json` gives a task the context of the run `run get RUN -j`
+printed.
+
 ### Run again
 
 UI **Run again** loads the selected run into a reviewed submission draft,
@@ -937,8 +953,21 @@ fleet, of its run's release) takes work, naming how many are stopping, paused (a
 unavailable profile) and cordoned, or that none serves the pool at all; or its pin waits for a pin host. A reason that cannot be known (the
 Orker inventory or the run's release could not be read, or a live Orker did not
 answer) is omitted, never guessed. `orkctl run get` prints one line per such task
-after its task table (`fetch waits: …`, `spread[3] waits: …`). The run page does
-not show it yet.
+after its task table (`fetch waits: …`, `spread[3] waits: …`); the run page
+shows it under the task's row (`waits: …`), and a fan-out item's in that
+item's panel, until an event moves that row's or item's status.
+
+A run that ended without recording its own ending (its last state could not be
+stored) keeps each row as it last recorded it, and a row that had not ended
+says `stopped when the run ended, as of an earlier event` in the same field,
+whatever its status; `orkctl run get` prints it as `build: stopped when …`,
+never as a wait. Beside the run's error, `Error.cause` is what the run's close
+itself said where that differs, and `Run.last_failure` the last failure the run
+recorded; `orkctl run get` prints them as `Cause:` and `Last failure:`. The run
+page shows the sentence alone under such a row (and in such an item's panel),
+which keeps its status pill, and the cause, and the last failure where it
+differs from the run's error, under those names in its **Why it failed** (or
+**How it ended**) card.
 
 The run page's live updates come from the run's event socket, which resumes
 from the last event it applied after a dropped connection. Six reconnects in
@@ -1549,6 +1578,15 @@ CLI's `PROFILES` column, `a100 (gpu; drifted)`. Each cause's sentence on the
 row, with its reason's code and how it ends, is the line under the CLI's
 table and a `profile cordon` line in `orker get`, which also gives a `gpu`
 profile's units. `--json` carries `profiles` and `profileCordons`.
+What each Orker reported of its own credential reads alike too: the
+**Credential** column (`Kubernetes`, `SPIFFE`, `Not attested`, `Unknown`) is
+the CLI's `CREDENTIAL` (`kubernetes`, `spiffe`, `none`, `unknown`), with the
+reported principal in `PRINCIPAL` and `orker get`; `--filter attestor!=kubernetes`
+keeps every Orker that could not be asked, as the page's `Unknown` does
+([AUTHENTICATION.md](AUTHENTICATION.md), "Attested Orkers"). `--json`
+carries `attestor` and `principalId`. On **Admin → Access**, an `auth.orkers`
+entry that says `attested:` carries `attested by Kubernetes` or `attested by
+SPIFFE` beside **From configuration**, as `attested` in `GetAccess`.
 
 ### Releases
 
@@ -1681,6 +1719,29 @@ CLI: `admin image-policy get`, `admin image-policy set [--require-digest]
 NAME=PATH] [--remove-signing-key NAME]`. UI: **Admin → Image policy**, one
 form, deployment-wide caption, keys with fingerprints, refusals verbatim.
 
+### Task identity
+
+The issuer, a namespace's identity policy and what a task holds have one
+screen each and the same commands ([TASK_IDENTITY.md](TASK_IDENTITY.md)).
+Every screen reads the engine's answer; none decides. A control the caller
+may not use is disabled with the permission it needs, and no screen shows a
+token, a key or a credential's value.
+
+| Surface | CLI | UI |
+| --- | --- | --- |
+| The issuer | `admin identity issuer get`, `admin identity issuer export --out DIR` | **Admin → Identity**: the issuer URL, whether the engine serves its documents, the subject format and trust domain, when the published keys and the issuer URL were last read, an example subject in each form, and the documents as served |
+| Signing keys | `admin identity keys list`, `admin identity keys retire [--compromised-from T] -- KID` | the keys table: each key's state (signing, can sign, not signing yet, published, not published, retired, compromised) by mark and word, when it was published, began signing and was retired, and the engines that hold it; **Retire** asks "rotated, or compromised?" and, for a compromise, from when, refusing a moment still to come, and says what stops verifying from then |
+| A namespace's identity policy | `namespace update NAME --audience … --grant NAME=PROVIDER:PRINCIPAL --grant-orkflow … --grant-origin … --grant-current-only … --attempts-extra N` | **Identity** on the namespace's page: its id, audiences, grants (whom each acts as, for which Orkflows, starts and versions), extra attempts and the deployment's bound on them, and revision; edited with the policy's own etag, in an update that changes nothing else, and a policy that changed since it was read is read again keeping the edit |
+| A run whose results the engine records | `run get RUN --json` (`results_recorded`); `run list --filter 'results_recorded=true'` | the run header's **results recorded by the engine** plate |
+| Who bound a schedule or a trigger | `schedule get NAME` ("Bound by"), `trigger list` (BOUND BY) | the Orkflow's **Schedules** and **Triggers** tabs: "Bound by" with the principal from its binding record, verified or asserted as the record says, or — when none can be read |
+| What an Orker reports of identity | `orker list --json` (`identity_supported`, `identity_unsupported_reason`, `identity_storage`, `store_scope`, `store_scope_detail`, `store_scope_confirmed_at`, `results_scope`, `providers`) | **Admin → Pools**, each Orker's **Identity** column: whether it serves identity and why not, its store credential's verdict (scoped, unscoped, unclear, not checked) by mark and word with its detail, where it keeps tokens, how far it reaches among results, and the providers it declares |
+| The providers each pool declares | `admin identity providers [--pool P]` | **Admin → Identity**, **Providers**: per pool, each provider's type, the Orkers that declare it and how (an image's digest and contracts, an aws provider's session tags, a vault provider's write mounts) with each one's last call (ok or failed, with its code, and when; `-j` in the CLI), a mark where an Orker lacks it or declares it otherwise, and the Orkers that did not answer |
+| A namespace's identity policy history | `namespace identity history NAME`, `namespace identity revision NAME N` | **History** on the namespace's **Identity**: each revision, newest first, with who wrote it (verified or asserted) and when, and on **Show** what it held, or that it was cleared; a history the store no longer holds in full ends with a note |
+| What a task waits for, in a run whose results the engine records | `run get RUN --json` (`follows` and, on a task refused for a result not on record, `unrecorded_upstream`) | the task's panel: "Starts once the engine has on record the results of" each task it follows, each one a link to that task; on a task refused for it, which task has no result on record, this run's as a link or the parent run's by name |
+| What a task holds | `run attempts RUN --task TASK`, `run inspect RUN`, `run tokens RUN --task TASK` | the task's panel: its identities and credentials as declared; while it runs, each one's state (fresh, refresh failing, expired) and expiry as its Orker last reported; what the last ended attempt's record says it was issued and how many occurrences of a secret were masked; and **Tokens issued**, the engine's records (time, identity, audience, key id, `jti`, expiry, Orker) |
+| A resolution or a composed task's values on record | `run records RUN`; **Deliver now** is `run resolve RUN --task TASK --redeliver` | the await panel and the composed task's panel: "Recorded by the engine" with who, by which door and when, or that it is not on record, could not be read, came after the task stopped waiting, is in a newer format, or was removed with the run's records; an answer on record the run has not taken offers **Deliver now** |
+| A binding's pin | `admin binding list`, `admin binding update NAME --repin` | **Access → Bindings**: pinned, by name or stale, and what it is pinned to and since when; **Pin again** asks first |
+
 ### Activity interfaces
 
 An activity image may declare its `with:` interface in an OCI label
@@ -1717,8 +1778,9 @@ both, in [STATS.md](STATS.md).
 
 | Capability | Contract both clients honour |
 | --- | --- |
-| Cancellation | `run cancel --reason`; the UI's cancel action takes an optional reason, disables duplicate requests and shows "cancellation requested" until the authoritative status changes; the reason survives and the terminal state comes from the server. A run the request canceled records who asked, `canceled_by`: the `Ork-Principal` asserted on it, never authenticated, or, where the engine authenticates, the verified principal (`canceled_by_verified`). `run get` prints it as `Canceled by:` with the asserted or `(verified)` caption and `run list` as `CANCELED by … (asserted)` or `(verified)`; the UI shows it on the run and under the runs list's Canceled pill, tagged asserted or verified the same way. |
+| Cancellation | `run cancel --reason`; the UI's cancel action takes an optional reason, disables duplicate requests and shows "cancellation requested" until the authoritative status changes; the reason survives and the terminal state comes from the server. A run the request canceled records who asked, `canceled_by`: the `Ork-Principal` asserted on it, never authenticated, or, where the engine authenticates, the verified principal (`canceled_by_verified`). `run get` prints it as `Canceled by:` with the asserted or `(verified)` caption and `run list` as `CANCELED by … (asserted)` or `(verified)`; the UI shows it on the run and under the runs list's Canceled pill, tagged asserted or verified the same way. A run a concurrency limit's `cancel_oldest` or `replace` superseded records the run that superseded it, `superseded_by`: `run get` prints `Superseded by:` and the run page shows "Superseded by" with a link to that run. |
 | Force cancel | `run cancel --force --reason [--grace] [--cascade [--dry-run]] [--wait] [--request-id]` and `--force --stop`; `ForceCancelRun`, and `GetForceCancel` for where one stands. The request says which reason and grace are in force where another is already in progress, and who asked, verified or asserted. `--wait` prints each run below as it ends and exits 0 only when the run has ended, its end is recorded, and, with `--cascade`, nothing below is open; a refusal, a timeout and a cascade still running have codes of their own ([CLI.md](CLI.md#orkctl-run-cancel)). `run get` prints `Force cancel:` for a force-canceled run whose force cancel lacks something. A run below of an Orkflow the caller may not read is "a run of another Orkflow". The run page offers Force cancel on a run that has not ended, to a caller who may, in the Cancel dialog, beside "Cancellation requested" and in the command palette: a required reason, a grace, and, where the caller may act on the namespace and runs below are open, the choice to end those too, listed first. Its Force cancel card says where the run's newest one stands, who asked and why, what became of each run below, what is still open, and offers Stop cascade and Force cancel again. |
+| Bulk cancel | `run cancel --filter EXPR --reason [--max N] [--yes]`; `CancelRuns`, a preview that lists the open runs a filter matches (child runs listed as excluded, cut short at `--max`, the scan bound or the list timeout, and said so) with a digest, and a confirm that acts on exactly that preview's run ids, each checked again, with an outcome per run. The CLI prints the preview's table and digest and, with `--yes`, confirms that exact preview; it exits 1 when a run was skipped, failed or not reached and 5 when refused ([CLI.md](CLI.md#orkctl-run-cancel)). The runs list offers "Cancel matching runs" for its current filter (held, saying why, while the list is not filtered) to a caller with `run.cancel.bulk` and `run.read` in the namespace: it previews, shows the runs, the excluded child runs, the cut and the cap, and confirms that preview's digest. |
 | Pausing a run | `run pause [--reason] [--timeout] [--wait] [--dry-run]` and `run unpause [--reason] [--wait]`; `PauseRun` and `UnpauseRun` refuse a request the run cannot take with a reason (`RUN_ALREADY_PAUSED`, `RUN_PAUSE_INHERITED`, …, [REASONS.md](REASONS.md#pausing-a-run)), and answer with the request's id and the run's last event sequence, so `--wait` decides by the event carrying that id. `run get` prints `Paused:` (who, verified or asserted, when, why, until when, how many tasks still run), a `Not paused:` line for each child run the pause did not reach (`run pause --wait` prints them as warnings), and, once a pause ends, `Last pause:`; `run list` shows `PAUSED` and `--filter status=PAUSED` selects paused runs where the cluster indexes them. The run page offers Pause run (a reason, Ends after from the deployment's default to 31 days, and the warnings a dry run returns, before its confirm) and Unpause run, shows the Paused card while it lasts (with the child runs it did not reach) and Last pause once the run ends; Runs has a Paused tile and filter, and the sidebar says how many are paused. `orkctl stats` prints a paused row and `release status` how many of a release's runs are paused. |
 | Waiting for a concurrency slot | `orkflow get` prints `Concurrency:` (the limit, its key, how long the rest wait in line and how many may); `run get` prints `Queued:` (why it waits, the limit, its place in line, the runs it waits behind, since and until when, and the limit's note); `run list --filter queued=true`, `queued_on=KEY` and `holding=KEY` select the runs waiting for or holding a key; `orkctl stats` prints a queued row among the running. The Orkflow page shows the same Concurrency sentence; the run page shows the Queued card in the same words, the runs it waits behind as links; Runs has a Queued tile that is the `queued=true` filter, and the dashboard's Running count says how many are queued. |
 | Version-safe submission | The version picker marks current; links from a definition or a run keep the pinned version, so an old version is submitted even after current moves. Idempotency key and empty-pool override (`--allow-empty-pool`) are explicit, advanced inputs; a repeated key deduplicates per the server contract. |

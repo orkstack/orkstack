@@ -72,6 +72,10 @@ type ResumeHistory struct {
 	// MaxPublishedSequence is the highest sequence of an event this execution
 	// scheduled a publish of.
 	MaxPublishedSequence int64
+	// EndedOwn: it scheduled the publish of its own terminal event. A base
+	// that closed failed without one could not store its last state
+	// (ResumeBaseUnended).
+	EndedOwn bool
 	// Children is the child runs it asked to start, in order.
 	Children []ResumeChild
 	// PrefixBytes is the size of the events a reset to R keeps, through R's
@@ -176,6 +180,7 @@ func ScanResumeBase(events []*historypb.HistoryEvent, dc converter.DataConverter
 					return nil, fmt.Errorf("engine: scan resume base: the event published at event %d has no type", ev.GetEventId())
 				}
 				h.MaxPublishedSequence = max(h.MaxPublishedSequence, event.GetSequence())
+				h.EndedOwn = h.EndedOwn || isTerminalRunEvent(event)
 				if event.GetTaskId() != "" {
 					h.Published[event.GetTaskId()] = true
 				}

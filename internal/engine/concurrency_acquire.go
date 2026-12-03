@@ -81,6 +81,10 @@ const (
 	ConcurrencyStrategyQueue  = gateStrategyQueue
 	ConcurrencyStrategyRefuse = gateStrategyRefuse
 	ConcurrencyStrategySkip   = gateStrategySkip
+	// ConcurrencyStrategyCancelOldest and ConcurrencyStrategyReplace are a
+	// run's alone (§6).
+	ConcurrencyStrategyCancelOldest = gateStrategyCancelOldest
+	ConcurrencyStrategyReplace      = gateStrategyReplace
 )
 
 // DefaultRunConcurrencyKey is a run-level limit's key when it declares none

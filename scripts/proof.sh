@@ -247,6 +247,20 @@ fi
 # build graph instead of nine.
 STACK_BINARIES=(./cmd/ork ./cmd/orker ./cmd/orkctl ./test/tools/cosign-sign ./test/tools/deaf-poller ./test/tools/bucket-ensure ./test/tools/reclaim-run ./test/tools/generations ./test/tools/archive-legacy-run ./test/tools/archive-sized-run)
 
+# The test tools that are modules of their own, each built from its own
+# directory into the same bin/: test/tools/temporal-authz links
+# go.temporal.io/server, whose graph the binaries above must never meet
+# (TestBinaries_DoNotLinkTheTemporalServer).
+NESTED_TOOLS=(./test/tools/temporal-authz)
+
+# build_nested_tools builds NESTED_TOOLS into $1.
+build_nested_tools() {
+	local out="$1" tool
+	for tool in "${NESTED_TOOLS[@]}"; do
+		(cd "$tool" && GOWORK=off go build -o "$out/$(basename "$tool")" .) || return 1
+	done
+}
+
 # The nightly race repeat (docs/PROOFS.md §2.3), local and in a CI part: the
 # unit suites of the concurrency-heavy packages under the race detector,
 # -short, RACE_REPEAT_COUNT times in one run, so a race that one run in several
@@ -886,7 +900,8 @@ push_images() {
 build_binaries() {
 	local pkg
 	go build -o "$DIR/bin/" "${STACK_BINARIES[@]}" || return 1
-	for pkg in "${STACK_BINARIES[@]}"; do
+	build_nested_tools "$DIR/bin" || return 1
+	for pkg in "${STACK_BINARIES[@]}" "${NESTED_TOOLS[@]}"; do
 		if [ ! -x "$DIR/bin/$(basename "$pkg")" ]; then
 			say "go build wrote no $DIR/bin/$(basename "$pkg") for $pkg"
 			return 1

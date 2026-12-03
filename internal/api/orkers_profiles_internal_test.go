@@ -14,7 +14,7 @@ import (
 )
 
 // TestOrkerProfileProjection_EveryFieldIsClassified fails when a field is
-// added to OrkerProfile or ProfileCordon without deciding whether the
+// added to OrkerProfile, ProfileCordon or ProviderInfo without deciding whether the
 // inventory may carry it: every field is public or control channel only,
 // never neither and never both.
 func TestOrkerProfileProjection_EveryFieldIsClassified(t *testing.T) {
@@ -25,6 +25,7 @@ func TestOrkerProfileProjection_EveryFieldIsClassified(t *testing.T) {
 		{(&orkstackv1.OrkerProfile{}).ProtoReflect().Descriptor(), orkerProfilePublic, orkerProfileControlOnly},
 		{(&orkstackv1.ProfileCordon{}).ProtoReflect().Descriptor(), profileCordonPublic, profileCordonControlOnly},
 		{(&orkstackv1.OrkerProfileContract{}).ProtoReflect().Descriptor(), orkerProfileContractPublic, orkerProfileContractControlOnly},
+		{(&orkstackv1.ProviderInfo{}).ProtoReflect().Descriptor(), providerInfoPublic, providerInfoControlOnly},
 	} {
 		fields := tc.message.Fields()
 		for i := 0; i < fields.Len(); i++ {

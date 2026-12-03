@@ -2,6 +2,7 @@ package orker
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
@@ -231,6 +232,25 @@ func (o *attemptOrdinal) Write(line string) {
 	sink := o.sink
 	o.mu.Unlock()
 	sink.Write(line)
+}
+
+// WriteStored logs one line under the ordinal and returns once it is in the
+// store (logChunkSink.WriteStored). A line before the attempt has an
+// ordinal has no log to be stored in, and says so.
+func (o *attemptOrdinal) WriteStored(line string) error {
+	line = o.mask.line(line)
+	o.mu.Lock()
+	n, closed, sink := o.n, o.closed, o.sink
+	o.mu.Unlock()
+	switch {
+	case closed:
+		return errors.New("the attempt's log is closed")
+	case n == 0:
+		return errors.New("the attempt has no ordinal yet, so no log to store the line in")
+	case sink == nil:
+		return errors.New("this attempt has no log store, so the line cannot be stored")
+	}
+	return sink.WriteStored(line)
 }
 
 // Close closes the attempt's log, the durability barrier logChunkSink.Close

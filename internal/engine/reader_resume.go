@@ -200,7 +200,7 @@ func (r *TemporalRunReader) adoptSetAside(ctx context.Context, runID string, st 
 	default:
 		slog.Warn("engine: the archive of a resumed run's earlier ending is gone or damaged; the run reads without its tasks",
 			"run_id", runID, "resumed_under", st.scope, "error", err)
-		st.recordLoss = recordSetAsideSentence
+		st.lose(recordSetAsideSentence)
 		return true, nil
 	}
 	earlier = proto.Clone(earlier).(*orkstackv1.Run)

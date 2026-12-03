@@ -363,6 +363,16 @@
 					]
 				},
 				{
+					"route": "docs/run/cancel-many-runs",
+					"title": "Cancel many runs at once",
+					"description": "Preview the open runs a filter matches, then cancel exactly those, from the runs list or orkctl.",
+					"parts": [
+						{
+							"source": "site/content/how-to/cancel-many-runs.md"
+						}
+					]
+				},
+				{
 					"route": "docs/run/resume-a-run",
 					"title": "Resume a failed run",
 					"description": "Rerun a failed run's failed tasks, or retry it from a task, and keep every other result.",
@@ -592,6 +602,16 @@
 					"parts": [
 						{
 							"source": "site/content/how-to/task-identity.md"
+						}
+					]
+				},
+				{
+					"route": "docs/operate/provider-images",
+					"title": "Add a provider as an image",
+					"description": "Ship a credential or secret provider as an OCI image, and test it with orkctl service test.",
+					"parts": [
+						{
+							"source": "site/content/how-to/provider-images.md"
 						}
 					]
 				},

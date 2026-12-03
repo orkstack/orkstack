@@ -256,11 +256,7 @@ func (s *Service) commitRefused(ctx context.Context, msg *orkstackv1.CommitResul
 	}
 	s.logger.Warn("a task result was refused", "reason", m.Reason, "namespace", msg.GetNamespace(), "run", msg.GetRunId(),
 		"task", msg.GetTaskId(), "attempt", msg.GetAttempt(), "preflight", msg.GetPreflight(), "message", m.Message)
-	cerr := connect.NewError(code, errors.New(m.Public()))
-	if m.EngineBuild != "" {
-		cerr.Meta().Set("Ork-Engine-Build", m.EngineBuild)
-	}
-	return cerr
+	return mintRefusalError(code, m)
 }
 
 // auditCommit writes task.result.refused, at most one a principal, run

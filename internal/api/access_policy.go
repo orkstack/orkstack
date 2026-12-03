@@ -201,6 +201,28 @@ func (c *PolicyCache) PolicyReadAfter(ctx context.Context, t time.Time) (*authz.
 	return c.policy, nil
 }
 
+// PolicyAt is Policy, or with after set PolicyReadAfter, answered with the
+// instant the read its copy rests on was sent, both taken under one lock:
+// a newer read adopted meanwhile is answered with its own time, never an
+// older copy with a newer read's.
+func (c *PolicyCache) PolicyAt(ctx context.Context, after time.Time) (*authz.Policy, time.Time, error) {
+	var err error
+	if after.IsZero() {
+		_, err = c.Policy(ctx)
+	} else {
+		_, err = c.PolicyReadAfter(ctx, after)
+	}
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.policy == nil || c.readAt.Before(after) {
+		return nil, time.Time{}, ErrPolicyUnavailable
+	}
+	return c.policy, c.readAt, nil
+}
+
 // Last is the last copy this replica compiled, however old; nil before the
 // first read.
 func (c *PolicyCache) Last() *authz.Policy {

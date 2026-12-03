@@ -67,6 +67,8 @@ Each task of a scheduled run reads its fire in `task.json`, under `run.origin.sc
 
 `orkctl schedule get <name>` shows the next fire times and the recent fires. A recent fire shows the run it started, or `refused` with the reason.
 
+`orkctl run get <run>` shows how a scheduled run fired and its data interval, or why it has none. The run page shows them as **Fire** and **Data interval**.
+
 To list every run a schedule started, filter by origin:
 
 ```bash

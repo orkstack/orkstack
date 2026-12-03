@@ -67,6 +67,8 @@ type SnapshotActivities struct {
 	// (WithChainCompleter); nil completes none.
 	chains ChainCompleter
 
+	// endings is the run archive's endings, nil for none.
+	endings                 ArchivedEndings
 	beforeContinuationWrite func(ctx context.Context, kind string) error
 	beforeContinuationRead  func(ctx context.Context, offset int64) error
 }
@@ -74,6 +76,19 @@ type SnapshotActivities struct {
 // NewSnapshotActivities returns snapshot activities backed by store.
 func NewSnapshotActivities(store SnapshotStore) *SnapshotActivities {
 	return &SnapshotActivities{store: store, bases: NewSnapshotBaseCache()}
+}
+
+// ArchivedEndings reads the archived endings of a run (RunArchiver).
+type ArchivedEndings interface {
+	RunEndings(ctx context.Context, runID string) (artifacts.RunEndings, error)
+	LoadEnding(ctx context.Context, runID string, scope uint64) ([]byte, error)
+}
+
+// WithArchivedEndings has a reset run whose base left no terminal snapshot
+// end from its base's archived ending (WriteResumeEnding).
+func (a *SnapshotActivities) WithArchivedEndings(endings ArchivedEndings) *SnapshotActivities {
+	a.endings = endings
+	return a
 }
 
 // WithBaseCache shares cache, the process's one base cache, with the readers

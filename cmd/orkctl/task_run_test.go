@@ -1518,3 +1518,100 @@ func TestTaskRun_AReplayCarriesTheRecordedRunsContext(t *testing.T) {
 		}
 	})
 }
+
+// A run of a document alone is given no run context unless --context names a
+// recorded run's JSON, as `run get -j` prints it: then task.json carries that
+// run's, a scheduled run's fire included, with the local run's own id and
+// attempt. A run that gives the task none is refused, not run without one.
+func TestTaskRun_ContextFileGivesADocumentRunARecordedRunsContext(t *testing.T) {
+	type contextJSON struct {
+		Run struct {
+			ID      string         `json:"id"`
+			Context string         `json:"context"`
+			Origin  map[string]any `json:"origin"`
+			Root    map[string]any `json:"root"`
+		} `json:"run"`
+		Task struct {
+			OwnAttempt  int    `json:"ownAttempt"`
+			ScheduledAt string `json:"scheduledAt"`
+		} `json:"task"`
+	}
+	fx := newTaskRunFixture(t)
+	doc := fx.writeDoc(t, "doc.ork.yaml", taskRunFixtureYAML)
+	recorded := &orkstackv1.Run{
+		Id: "ork-recorded", OrkflowName: fx.wf.GetName(), OrkflowVersion: fx.wf.GetVersion(),
+		OrkflowDefinitionDigest: fx.wf.GetDefinitionDigest(),
+		CreatedAt:               timestamppb.New(fixedNow), StartedAt: timestamppb.New(fixedNow.Add(time.Second)),
+		RunContext: &orkstackv1.RunContextState{Status: orkstackv1.RunContextStatus_RUN_CONTEXT_STATUS_AVAILABLE},
+		Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE, Id: "sch-1", Description: "nightly",
+			Schedule: &orkstackv1.RunScheduleFire{NominalTime: timestamppb.New(fixedNow), NominalTimeLocal: fixedNow.UTC().Format(time.RFC3339),
+				TimeZone: "UTC", Kind: orkstackv1.ScheduleFireKind_SCHEDULE_FIRE_KIND_SCHEDULED,
+				DataIntervalAbsent: orkstackv1.DataIntervalAbsence_DATA_INTERVAL_ABSENCE_JITTERED}},
+	}
+	contextFile := func(run *orkstackv1.Run) string {
+		t.Helper()
+		raw, err := marshalJSON(&orkstackv1.GetRunResponse{Run: run})
+		must.OK(t, err)
+		return fx.writeDoc(t, "run.json", string(raw))
+	}
+	runSide := func(args ...string) (contextJSON, result) {
+		t.Helper()
+		var seen contextJSON
+		rt := &fakeTaskRuntime{script: func(spec orker.ContainerSpec, stdout, stderr io.Writer) int32 {
+			raw, err := os.ReadFile(filepath.Join(mountSource(spec, orker.ContainerInput), "task.json"))
+			if err != nil {
+				t.Errorf("read task.json: %v", err)
+			} else if err := json.Unmarshal(raw, &seen); err != nil {
+				t.Errorf("decode task.json: %v", err)
+			}
+			return succeedWith(`{"ok":true}`, "")(spec, stdout, stderr)
+		}}
+		return seen, fx.runTaskRun(rt, append([]string{"--file", doc, "--task", "side"}, args...)...)
+	}
+
+	t.Run("a document alone", func(t *testing.T) {
+		got, res := runSide()
+		res.requireExit(t, exitOK)
+		if got.Run.Context != "unavailable" || got.Run.Origin != nil {
+			t.Fatalf("run = %+v, want unavailable", got.Run)
+		}
+	})
+	t.Run("a scheduled run's JSON", func(t *testing.T) {
+		got, res := runSide("--context", contextFile(recorded))
+		res.requireExit(t, exitOK)
+		if !strings.HasPrefix(got.Run.ID, "local-") || got.Run.Context != "available" || got.Task.OwnAttempt != 1 {
+			t.Fatalf("run = %+v, task = %+v", got.Run, got.Task)
+		}
+		schedule, _ := got.Run.Origin["schedule"].(map[string]any)
+		if got.Run.Origin["kind"] != "SCHEDULE" || schedule["kind"] != "SCHEDULED" || schedule["dataIntervalAbsent"] != "JITTERED" ||
+			got.Run.Root["runId"] != "ork-recorded" || got.Task.ScheduledAt == "" {
+			t.Fatalf("origin = %v, root = %v, task = %+v", got.Run.Origin, got.Run.Root, got.Task)
+		}
+	})
+	t.Run("a run that gives none", func(t *testing.T) {
+		none := proto.Clone(recorded).(*orkstackv1.Run)
+		none.RunContext = nil
+		_, res := runSide("--context", contextFile(none))
+		res.requireExit(t, exitError).requireStderrContains(t, `run ork-recorded gives task "side" no run context`)
+	})
+	t.Run("refused before any request", func(t *testing.T) {
+		notJSON := fx.writeDoc(t, "bad.json", `{"run": {"id": "x", "nope": 1}}`)
+		empty := fx.writeDoc(t, "empty.json", `{}`)
+		for _, c := range []struct {
+			args []string
+			want string
+		}{
+			{[]string{"--from-run", taskRunSourceRun, "--context", contextFile(recorded)}, "--context has no effect with --from-run"},
+			{[]string{"--context", notJSON}, "invalid --context " + notJSON + ": want the JSON `orkctl run get RUN -j` prints"},
+			{[]string{"--context", empty}, `it names no run (no "run" with an "id")`},
+			{[]string{"--context", filepath.Join(t.TempDir(), "absent.json")}, "read --context"},
+		} {
+			before := len(fx.requests())
+			fx.runTaskRun(&fakeTaskRuntime{}, append([]string{"--task", "side", "--file", doc}, c.args...)...).
+				requireExit(t, exitError).requireStderrContains(t, c.want)
+			if sent := requestsSince(fx.fixture, before); len(sent) > 0 {
+				t.Fatalf("%v sent %v", c.args, sent)
+			}
+		}
+	})
+}

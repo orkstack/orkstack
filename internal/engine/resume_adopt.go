@@ -430,6 +430,7 @@ func (s *runState) applyReadBack(e *orkstackv1.AdoptedEntry) error {
 		s.outputs[u.Task] = values
 	}
 	row.Error = nil
+	row.UnrecordedUpstream = ""
 	row.Status = orkstackv1.Status_STATUS_SUCCEEDED
 	row.StartedAt = result.GetStartedAt()
 	row.FinishedAt = result.GetFinishedAt()
@@ -470,6 +471,7 @@ func (s *runState) applySettled(id string, row *orkstackv1.TaskRun, result *orks
 	}
 	s.results[id], s.outputs[id] = stored, values
 	row.Error = nil
+	row.UnrecordedUpstream = ""
 	row.Status = orkstackv1.Status_STATUS_SUCCEEDED
 	row.Output = output
 	row.FinishedAt = s.endOf(row, row.GetFinishedAt())

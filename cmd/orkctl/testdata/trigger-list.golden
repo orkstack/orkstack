@@ -1,2 +1,2 @@
-ID                    NAME           NAMESPACE  ORKFLOW  VERSION  DESCRIPTION  CREATED
-trg-<id>  github-deploy  payments   deploy   current  kept         <time>
+ID                    NAME           NAMESPACE  ORKFLOW  VERSION  DESCRIPTION  BOUND BY  CREATED
+trg-<id>  github-deploy  payments   deploy   current  kept         -         <time>

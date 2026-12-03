@@ -33,10 +33,20 @@ const (
 	// ResultUpstreamUnrecordedMetric counts the attempts that failed because
 	// an engine recorded no such result of their upstream.
 	ResultUpstreamUnrecordedMetric = "ork.result.upstream_unrecorded"
+	// ProviderUnrevokedMetric counts what a provider issued an attempt that
+	// it should have revoked and could not: a certificate over max_issue_ttl,
+	// or one revoke_issued could not revoke (pki); one Vault cannot revoke
+	// (ssh).
+	ProviderUnrevokedMetric = "ork.provider.unrevoked"
 
 	// AttrRefusedHow labels ork.identity.engine_refused on an Orker: refused
 	// or invalid.
 	AttrRefusedHow = "ork.refused"
+	// AttrProvider and AttrIssueKind label ork.provider.unrevoked: the
+	// provider's declared name, of the operator's providers document, and
+	// the kind, pki or ssh.
+	AttrProvider  = "ork.provider"
+	AttrIssueKind = "ork.kind"
 )
 
 var (
@@ -44,6 +54,7 @@ var (
 		orker.IdentityRefreshEnded: true, orker.IdentityRefreshStopped: true}
 	commitWaitOutcomes = map[string]bool{orker.ResultRecorded: true, orker.ResultNotRecorded: true, orker.ResultRefused: true}
 	engineRefusals     = map[string]bool{orker.EngineRefusedOrker: true, orker.EngineCouldNotRead: true}
+	unrevokedKinds     = map[string]bool{"pki": true, "ssh": true, "kubernetes": true}
 
 	// A token lives minutes to a day (identity.token_ttl); below zero is one
 	// that had expired when it was replaced.
@@ -55,9 +66,9 @@ var (
 // OrkerIdentityMetrics is the Orker's identity metrics (docs/DEPLOY.md,
 // "Lifecycle metrics"). Recording can fail nothing.
 type OrkerIdentityMetrics struct {
-	refresh, skew, refused, upstream metric.Int64Counter
-	margin, wait                     metric.Float64Histogram
-	orker                            attribute.KeyValue
+	refresh, skew, refused, upstream, unrevoked metric.Int64Counter
+	margin, wait                                metric.Float64Histogram
+	orker                                       attribute.KeyValue
 }
 
 var _ orker.IdentityObserver = (*OrkerIdentityMetrics)(nil)
@@ -75,6 +86,7 @@ func NewOrkerIdentityMetrics(p *Providers, orkerID string) (*OrkerIdentityMetric
 		{&m.skew, IdentityClockSkewMetric, "{token}", "Identity tokens issued more than 30 s from this Orker's clock."},
 		{&m.refused, IdentityEngineRefusedMetric, "{call}", "Engine answers that refused this Orker itself (refused) or could not read what it sent (invalid), to a mint or to a task's result."},
 		{&m.upstream, ResultUpstreamUnrecordedMetric, "{attempt}", "Attempts that failed because an engine recorded no such result of their upstream."},
+		{&m.unrevoked, ProviderUnrevokedMetric, "{credential}", "Certificates a provider issued an attempt that it should have revoked and could not, by provider and kind: pki, ssh or kubernetes."},
 	} {
 		var err error
 		if *c.into, err = meter.Int64Counter(c.name, metric.WithDescription(c.about), metric.WithUnit(c.unit)); err != nil {
@@ -120,6 +132,11 @@ func (m *OrkerIdentityMetrics) CommitWaited(waited time.Duration, outcome string
 
 // UpstreamUnrecorded counts one attempt that failed for it.
 func (m *OrkerIdentityMetrics) UpstreamUnrecorded() { m.add(m.upstream) }
+
+// ProviderUnrevoked counts one issue left unrevoked, by provider and kind.
+func (m *OrkerIdentityMetrics) ProviderUnrevoked(provider, kind string) {
+	m.add(m.unrevoked, attribute.String(AttrProvider, provider), attribute.String(AttrIssueKind, within(unrevokedKinds, kind)))
+}
 
 func (m *OrkerIdentityMetrics) add(c metric.Int64Counter, attrs ...attribute.KeyValue) {
 	c.Add(context.Background(), 1, metric.WithAttributes(append([]attribute.KeyValue{m.orker}, attrs...)...))

@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/orkstack/orkstack/internal/stablejson"
@@ -25,6 +26,8 @@ const (
 	gateFlagAdopted
 	gateFlagGrantPending
 	gateFlagStalled
+	gateFlagTargeted
+	gateFlagSuperseding
 )
 
 func gateMillis(t time.Time) int64 {
@@ -59,7 +62,7 @@ func gateTimeOf(ms int64) time.Time {
 func (e gateEntry) MarshalJSON() ([]byte, error) {
 	flags := 0
 	for bit, on := range map[int]bool{gateFlagVerifyPending: e.VerifyPending, gateFlagAdopted: e.Adopted,
-		gateFlagGrantPending: e.GrantPending, gateFlagStalled: e.Stalled} {
+		gateFlagGrantPending: e.GrantPending, gateFlagStalled: e.Stalled, gateFlagTargeted: e.Targeted, gateFlagSuperseding: e.Superseding} {
 		if on {
 			flags |= bit
 		}
@@ -73,7 +76,7 @@ func (e gateEntry) MarshalJSON() ([]byte, error) {
 }
 
 // gateFlagsAll is every flag bit an entry may carry.
-const gateFlagsAll = gateFlagVerifyPending | gateFlagAdopted | gateFlagGrantPending | gateFlagStalled
+const gateFlagsAll = gateFlagVerifyPending | gateFlagAdopted | gateFlagGrantPending | gateFlagStalled | gateFlagTargeted | gateFlagSuperseding
 
 // gateParts splits an encoded array into exactly n fields, or n+1 with a
 // trailing slot ordinal, none of them null: a null would decode as a zero,
@@ -127,6 +130,7 @@ func (e *gateEntry) UnmarshalJSON(b []byte) error {
 	out.ArrivedAt, out.WaitUntil, out.GrantedAt, out.MissingSince = gateTimeOf(arrived), gateTimeOf(wait), gateTimeOf(granted), gateTimeOf(missing)
 	out.VerifyPending, out.Adopted = flags&gateFlagVerifyPending != 0, flags&gateFlagAdopted != 0
 	out.GrantPending, out.Stalled = flags&gateFlagGrantPending != 0, flags&gateFlagStalled != 0
+	out.Targeted, out.Superseding = flags&gateFlagTargeted != 0, flags&gateFlagSuperseding != 0
 	*e = out
 	return nil
 }
@@ -173,5 +177,53 @@ func (t *gateTomb) UnmarshalJSON(b []byte) error {
 	}
 	out.RunLevel, out.Until = level == 1, gateTimeOf(until)
 	*t = out
+	return nil
+}
+
+// The strategies a supersede is encoded with.
+var gateSupersedeStrategies = []string{gateStrategyCancelOldest, gateStrategyReplace}
+
+// MarshalJSON encodes s as [run, task_ix, seq_base, seq, by, strategy] with
+// the strategy as its index in gateSupersedeStrategies, and its slot
+// ordinal after them only when it has one.
+func (s gateSupersede) MarshalJSON() ([]byte, error) {
+	strategy := slices.Index(gateSupersedeStrategies, s.Strategy)
+	if strategy < 0 {
+		return nil, fmt.Errorf("a gate supersede of run %s under strategy %q", s.Run, s.Strategy)
+	}
+	fields := []any{s.Run, s.TaskIx, s.SeqBase, s.Seq, s.SupersededBy, strategy}
+	if s.N > 0 {
+		fields = append(fields, s.N)
+	}
+	return stablejson.Marshal(fields)
+}
+
+// UnmarshalJSON is MarshalJSON's strict inverse.
+func (s *gateSupersede) UnmarshalJSON(b []byte) error {
+	parts, err := gateParts(b, "supersede", 6)
+	if err != nil {
+		return err
+	}
+	var out gateSupersede
+	var strategy int
+	for i, dst := range []any{&out.Run, &out.TaskIx, &out.SeqBase, &out.Seq, &out.SupersededBy, &strategy} {
+		if err := json.Unmarshal(parts[i], dst); err != nil {
+			return fmt.Errorf("a gate supersede's field %d: %w", i, err)
+		}
+	}
+	if len(parts) == 7 {
+		if err := json.Unmarshal(parts[6], &out.N); err != nil {
+			return fmt.Errorf("a gate supersede's ordinal: %w", err)
+		}
+		if out.N < 1 || out.N >= gateOrdinalWire {
+			return fmt.Errorf("a gate supersede %s has ordinal %d; a written ordinal is 1 to %d", b, out.N, gateOrdinalWire-1)
+		}
+	}
+	if out.Run == "" || out.SupersededBy == "" || strategy < 0 || strategy >= len(gateSupersedeStrategies) ||
+		out.TaskIx < gateRunLevel || out.SeqBase < 1 || out.Seq < 0 {
+		return fmt.Errorf("a gate supersede %s is malformed", b)
+	}
+	out.Strategy = gateSupersedeStrategies[strategy]
+	*s = out
 	return nil
 }

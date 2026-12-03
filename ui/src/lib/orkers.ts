@@ -1,5 +1,10 @@
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { instantWords } from './issuer';
 import {
+	IdentityStorage,
+	ResultsScope,
+	StoreScope,
 	MetadataProbeOutcome,
 	ProfileCordonReason,
 	ProfileCordon_Cause,
@@ -7,7 +12,8 @@ import {
 	type MetadataProbe,
 	type Orker,
 	type OrkerProfile,
-	type ProfileCordon
+	type ProfileCordon,
+	type ProviderInfo
 } from './gen/orkstack/v1/activity_pb';
 import { shellQuote } from './runDetail';
 
@@ -68,6 +74,23 @@ const STATE_LABELS: Partial<Record<OrkerState, string>> = {
 /** The state in words, for the row's stamp. */
 export function orkerStateLabel(state: OrkerState): string {
 	return STATE_LABELS[state] ?? state;
+}
+
+/**
+ * CREDENTIAL: what the Orker reported of its own credential, as `orkctl orker
+ * list` prints it. The Orker's own report, for display only: the engine
+ * decides from the request it verifies, never from this.
+ */
+export function orkerCredential(orker: Orker): { word: string; attested: boolean; tip: string } {
+	switch (orker.unavailableReason ? '' : orker.attestor) {
+		case 'kubernetes':
+			return { word: 'Kubernetes', attested: true, tip: 'Attested by its pod’s service-account token' };
+		case 'spiffe':
+			return { word: 'SPIFFE', attested: true, tip: 'Attested by a SPIRE JWT-SVID' };
+		case 'none':
+			return { word: 'Not attested', attested: false, tip: 'A credential of its own: a token, a service account or a certificate' };
+	}
+	return { word: 'Unknown', attested: false, tip: 'From before Orker attestation, or it could not be asked' };
 }
 
 /** What a store outage's stamp says, beside an operator's `cordoned`. */
@@ -265,3 +288,79 @@ export function orkerGpu(orker: Orker): string | null {
 
 /** The most unit cells the bar draws: a gpu profile declares at most 64. */
 export const MAX_UNIT_CELLS = 64;
+
+export interface OrkerIdentity {
+	/** Whether it serves task identity now, and why not. */
+	serves: { word: string; mark: string; detail: string };
+	/** Where its identity tokens are kept; empty when it does not say. */
+	storage: string;
+	/** Its verdict on its own storage credential. */
+	store: { word: string; mark: string; detail: string };
+	/** How far its credential reaches among results; empty when it does not say. */
+	results: string;
+	/** The providers it declares, as `name (type …)`. */
+	providers: string[];
+}
+
+/**
+ * orkerIdentity reads what an Orker reported of task identity, as its
+ * DescribeOrker answer said (`orkctl orker list --json`). An Orker that could
+ * not be asked says nothing, never "no identity". Every word is the Orker's
+ * report: nothing here decides whether a task may hold an identity.
+ */
+export function orkerIdentity(orker: Orker): OrkerIdentity | null {
+	if (orker.unavailableReason) return null;
+	// An Orker that says it does not serve identity says why; one that says
+	// neither (an older build) is not reported, never "no identity".
+	const serves = orker.identitySupported
+		? { word: 'Serves identity', mark: 'mark-square', detail: '' }
+		: orker.identityUnsupportedReason
+			? { word: 'No identity', mark: 'mark-tri', detail: orker.identityUnsupportedReason }
+			: { word: 'Identity not reported', mark: 'mark-hollow', detail: '' };
+	const storage = orker.identityStorage === IdentityStorage.MEMORY ? 'tokens in memory' : orker.identityStorage === IdentityStorage.DISK ? 'tokens on disk' : '';
+	let store: OrkerIdentity['store'];
+	switch (orker.storeScope) {
+		case StoreScope.SCOPED:
+			store = { word: 'Store scoped', mark: 'mark-square', detail: orker.storeScopeConfirmedAt ? `confirmed scoped ${instantWords(timestampDate(orker.storeScopeConfirmedAt))}` : '' };
+			break;
+		case StoreScope.UNSCOPED:
+			store = { word: 'Store unscoped', mark: 'mark-tri', detail: orker.storeScopeDetail };
+			break;
+		case StoreScope.UNKNOWN:
+			store = { word: 'Store scope unclear', mark: 'mark-hollow', detail: orker.storeScopeDetail };
+			break;
+		default:
+			store = { word: 'Store not checked', mark: 'mark-dotted', detail: '' };
+	}
+	const results = orker.resultsScope === ResultsScope.EVERY_NAMESPACE ? 'results of every namespace' : orker.resultsScope === ResultsScope.BY_NAMESPACE ? 'results of named namespaces' : '';
+	const providers = orker.providers.map((p) => {
+		const last = providerLastCall(p);
+		return `${p.name} (${providerDeclaration(p)})${last ? `, ${last}` : ''}`;
+	});
+	return { serves, storage, store, results, providers };
+}
+
+/** providerDeclaration says how an Orker declares a provider: its type, and an image's digest and contracts. The type is shown as given. */
+export function providerDeclaration(p: ProviderInfo): string {
+	const image = p.imageDigest ? ` ${p.imageDigest}` : '';
+	const contracts = p.contracts.length ? `, contracts ${p.contracts.join(', ')}` : '';
+	let tags = '';
+	if (p.awsSessionTags) {
+		const t = p.awsSessionTags;
+		tags = t.enabled ? `, session tags ${t.keys.join(', ')}${t.transitive.length ? ` (transitive ${t.transitive.join(', ')})` : ''}` : ', no session tags';
+	}
+	const mounts = p.vaultWriteMounts.length ? `, writes ${p.vaultWriteMounts.map((m) => `${m.mount} (${m.kind})`).join(', ')}` : '';
+	return `${p.type || '(no type)'}${image}${contracts}${tags}${mounts}`;
+}
+
+/**
+ * providerLastCall says what an Orker's last call to a provider did: held in
+ * its memory only, so empty before its first call and after a restart. The
+ * code is the provider's own, or its class.
+ */
+export function providerLastCall(p: ProviderInfo): string {
+	const r = p.lastResult;
+	if (!r) return '';
+	const when = r.at ? ` at ${instantWords(timestampDate(r.at))}` : '';
+	return r.ok ? `last call: ok${when}` : `last call: failed${r.code ? ` (${r.code})` : ''}${when}`;
+}

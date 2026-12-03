@@ -150,6 +150,10 @@ func requestFor(t testing.TB, procedure string) proto.Message {
 // generated matrix has one case for each (docs/ACCESS.md, "Where it is
 // enforced").
 var matrixVariants = map[string]map[string]func(proto.Message){
+	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {
+		"a run's":               func(proto.Message) {},
+		"a source's instances'": func(m proto.Message) { m.(*orkstackv1.ListIssuedTokensRequest).EventSource = "orders" },
+	},
 	orkstackv1connect.RunServiceForceCancelRunProcedure: {
 		"run":     func(proto.Message) {},
 		"cascade": func(m proto.Message) { m.(*orkstackv1.ForceCancelRunRequest).Cascade = true },
@@ -1668,25 +1672,27 @@ func TestAuthz_EveryListHasItsRule(t *testing.T) {
 	// Lists decided on one resource (a run, an Orkflow), or on a scope a
 	// caller holds whole or is refused: nothing in them is another scope's.
 	whole := map[string]string{
-		orkstackv1connect.OrkflowServiceListOrkflowVersionsProcedure:          "one Orkflow",
-		orkstackv1connect.OrkflowServiceListOrkflowCallersProcedure:           "one Orkflow; its handler names only the callers the caller may read",
-		orkstackv1connect.RunServiceListTaskAttemptsProcedure:                 "one run",
-		orkstackv1connect.RunServiceListRecordedResultsProcedure:              "one run",
-		orkstackv1connect.RunServiceListRunArtifactsProcedure:                 "one run; artifact kinds by their own permissions",
-		orkstackv1connect.IdentityServiceListIssuedTokensProcedure:            "one run",
-		orkstackv1connect.ConcurrencyServiceListConcurrencyLimitsProcedure:    "the namespace, whole",
-		orkstackv1connect.NamespaceServiceListPoolsProcedure:                  "the namespace, whole",
-		orkstackv1connect.EventSourceServiceListReceiptsProcedure:             "one event source",
-		orkstackv1connect.EventSourceServiceListEventSourceHandoversProcedure: "the namespace, whole; every namespace only at the deployment",
-		orkstackv1connect.ActivityServiceListActivitiesProcedure:              "the deployment",
-		orkstackv1connect.ActivityServiceListOrkersProcedure:                  "the deployment",
-		orkstackv1connect.SystemServiceListReleasesProcedure:                  "the deployment",
-		orkstackv1connect.SystemServiceListTelemetrySinksProcedure:            "the deployment",
-		orkstackv1connect.IdentityServiceListSigningKeysProcedure:             "the deployment",
-		orkstackv1connect.AccessServiceListPermissionsProcedure:               "the deployment",
-		orkstackv1connect.AccessServiceListPrincipalsProcedure:                "the deployment",
-		orkstackv1connect.AccessServiceListSigninsProcedure:                   "the deployment",
-		orkstackv1connect.AccessServiceListAccessRevisionsProcedure:           "the deployment",
+		orkstackv1connect.OrkflowServiceListOrkflowVersionsProcedure:              "one Orkflow",
+		orkstackv1connect.OrkflowServiceListOrkflowCallersProcedure:               "one Orkflow; its handler names only the callers the caller may read",
+		orkstackv1connect.RunServiceListTaskAttemptsProcedure:                     "one run",
+		orkstackv1connect.RunServiceListRecordedResultsProcedure:                  "one run",
+		orkstackv1connect.RunServiceListRunArtifactsProcedure:                     "one run; artifact kinds by their own permissions",
+		orkstackv1connect.IdentityServiceListIssuedTokensProcedure:                "one run, or one event source",
+		orkstackv1connect.ConcurrencyServiceListConcurrencyLimitsProcedure:        "the namespace, whole",
+		orkstackv1connect.NamespaceServiceListPoolsProcedure:                      "the namespace, whole",
+		orkstackv1connect.EventSourceServiceListReceiptsProcedure:                 "one event source",
+		orkstackv1connect.EventSourceServiceListEventSourceHandoversProcedure:     "the namespace, whole; every namespace only at the deployment",
+		orkstackv1connect.ActivityServiceListActivitiesProcedure:                  "the deployment",
+		orkstackv1connect.ActivityServiceListOrkersProcedure:                      "the deployment",
+		orkstackv1connect.SystemServiceListReleasesProcedure:                      "the deployment",
+		orkstackv1connect.SystemServiceListTelemetrySinksProcedure:                "the deployment",
+		orkstackv1connect.IdentityServiceListSigningKeysProcedure:                 "the deployment",
+		orkstackv1connect.AccessServiceListPermissionsProcedure:                   "the deployment",
+		orkstackv1connect.AccessServiceListPrincipalsProcedure:                    "the deployment",
+		orkstackv1connect.AccessServiceListSigninsProcedure:                       "the deployment",
+		orkstackv1connect.AccessServiceListAccessRevisionsProcedure:               "the deployment",
+		orkstackv1connect.IdentityServiceListProvidersProcedure:                   "the deployment",
+		orkstackv1connect.NamespaceServiceListNamespaceIdentityRevisionsProcedure: "one namespace's identity policy",
 	}
 	for procedure, row := range accessRows {
 		method := procedure[strings.LastIndex(procedure, "/")+1:]
@@ -1725,5 +1731,60 @@ func TestAuthz_EveryListHasItsRule(t *testing.T) {
 		if _, ok := accessRows[procedure]; !ok {
 			t.Errorf("%s: decided whole here, but has no access row", procedure)
 		}
+	}
+}
+
+// TestPolicyCache_PolicyAt: the copy and the instant its read was sent are
+// answered together; with a time asked for, a read sent at or after it;
+// a store that does not answer past the stale limit answers neither.
+func TestPolicyCache_PolicyAt(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	cas := artifacts.NewMemoryCAS()
+	store := artifacts.NewAccessStoreOn(cas)
+	if _, err := store.Write(context.Background(), &orkstackv1.AccessDocument{SchemaVersion: 1, Bindings: []*orkstackv1.Binding{
+		{Name: "b", Role: authz.RoleViewer, Scope: "deployment", Subjects: []string{"user:corp:a"}}}}, nil, artifacts.AccessWrite{At: now}); err != nil {
+		t.Fatal(err)
+	}
+	c := NewPolicyCache(store, PolicyCacheOptions{Refresh: 10 * time.Second, StaleLimit: 5 * time.Minute, Now: func() time.Time { return now }})
+	ctx := context.Background()
+	p, at, err := c.PolicyAt(ctx, time.Time{})
+	if err != nil || p == nil || !at.Equal(now) {
+		t.Fatalf("first = %v, %s, %v; want the copy read at %s", p, at, err, now)
+	}
+	read := now
+	now = now.Add(time.Second)
+	if _, at, err = c.PolicyAt(ctx, time.Time{}); err != nil || !at.Equal(read) {
+		t.Fatalf("a fresh copy = %s, %v; want its own read %s", at, err, read)
+	}
+	if _, at, err = c.PolicyAt(ctx, now); err != nil || at.Before(now) {
+		t.Fatalf("after %s = %s, %v", now, at, err)
+	}
+	cas.SetFailure(errors.New("store down"))
+	now = now.Add(time.Minute)
+	if _, _, err = c.PolicyAt(ctx, now); !errors.Is(err, ErrPolicyUnavailable) {
+		t.Fatalf("a read after now with the store down = %v", err)
+	}
+}
+
+// TestAccessRows_IssuedTokensChecks: a run's issued tokens are read with
+// run.read, a source's instances' with eventsource.read, and never the one
+// for the other.
+func TestAccessRows_IssuedTokensChecks(t *testing.T) {
+	procedure := orkstackv1connect.IdentityServiceListIssuedTokensProcedure
+	for variant, want := range map[string][]authz.Permission{
+		"a run's":               {authz.PermRunRead},
+		"a source's instances'": {authz.PermEventSourceRead},
+	} {
+		t.Run(variant, func(t *testing.T) {
+			msg := requestFor(t, procedure)
+			matrixVariants[procedure][variant](msg)
+			var got []authz.Permission
+			for _, c := range applicable(t, newAccessService(t), procedure, msg) {
+				got = append(got, c.perm)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("asked %v, want %v", got, want)
+			}
+		})
 	}
 }

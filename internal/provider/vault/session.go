@@ -276,6 +276,11 @@ type session struct {
 	mu     sync.Mutex
 	logins []*login // the last is in use
 	closed bool
+	// issued are the certificates to revoke at the close, with
+	// revoke_issued; certsTaken says the close has taken them, so one issued
+	// after is revoked by its own issue.
+	issued     []issued
+	certsTaken bool
 }
 
 func (s *session) current() (*login, error) {
@@ -402,12 +407,42 @@ func (s *session) Credential(ctx context.Context, ref provider.Parsed) (provider
 	if d.path == "" {
 		return s.loginCredential(ctx)
 	}
+	if d.write != "" && d.write != kindKubernetes {
+		return s.write(ctx, ref, d)
+	}
+	b, err := s.readLease(ctx, ref, d)
+	var short *shortLease
+	if errors.As(err, &short) {
+		// The role's or the secret's ttl is under what a credential must
+		// have: nothing asked again changes it.
+		return provider.Bundle{}, failed(provider.Refused, opIssue,
+			fmt.Sprintf("lease-ttl-%s-under-%s", short.life, provider.MinBundleLifetime), nil)
+	}
+	return b, err
+}
+
+// shortLease is a lease shorter than a credential may be.
+type shortLease struct{ life time.Duration }
+
+func (e *shortLease) Error() string { return "a lease of " + e.life.String() + " is too short" }
+
+// readLease reads one leased credential: a path that answers with a lease, or
+// a Kubernetes token. One too short is a *shortLease.
+func (s *session) readLease(ctx context.Context, ref provider.Parsed, d detail) (provider.Bundle, error) {
+	if d.write == kindKubernetes {
+		return s.write(ctx, ref, d)
+	}
 	sent := s.p.now()
 	body, err := s.as(ctx, opIssue, http.MethodGet, d.path, nil)
 	if err != nil {
 		return provider.Bundle{}, err
 	}
-	return leaseBundle(body, sent)
+	b, err := leaseBundle(body, sent)
+	if err == nil && b.Lifetime < provider.MinBundleLifetime {
+		// Its lease ends with the login that read it, revoked at the close.
+		return provider.Bundle{}, &shortLease{life: b.Lifetime.Round(time.Second)}
+	}
+	return b, err
 }
 
 // minCredentialLogin is the shortest login handed over as a credential: what a
@@ -606,6 +641,11 @@ func (s *session) Lifetime() time.Duration {
 func (s *session) Close(ctx context.Context) error {
 	s.closing.Lock()
 	defer s.closing.Unlock()
+	// The certificates get half of what is left, so a slow Vault cannot
+	// spend the time the logins' revoke needs: a login holds every lease.
+	certCtx, cancel := halfOf(ctx)
+	certErr := s.revokeAllIssued(certCtx)
+	cancel()
 	s.mu.Lock()
 	logins := s.logins
 	s.closed, s.logins = true, nil
@@ -627,5 +667,42 @@ func (s *session) Close(ctx context.Context) error {
 			}
 		}
 	}
-	return first
+	return errors.Join(first, certErr)
+}
+
+// halfOf is ctx bounded to half of what is left of its deadline, or to half
+// of CloseTimeout when it has none.
+func halfOf(ctx context.Context) (context.Context, context.CancelFunc) {
+	left := provider.CloseTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		left = time.Until(deadline)
+	}
+	return context.WithTimeout(ctx, left/2)
+}
+
+// revokeAllIssued revokes, with revoke_issued, every certificate the session
+// issued that has not expired, while its login can still act. One it could
+// not revoke is logged by its serial, so an operator can: once the logins are
+// revoked nothing of the session can.
+func (s *session) revokeAllIssued(ctx context.Context) error {
+	s.mu.Lock()
+	certs := s.issued
+	s.issued, s.certsTaken = nil, true
+	s.mu.Unlock()
+	now := s.p.now()
+	errs := make([]error, len(certs))
+	var wg sync.WaitGroup
+	for i, c := range certs {
+		if !c.notAfter.After(now) {
+			continue
+		}
+		wg.Go(func() {
+			if errs[i] = s.revokeIssued(ctx, c); errs[i] != nil {
+				s.unrevoked(kindPKI)
+				slog.Error("a vault certificate could not be revoked; revoke it by its serial", "provider", s.p.name, "why", "its session closed", "mount", c.mount, "serial", c.serial, "error", errs[i])
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

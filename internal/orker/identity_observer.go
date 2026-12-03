@@ -59,6 +59,10 @@ type IdentityObserver interface {
 	// UpstreamUnrecorded is one attempt that failed because an engine
 	// recorded no such result of its upstream.
 	UpstreamUnrecorded()
+	// ProviderUnrevoked is one thing a provider issued an attempt that it
+	// should have revoked and could not, by the provider's declared name and
+	// the kind ("pki", "ssh").
+	ProviderUnrevoked(provider, kind string)
 }
 
 // noIdentityObserver hears nothing: the observer of an Orker that exports no
@@ -71,6 +75,7 @@ func (noIdentityObserver) ClockSkewed()                       {}
 func (noIdentityObserver) EngineRefused(string)               {}
 func (noIdentityObserver) CommitWaited(time.Duration, string) {}
 func (noIdentityObserver) UpstreamUnrecorded()                {}
+func (noIdentityObserver) ProviderUnrevoked(string, string)   {}
 
 func identityObserverOr(o IdentityObserver) IdentityObserver {
 	if o == nil {

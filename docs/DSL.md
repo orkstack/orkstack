@@ -2305,7 +2305,7 @@ tasks:
 |---|---|---|
 | `limit` | yes | how many runs may hold the key at once, from 1 |
 | `key` | no | the key's template; absent is the Orkflow's own key, shared by all its versions in the namespace that runs it |
-| `on_limit` | no | what a run does when every slot is held: `queue` (the default) waits in line; `refuse` is refused at submit; `skip` is refused at submit too, and a schedule's fire skips instead |
+| `on_limit` | no | what a run does when every slot is held: `queue` (the default) waits in line; `refuse` is refused at submit; `skip` is refused at submit too, and a schedule's fire skips instead; `cancel_oldest` waits in line and cancels the oldest running run that also declared `cancel_oldest`; `replace` takes the place of every run of the key still waiting in line that also declared `replace`, and waits or starts |
 | `queue_timeout` | no | how long a run waits in line, a Go duration of whole seconds (`30m`, `2h`); absent is the deployment's default (`engine.concurrency.default_queue_timeout`, 2h) |
 | `max_queued` | no | how many runs may wait in line for the key, checked when a run is submitted, best-effort; absent sets no bound of its own |
 
@@ -2444,8 +2444,23 @@ tasks:
   not get the slot back before its `queue_timeout`, the handlers do not run,
   and its error and each handler say so: "failure handlers did not run: the
   concurrency slot on key … was not regained within …".
-- `on_limit: cancel_oldest` and `replace` are refused at validate as not
-  available yet.
+- **`cancel_oldest` and `replace` supersede runs of their own strategy
+  only.** A `cancel_oldest` run that finds the key full waits in line, ahead
+  of runs that supersede nothing, and the oldest running run that also
+  declared `cancel_oldest` is canceled for it: running tasks are stopped, no
+  failure handler starts, and it ends `CANCELED` `RUN_SUPERSEDED`, "superseded
+  by run … under key …". The new run starts once that run has ended. A
+  `replace` run that finds the key full removes every run that also declared
+  `replace` and still waits in line; each ends `CANCELED` `RUN_SUPERSEDED`,
+  "replaced in the queue for key … by run …", and the new run waits at the
+  back of the line or starts. A running run is never replaced. `run get`
+  shows who superseded a run (`Superseded by`), and the audit trail records
+  each supersede (`concurrency.supersede`). A run that superseded another and
+  then leaves the line itself (canceled, timed out) leaves the run it
+  superseded superseded. A run already failing when it is superseded keeps
+  its own ending: it runs its failure handlers and ends `FAILED`, and the
+  new run starts once it has. Both are a run's: a task's limit always waits
+  in line.
 - The block is part of the definition digest, its timeout in its short form
   (`2h` and `120m` are one definition), and an Orkflow that omits it keeps
   its digest. It is not part of the declared interface.
