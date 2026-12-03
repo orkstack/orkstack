@@ -453,6 +453,21 @@ func (x dialect) stateVolumeFlags(v StateVolumeMount) []string {
 	return []string{"--mount", mount}
 }
 
+// stateVolumeOwner is the owner a state volume's tmpfs is given, as the
+// engine reads it. A rootless podman CLI mounts the volume in its own user
+// namespace, where the Orker's uid is 0, and runs the container
+// --userns=keep-id (runAsOrkerFlags), which shows that 0 to the container as
+// the Orker's uid; given the Orker's uid itself, the mount would be owned by
+// another (podman.yml run 47028232167: uid 1001 shown as 1000). Every other
+// shape, the docker CLI behind a rootless socket included, maps the
+// container's uid as the volume's, so it stays the Orker's.
+func (x dialect) stateVolumeOwner(spec StateVolumeSpec) StateVolumeSpec {
+	if x.cli == CLIPodman && x.rootless {
+		spec.UID, spec.GID = 0, 0
+	}
+	return spec
+}
+
 // answerTmpfsOptions spells a service's answer filesystem for this CLI. The
 // docker CLI takes the inode count and the owner as mount options. The podman
 // CLI refuses both as unknown options: it gives the mount to the container's
