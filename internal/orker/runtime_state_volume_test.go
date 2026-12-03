@@ -115,9 +115,13 @@ func TestSpec_StateVolumeMount(t *testing.T) {
 			t.Fatalf("lacks %q: %s", want, line)
 		}
 	}
-	podman := dialect{cli: CLIPodman, engine: CLIPodman}
-	if got := podman.stateVolumeMount(StateVolumeMount{Name: "ork-state-a", Destination: "/s", ReadOnly: true}); got != "type=volume,source=ork-state-a,destination=/s,nocopy,readonly" {
-		t.Errorf("podman spells %q", got)
+	// A Podman engine, through either CLI, is given -v: its --mount knows no
+	// nocopy, and it mounts a named volume with flags of its own, so the
+	// volume's noexec, nosuid and nodev are stated on the container's mount.
+	for _, x := range []dialect{{cli: CLIPodman, engine: CLIPodman}, {cli: CLIPodman, engine: CLIPodman, rootless: true}, {cli: CLIDocker, engine: CLIPodman}} {
+		if got := strings.Join(x.stateVolumeFlags(StateVolumeMount{Name: "ork-state-a", Destination: "/s", ReadOnly: true}), " "); got != "--volume ork-state-a:/s:nocopy,noexec,nosuid,nodev,ro" {
+			t.Errorf("%+v spells %q", x, got)
+		}
 	}
 	for _, bad := range []StateVolumeMount{
 		{Name: "ork-state-a,readonly=false", Destination: "/s"},
@@ -125,6 +129,7 @@ func TestSpec_StateVolumeMount(t *testing.T) {
 		{Name: "ork-state-a", Destination: "s"},
 		{Name: "ork-state-a", Destination: "/s,volume-opt=x"},
 		{Name: "ork-other-a", Destination: "/s"},
+		{Name: "ork-state-a", Destination: "/s:ro"},
 	} {
 		spec := validSpec()
 		spec.Volumes = []StateVolumeMount{bad}
