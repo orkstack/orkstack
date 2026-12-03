@@ -689,11 +689,12 @@ func dockerContainerFlags(spec ContainerSpec, name string, spoken dialect) ([]st
 	}
 	destinations := map[string]bool{}
 	for _, v := range spec.Volumes {
-		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) || destinations[v.Destination] {
+		if !stateVolumeNamePattern.MatchString(v.Name) || !strings.HasPrefix(v.Destination, "/") || !plainMountPath(v.Destination) ||
+			strings.Contains(v.Destination, ":") || destinations[v.Destination] {
 			return nil, errors.New("create container: a provider volume is named ork-state-… or ork-answer-… and bound at a plain absolute path of its own")
 		}
 		destinations[v.Destination] = true
-		args = append(args, "--mount", spoken.stateVolumeMount(v))
+		args = append(args, spoken.stateVolumeFlags(v)...)
 	}
 	for _, m := range spec.Mounts {
 		if err := checkMount(m); err != nil {

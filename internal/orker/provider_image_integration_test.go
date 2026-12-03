@@ -47,7 +47,12 @@ func providerFixture(ctx context.Context, t *testing.T, owner string) string {
 			t.Fatalf("%s %s: %v\n%s", cli, strings.Join(args, " "), err, out)
 		}
 	}
-	t.Cleanup(func() { _ = exec.Command(cli, "rmi", "-f", tag).Run() })
+	// Without -f: other processes build the same fixture at once, under tags
+	// of their own, from the same cached layers, and podman's rmi -f also
+	// removes every container using the image, another build's working
+	// container among them ("identifier is not a container", podman.yml run
+	// 47008073427). A plain rmi only untags an image others hold.
+	t.Cleanup(func() { _ = exec.Command(cli, "rmi", tag).Run() })
 	out, err := exec.CommandContext(ctx, cli, "inspect", "--format", "{{index .RepoDigests 0}}", tag).CombinedOutput()
 	must.OKf(t, err, "the fixture's digest: %s", out)
 	return strings.TrimSpace(string(out))
@@ -127,11 +132,20 @@ type madeWatch struct {
 // container's Orker label and the volume it holds.
 const madeFormat = `{{.Type}}|{{.Actor.Attributes.name}}|{{index .Actor.Attributes "ork.orker"}}|{{index .Actor.Attributes "` + orker.StateHolderLabel + `"}}`
 
+// madeFormatPodman is madeFormat for the podman CLI, whose events have no
+// Actor: a container's name is .Name and its labels are .Attributes, and a
+// network's name is .Network (libpod's NewNetworkEvent).
+const madeFormatPodman = `{{.Type}}|{{if .Network}}{{.Network}}{{else}}{{.Name}}{{end}}|{{index .Attributes "ork.orker"}}|{{index .Attributes "` + orker.StateHolderLabel + `"}}`
+
 func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 	t.Helper()
 	w := &madeWatch{t: t, cli: containerCLI(t), lines: make(chan string, 1<<16)}
+	format := madeFormat
+	if w.cli == orker.CLIPodman {
+		format = madeFormatPodman
+	}
 	w.cmd = exec.CommandContext(ctx, w.cli, "events", "--filter", "type=container", "--filter", "type=network",
-		"--filter", "event=create", "--format", madeFormat)
+		"--filter", "event=create", "--format", format)
 	out, err := w.cmd.StdoutPipe()
 	must.OK(t, err)
 	must.OKf(t, w.cmd.Start(), "follow the runtime's events")
