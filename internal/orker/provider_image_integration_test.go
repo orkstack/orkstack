@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -191,6 +192,12 @@ func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 	w.cmd = exec.CommandContext(ctx, w.cli, "events", "--filter", "type=container", "--filter", "type=network",
 		"--filter", "event=create", "--format", format)
 	w.cmd.Stderr = w.stderr
+	// Stop it with SIGTERM, which sudo relays: the rootful podman CLI is a
+	// wrapper that execs sudo, and a SIGKILL to sudo leaves the root podman
+	// it started holding the stream open, so Wait never returned (podman.yml
+	// run 47029791752). WaitDelay bounds Wait whatever holds the pipe.
+	w.cmd.Cancel = func() error { return w.cmd.Process.Signal(syscall.SIGTERM) }
+	w.cmd.WaitDelay = 10 * time.Second
 	out, err := w.cmd.StdoutPipe()
 	must.OK(t, err)
 	must.OKf(t, w.cmd.Start(), "follow the runtime's events")
@@ -206,7 +213,7 @@ func watchMade(ctx context.Context, t *testing.T) *madeWatch {
 			w.lines <- line
 		}
 	}()
-	t.Cleanup(func() { _ = w.cmd.Process.Kill(); _ = w.cmd.Wait() })
+	t.Cleanup(func() { _ = w.cmd.Process.Signal(syscall.SIGTERM); _ = w.cmd.Wait() })
 	// The stream is followed once it carries a sentinel made after it began.
 	// The CLI subscribes some time after it starts, so a sentinel made too
 	// soon is never seen: one is made every half second until one is.
@@ -481,11 +488,35 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	_, port, err := net.SplitHostPort(strings.Fields(run("port", standIn, "8080/tcp"))[0])
 	must.OK(t, err)
 	canaryIP := run("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", canary)
+	if canaryIP == "" {
+		// A rootless engine's default network gives a container no address
+		// of its own (TestIntegration_ServiceNetwork_ReachesOutNotSideways
+		// does the same): the canary listens on a network of the test's
+		// instead, which the provider's must not reach either.
+		netName := fmt.Sprintf("%s-canary-%d", owner, os.Getpid())
+		run("network", "create", "--label", "ork.test="+owner, netName)
+		t.Cleanup(func() { _ = exec.Command(cli, "network", "rm", "-f", netName).Run() })
+		canary = run("run", "-d", "--label", "ork.test="+owner, "--network", netName, orker.BindProbeImage, "nc", "-lk", "-p", "8081", "-e", "true")
+		t.Cleanup(func() { _ = exec.Command(cli, "rm", "-f", canary).Run() })
+		canaryIP = run("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", canary)
+		if canaryIP == "" {
+			t.Fatalf("the canary on %s has no address", netName)
+		}
+	}
+	// The ways to the stand-in: the host's address, and the runtime's own
+	// name for the host where it has one, the one way a rootless engine's
+	// containers have to a port the host publishes.
 	hostIP := hostAddress(t)
+	ways := []string{hostIP + ":" + port}
+	alias, err := rt.HostAlias(ctx)
+	must.OKf(t, err, "the runtime's name for the host")
+	if alias != "" {
+		ways = append(ways, alias+":"+port)
+	}
 
 	uses := providerFixture(ctx, t, owner)
 	watch := watchMade(ctx, t)
-	p := declareFixture(t, uses, image.NetworkDefault, "secrets: {}\nmode: reach\nreach:\n  - "+hostIP+":"+port+"\n  - "+canaryIP+":8081\n")
+	p := declareFixture(t, uses, image.NetworkDefault, "secrets: {}\nmode: reach\nreach:\n  - "+strings.Join(ways, "\n  - ")+"\n  - "+canaryIP+":8081\n")
 	fixtureHost(ctx, t, owner, p)
 	who := provider.Attempt{Namespace: "payments", RunID: "ork-01jcnet", TaskID: "t", Attempt: 1}
 	s, err := p.Login(image.WithAttempt(ctx, (&traceLog{}).attempt()), "app", who, fixtureToken("app"))
@@ -499,8 +530,8 @@ func TestIntegration_ProviderImage_OwnNetwork(t *testing.T) {
 	must.OKf(t, err, "ask what it reaches")
 	must.OK(t, s.Close(ctx))
 	got := string(v.Bytes)
-	if !strings.Contains(got, hostIP+":"+port+" open") {
-		t.Fatalf("the stand-in on the host's address was not reached (the control):\n%s", got)
+	if !slices.ContainsFunc(ways, func(w string) bool { return strings.Contains(got, w+" open") }) {
+		t.Fatalf("the stand-in the host publishes was reached by none of %q (the control):\n%s", ways, got)
 	}
 	if !strings.Contains(got, canaryIP+":8081 closed") {
 		t.Fatalf("a container on the default network was reached from the provider's own network:\n%s", got)
