@@ -52,12 +52,30 @@ patches:
         template:
           spec:
             serviceAccountName: orker
+            # Two of these beside the lane's infrastructure on one kind
+            # worker: an engine of 1 CPU and 1 GiB each, and a capacity
+            # within it. They run no task.
+            initContainers:
+              - name: engine
+                resources:
+                  requests:
+                    cpu: "1"
+                    memory: 1Gi
+                    ephemeral-storage: 4Gi
+                  limits:
+                    cpu: "1"
+                    memory: 1Gi
+                    ephemeral-storage: 4Gi
             containers:
               - name: orker
                 imagePullPolicy: Never
                 env:
                   - name: ORK_ORKER_POOL
                     value: attest
+                  - name: ORK_ORKER_CAPACITY_CPU
+                    value: "0.75"
+                  - name: ORK_ORKER_CAPACITY_MEMORY
+                    value: 768Mi
                   - name: ORK_ORKER_ENGINE_URL
                     value: https://ork-attest.orkstack-attest.svc.cluster.local:8443
                   - name: ORK_ORKER_ENGINE_CA_FILE

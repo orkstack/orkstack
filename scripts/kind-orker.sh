@@ -78,6 +78,8 @@ cluster_state() {
 			kctl -n "$ns" logs "$pod" --all-containers --prefix --tail=200 2>&1 || :
 		done
 	done
+	echo "== kubectl -n orkstack-attest describe pods"
+	kctl -n orkstack-attest describe pods 2>&1 || :
 }
 fail() {
 	log "FAIL: $*"
@@ -248,6 +250,9 @@ openssl x509 -req -in "$attest/tls.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -
 	-extfile "$attest/ext.cnf" -out "$attest/tls.crt" 2>/dev/null
 kctl create namespace orkstack-attest >/dev/null
 kctl -n orkstack-attest create secret tls ork-attest-tls --cert="$attest/tls.crt" --key="$attest/tls.key" >/dev/null
+# An engine in observe or enforce signs what it hands other engines.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$attest/signing.key" 2>/dev/null
+kctl -n orkstack-attest create secret generic ork-attest-signing --from-file=signing.key="$attest/signing.key" >/dev/null
 kctl -n orkstack-attest create configmap proof-ca --from-file=ca.crt="$tls/ca.crt" >/dev/null
 kctl -n orkstack-attest create configmap cluster-jwks --from-file=cluster-jwks.json="$attest/cluster-jwks.json" >/dev/null
 kctl -n orkstack-attest create secret generic orkstack-s3 \

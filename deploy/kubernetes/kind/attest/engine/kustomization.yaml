@@ -3,8 +3,9 @@
 # engine and its mode record are untouched) that runs in observe mode and
 # trusts the kind cluster's service-account issuer as an attestor
 # (docs/DEPLOY.md, "Attested Orkers"). The script writes its settings
-# (ConfigMaps ork-attest and orkstack, the Secret orkstack-s3, the
-# cluster's keys and the TLS pair) before this is applied.
+# (ConfigMaps ork-attest and orkstack, the Secrets orkstack-s3 and
+# ork-attest-signing, the cluster's keys and the TLS pair) before this is
+# applied.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: orkstack-attest
