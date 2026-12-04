@@ -5003,8 +5003,14 @@ a throwaway kind cluster that meets those prerequisites
 ([`deploy/kubernetes/kind/`](../deploy/kubernetes/kind/)): the containerd
 handler on its nodes, the RuntimeClass, Temporal, SeaweedFS, a registry
 served over TLS, and one `ork`, with `ork`, `orker` and two activities built
-from the tree. It runs the check against that cluster with both shapes, then
-measures that the rootless engine drops a container's limits, and deletes the
+from the tree. Its API server signs service-account tokens as an issuer of
+its own. It runs the check against that cluster with both shapes. It then
+boots an attested Orker, whose engine credential is a projected token the
+kubelet rotates, against an engine in `observe` mode with an attesting entry
+for that issuer, and holds its checks accepted past the first token's life,
+while an Orker given a token for another audience refuses to boot ("Attested
+Orkers"). Then it measures that the rootless engine drops a container's
+limits, and deletes the
 cluster (`KEEP=1` leaves it). It needs Docker, Go, curl, openssl and jq, and
 installs nothing system-wide. kind and kubectl are their release binaries,
 checked against pinned SHA-256s, and crane comes from an image pinned by

@@ -1,0 +1,79 @@
+# The Orkers' service account: the issuer of their projected tokens.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orker
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ork-attest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ork-attest
+  template:
+    metadata:
+      labels:
+        app: ork-attest
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ork
+          image: localhost/orkstack-k8s/ork:proof
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: orkstack
+            - configMapRef:
+                name: ork-attest
+            - secretRef:
+                name: orkstack-s3
+          env:
+            - name: ORK_HTTP_ADDR
+              value: 0.0.0.0:8443
+            - name: ORK_ADMIN_ADDR
+              value: 127.0.0.1:9464
+            # An Orker presents its token only over https to an engine that
+            # is not on its own loopback.
+            - name: ORK_TLS_CERT_FILE
+              value: /etc/ork-attest/tls/tls.crt
+            - name: ORK_TLS_KEY_FILE
+              value: /etc/ork-attest/tls/tls.key
+          ports:
+            - containerPort: 8443
+          readinessProbe:
+            exec:
+              command:
+                - /usr/local/bin/ork
+                - --healthcheck
+            periodSeconds: 5
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/ork-attest/tls
+              readOnly: true
+            - name: cluster-keys
+              mountPath: /etc/ork-attest/keys
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: ork-attest-tls
+        - name: cluster-keys
+          configMap:
+            name: cluster-jwks
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ork-attest
+spec:
+  type: NodePort
+  selector:
+    app: ork-attest
+  ports:
+    - port: 8443
+      targetPort: 8443
+      nodePort: 30443

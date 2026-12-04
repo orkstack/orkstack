@@ -1,0 +1,104 @@
+# The attested Orker of scripts/kind-orker.sh's attested-Orker step: the
+# user-namespaced base, sized as the check sizes it, whose credential to the
+# step's engine is a projected service-account token the kubelet rotates
+# (expirationSeconds 600, the audience the engine's attesting entry names),
+# with orker.engine.auth.attestor kubernetes and the Orker id the engine
+# derives from the pod (docs/DEPLOY.md, "Attested Orkers"). The token-watch
+# container reads the same token, for the step to see the kubelet rotate it;
+# it holds nothing else.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: orkstack-attest
+resources:
+  - ../../../orker-userns
+components:
+  - ../../../check/common
+images:
+  - name: orker
+    newName: localhost/orkstack-k8s/orker
+    newTag: proof
+patches:
+  # The id the engine derives for a pod-bound token: <entry>/<namespace>/<pod>/<uid>.
+  # POD_UID is defined before ORK_ORKER_ID, which expands it.
+  - target:
+      kind: Deployment
+      name: orker
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/name
+        value: orker
+      - op: test
+        path: /spec/template/spec/containers/0/env/2/name
+        value: ORK_ORKER_ID
+      - op: add
+        path: /spec/template/spec/containers/0/env/2
+        value:
+          name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      - op: replace
+        path: /spec/template/spec/containers/0/env/3/value
+        value: cluster/$(POD_NAMESPACE)/$(POD_NAME)/$(POD_UID)
+  - target:
+      kind: Deployment
+      name: orker
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orker
+      spec:
+        template:
+          spec:
+            serviceAccountName: orker
+            containers:
+              - name: orker
+                imagePullPolicy: Never
+                env:
+                  - name: ORK_ORKER_POOL
+                    value: attest
+                  - name: ORK_ORKER_ENGINE_URL
+                    value: https://ork-attest.orkstack-attest.svc.cluster.local:8443
+                  - name: ORK_ORKER_ENGINE_CA_FILE
+                    value: /etc/proof-ca/ca.crt
+                  - name: ORK_ORKER_ENGINE_AUTH_METHOD
+                    value: token_file
+                  - name: ORK_ORKER_ENGINE_AUTH_TOKEN_FILE
+                    value: /var/run/orkstack/engine/token
+                  - name: ORK_ORKER_ENGINE_AUTH_ATTESTOR
+                    value: kubernetes
+                volumeMounts:
+                  - name: engine-token
+                    mountPath: /var/run/orkstack/engine
+                    readOnly: true
+                  - name: proof-ca
+                    mountPath: /etc/proof-ca
+                    readOnly: true
+              - name: token-watch
+                image: docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+                command:
+                  - sleep
+                  - infinity
+                resources:
+                  requests:
+                    cpu: 10m
+                    memory: 16Mi
+                  limits:
+                    cpu: 50m
+                    memory: 32Mi
+                volumeMounts:
+                  - name: engine-token
+                    mountPath: /var/run/orkstack/engine
+                    readOnly: true
+            volumes:
+              - name: engine-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://ork-attest.orkstack.test/orker
+                        expirationSeconds: 600
+                        path: token
+              - name: proof-ca
+                configMap:
+                  name: proof-ca

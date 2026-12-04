@@ -14,9 +14,13 @@
 # and one ork engine. It builds ork, orker and the shell and file activities
 # from this tree, loads the first two into the nodes, and pushes the
 # activities to that registry. Then it runs the check against the cluster,
-# both shapes, and measures one thing the check does not: that Docker's
-# rootless engine drops a container's limits, which is why no rootless shape
-# ships.
+# both shapes, and measures two things the check does not: that an attested
+# Orker's projected token, which the kubelet rotates, keeps being accepted
+# past the first token's life, against an engine of its own that attests
+# this cluster's service-account issuer (kind.yaml), while one for another
+# audience is refused at boot (deploy/kubernetes/kind/attest); and that
+# Docker's rootless engine drops a container's limits, which is why no
+# rootless shape ships.
 #
 # Needs Docker, Go, curl, openssl and jq on the host, and installs nothing
 # system-wide. Every tool is pinned: kind's and kubectl's release binaries
@@ -67,9 +71,12 @@ cluster_state() {
 	kctl get pods -A -o wide 2>&1 || :
 	echo "== kubectl get events -A --sort-by=.lastTimestamp"
 	kctl get events -A --sort-by=.lastTimestamp 2>&1 || :
-	for pod in $(kctl -n orkstack get pods -o name 2>/dev/null); do
-		echo "== kubectl -n orkstack logs $pod (every container, the last 200 lines)"
-		kctl -n orkstack logs "$pod" --all-containers --prefix --tail=200 2>&1 || :
+	local ns
+	for ns in orkstack orkstack-attest; do
+		for pod in $(kctl -n "$ns" get pods -o name 2>/dev/null); do
+			echo "== kubectl -n $ns logs $pod (every container, the last 200 lines)"
+			kctl -n "$ns" logs "$pod" --all-containers --prefix --tail=200 2>&1 || :
+		done
 	done
 }
 fail() {
@@ -214,6 +221,104 @@ KUBECTL=$tools/kubectl ORKCTL=$tools/orkctl scripts/k8s-orker-check.sh \
 	--registry-ca "$tls/ca.crt" \
 	--out "$out/check" ||
 	fail "scripts/k8s-orker-check.sh did not pass (exit $?): $(grep -E ' (FAIL|MISSING): ' "$out/check/check.log" | tail -n 1)"
+
+log "== an attested Orker: a projected token, rotated by the kubelet"
+# e63-design.md §9.4. An engine of its own (namespace orkstack-attest, its own
+# Temporal namespace and bucket, so the lane's engine and its mode record are
+# untouched), in observe mode, trusting this cluster's service-account issuer
+# (kind.yaml) as an attestor. One Orker's engine credential is a projected
+# token of 600 s; the kubelet rewrites it at 80% of its life. Its check runs
+# every five minutes, so the check after the first token's exp plus the leeway
+# can only succeed on a rotated token: past that, the Orker's row still says
+# kubernetes and no refusal, and token-watch shows the token was rewritten.
+# Control: an Orker given a token for another audience refuses to boot.
+attest=$out/attest
+mkdir -p "$attest"
+issuer=$(kctl get --raw /.well-known/openid-configuration | jq -r .issuer)
+[ "$issuer" = https://kind-orker.orkstack.test ] || fail "the cluster's service-account issuer is $issuer, not kind.yaml's"
+kctl get --raw /openid/v1/jwks >"$attest/cluster-jwks.json"
+kctl -n orkstack-infra exec deploy/seaweedfs -- curl -fsS -X PUT --aws-sigv4 aws:amz:us-east-1:s3 \
+	--user orkstack:orkstack-secret http://localhost:8333/orkstack-attest >/dev/null ||
+	fail "the attested step's bucket could not be made"
+engine_host=ork-attest.orkstack-attest.svc.cluster.local
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+	-subj "/CN=$engine_host" -keyout "$attest/tls.key" -out "$attest/tls.csr" 2>/dev/null
+printf 'subjectAltName=DNS:%s,IP:%s\nextendedKeyUsage=serverAuth\n' "$engine_host" "$node_ip" >"$attest/ext.cnf"
+openssl x509 -req -in "$attest/tls.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial -days 2 \
+	-extfile "$attest/ext.cnf" -out "$attest/tls.crt" 2>/dev/null
+kctl create namespace orkstack-attest >/dev/null
+kctl -n orkstack-attest create secret tls ork-attest-tls --cert="$attest/tls.crt" --key="$attest/tls.key" >/dev/null
+kctl -n orkstack-attest create configmap proof-ca --from-file=ca.crt="$tls/ca.crt" >/dev/null
+kctl -n orkstack-attest create configmap cluster-jwks --from-file=cluster-jwks.json="$attest/cluster-jwks.json" >/dev/null
+kctl -n orkstack-attest create secret generic orkstack-s3 \
+	--from-literal=ORK_S3_ACCESS_KEY=orkstack --from-literal=ORK_S3_SECRET_KEY=orkstack-secret >/dev/null
+kctl -n orkstack-attest create configmap orkstack \
+	--from-literal=ORK_TEMPORAL_ADDRESS=temporal.orkstack-infra.svc.cluster.local:7233 \
+	--from-literal=ORK_TEMPORAL_NAMESPACE=ork-attest \
+	--from-literal=ORK_ARTIFACT_BACKEND=s3 \
+	--from-literal=ORK_S3_ENDPOINT=http://seaweedfs.orkstack-infra.svc.cluster.local:8333 \
+	--from-literal=ORK_S3_BUCKET=orkstack-attest \
+	--from-literal=ORK_S3_PATH_STYLE=true >/dev/null
+kctl -n orkstack-attest create configmap ork-attest \
+	--from-literal=ORK_AUTH_MODE=observe \
+	--from-literal=ORK_AUTH_ISSUERS="issuers:
+  cluster:
+    issuer: $issuer
+    kind: service
+    attests: kubernetes
+    pod_namespaces:
+      - orkstack-attest
+    dedicated: true
+    audiences:
+      - https://ork-attest.orkstack.test/orker
+    algorithms:
+      - RS256
+    max_lifetime: 10m
+    jwks_file: /etc/ork-attest/keys/cluster-jwks.json
+" \
+	--from-literal=ORK_AUTH_ORKERS="orkers:
+  - subject: claims:cluster:sub=system:serviceaccount:orkstack-attest:orker
+    pool: attest
+    attested: kubernetes
+" >/dev/null
+kctl apply -k deploy/kubernetes/kind/attest/engine >/dev/null
+kctl -n orkstack-attest rollout status deploy/ork-attest --timeout=300s >/dev/null || fail "the attested step's engine never became ready"
+attested_orkctl() { "$tools/orkctl" --server "https://$node_ip:30443" --ca-file "$tls/ca.crt" "$@"; }
+kctl apply -k deploy/kubernetes/kind/attest/orker >/dev/null
+kctl apply -k deploy/kubernetes/kind/attest/orker-wrong-audience >/dev/null
+kctl -n orkstack-attest rollout status deploy/orker --timeout=600s >/dev/null || fail "the attested Orker never became ready"
+booted=$(date +%s)
+pod=$(kctl -n orkstack-attest get pods -l app.kubernetes.io/name=orker,'!orkstack.test/attest' -o jsonpath='{.items[0].metadata.name}')
+uid=$(kctl -n orkstack-attest get pod "$pod" -o jsonpath='{.metadata.uid}')
+orker_id=cluster/orkstack-attest/$pod/$uid
+first_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token)
+
+# The control: a wrong audience is refused at boot, naming the credential.
+for _ in $(seq 1 60); do
+	kctl -n orkstack-attest logs deploy/orker-wrong-audience -c orker --previous >"$attest/wrong-audience.log" 2>/dev/null &&
+		[ -s "$attest/wrong-audience.log" ] && break
+	sleep 5
+done
+expect "$attest/wrong-audience.log" "did not accept this Orker's credential|orker\.engine\.auth\.attestor" \
+	"an Orker given a token for another audience refuses to boot"
+
+# At boot, then past the first token's exp + the leeway and one check.
+attested_orkctl orker list --json >"$attest/orkers-at-boot.json"
+jq -e --arg id "$orker_id" '.orkers[] | select(.orkerId == $id) | select(.attestor == "kubernetes")' \
+	"$attest/orkers-at-boot.json" >/dev/null || fail "the attested Orker's row does not say kubernetes at boot"
+log "ok: the attested Orker booted as $orker_id; waiting past its first token's life and one check (about 16 minutes)"
+sleep $((booted + 16 * 60 - $(date +%s)))
+attested_orkctl orker list --json >"$attest/orkers-after.json"
+jq -e --arg id "$orker_id" '.orkers[] | select(.orkerId == $id) | select(.attestor == "kubernetes") |
+	select((.credentialRefused // null) == null) | select((.cordoned // false) | not)' \
+	"$attest/orkers-after.json" >/dev/null ||
+	fail "past its first token's life, the attested Orker's row is not kubernetes, unrefused and uncordoned"
+last_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token)
+[ "$first_iat" != "$last_iat" ] || fail "the kubelet never rewrote the attested Orker's token"
+log "ok: the kubelet rewrote the token, and the Orker's checks past the first one's life were accepted"
+kctl -n orkstack-attest logs deploy/orker -c orker >"$attest/orker.log" 2>&1 || :
+kctl -n orkstack-attest logs deploy/ork-attest >"$attest/engine.log" 2>&1 || :
+kctl delete namespace orkstack-attest --wait=false >/dev/null
 
 log "== Docker's rootless engine and a container's limits"
 kctl apply -k deploy/kubernetes/kind/rootless-dind >/dev/null
