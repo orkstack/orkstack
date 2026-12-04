@@ -116,9 +116,39 @@ func examplePlanLines(t *testing.T, path string) []string {
 	return lines
 }
 
+// createComposedExamples stores every example another example composes, as a
+// reader must first (examples/README.md, "Composing examples").
+func createComposedExamples(t *testing.T, f *fixture, paths []string) {
+	t.Helper()
+	byName := map[string]string{}
+	composed := map[string]bool{}
+	for _, path := range paths {
+		wf, err := dsl.CompileFile(path)
+		must.OKf(t, err, "compile %s", path)
+		byName[wf.GetName()] = path
+		for _, task := range wf.GetTasks() {
+			if ref := task.GetOrkflow(); ref != nil {
+				composed[ref.GetName()] = true
+			}
+		}
+	}
+	children := make([]string, 0, len(composed))
+	for name := range composed {
+		children = append(children, name)
+	}
+	sort.Strings(children)
+	for _, name := range children {
+		path, ok := byName[name]
+		if !ok {
+			t.Fatalf("an example composes %q, which no shipped example defines", name)
+		}
+		f.run("orkflow", "create", path).requireExit(t, exitOK)
+	}
+}
+
 // TestExamples_PlanWithNoInputs: a reader's first plan of an example needs
 // nothing they would have to supply. Each is planned through the real CLI with
-// no --input, with only the block the examples compose stored first; a
+// no --input, with only the blocks the examples compose stored first; a
 // condition that reads a task's output has no value yet, so it stays open.
 func TestExamples_PlanWithNoInputs(t *testing.T) {
 	f := newFixture(t)
@@ -127,7 +157,7 @@ func TestExamples_PlanWithNoInputs(t *testing.T) {
 		t.Fatalf("glob examples: %v (%d found)", err, len(paths))
 	}
 	sort.Strings(paths)
-	f.run("orkflow", "create", filepath.Join("..", "..", "examples", "notify-block.ork.yaml")).requireExit(t, exitOK)
+	createComposedExamples(t, f, paths)
 	for _, path := range paths {
 		if out := f.run("run", "plan", "--file", path); out.code != exitOK {
 			t.Errorf("%s: a plan with no inputs exits %d\nstdout:\n%s\nstderr:\n%s", filepath.Base(path), out.code, out.stdout, out.stderr)
@@ -147,32 +177,7 @@ func TestExamples_DocumentedPlansHold(t *testing.T) {
 	}
 	sort.Strings(paths)
 
-	// Every example another example composes is applied first, as a reader
-	// must (examples/README.md, "Composing examples").
-	byName := map[string]string{}
-	composed := map[string]bool{}
-	for _, path := range paths {
-		wf, err := dsl.CompileFile(path)
-		must.OKf(t, err, "compile %s", path)
-		byName[wf.GetName()] = path
-		for _, task := range wf.GetTasks() {
-			if ref := task.GetOrkflow(); ref != nil {
-				composed[ref.GetName()] = true
-			}
-		}
-	}
-	var children []string
-	for name := range composed {
-		children = append(children, name)
-	}
-	sort.Strings(children)
-	for _, name := range children {
-		path, ok := byName[name]
-		if !ok {
-			t.Fatalf("an example composes %q, which no shipped example defines", name)
-		}
-		f.run("orkflow", "create", path).requireExit(t, exitOK)
-	}
+	createComposedExamples(t, f, paths)
 
 	perExample := map[string]int{}
 	for _, path := range paths {

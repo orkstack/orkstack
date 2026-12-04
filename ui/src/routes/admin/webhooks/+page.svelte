@@ -42,12 +42,18 @@
 	// namespace scope, because a name is unique within one namespace and a
 	// deployment-wide subscription belongs to none.
 	let hookName = $state('');
+	// Whether runs whose data is encrypted are sent to the address, in
+	// plaintext: off unless set, and given for this URL and scope only.
+	let plaintextRuns = $state(false);
 	// The edit dialog: name, URL, events and scope change in place; the id and
 	// the signing secret never do (UpdateWebhook).
-	let editing = $state<Webhook | null>(null); let editName = $state(''); let editUrl = $state(''); let editEvents = $state<EventType[]>([]); let editNamespace = $state(''); let editOrkflow = $state(''); let editTask = $state(''); let editError = $state(''); let saving = $state(false);
-	function startEdit(hook: Webhook) { editing = hook; editName = hook.name; editUrl = hook.url; editEvents = [...hook.events]; editNamespace = hook.namespace; editOrkflow = hook.orkflowName; editTask = hook.taskId; editError = ''; }
+	let editing = $state<Webhook | null>(null); let editName = $state(''); let editUrl = $state(''); let editEvents = $state<EventType[]>([]); let editNamespace = $state(''); let editOrkflow = $state(''); let editTask = $state(''); let editPlaintext = $state(false); let editError = $state(''); let saving = $state(false);
+	function startEdit(hook: Webhook) { editing = hook; editName = hook.name; editUrl = hook.url; editEvents = [...hook.events]; editNamespace = hook.namespace; editOrkflow = hook.orkflowName; editTask = hook.taskId; editPlaintext = hook.plaintextRunsAcknowledged; editError = ''; }
+	// The acknowledgment is for one URL and one scope: moving either says it
+	// again, as the box now reads, so it never moves unseen.
+	const editMoves = $derived(!!editing && (editUrl.trim() !== editing.url || editNamespace.trim() !== editing.namespace || editOrkflow.trim() !== editing.orkflowName || editTask.trim() !== editing.taskId));
 	function toggleEdit(event: EventType, checked: boolean) { editEvents = checked ? [...editEvents, event] : editEvents.filter((value) => value !== event); }
-	async function saveEdit() { if (!editing) return; saving = true; editError = ''; try { await webhookClient(fetch).updateWebhook({ id: editing.id, name: editName.trim(), url: editUrl.trim(), events: editEvents, namespace: editNamespace.trim(), orkflowName: editOrkflow.trim(), taskId: editTask.trim() }); await goto(closedHref(page.url), { invalidateAll: true, reset: false }); } catch (err) { editError = errorMessage(err); } finally { saving = false; } }
+	async function saveEdit() { if (!editing) return; saving = true; editError = ''; try { await webhookClient(fetch).updateWebhook({ id: editing.id, name: editName.trim(), url: editUrl.trim(), events: editEvents, namespace: editNamespace.trim(), orkflowName: editOrkflow.trim(), taskId: editTask.trim(), acknowledgePlaintextRuns: editPlaintext }); await goto(closedHref(page.url), { invalidateAll: true, reset: false }); } catch (err) { editError = errorMessage(err); } finally { saving = false; } }
 	// A webhook's id links to its edit, and the address opens it: one on another
 	// page of this list is asked for by id.
 	let editMissing = $state('');
@@ -84,7 +90,7 @@
 	});
 	const label = (event: EventType) => EventType[event];
 	function toggle(event: EventType, checked: boolean) { selected = checked ? [...selected, event] : selected.filter((value) => value !== event); }
-	async function register() { busy = true; formError = ''; shownSecret = ''; try { const response = await webhookClient(fetch).registerWebhook({ url, events: selected, secret, namespace: namespace.trim(), orkflowName: orkflowName.trim(), taskId: taskId.trim(), name: namespace.trim() ? hookName.trim() : '' }); shownSecret = response.secret; url = ''; secret = ''; selected = []; namespace = ''; orkflowName = ''; taskId = ''; hookName = ''; await invalidateAll(); } catch (err) { formError = errorMessage(err); } finally { busy = false; } }
+	async function register() { busy = true; formError = ''; shownSecret = ''; try { const response = await webhookClient(fetch).registerWebhook({ url, events: selected, secret, namespace: namespace.trim(), orkflowName: orkflowName.trim(), taskId: taskId.trim(), name: namespace.trim() ? hookName.trim() : '', acknowledgePlaintextRuns: plaintextRuns }); shownSecret = response.secret; url = ''; secret = ''; selected = []; namespace = ''; orkflowName = ''; taskId = ''; hookName = ''; plaintextRuns = false; await invalidateAll(); } catch (err) { formError = errorMessage(err); } finally { busy = false; } }
 	async function remove() { if (!deleting) return; busy = true; deleteError = ''; try { await webhookClient(fetch).deleteWebhook({ id: deleting }); deleting = ''; await invalidateAll(); } catch (err) { deleteError = errorMessage(err); } finally { busy = false; } }
 	// The list read's own Retry: it re-runs the loaders in place, as every
 	// sibling admin page's does, so a transient failure is never a dead end.
@@ -123,7 +129,13 @@
 					<tr class="transition-colors hover:bg-hover" data-testid="webhook-{webhook.id}">
 						<td class="font-mono text-xs"><a class="link" data-testid="edit-webhook-{webhook.id}" data-sveltekit-reset="false" href={editHref(page.url, webhook.id)}>{webhook.id}</a></td>
 						<td class="font-mono text-xs" data-testid="webhook-name-{webhook.id}">{webhook.name || '—'}</td>
-						<td class="break-all">{webhook.url}</td>
+						<td class="break-all">
+							{webhook.url}
+							{#if webhook.plaintextRunsAcknowledged}<span class="pill-plain mt-1 flex w-fit" data-testid="webhook-plaintext-{webhook.id}" data-tip="Sent the data of encrypted runs in plaintext, for this URL and scope only">Accepts encrypted runs in plaintext</span>
+							{:else if !webhook.namespace && data.encryptionEnabled}<span class="pill-plain mt-1 flex w-fit" data-testid="webhook-withheld-{webhook.id}" data-tip="Deployment-wide: sent nothing of a run of any namespace that encrypts its runs">Encrypted runs not sent</span>
+							{:else if data.encrypting.has(webhook.namespace)}<span class="pill-plain mt-1 flex w-fit" data-testid="webhook-withheld-{webhook.id}" data-tip="{webhook.namespace} encrypts its runs, and this subscription has not accepted them in plaintext">Encrypted runs not sent</span>
+							{:else if data.unchecked.has(webhook.namespace)}<span class="pill-plain mt-1 flex w-fit" data-testid="webhook-unchecked-{webhook.id}" data-tip="{webhook.namespace} could not be read: whether it encrypts its runs is not known">Encryption not checked</span>{/if}
+						</td>
 						<td class="font-mono text-xs">{webhook.events.length ? webhook.events.map(label).join(', ') : 'ALL'}</td>
 						<td class="font-mono text-xs" data-testid="webhook-scope-{webhook.id}">{webhookScope(webhook)}</td>
 						<td class="figure text-xs text-ink-muted">{fmtTimestamp(webhook.createdAt)}</td>
@@ -166,6 +178,10 @@
 			<label class="field-label" for="webhook-secret">Signing secret <span class="field-hint">(optional)</span></label>
 			<input id="webhook-secret" data-testid="webhook-secret" bind:value={secret} class={inputClass} />
 		</div>
+		<div>
+			<label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" data-testid="webhook-plaintext" bind:checked={plaintextRuns} aria-describedby="webhook-plaintext-hint" />Send encrypted runs to this address in plaintext</label>
+			<p id="webhook-plaintext-hint" class="mt-1 max-w-prose text-xs text-ink-muted">A run whose data is encrypted carries its input, output and origin in the request body. Without this, none is sent here. It holds for this URL and scope only.</p>
+		</div>
 		{#if formError}<ErrorPanel testid="webhook-register-error" message={formError} />{/if}
 		<button type="submit" data-testid="register-webhook" disabled={busy} class="btn btn-primary">{busy ? 'Registering…' : 'Register webhook'}</button>
 	</form>
@@ -189,10 +205,14 @@
 				<fieldset class="border-y border-rule py-3"><legend class="field-label float-left w-full">Events <span class="field-hint">(none means a run's start, endings and resumption)</span></legend>
 					<div class="clear-left flex flex-wrap gap-x-4 gap-y-2">{#each [...RUN_EVENTS, ...OPT_IN_RUN_EVENTS, ...TASK_EVENTS] as event (event)}<label class="flex items-center gap-1.5 font-mono text-xs text-ink"><input type="checkbox" data-testid="webhook-edit-event-{label(event)}" checked={editEvents.includes(event)} onchange={(e) => toggleEdit(event, e.currentTarget.checked)} />{label(event)}</label>{/each}</div>
 				</fieldset>
+				<div>
+					<label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" data-testid="webhook-edit-plaintext" bind:checked={editPlaintext} aria-describedby="webhook-edit-plaintext-hint" />Send encrypted runs to this address in plaintext</label>
+					<p id="webhook-edit-plaintext-hint" class="mt-1 text-xs text-ink-muted" data-testid="webhook-edit-plaintext-hint">{#if editMoves && editPlaintext}Saving gives it again, for the new URL and scope.{:else}It holds for this URL and scope only.{/if}</p>
+				</div>
 				{#if editError}<ErrorPanel testid="webhook-edit-error" message={editError} />{/if}
 				<div class="flex items-center justify-between gap-3">
 					<button type="submit" data-testid="webhook-edit-submit" disabled={saving} class="btn btn-primary">{saving ? 'Saving…' : 'Save'}</button>
-					<CliEquivalent command={webhookUpdateCli(editing?.id ?? "", { name: editName.trim(), url: editUrl.trim(), events: editEvents, namespace: editNamespace.trim(), orkflowName: editOrkflow.trim(), taskId: editTask.trim() })} testid="webhook-edit-cli" />
+					<CliEquivalent command={webhookUpdateCli(editing?.id ?? "", { name: editName.trim(), url: editUrl.trim(), events: editEvents, namespace: editNamespace.trim(), orkflowName: editOrkflow.trim(), taskId: editTask.trim(), plaintextRuns: editPlaintext })} testid="webhook-edit-cli" />
 				</div>
 			</form>
 		{/snippet}

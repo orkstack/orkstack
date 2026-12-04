@@ -202,7 +202,7 @@ infra-up: ## Start Temporal + SeaweedFS (the dev S3 store), and wait until they 
 	@echo "Temporal UI: http://localhost:8233  |  SeaweedFS filer: http://localhost:8888"
 
 .PHONY: infra-down
-infra-down: ## Stop infrastructure
+infra-down: ## Stop and remove the shared infrastructure, which other checkouts on this machine use too
 	$(COMPOSE) down
 
 .PHONY: infra-logs
@@ -216,8 +216,8 @@ infra-up-observability: ## Start Temporal + SeaweedFS + the observability profil
 	@echo "Point ork/orker at it: see docs/DEPLOY.md, \"Telemetry\", for the OTEL_*/ORK_ADMIN_ADDR env recipe."
 
 .PHONY: infra-down-observability
-infra-down-observability: ## Stop infrastructure, including the observability profile
-	$(COMPOSE) --profile observability down
+infra-down-observability: ## Stop and remove the shared infrastructure, including the observability profile
+	$(COMPOSE) -f deploy/observability/compose.backends.yaml --profile observability down
 
 ## ---- run ----
 # The development store's key: no binary falls back to one, and the store
@@ -268,6 +268,7 @@ STATICCHECK_BIN = $(shell go tool -n staticcheck)
 .PHONY: vuln
 vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (needs the network; in no lint or proof gate)
 	go tool govulncheck ./...
+	go tool govulncheck -C images/sources ./...
 	go tool govulncheck -C test/tools/temporal-authz ./... || [ $$? -eq 3 ]
 
 # vuln-js and vuln-images read advisory databases over the network too, so like
@@ -291,16 +292,16 @@ vuln-js: ## Audit the UI's and the site's JavaScript dependencies with bun audit
 	if [ -n "$$failed" ]; then echo "make vuln-js: a high or critical advisory, or an audit that could not run, in:$$failed (bun audit fix --dry-run names the fixed versions)" >&2; exit 1; fi
 
 # vuln-images builds what a release of this commit publishes (VULN_IMAGES: the
-# release images and every activity images/Makefile builds, as its
-# print-activities names them) for linux/amd64 as OCI layouts, as release.yml
+# release images and every activity and source image images/Makefile builds,
+# as its print-images names them) for linux/amd64 as OCI layouts, as release.yml
 # builds them, and scans each with the Grype image
 # deploy/grype-image.txt pins, by the policy deploy/grype.yaml states, with no
 # capability, no new privilege and a read-only root.
 # LAYOUTS=<dir> scans the layouts already built there instead. Grype's
 # database, about 3 GB unpacked, is downloaded into VULN_IMAGES_DIR (on disk,
 # never a tmpfs /tmp) and kept for the next scan.
-VULN_ACTIVITIES = $(shell MAKEFLAGS= $(MAKE) -s --no-print-directory -C images print-activities)
-VULN_IMAGES = $(RELEASE_IMAGES) $(addprefix activity-,$(VULN_ACTIVITIES))
+VULN_FIRST_PARTY = $(shell MAKEFLAGS= $(MAKE) -s --no-print-directory -C images print-images)
+VULN_IMAGES = $(RELEASE_IMAGES) $(VULN_FIRST_PARTY)
 VULN_IMAGES_DIR ?= $(CURDIR)/.data/vuln-images
 .PHONY: vuln-images
 vuln-images: ## Build the release images for linux/amd64 (or take LAYOUTS=<dir>) and scan each with the pinned Grype, failing on a fixed high or critical vulnerability (needs the network; in no lint or proof gate)
@@ -311,7 +312,7 @@ vuln-images: ## Build the release images for linux/amd64 (or take LAYOUTS=<dir>)
 	fi; \
 	grype="$$(grep -v '^#' deploy/grype-image.txt | head -1)"; \
 	mkdir -p '$(VULN_IMAGES_DIR)/db' '$(VULN_IMAGES_DIR)/tmp'; failed=; \
-	[ -n '$(strip $(VULN_ACTIVITIES))' ] || { echo "make vuln-images: images/Makefile names no activity to scan" >&2; exit 1; }; \
+	[ -n '$(strip $(VULN_FIRST_PARTY))' ] || { echo "make vuln-images: images/Makefile names no image to scan" >&2; exit 1; }; \
 	for t in $(VULN_IMAGES); do \
 	  echo "grype: $$t"; \
 	  docker run --rm --user "$$(id -u):$$(id -g)" --cap-drop=ALL --security-opt no-new-privileges --read-only \
@@ -417,7 +418,8 @@ proof-gpu: ## The GPU-host tier's gate alone, on the GPU host: the tests scripts
 #   make dist             the web UI (make ui), then the binaries, their
 #                         archives and SHA256SUMS -> dist/; ork embeds the UI
 #   make release-images   the release images as OCI layouts -> OUT/<image>/:
-#                         ork, orker, orkctl and the activities (needs make
+#                         ork, orker, orkctl, the activities and the source
+#                         images (needs make
 #                         dist; PLATFORMS defaults to this machine)
 #   make release-smoke    builds both for this machine, runs compose.yaml on
 #                         those images and requires a finished run
@@ -443,7 +445,7 @@ dist: ui ## The web UI (make ui), then release binaries, archives and SHA256SUMS
 	go run ./internal/dist/cmd/dist build -version $(VERSION) -commit $(SOURCE_COMMIT) -out $(DIST) -commit-time $(SOURCE_DATE_EPOCH)
 
 .PHONY: release-images
-release-images: ## Release images (ork, orker, orkctl, activities) as OCI layouts: VERSION=vX.Y.Z OUT=<dir> [PLATFORMS=linux/amd64,linux/arm64]
+release-images: ## Release images (ork, orker, orkctl, activities, source images) as OCI layouts: VERSION=vX.Y.Z OUT=<dir> [PLATFORMS=linux/amd64,linux/arm64]
 	$(if $(strip $(OUT)),,$(error make release-images needs OUT=<directory> for the layouts))
 	$(need-commit-time)
 	$(need-commit)

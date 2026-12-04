@@ -720,6 +720,8 @@
 	// run.resume.accept_gap is checked at the run's Orkflow, as the engine checks it.
 	const acceptTarget = $derived({ namespace: namespaceLabel(data.namespace), orkflow: run?.orkflowName });
 	let resumeDialog = $state<{ from: string } | undefined>(undefined);
+	// The resume the run is of now, newest last in its resumes.
+	const latestResume = $derived(data.run?.resumes.at(-1));
 	// A resumed run is live again under the same id: the page forgets the
 	// ending it showed (its terminal state is sticky otherwise), and the event
 	// stream reconnects from the last sequence it read, so RUN_RESUMED and the
@@ -2731,6 +2733,9 @@
 	{#snippet runContextNote()}{#if contextFact}{@render tipFact(contextFact, 'run-context-value', false)}{/if}{/snippet}
 	{#snippet lastedFor()}<b class="num" data-testid="run-lasted">{lasted}</b>{/snippet}
 	{#snippet progressFact()}<ProgressRing {progress} status={runStatus} testid="run-progress" />{#if isTerminal(runStatus) && (progress.skipped > 0 || neverTasks.length > 0)}<span class="text-sm text-ink-3" data-testid="run-progress-words">{[`${progress.ran} ran`, progress.skipped ? `${progress.skipped} skipped` : '', neverTasks.length ? `${neverTasks.length} never started` : ''].filter(Boolean).join(' · ')}</span>{/if}{/snippet}
+	<!-- Which resume of the run this is, and who made it: the newest entry,
+	     the one the run is of now. -->
+	{#snippet resumedFact()}{#if latestResume}<span data-testid="run-resumed">Resume <span class="num" data-testid="run-resume-count">{latestResume.resumeCount}</span>{#if latestResume.principal}, by <Principal name={latestResume.principal} verified={latestResume.principalVerified} />{/if}</span>{/if}{/snippet}
 	{#snippet lastPauseFact()}{#if run?.lastPause}<span data-testid="run-last-pause">{howLastPauseEnded(run.lastPause.end)}{#if run.lastPause.pausedBy}, paused by <Principal name={run.lastPause.pausedBy} verified={run.lastPause.pausedByVerified} />{/if}</span>{/if}{/snippet}
 	<!-- Artifacts passed between the runs of a tree: what a child received
 	     from the task that composed it (the reserved producer _inputs), and
@@ -2789,6 +2794,8 @@
 					<a href={chainListHref(data.namespace, run.id)} data-testid="run-chain-link" class="btn btn-quiet">Chain runs</a>
 				{/if}
 			{/if}
+			<!-- The command line sits with the quiet actions, so on a phone the run's own (Edit, Resume, Run again) keep one row. -->
+			<CliPopover testid="run-inspect-cli" title="Command line: this run" commands={[...runCli, ...activeCli]} />
 			<a class="btn" href={withNamespace(`/orkflows/${encodeURIComponent(run.orkflowName)}?tab=edit&version=${encodeURIComponent(run.orkflowVersion)}`, orkflowOwner(run, data.namespace))} data-testid="run-edit" data-tip="Edit from {run.orkflowVersion}"><Icon name="edit" />Edit</a>
 			{#if !isTerminal(runStatus)}
 				<span class="act-gap act-break" aria-hidden="true"></span>
@@ -2825,7 +2832,6 @@
 				<button type="button" data-testid="run-resume" onclick={() => (resumeDialog = { from: '' })} class="btn"><Icon name="retry" />Resume</button>
 			{/if}
 			<button type="button" data-testid="run-again" onclick={() => (runAgainDialogOpen = true)} class="btn btn-primary"><Icon name="play" />Run again</button>
-			<CliPopover testid="run-inspect-cli" title="Command line: this run" commands={[...runCli, ...activeCli]} />
 		</div>
 		<div class="rh-plates">
 			<Plate key="run" value={run.id} short={shortRunId(run.id)} copyLabel="Copy run id" testid="run-id" />
@@ -2852,6 +2858,7 @@
 					...(run.outputArtifacts.length ? [{ label: 'Returned', value: returnedFact, testid: 'run-returned-fact' }] : []),
 					...(runStatus === Status.CANCELED && run.canceledBy ? [{ label: 'Canceled', value: canceledBy }] : []),
 					...(run.supersededBy ? [{ label: 'Superseded by', value: supersededBy, testid: 'run-superseded-by' }] : []),
+					...(latestResume && latestResume.resumeCount > 0 ? [{ label: 'Resumed', value: resumedFact, testid: 'run-resumed-fact' }] : []),
 					...(isTerminal(runStatus) && run.lastPause ? [{ label: 'Last pause', value: lastPauseFact }] : []),
 					...(contextFact ? [{ label: 'Run context', value: runContextNote, testid: 'run-context' }] : [])
 				] satisfies Fact[]}

@@ -12,7 +12,7 @@ import (
 // areaPrefixes are the areas whose every exported series an operator reads
 // on the dashboard: an instrument added to one of them and drawn nowhere is
 // a question the dashboard cannot answer (prod-kit design §2.3.4, rows R2,
-// R4 to R7 and R10).
+// R4 to R8 and R10).
 var areaPrefixes = []string{
 	"ork_schedule_", "ork_schedules",
 	"ork_webhook_",
@@ -22,6 +22,7 @@ var areaPrefixes = []string{
 	"ork_archive_sweep_",
 	"ork_gc_", "ork_deployment_gc_",
 	"ork_pool_",
+	"ork_run_resume",
 }
 
 // notDrawn are the series of those areas that no panel reads on purpose,
@@ -94,6 +95,7 @@ func TestDashboards_AreaRowsInOrder(t *testing.T) {
 		"Are webhooks delivered?",
 		"Are triggers starting runs?",
 		"Are concurrency limits holding work back?",
+		"Are resumed runs finishing?",
 		"Is the engine, Temporal and object storage healthy?",
 		"Are retention cleanup and the artifact GC reclaiming space?",
 	}

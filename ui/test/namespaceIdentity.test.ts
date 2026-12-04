@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
-import { GrantSchema, NamespaceIdentitySchema } from '../src/lib/gen/orkstack/v1/namespace_pb';
+import { GrantSchema, NamespaceIdentitySchema, PayloadEncryptionSchema } from '../src/lib/gen/orkstack/v1/namespace_pb';
 import { GRANT_ORIGINS, grantWords, policyCommand, policyEdit, policyFrom, policyProblems } from '../src/lib/namespaceIdentity';
 
 const stored = create(NamespaceIdentitySchema, {
@@ -101,4 +101,15 @@ test('policyCleared says a revision held no policy at all', async () => {
 	expect(policyCleared(stored)).toBe(false);
 	expect(policyCleared(create(NamespaceIdentitySchema, { attemptsExtra: 0 }))).toBe(false);
 	expect(policyCleared(create(NamespaceIdentitySchema, { identitiesCurrentOnly: true }))).toBe(false);
+});
+
+// The identity panel's save writes the whole policy, and the server reads an
+// absent key as a cleared one: so a save of audiences or grants keeps the key
+// the namespace holds, and only the key panel selects or clears it.
+test('policyFrom keeps the payload key the namespace holds', () => {
+	const key = create(PayloadEncryptionSchema, { provider: 'aws', principal: 'arn:aws:iam::1:role/k', key: 'alias/p' });
+	const back = policyFrom(policyEdit(stored), stored.etag, key);
+	expect(back.payloadEncryption?.key).toBe('alias/p');
+	expect(back.payloadEncryption?.principal).toBe('arn:aws:iam::1:role/k');
+	expect(policyFrom(policyEdit(stored), stored.etag).payloadEncryption).toBeUndefined();
 });

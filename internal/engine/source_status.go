@@ -62,6 +62,12 @@ func (s *SourceStarter) StatusRead(ctx context.Context, sourceID string) (Source
 	if err != nil || e == nil {
 		return SourceStatusRead{}, err
 	}
+	return statusReadOf(e, s.Converter)
+}
+
+// statusReadOf is what one describe e says, for a source's status: the
+// same read whether a person asks for it or a walk made the describe.
+func statusReadOf(e *sourceExecution, dc converter.DataConverter) (SourceStatusRead, error) {
 	out := SourceStatusRead{Found: true, Open: e.open(), Release: e.release, Now: e.now}
 	if len(e.carry) > 0 {
 		carry, err := eventsource.DecodeCarry(e.carry)
@@ -74,7 +80,6 @@ func (s *SourceStarter) StatusRead(ctx context.Context, sourceID string) (Source
 			return SourceStatusRead{}, err
 		}
 	}
-	dc := s.Converter
 	if dc == nil {
 		dc = DataConverter()
 	}

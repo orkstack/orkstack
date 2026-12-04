@@ -96,8 +96,8 @@ jobs:
         run: make vuln-js
 
   vuln-images:
-    # The images a release of this commit publishes (ork, orker, orkctl and
-    # every activity), built for linux/amd64 as release.yml builds them and
+    # The images a release of this commit publishes (ork, orker, orkctl,
+    # every activity and every source image), built for linux/amd64 as release.yml builds them and
     # scanned by the pinned Grype (`make vuln-images`, deploy/grype.yaml): a
     # vulnerability with a fix, of high or critical severity, in an image's OS
     # packages or a third-party binary it carries makes the nightly red, like

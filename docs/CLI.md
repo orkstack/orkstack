@@ -1155,6 +1155,122 @@ Inherited flags:
 - `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
 - `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
 
+## `orkctl admin payload-keys`
+
+List, rotate and re-wrap a namespace's payload data keys
+
+payload-keys administers the data keys a namespace's runs are sealed under.
+Each command names the namespace and needs payload.keys.manage on it.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin payload-keys list`
+
+List a namespace's stored data keys and the runs sealed under each engine key
+
+list shows each data key stored for the namespace: when it was made, the
+provider key that wraps it, whether that is the key the namespace selects now,
+and when it was last re-wrapped. It never shows a key's bytes. It then counts,
+for each key of the engines, the open runs sealed under it, and says when the
+namespace was last rotated. A count the cluster cannot give says why.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin payload-keys rewrap`
+
+Wrap the namespace's data keys under the key it selects now
+
+rewrap wraps every data key stored for the namespace under the key the
+namespace selects now, so that the key it used before can leave
+payload_encryption.allowed_keys. Repeat it until nothing remains, and only then
+remove the old key from allowed_keys: a data key under a key that is no longer
+allowed stays where it is (KeyNotAllowed). A data key already under the selected
+key is left alone, so a rewrap is safe to repeat. It exits non-zero while any
+key remains under another key.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin payload-keys rewrap-schedules`
+
+Wrap the keys the namespace's schedules hold under the key it selects now
+
+rewrap-schedules is for the key each schedule of the namespace holds. No
+schedule holds a key yet, so for now the engine refuses it.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
+## `orkctl admin payload-keys rotate`
+
+Make the namespace's next run use a new data key
+
+rotate records that every data key made for the namespace before now is
+dropped: each engine stops serving the one it holds within 10 seconds, and the
+next run it admits makes and stores a new one. A run already sealed keeps its
+key. It changes no key at the provider: select another key in the namespace's
+identity policy for that, then rewrap.
+
+Inherited flags:
+
+- `--break-glass-reason STRING` — why a break-glass key is used, sent with each request (required with --service-account break-glass; env ORK_BREAK_GLASS_REASON)
+- `--ca-file STRING` — PEM roots to trust for an https server, in place of the system's (env ORK_CA_FILE)
+- `--client-cert STRING` — a PEM client certificate to present to an https server (with --client-key)
+- `--client-key STRING` — the PEM private key of --client-cert
+- `-j, --json` — emit machine-readable JSON instead of human tables
+- `-n, --namespace STRING` — namespace to act in (env ORK_NAMESPACE, then the one saved by 'orkctl namespace use'; default "default")
+- `--server STRING` (default `http://localhost:8080`) — OrkStack engine base URL (env ORK_SERVER, then the config file's server)
+- `--service-account STRING` — sign each request as this service account (with --service-account-key; env ORK_SERVICE_ACCOUNT)
+- `--service-account-key STRING` — the PEM private key --service-account signs with (env ORK_SERVICE_ACCOUNT_KEY)
+- `--timeout DURATION` (default `30s`) — timeout for each API request (0 disables it)
+- `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
+
 ## `orkctl admin principal`
 
 List the principals seen to sign in, and disable and enable principals
@@ -2124,8 +2240,9 @@ Inherited flags:
 Show what a source image declares
 
 images reads one source image's labels: the contract and profile versions it
-implements and its declared interface. With no reference it lists the
-first-party source images this release ships, which are none yet.
+implements and its declared interface. A reference is a registry reference
+or a first-party name (nats, nats-jetstream, sqs). With no reference it
+lists every first-party name and the image it resolves to.
 
 Inherited flags:
 
@@ -3410,11 +3527,16 @@ an engine of the release lacks task identity: those runs would stop until an
 engine that has it returns. --abandon-identity-runs promotes it anyway
 (docs/UPGRADING.md).
 
+Likewise while runs with encrypted payloads are open, or cannot be counted, and an
+engine of the release lacks payload encryption: --abandon-encrypted-runs promotes
+it anyway (docs/UPGRADING.md).
+
 It names the release that is current now and asks for confirmation before the
 change, and refuses when standard input is not a terminal unless --yes is given.
 
 Flags:
 
+- `--abandon-encrypted-runs` — go ahead while runs with encrypted payloads are open and an engine of the release lacks payload encryption; those runs stop until an engine that has it returns
 - `--abandon-identity-runs` — go ahead while runs that use task identity are open and an engine of the release lacks task identity; those runs stop until an engine that has it returns
 - `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
@@ -3472,11 +3594,16 @@ engine of the release lacks task identity: those runs would stop until an
 engine that has it returns. --abandon-identity-runs rolls back anyway
 (docs/UPGRADING.md).
 
+Likewise while runs with encrypted payloads are open, or cannot be counted, and
+an engine of the release lacks payload encryption: --abandon-encrypted-runs rolls
+back anyway (docs/UPGRADING.md).
+
 It names the release that is current now and asks for confirmation before the
 change, and refuses when standard input is not a terminal unless --yes is given.
 
 Flags:
 
+- `--abandon-encrypted-runs` — go ahead while runs with encrypted payloads are open and an engine of the release lacks payload encryption; those runs stop until an engine that has it returns
 - `--abandon-identity-runs` — go ahead while runs that use task identity are open and an engine of the release lacks task identity; those runs stop until an engine that has it returns
 - `--yes` — do not ask for confirmation (required when standard input is not a terminal)
 
@@ -4386,8 +4513,6 @@ Inherited flags:
 
 Resume a failed run from its failed tasks, or retry it from a task
 
-No engine resumes runs yet: it answers "this engine resumes no runs".
-
 Resume a failed run: its failed tasks and everything downstream of them run
 again, and every other task keeps its result. With --from, the chosen task and
 everything downstream of it run again too (retry from here). The run keeps its
@@ -4956,20 +5081,25 @@ accepts every message.
 broker; it is given ORK_SERVICE_ROOT, the container's root as this host
 sees it. Without it the message checks are skipped, never passed.
 
+--with-file, --secret and --allow-network give the image what a source
+would: its with: settings, its own secrets and a network, so a source
+image can be tested against its real broker.
+
 Requires a working container runtime on Linux. Exits non-zero if any check
 fails.
 
 Flags:
 
-- `--allow-network` — provider: give each operation a network of its own (default: none)
+- `--allow-network` — give the container a network (a provider: each operation one of its own; default: none)
 - `--keep` — keep the workspace for inspection (never a secret)
 - `--locator STRING` — provider: the secret's source, or the credential's path, to ask for
 - `--principal STRING` (default `service-test`) — provider: the subject of the test's token
 - `--profile STRING` (default `event-source`) — the service profile the image implements: event-source or provider
 - `--publish-exec STRING` — a command that publishes one message to the image's broker (run with ORK_SERVICE_ROOT)
+- `--secret STRINGARRAY` — event-source: NAME=FILE, a secret the container reads at /orkstack/input/secrets/NAME (repeatable)
 - `--startup DURATION` (default `1m0s`) — how long the image may take to write its first status
 - `--token-file STRING` — provider: a token to give the image instead of one signed for the test
-- `--with-file STRING` — provider: a YAML file of the image's with: settings
+- `--with-file STRING` — a YAML file of the image's with: settings
 
 Inherited flags:
 
@@ -5495,11 +5625,16 @@ further; each is an exact match, empty means every, and
 --name gives the subscription a handle, unique in its namespace scope,
 by which an automation document addresses it; it needs an explicit -n.
 
+A run whose data is encrypted is sent to this URL, in plaintext, only with
+--acknowledge-plaintext-runs: without it no delivery is made of such a
+run. The acknowledgment is for this URL and scope.
+
 The signing secret is printed once, here. Deliveries carry it as
 an HMAC-SHA256 of the request body in the X-Ork-Signature header.
 
 Flags:
 
+- `--acknowledge-plaintext-runs` — send runs whose data is encrypted to this URL, in plaintext (without it none is sent)
 - `--event STRINGARRAY` — event to subscribe to (repeatable): RUN_QUEUED | RUN_STARTED | TASK_QUEUED | TASK_SCHEDULED | TASK_STARTED | TASK_AWAITING | TASK_RESOLVED | TASK_SLEEPING | TASK_SUCCEEDED | TASK_FAILED | RUN_PAUSED | RUN_UNPAUSED | RUN_SUCCEEDED | RUN_FAILED | RUN_CANCELED | RUN_RESUMED | RUN_RESULTS_KEPT
 - `--name STRING` — handle an automation document addresses this subscription by (needs -n)
 - `--orkflow STRING` — narrow to runs of this orkflow of the run's own namespace (exact name; empty means every orkflow)
@@ -5685,8 +5820,14 @@ namespace scope and --deployment-wide clears it, --orkflow "" and
 --task "" clear those, --name "" makes the subscription unnamed. A
 name needs a namespace scope. Rotating a secret is delete then create.
 
+--acknowledge-plaintext-runs (or =false to withdraw it) says whether runs
+whose data is encrypted are sent to the subscription in plaintext. It is
+given for one URL and one scope: moving a subscription that has it to
+another URL or scope must say it again, or the update is refused.
+
 Flags:
 
+- `--acknowledge-plaintext-runs` — send runs whose data is encrypted, in plaintext (=false withdraws it)
 - `--clear-events` — empty the event list: the run's lifecycle
 - `--deployment-wide` — clear the namespace scope
 - `--event STRINGARRAY` — replace the event list (repeatable): RUN_QUEUED | RUN_STARTED | TASK_QUEUED | TASK_SCHEDULED | TASK_STARTED | TASK_AWAITING | TASK_RESOLVED | TASK_SLEEPING | TASK_SUCCEEDED | TASK_FAILED | RUN_PAUSED | RUN_UNPAUSED | RUN_SUCCEEDED | RUN_FAILED | RUN_CANCELED | RUN_RESUMED | RUN_RESULTS_KEPT

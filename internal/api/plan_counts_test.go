@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -17,9 +18,16 @@ import (
 )
 
 // planCountService is a deployment whose task ceiling is out of the way, so
-// only the run plan's own 256 KiB bound can refuse.
+// only the run plan's own 256 KiB bound can refuse. Its clock is fixed: every
+// applied Orkflow carries its created_at, a child's plan carries the whole
+// definition, and a wall-clock stamp encodes to a different length from one
+// apply to the next (RFC3339Nano drops trailing zeros), which moved the
+// search's ceiling by a few bytes per child and let one size be refused in
+// the bisection and accepted at its end.
 func planCountService(orkflows *engine.MemoryOrkflowStore) *api.Service {
-	return api.NewService(api.Config{Orkflows: orkflows, Starter: &fakeStarter{}, OrkflowMaxTasks: 20000})
+	fixed := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.UTC)
+	return api.NewService(api.Config{Orkflows: orkflows, Starter: &fakeStarter{}, OrkflowMaxTasks: 20000,
+		Now: func() time.Time { return fixed }})
 }
 
 // largestSubmitted is the largest n in [1, high) for which build(n) applies

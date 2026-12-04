@@ -25,6 +25,28 @@ REPO="$PWD"
 RUN_DIR="$REPO/.run"
 COMPOSE=(docker compose -f "$REPO/deploy/docker-compose.yml")
 
+# On a Linux host whose Docker bridge gateway is one of its own addresses, the
+# example brokers are published there too, so a source image's container
+# reaches them as host.docker.internal (deploy/docker-compose.bridge.yml).
+# Docker Desktop's bridge lives in its VM, and its containers reach loopback
+# already: there is nothing to add.
+bridge_gateway() {
+	local gw addrs
+	[ "$(uname -s)" = Linux ] && command -v ip >/dev/null || return 1
+	gw="$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null)" || return 1
+	[[ "$gw" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	addrs="$(ip -4 -o addr show 2>/dev/null)" || return 1
+	[[ "$addrs" == *" $gw/"* ]] || return 1
+	printf '%s\n' "$gw"
+}
+if [ -z "${ORK_DEV_BRIDGE_ADDR:-}" ]; then
+	ORK_DEV_BRIDGE_ADDR="$(bridge_gateway || true)"
+fi
+if [ -n "$ORK_DEV_BRIDGE_ADDR" ]; then
+	export ORK_DEV_BRIDGE_ADDR
+	COMPOSE+=(-f "$REPO/deploy/docker-compose.bridge.yml")
+fi
+
 # OBSERVABILITY=1 (make up-observability) adds the compose observability
 # profile, its Collector, Loki, Tempo, Prometheus and Grafana, and points ork
 # and orker at the Collector over OTLP: every signal is pushed, nothing is
@@ -79,12 +101,50 @@ case "$IDENTITY" in
 *) echo "IDENTITY is 1 (the default: the stack authenticates) or 0 (asserted), not \"$IDENTITY\"" >&2; exit 2 ;;
 esac
 IDENTITY_DIR="$REPO/.data/identity"
+# The value examples/secret-on-memory.ork.yaml reads as env:EXAMPLE_SECRET:
+# the Orker alone is started with it. It guards nothing.
+EXAMPLE_SECRET="${EXAMPLE_SECRET:-example-value-guards-nothing}"
 DEV_ORKER_ID="dev-orker"
 # OIDC_ADDR is where Dex, the development identity provider, is published
 # (test/tools/dexrun, deploy/dex/config.yaml; its issuer is
 # https://$OIDC_ADDR/dex).
 OIDC_ADDR="${OIDC_ADDR:-127.0.0.1:5556}"
 DEX_DIR="$IDENTITY_DIR/dex"
+
+# With IDENTITY=1 the Orker is attested by SPIRE (docs/AUTHENTICATION.md,
+# "Attested Orkers"), as a deployment's would be: test/tools/spirerun runs a
+# SPIRE server, an agent and spiffe-helper from the images deploy/spire-*.txt
+# and deploy/spiffe-helper-image.txt pin, with the configuration the
+# attestation tests use (internal/testsupport/spiretest). The helper keeps the
+# Orker's JWT-SVID, its credential, and the trust domain's JWT bundle, which
+# the engine's `spire` issuer reads as its keys, under $SPIRE_DIR. SPIRE=0
+# gives the Orker the development issuer's token instead.
+SPIRE="${SPIRE:-1}"
+case "$SPIRE" in
+0) SPIRE="" ;;
+1) ;;
+*) echo "SPIRE is 1 (the default: SPIRE attests the Orker) or 0 (a static token), not \"$SPIRE\"" >&2; exit 2 ;;
+esac
+[ -n "$IDENTITY" ] || SPIRE=""
+SPIRE_DIR="$IDENTITY_DIR/spire"
+SPIRE_AUDIENCE="orkstack-orker"
+SPIRE_PREFIX="spiffe://orkstack.test/orker/"
+SPIRE_ORKER_ID="spire/main/orker-0"
+# ORKER_ATTESTATION is auth.orker_attestation (observe or enforce), kept in
+# $ORKER_ATTESTATION_FILE once given, so a later plain `make up` boots at the
+# rung the deployment's record may hold (an engine below it refuses to boot).
+# examples/attested-orker.ork.yaml walks the ladder.
+ORKER_ATTESTATION_FILE="$IDENTITY_DIR/orker-attestation"
+if [ -n "${ORKER_ATTESTATION:-}" ]; then
+	case "$ORKER_ATTESTATION" in
+	observe | enforce) ;;
+	*) echo "ORKER_ATTESTATION is observe or enforce, not \"$ORKER_ATTESTATION\"" >&2; exit 2 ;;
+	esac
+elif [ -s "$ORKER_ATTESTATION_FILE" ]; then
+	ORKER_ATTESTATION="$(head -n1 "$ORKER_ATTESTATION_FILE")"
+else
+	ORKER_ATTESTATION="observe"
+fi
 
 # With IDENTITY=1 the Orker has a storage key of its own, as an Orker of a
 # deployment must for task identity (docs/DEPLOY.md, "An Orker's own storage
@@ -389,6 +449,21 @@ local_activity_catalog() {
 	printf 'activities:\n%s' "$doc"
 }
 
+# local_source_catalog — the ORK_SOURCE_CATALOG document for this machine: the
+# first-party source names at the source images `make -C images push` pushed,
+# or nothing when they are not there, so `uses: nats` falls back to ghcr.io
+# and says so, as local_activity_catalog does for `uses: shell`.
+local_source_catalog() {
+	local registry="${ORK_LOCAL_REGISTRY:-localhost:5001}" image
+	for image in source-nats source-sqs; do
+		curl -sfo /dev/null \
+			-H 'Accept: application/vnd.oci.image.index.v1+json' \
+			"http://$registry/v2/orkstack/$image/manifests/dev" || return 0
+	done
+	printf 'sources:\n  nats: %s\n  nats-jetstream: %s\n  sqs: %s\n' \
+		"$registry/orkstack/source-nats:dev" "$registry/orkstack/source-nats:dev" "$registry/orkstack/source-sqs:dev"
+}
+
 # wants_admin_addr — true when the operator exported anything that turns
 # telemetry on (any OTEL_* variable, or ORK_ADMIN_ADDR itself). Only then does
 # the generated config file gain a telemetry.admin_addr entry: a zero-config
@@ -449,16 +524,33 @@ write_run_config() {
 		echo "  stop:"
 		echo "    grace: 60s"
 		if [ -n "$IDENTITY" ]; then
-			echo "  id: $DEV_ORKER_ID"
 			echo "  engine:"
 			echo "    url: $ENGINE_URL"
 			echo "    auth:"
 			echo "      method: token_file"
-			echo "      token_file: $IDENTITY_DIR/orker.token"
+			if [ -n "$SPIRE" ]; then
+				# The JWT-SVID spiffe-helper rewrites as it rotates; the Orker
+				# reads it at every request. Its id is the SVID's path under
+				# the issuer's prefix.
+				echo "      token_file: $SPIRE_DIR/out/svid.jwt"
+				echo "      attestor: spiffe"
+			else
+				echo "      token_file: $IDENTITY_DIR/orker.token"
+			fi
+			echo "  id: $([ -n "$SPIRE" ] && echo "$SPIRE_ORKER_ID" || echo "$DEV_ORKER_ID")"
 		fi
 		# A pin host, so examples/pinned-checkout.ork.yaml runs here as shipped.
 		echo "  pins:"
 		echo "    max_concurrent: 1"
+		# The development Temporal asks its clients for no credential, so the
+		# Orker hosts services only if told that is accepted (D6; AGENTS.md §6).
+		# It says so in its log at every boot. Never in a deployment's config.
+		echo "  services:"
+		echo "    allow_open_cluster: true"
+		# examples/secret-on-memory.ork.yaml reads env:EXAMPLE_SECRET, which
+		# the Orker is started with; the floor admits that prefix alone.
+		echo "  secret_allow:"
+		echo "    - env:EXAMPLE_*"
 		# The development stack delivers webhooks to local stubs.
 		echo "webhooks:"
 		echo "  allowed_networks: [127.0.0.0/8, \"::1/128\"]"
@@ -477,6 +569,14 @@ write_run_config() {
 			echo "  orkers:"
 			echo "    - subject: claims:dev:sub=$DEV_ORKER_ID"
 			echo "      pool: main"
+			if [ -n "$SPIRE" ]; then
+				# Every SPIFFE ID under main/ is an Orker of pool main,
+				# attested by SPIRE; at enforce, only such an Orker holds
+				# the Orker-only permissions there.
+				echo "    - subject: claims:spire:sub=${SPIRE_PREFIX}main/*"
+				echo "      pool: main"
+				echo "      attested: spiffe"
+			fi
 			echo "  issuers:"
 			echo "    dev:"
 			echo "      issuer: orkstack-dev"
@@ -489,6 +589,22 @@ write_run_config() {
 			echo "      max_lifetime: 720h"
 			echo "      orker_id_claim: orker_id"
 			echo "      jwks_file: $IDENTITY_DIR/dev-issuer.jwks.json"
+			if [ -n "$SPIRE" ]; then
+				# The development SPIRE: its keys are the JWT bundle
+				# spiffe-helper writes.
+				echo "    spire:"
+				echo "      issuer: https://spire.orkstack.test"
+				echo "      kind: service"
+				echo "      attests: spiffe"
+				echo "      spiffe_id_prefix: $SPIRE_PREFIX"
+				echo "      dedicated: true"
+				echo "      audiences:"
+				echo "        - $SPIRE_AUDIENCE"
+				echo "      algorithms:"
+				echo "        - ES256"
+				echo "      max_lifetime: 10m"
+				echo "      jwks_file: $SPIRE_DIR/out/bundle.json"
+			fi
 			# People sign in to the UI and orkctl at Dex (the development
 			# identity provider, deploy/dex/config.yaml's users).
 			echo "    people:"
@@ -517,6 +633,9 @@ write_run_config() {
 			# Dex issues a refresh token only when the login asks for it.
 			echo "          - offline_access"
 			echo "  public_url: $UI_URL"
+			if [ -n "$SPIRE" ]; then
+				echo "  orker_attestation: $ORKER_ATTESTATION"
+			fi
 			echo "  signin:"
 			echo "    key_files:"
 			echo "      - $IDENTITY_DIR/signin.key"
@@ -544,6 +663,25 @@ write_run_config() {
 	} >"$RUN_DIR/orkstack.yaml"
 }
 
+# seed_examples gives the stack's NATS, Moto and Vault what the examples read
+# (scripts/dev-seed.sh). The stack runs without them, so a seed that fails is
+# reported, with how to run it again, and does not stop `make up`.
+seed_examples() {
+	say "== example brokers and providers (NATS, Moto, Vault) =="
+	local log
+	mkdir -p "$RUN_DIR"
+	log="$(logfile example-services)"
+	if ! "${COMPOSE[@]}" up -d --wait nats moto vault >"$log" 2>&1; then
+		tail -n 5 "$log" | sed 's/^/    /'
+		say "  WARNING: NATS, Moto or Vault is not healthy ($log; docker compose -f deploy/docker-compose.yml ps);"
+		say "  the event-source and provider examples need them: scripts/dev-seed.sh seeds them once they are up"
+		return 0
+	fi
+	if ! "$REPO/scripts/dev-seed.sh" | sed 's/^dev-seed: /  /'; then
+		say "  WARNING: seeding failed; run scripts/dev-seed.sh again to see why"
+	fi
+}
+
 cmd_up() {
 	if [ "$OBSERVABILITY" = 1 ]; then
 		say "== infrastructure (Temporal, SeaweedFS) and the observability profile =="
@@ -553,7 +691,7 @@ cmd_up() {
 		observability_env
 		[ "${TASK_LOGS:-0}" = 1 ] && say "  task logs are exported too (TASK_LOGS=1): everything a task prints reaches Loki"
 	else
-		say "== infrastructure (Temporal, SeaweedFS) =="
+		say "== infrastructure (Temporal, SeaweedFS, NATS, Moto, Vault) =="
 		"${COMPOSE[@]}" up -d
 	fi
 	wait_for "temporal" 60 docker exec orkstack-temporal-1 \
@@ -562,6 +700,7 @@ cmd_up() {
 	# seconds before it creates its -bucket, and the engine and the Orker each
 	# exit in that gap (deploy/docker-compose.yml).
 	wait_for "object store (SeaweedFS)" 60 curl -fs -o /dev/null --head --aws-sigv4 aws:amz:us-east-1:s3 --user orkstack:orkstack-secret http://localhost:9000/orkstack-artifacts
+	seed_examples
 
 	say "== binaries =="
 	make build >/dev/null
@@ -591,6 +730,14 @@ cmd_up() {
 		say "  no first-party activity images in the local registry;"
 		say "  'uses: shell' will resolve against ghcr.io — run 'make -C images push'"
 	fi
+	local sources="${ORK_SOURCE_CATALOG:-$(local_source_catalog)}"
+	if [ -z "$sources" ]; then
+		say "  no first-party source images in the local registry;"
+		say "  'uses: nats' will resolve against ghcr.io — run 'make -C images push'"
+	else
+		catalog="${catalog:+$catalog
+}$sources"
+	fi
 	mkdir -p "$WORK_DIR"
 	check_workdir_mountable
 	write_run_config "$backend" "$WORK_DIR" "$ENGINE_ADDR" "$ws_origins" "$catalog"
@@ -599,9 +746,9 @@ cmd_up() {
 		# engine comes first.
 		start ork "$REPO/bin/ork" --config "$RUN_DIR/orkstack.yaml"
 		wait_for "engine api" 60 "$REPO/bin/orkctl" --server "$ENGINE_URL" orkflow list
-		start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
+		EXAMPLE_SECRET="$EXAMPLE_SECRET" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
 	else
-		start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
+		EXAMPLE_SECRET="$EXAMPLE_SECRET" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
 		start ork "$REPO/bin/ork" --config "$RUN_DIR/orkstack.yaml"
 		wait_for "engine api" 60 "$REPO/bin/orkctl" --server "$ENGINE_URL" orkflow list
 	fi
@@ -616,10 +763,15 @@ cmd_up() {
 	wait_for "orker (via the engine's DescribeOrker probe)" 60 \
 		bash -c "\"$REPO/bin/orkctl\" --server \"$ENGINE_URL\" pool list --json | grep -q '\"liveOrkerCount\": [1-9]'"
 	if [ -n "$IDENTITY" ]; then
-		# The default namespace's tasks may ask for one audience; adding one
-		# the policy holds already changes nothing.
-		"$REPO/bin/orkctl" --server "$ENGINE_URL" namespace update default --audience "$TASK_AUDIENCE" >/dev/null ||
-			die "the default namespace was not given the task audience $TASK_AUDIENCE"
+		# The default namespace's tasks may ask for one audience. It is asked
+		# for only when the policy lacks it: an update that changes nothing
+		# stores default's document, and its policy then can no longer be
+		# read or written.
+		if ! "$REPO/bin/orkctl" --server "$ENGINE_URL" namespace get default -j 2>/dev/null |
+			jq -e --arg a "$TASK_AUDIENCE" '(.namespace.identity.audiences // []) | index($a) != null' >/dev/null 2>&1; then
+			"$REPO/bin/orkctl" --server "$ENGINE_URL" namespace update default --audience "$TASK_AUDIENCE" >/dev/null ||
+				die "the default namespace was not given the task audience $TASK_AUDIENCE"
+		fi
 		say "  the default namespace's tasks may hold an identity for $TASK_AUDIENCE"
 	fi
 
@@ -691,6 +843,10 @@ setup_identity() {
 		(umask 077 && head -c 32 /dev/urandom >"$IDENTITY_DIR/signin.key")
 	fi
 	start_dex
+	if [ -n "$SPIRE" ]; then
+		start_spire
+		printf '%s\n' "$ORKER_ATTESTATION" >"$ORKER_ATTESTATION_FILE"
+	fi
 	"$REPO/bin/devtoken" sign -dir "$IDENTITY_DIR" -iss orkstack-dev -aud orkstack -sub dev-admin \
 		-ttl 720h -out "$IDENTITY_DIR/admin.token"
 	"$REPO/bin/devtoken" sign -dir "$IDENTITY_DIR" -iss orkstack-dev -aud orkstack -sub "$DEV_ORKER_ID" \
@@ -737,6 +893,63 @@ stop_dex() {
 		docker stop -t 5 "$id" >/dev/null || return 1
 	fi
 	rm -f "$DEX_CID"
+}
+
+# SPIRE_CID records the containers start_spire started, one id a line:
+# stop_spire stops those, and no other.
+SPIRE_CID="$RUN_DIR/spire.cid"
+
+# start_spire runs SPIRE through test/tools/spirerun (pulling an image the
+# daemon lacks) and waits for the helper's first SVID and bundle. A SPIRE this
+# worktree started that still runs, all three containers, is kept, as start
+# keeps a running engine and Orker: a new server would sign with new keys
+# under them. One that runs in part is stopped first; the server keeps
+# nothing between starts, so each start issues the Orker's SPIFFE ID afresh.
+start_spire() {
+	local out ids running=0 id
+	if [ -f "$SPIRE_CID" ]; then
+		while read -r id; do
+			[ "$(docker inspect --format '{{.State.Running}}' "$id" 2>/dev/null)" = true ] && running=$((running + 1))
+		done <"$SPIRE_CID"
+		if [ "$running" -eq 3 ] && [ -s "$SPIRE_DIR/out/svid.jwt" ]; then
+			say "  SPIRE already running (server $(head -c 12 "$SPIRE_CID")); the Orker is $SPIRE_ORKER_ID"
+			return 0
+		fi
+	fi
+	(cd "$REPO" && go build -o "$REPO/bin/spirerun" ./test/tools/spirerun)
+	stop_spire || die "the SPIRE this worktree started before did not stop (docker stop failed); its containers are in $SPIRE_CID"
+	out="$(cd "$REPO" && "$REPO/bin/spirerun" start -dir "$SPIRE_DIR" \
+		-workload "/orker/main/${SPIRE_ORKER_ID#spire/main/}" -audience "$SPIRE_AUDIENCE")" ||
+		die "SPIRE did not start (bin/spirerun start); SPIRE=0 runs the stack without it"
+	local key id
+	ids=""
+	for key in server agent helper; do
+		id="$(printf '%s' "$out" | sed -n "s/.*\"$key\":\"\([0-9a-f]*\)\".*/\1/p")"
+		[ -n "$id" ] && ids="$ids $id"
+	done
+	# Recorded before anything else can fail, so make down stops what runs.
+	mkdir -p "$RUN_DIR"
+	printf '%s\n' $ids >"$SPIRE_CID"
+	[ "$(wc -l <"$SPIRE_CID")" -eq 3 ] || die "bin/spirerun printed no id of each of its three containers: $out"
+	say "  SPIRE attests the Orker ($SPIRE_ORKER_ID, auth.orker_attestation: $ORKER_ATTESTATION)"
+}
+
+# stop_spire stops the containers start_spire recorded, by their ids; one that
+# is already gone is not an error.
+stop_spire() {
+	[ -f "$SPIRE_CID" ] || return 0
+	if [ -x "$REPO/bin/spirerun" ]; then
+		# shellcheck disable=SC2046 # one id a line
+		"$REPO/bin/spirerun" stop $(cat "$SPIRE_CID") || return 1
+	else
+		local id
+		while read -r id; do
+			[ -n "$id" ] || continue
+			docker container inspect "$id" >/dev/null 2>&1 || continue
+			docker stop -t 2 "$id" >/dev/null || return 1
+		done <"$SPIRE_CID"
+	fi
+	rm -f "$SPIRE_CID"
 }
 
 # orker_store_user is this worktree's Orker's SeaweedFS identity and access
@@ -859,6 +1072,7 @@ cmd_down() {
 	stop ork || survived="$survived ork"
 	stop orker || survived="$survived orker"
 	stop_dex || survived="$survived dex"
+	stop_spire || survived="$survived spire"
 	# A worker started by hand from this worktree's bin/ outlives any pidfile
 	# and steals activities from every later run. It is found by the identity
 	# of its executable, never by name or pattern (AGENTS.md §11.1), and only
@@ -876,13 +1090,24 @@ cmd_down() {
 
 	revoke_orker_store_key || survived="$survived orker-store-key"
 
-	say "== stopping infrastructure =="
+	# Temporal, the object store, the registry and the example brokers are
+	# shared: other checkouts, proofs and lanes on this machine run on them, so
+	# they stay up (make infra-down stops them). The observability profile's
+	# own services are removed when this worktree's make up-observability
+	# started them, though another checkout may be reading them too.
 	if [ -e "$OBSERVABILITY_MARK" ]; then
-		"${COMPOSE[@]}" --profile observability down
+		say "== stopping the observability profile =="
+		local base profile only
+		base="$("${COMPOSE[@]}" config --services | sort)" ||
+			die "docker compose config failed: the observability profile was left running"
+		profile="$("${COMPOSE[@]}" --profile observability config --services | sort)" ||
+			die "docker compose config --profile observability failed: the profile was left running"
+		only="$(comm -13 <(printf '%s\n' "$base") <(printf '%s\n' "$profile") | grep . || true)"
+		# shellcheck disable=SC2086 # one service name per word
+		[ -z "$only" ] || "${COMPOSE[@]}" --profile observability rm --stop --force $only
 		rm -f -- "$OBSERVABILITY_MARK"
-	else
-		"${COMPOSE[@]}" down
 	fi
+	say "  the shared infrastructure stays up; make infra-down stops it"
 
 	# What make up recorded is checked by its record; a stray by its exe,
 	# which an undumpable one hides (AGENTS.md §11.1).
@@ -904,6 +1129,9 @@ cmd_status() {
 	done
 	if [ -f "$DEX_CID" ] && docker container inspect "$(head -n1 "$DEX_CID")" >/dev/null 2>&1; then
 		say "  dex      running (container $(head -c 12 "$DEX_CID"))"
+	fi
+	if [ -f "$SPIRE_CID" ] && docker container inspect "$(head -n1 "$SPIRE_CID")" >/dev/null 2>&1; then
+		say "  spire    running (server $(head -c 12 "$SPIRE_CID"), auth.orker_attestation: $ORKER_ATTESTATION)"
 	fi
 	say ""
 	"${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null || true

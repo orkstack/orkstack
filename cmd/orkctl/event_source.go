@@ -825,8 +825,9 @@ func newEventSourceImagesCommand(g *globalFlags) *cobra.Command {
 		Use:   "images [<reference>]",
 		Short: "Show what a source image declares",
 		Long: "images reads one source image's labels: the contract and profile versions it\n" +
-			"implements and its declared interface. With no reference it lists the\n" +
-			"first-party source images this release ships, which are none yet.",
+			"implements and its declared interface. A reference is a registry reference\n" +
+			"or a first-party name (nats, nats-jetstream, sqs). With no reference it\n" +
+			"lists every first-party name and the image it resolves to.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref := ""
@@ -849,7 +850,7 @@ func newEventSourceImagesCommand(g *globalFlags) *cobra.Command {
 
 func renderSourceImages(out io.Writer, images []*orkstackv1.SourceImage) error {
 	if len(images) == 0 {
-		fmt.Fprintln(out, "No first-party source images ship with this release.")
+		fmt.Fprintln(out, "No source images.")
 		return nil
 	}
 	for _, img := range images {

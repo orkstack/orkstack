@@ -204,6 +204,7 @@ namespaces").
 | `orkflow` | slug: the namespace's own Orkflow, never another's shared one | every Orkflow |
 | `task` | slug; needs a `TASK_*` event | every task |
 | `secret_env` | environment-variable name | a generated signing secret, disclosed once |
+| `acknowledge_plaintext_runs` | boolean | `false`: runs whose data is encrypted are not sent to it |
 
 A webhook in a namespace's document is scoped to that namespace, always;
 `namespace:` in an entry is refused. Events are normalised to lifecycle order,
@@ -212,6 +213,15 @@ so order and duplicates make no difference. `secret_env` names a variable the
 enters the document, the plan or the engine except as the one
 `RegisterWebhook` that stores it. It has no effect on an existing
 subscription — an update never changes a secret — and the plan says so.
+
+`acknowledge_plaintext_runs: true` says the subscription accepts runs whose
+data is encrypted, sent in plaintext ([WEBHOOKS.md](WEBHOOKS.md), "A run whose
+data is encrypted"). It is read like every other key: a document that leaves it
+out, or says `false`, withdraws what the subscription holds, and the plan shows
+a grant or a withdrawal as a change. The acknowledgment is for the URL and
+scope the document gives, so an update that moves either with `true` gives it
+again for the new ones. `automation export` writes it for a subscription that
+holds it.
 
 ### `event_sources`
 

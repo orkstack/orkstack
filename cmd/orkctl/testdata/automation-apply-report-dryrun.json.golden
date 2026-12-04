@@ -115,7 +115,8 @@
                 "RUN_FAILED"
               ],
               "namespace": "payments",
-              "orkflowName": "nightly-etl"
+              "orkflowName": "nightly-etl",
+              "acknowledgePlaintextRuns": false
             }
           },
           {

@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/identity_service.proto.
  */
 export const file_orkstack_v1_identity_service: GenFile = /*@__PURE__*/
-  fileDesc("CiJvcmtzdGFjay92MS9pZGVudGl0eV9zZXJ2aWNlLnByb3RvEgtvcmtzdGFjay52MSLPAwoYTWludEF0dGVtcHRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIYChB0YXNrX3NwZWNfc2hhMjU2GAYgASgJEikKBnRva2VucxgHIAMoCzIZLm9ya3N0YWNrLnYxLlRva2VuUmVxdWVzdBIYChBhZG1pc3Npb25fc2hhMjU2GAggASgJEkwKDHNwZWNfbWVtYmVycxgJIAMoCzI2Lm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhQKDHJlc3VtZV9zY29wZRgKIAEoBBISCgpyb290X3Njb3BlGAsgASgEEioKCGluc3RhbmNlGAwgASgLMhgub3Jrc3RhY2sudjEuSW5zdGFuY2VSZWYSGwoTc2VydmljZV9zcGVjX3NoYTI1NhgNIAEoCRoyChBTcGVjTWVtYmVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCBwoFX2l0ZW0iLgoMVG9rZW5SZXF1ZXN0EgwKBG5hbWUYASABKAkSEAoIYXVkaWVuY2UYAiABKAkizwEKGU1pbnRBdHRlbXB0VG9rZW5zUmVzcG9uc2USKAoGdG9rZW5zGAEgAygLMhgub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW4SMQoPaW5wdXRfYXJ0aWZhY3RzGAIgAygLMhgub3Jrc3RhY2sudjEuQXJ0aWZhY3RSZWYSIAoYaW5zdGFuY2VfbWF4X3R0bF9zZWNvbmRzGAMgASgDEjMKD2luc3RhbmNlX2dyYW50cxgEIAMoCzIaLm9ya3N0YWNrLnYxLklkZW50aXR5R3JhbnQioQEKC0lzc3VlZFRva2VuEgwKBG5hbWUYASABKAkSEAoIYXVkaWVuY2UYAiABKAkSDQoFdG9rZW4YAyABKAkSGgoSZXhwaXJlc19pbl9zZWNvbmRzGAQgASgFEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDanRpGAYgASgJEgsKA2tpZBgHIAEoCSLKAQoXTGlzdElzc3VlZFRva2Vuc1JlcXVlc3QSEQoJbmFtZXNwYWNlGAEgASgJEg4KBnJ1bl9pZBgCIAEoCRIPCgd0YXNrX2lkGAMgASgJEhEKBGl0ZW0YBCABKAVIAIgBARIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCRIUCgxldmVudF9zb3VyY2UYByABKAkSFQoIaW5zdGFuY2UYCCABKAVIAYgBAUIHCgVfaXRlbUILCglfaW5zdGFuY2UiZAoYTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlEi8KB3JlY29yZHMYASADKAsyHi5vcmtzdGFjay52MS5Jc3N1ZWRUb2tlblJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkihwIKEUlzc3VlZFRva2VuUmVjb3JkEg8KB3Rhc2tfaWQYASABKAkSEQoEaXRlbRgCIAEoBUgAiAEBEg8KB2F0dGVtcHQYAyABKAUSEQoJcHJpbmNpcGFsGAQgASgJEhAKCG9ya2VyX2lkGAUgASgJEi0KCWlzc3VlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoGdG9rZW5zGAcgAygLMh0ub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW5FbnRyeRIVCghpbnN0YW5jZRgIIAEoBUgBiAEBEg0KBWVwb2NoGAkgASgDQgcKBV9pdGVtQgsKCV9pbnN0YW5jZSK8AQoQSXNzdWVkVG9rZW5FbnRyeRIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg8KB3N1YmplY3QYAyABKAkSCwoDanRpGAQgASgJEgsKA2tpZBgFIAEoCRItCglpc3N1ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhIKEEdldElzc3VlclJlcXVlc3Qi9AIKEUdldElzc3VlclJlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSDgoGaXNzdWVyGAIgASgJEhYKDnN1YmplY3RfZm9ybWF0GAMgASgJEhQKDHRydXN0X2RvbWFpbhgEIAEoCRIXCg9zZXJ2ZV9kaXNjb3ZlcnkYBSABKAgSEQoJZGlzY292ZXJ5GAYgASgJEgwKBGp3a3MYByABKAkSFQoNc3BpZmZlX2J1bmRsZRgIIAEoCRIVCg1rZXlzX3NlcXVlbmNlGAkgASgDEjAKDGtleXNfcmVhZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPa2V5c19yZWFkX2Vycm9yGAsgASgJEjMKD2xpdmVfY2hlY2tlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMbGl2ZV9rZXlfaWRzGA0gAygJEhIKCmxpdmVfZXJyb3IYDiABKAkiGAoWTGlzdFNpZ25pbmdLZXlzUmVxdWVzdCJAChdMaXN0U2lnbmluZ0tleXNSZXNwb25zZRIlCgRrZXlzGAEgAygLMhcub3Jrc3RhY2sudjEuU2lnbmluZ0tleSJfChdSZXRpcmVTaWduaW5nS2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSNAoQY29tcHJvbWlzZWRfZnJvbRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoYUmV0aXJlU2lnbmluZ0tleVJlc3BvbnNlEiQKA2tleRgBIAEoCzIXLm9ya3N0YWNrLnYxLlNpZ25pbmdLZXkiJAoUTGlzdFByb3ZpZGVyc1JlcXVlc3QSDAoEcG9vbBgBIAEoCSJvChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USKQoFcG9vbHMYASADKAsyGi5vcmtzdGFjay52MS5Qb29sUHJvdmlkZXJzEisKB3JlYWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImoKDVBvb2xQcm92aWRlcnMSDAoEcG9vbBgBIAEoCRIwCglwcm92aWRlcnMYAiADKAsyHS5vcmtzdGFjay52MS5EZWNsYXJlZFByb3ZpZGVyEhkKEXVuYW5zd2VyZWRfb3JrZXJzGAMgAygJImsKEERlY2xhcmVkUHJvdmlkZXISDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEioKBm9ya2VycxgDIAMoCzIaLm9ya3N0YWNrLnYxLk9ya2VyUHJvdmlkZXISDwoHZGlmZmVycxgEIAEoCCJKCg1PcmtlclByb3ZpZGVyEhAKCG9ya2VyX2lkGAEgASgJEicKBGluZm8YAiABKAsyGS5vcmtzdGFjay52MS5Qcm92aWRlckluZm8yuQQKD0lkZW50aXR5U2VydmljZRJKCglHZXRJc3N1ZXISHS5vcmtzdGFjay52MS5HZXRJc3N1ZXJSZXF1ZXN0Gh4ub3Jrc3RhY2sudjEuR2V0SXNzdWVyUmVzcG9uc2USXAoPTGlzdFNpZ25pbmdLZXlzEiMub3Jrc3RhY2sudjEuTGlzdFNpZ25pbmdLZXlzUmVxdWVzdBokLm9ya3N0YWNrLnYxLkxpc3RTaWduaW5nS2V5c1Jlc3BvbnNlEl8KEFJldGlyZVNpZ25pbmdLZXkSJC5vcmtzdGFjay52MS5SZXRpcmVTaWduaW5nS2V5UmVxdWVzdBolLm9ya3N0YWNrLnYxLlJldGlyZVNpZ25pbmdLZXlSZXNwb25zZRJiChFNaW50QXR0ZW1wdFRva2VucxIlLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdBomLm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVzcG9uc2USXwoQTGlzdElzc3VlZFRva2VucxIkLm9ya3N0YWNrLnYxLkxpc3RJc3N1ZWRUb2tlbnNSZXF1ZXN0GiUub3Jrc3RhY2sudjEuTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlElYKDUxpc3RQcm92aWRlcnMSIS5vcmtzdGFjay52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBoiLm9ya3N0YWNrLnYxLkxpc3RQcm92aWRlcnNSZXNwb25zZUKwAQoPY29tLm9ya3N0YWNrLnYxQhRJZGVudGl0eVNlcnZpY2VQcm90b1ABWjpnaXRodWIuY29tL29ya3N0YWNrL29ya3N0YWNrL2dlbi9nby9vcmtzdGFjay92MTtvcmtzdGFja3YxogIDT1hYqgILT3Jrc3RhY2suVjHKAgtPcmtzdGFja1xWMeICF09ya3N0YWNrXFYxXEdQQk1ldGFkYXRh6gIMT3Jrc3RhY2s6OlYxYgZwcm90bzM", [file_orkstack_v1_activity, file_orkstack_v1_common, file_orkstack_v1_event_source, file_google_protobuf_timestamp, file_orkstack_v1_identity]);
+  fileDesc("CiJvcmtzdGFjay92MS9pZGVudGl0eV9zZXJ2aWNlLnByb3RvEgtvcmtzdGFjay52MSLPAwoYTWludEF0dGVtcHRUb2tlbnNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIOCgZydW5faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIRCgRpdGVtGAQgASgFSACIAQESDwoHYXR0ZW1wdBgFIAEoBRIYChB0YXNrX3NwZWNfc2hhMjU2GAYgASgJEikKBnRva2VucxgHIAMoCzIZLm9ya3N0YWNrLnYxLlRva2VuUmVxdWVzdBIYChBhZG1pc3Npb25fc2hhMjU2GAggASgJEkwKDHNwZWNfbWVtYmVycxgJIAMoCzI2Lm9ya3N0YWNrLnYxLk1pbnRBdHRlbXB0VG9rZW5zUmVxdWVzdC5TcGVjTWVtYmVyc0VudHJ5EhQKDHJlc3VtZV9zY29wZRgKIAEoBBISCgpyb290X3Njb3BlGAsgASgEEioKCGluc3RhbmNlGAwgASgLMhgub3Jrc3RhY2sudjEuSW5zdGFuY2VSZWYSGwoTc2VydmljZV9zcGVjX3NoYTI1NhgNIAEoCRoyChBTcGVjTWVtYmVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCBwoFX2l0ZW0iLgoMVG9rZW5SZXF1ZXN0EgwKBG5hbWUYASABKAkSEAoIYXVkaWVuY2UYAiABKAkizwEKGU1pbnRBdHRlbXB0VG9rZW5zUmVzcG9uc2USKAoGdG9rZW5zGAEgAygLMhgub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW4SMQoPaW5wdXRfYXJ0aWZhY3RzGAIgAygLMhgub3Jrc3RhY2sudjEuQXJ0aWZhY3RSZWYSIAoYaW5zdGFuY2VfbWF4X3R0bF9zZWNvbmRzGAMgASgDEjMKD2luc3RhbmNlX2dyYW50cxgEIAMoCzIaLm9ya3N0YWNrLnYxLklkZW50aXR5R3JhbnQioQEKC0lzc3VlZFRva2VuEgwKBG5hbWUYASABKAkSEAoIYXVkaWVuY2UYAiABKAkSDQoFdG9rZW4YAyABKAkSGgoSZXhwaXJlc19pbl9zZWNvbmRzGAQgASgFEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDanRpGAYgASgJEgsKA2tpZBgHIAEoCSLKAQoXTGlzdElzc3VlZFRva2Vuc1JlcXVlc3QSEQoJbmFtZXNwYWNlGAEgASgJEg4KBnJ1bl9pZBgCIAEoCRIPCgd0YXNrX2lkGAMgASgJEhEKBGl0ZW0YBCABKAVIAIgBARIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCRIUCgxldmVudF9zb3VyY2UYByABKAkSFQoIaW5zdGFuY2UYCCABKAVIAYgBAUIHCgVfaXRlbUILCglfaW5zdGFuY2UiZAoYTGlzdElzc3VlZFRva2Vuc1Jlc3BvbnNlEi8KB3JlY29yZHMYASADKAsyHi5vcmtzdGFjay52MS5Jc3N1ZWRUb2tlblJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkihwIKEUlzc3VlZFRva2VuUmVjb3JkEg8KB3Rhc2tfaWQYASABKAkSEQoEaXRlbRgCIAEoBUgAiAEBEg8KB2F0dGVtcHQYAyABKAUSEQoJcHJpbmNpcGFsGAQgASgJEhAKCG9ya2VyX2lkGAUgASgJEi0KCWlzc3VlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoGdG9rZW5zGAcgAygLMh0ub3Jrc3RhY2sudjEuSXNzdWVkVG9rZW5FbnRyeRIVCghpbnN0YW5jZRgIIAEoBUgBiAEBEg0KBWVwb2NoGAkgASgDQgcKBV9pdGVtQgsKCV9pbnN0YW5jZSK8AQoQSXNzdWVkVG9rZW5FbnRyeRIMCgRuYW1lGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg8KB3N1YmplY3QYAyABKAkSCwoDanRpGAQgASgJEgsKA2tpZBgFIAEoCRItCglpc3N1ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhIKEEdldElzc3VlclJlcXVlc3Qi9AIKEUdldElzc3VlclJlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSDgoGaXNzdWVyGAIgASgJEhYKDnN1YmplY3RfZm9ybWF0GAMgASgJEhQKDHRydXN0X2RvbWFpbhgEIAEoCRIXCg9zZXJ2ZV9kaXNjb3ZlcnkYBSABKAgSEQoJZGlzY292ZXJ5GAYgASgJEgwKBGp3a3MYByABKAkSFQoNc3BpZmZlX2J1bmRsZRgIIAEoCRIVCg1rZXlzX3NlcXVlbmNlGAkgASgDEjAKDGtleXNfcmVhZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPa2V5c19yZWFkX2Vycm9yGAsgASgJEjMKD2xpdmVfY2hlY2tlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMbGl2ZV9rZXlfaWRzGA0gAygJEhIKCmxpdmVfZXJyb3IYDiABKAkiGAoWTGlzdFNpZ25pbmdLZXlzUmVxdWVzdCJAChdMaXN0U2lnbmluZ0tleXNSZXNwb25zZRIlCgRrZXlzGAEgAygLMhcub3Jrc3RhY2sudjEuU2lnbmluZ0tleSJfChdSZXRpcmVTaWduaW5nS2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkSNAoQY29tcHJvbWlzZWRfZnJvbRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoYUmV0aXJlU2lnbmluZ0tleVJlc3BvbnNlEiQKA2tleRgBIAEoCzIXLm9ya3N0YWNrLnYxLlNpZ25pbmdLZXkiJAoUTGlzdFByb3ZpZGVyc1JlcXVlc3QSDAoEcG9vbBgBIAEoCSJvChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USKQoFcG9vbHMYASADKAsyGi5vcmtzdGFjay52MS5Qb29sUHJvdmlkZXJzEisKB3JlYWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImoKDVBvb2xQcm92aWRlcnMSDAoEcG9vbBgBIAEoCRIwCglwcm92aWRlcnMYAiADKAsyHS5vcmtzdGFjay52MS5EZWNsYXJlZFByb3ZpZGVyEhkKEXVuYW5zd2VyZWRfb3JrZXJzGAMgAygJImsKEERlY2xhcmVkUHJvdmlkZXISDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEioKBm9ya2VycxgDIAMoCzIaLm9ya3N0YWNrLnYxLk9ya2VyUHJvdmlkZXISDwoHZGlmZmVycxgEIAEoCCJKCg1PcmtlclByb3ZpZGVyEhAKCG9ya2VyX2lkGAEgASgJEicKBGluZm8YAiABKAsyGS5vcmtzdGFjay52MS5Qcm92aWRlckluZm8iKwoWTGlzdFBheWxvYWRLZXlzUmVxdWVzdBIRCgluYW1lc3BhY2UYASABKAkirwEKF0xpc3RQYXlsb2FkS2V5c1Jlc3BvbnNlEikKBGtleXMYASADKAsyGy5vcmtzdGFjay52MS5QYXlsb2FkS2V5SW5mbxI3CgtlbmdpbmVfa2V5cxgCIAMoCzIiLm9ya3N0YWNrLnYxLlBheWxvYWRFbmdpbmVLZXlDb3VudBIwCgxyb3RhdGVfYWZ0ZXIYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs0BCg5QYXlsb2FkS2V5SW5mbxIKCgJpZBgBIAEoCRIuCgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghwcm92aWRlchgDIAEoCRIRCglwcmluY2lwYWwYBCABKAkSCwoDa2V5GAUgASgJEg8KB2N1cnJlbnQYBiABKAgSCgoCYnkYByABKAkSMAoMcmV3cmFwcGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKWAQoVUGF5bG9hZEVuZ2luZUtleUNvdW50EhUKDWVuZ2luZV9rZXlfaWQYASABKAkSDAoEcnVucxgCIAEoAxIfChdydW5zX3VuYXZhaWxhYmxlX3JlYXNvbhgDIAEoCRIRCglzY2hlZHVsZXMYBCABKAMSJAocc2NoZWR1bGVzX3VuYXZhaWxhYmxlX3JlYXNvbhgFIAEoCSIsChdSb3RhdGVQYXlsb2FkS2V5UmVxdWVzdBIRCgluYW1lc3BhY2UYASABKAkiTAoYUm90YXRlUGF5bG9hZEtleVJlc3BvbnNlEjAKDHJvdGF0ZV9hZnRlchgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiLQoYUmV3cmFwUGF5bG9hZEtleXNSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCSKNAQoZUmV3cmFwUGF5bG9hZEtleXNSZXNwb25zZRIRCglyZXdyYXBwZWQYASABKAMSDwoHY3VycmVudBgCIAEoAxIzCglyZW1haW5pbmcYAyADKAsyIC5vcmtzdGFjay52MS5QYXlsb2FkS2V5UmVtYWluaW5nEhcKD3JlbWFpbmluZ190b3RhbBgEIAEoAyJBChNQYXlsb2FkS2V5UmVtYWluaW5nEgoKAmlkGAEgASgJEg4KBnJlYXNvbhgCIAEoCRIOCgZkZXRhaWwYAyABKAkiLgoZUmV3cmFwU2NoZWR1bGVLZXlzUmVxdWVzdBIRCgluYW1lc3BhY2UYASABKAkijwEKGlJld3JhcFNjaGVkdWxlS2V5c1Jlc3BvbnNlEhEKCXJld3JhcHBlZBgBIAEoAxIPCgdjdXJyZW50GAIgASgDEjQKCXJlbWFpbmluZxgDIAMoCzIhLm9ya3N0YWNrLnYxLlNjaGVkdWxlS2V5UmVtYWluaW5nEhcKD3JlbWFpbmluZ190b3RhbBgEIAEoAyJLChRTY2hlZHVsZUtleVJlbWFpbmluZxITCgtzY2hlZHVsZV9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkSDgoGZGV0YWlsGAMgASgJMsMHCg9JZGVudGl0eVNlcnZpY2USSgoJR2V0SXNzdWVyEh0ub3Jrc3RhY2sudjEuR2V0SXNzdWVyUmVxdWVzdBoeLm9ya3N0YWNrLnYxLkdldElzc3VlclJlc3BvbnNlElwKD0xpc3RTaWduaW5nS2V5cxIjLm9ya3N0YWNrLnYxLkxpc3RTaWduaW5nS2V5c1JlcXVlc3QaJC5vcmtzdGFjay52MS5MaXN0U2lnbmluZ0tleXNSZXNwb25zZRJfChBSZXRpcmVTaWduaW5nS2V5EiQub3Jrc3RhY2sudjEuUmV0aXJlU2lnbmluZ0tleVJlcXVlc3QaJS5vcmtzdGFjay52MS5SZXRpcmVTaWduaW5nS2V5UmVzcG9uc2USYgoRTWludEF0dGVtcHRUb2tlbnMSJS5vcmtzdGFjay52MS5NaW50QXR0ZW1wdFRva2Vuc1JlcXVlc3QaJi5vcmtzdGFjay52MS5NaW50QXR0ZW1wdFRva2Vuc1Jlc3BvbnNlEl8KEExpc3RJc3N1ZWRUb2tlbnMSJC5vcmtzdGFjay52MS5MaXN0SXNzdWVkVG9rZW5zUmVxdWVzdBolLm9ya3N0YWNrLnYxLkxpc3RJc3N1ZWRUb2tlbnNSZXNwb25zZRJWCg1MaXN0UHJvdmlkZXJzEiEub3Jrc3RhY2sudjEuTGlzdFByb3ZpZGVyc1JlcXVlc3QaIi5vcmtzdGFjay52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USXAoPTGlzdFBheWxvYWRLZXlzEiMub3Jrc3RhY2sudjEuTGlzdFBheWxvYWRLZXlzUmVxdWVzdBokLm9ya3N0YWNrLnYxLkxpc3RQYXlsb2FkS2V5c1Jlc3BvbnNlEl8KEFJvdGF0ZVBheWxvYWRLZXkSJC5vcmtzdGFjay52MS5Sb3RhdGVQYXlsb2FkS2V5UmVxdWVzdBolLm9ya3N0YWNrLnYxLlJvdGF0ZVBheWxvYWRLZXlSZXNwb25zZRJiChFSZXdyYXBQYXlsb2FkS2V5cxIlLm9ya3N0YWNrLnYxLlJld3JhcFBheWxvYWRLZXlzUmVxdWVzdBomLm9ya3N0YWNrLnYxLlJld3JhcFBheWxvYWRLZXlzUmVzcG9uc2USZQoSUmV3cmFwU2NoZWR1bGVLZXlzEiYub3Jrc3RhY2sudjEuUmV3cmFwU2NoZWR1bGVLZXlzUmVxdWVzdBonLm9ya3N0YWNrLnYxLlJld3JhcFNjaGVkdWxlS2V5c1Jlc3BvbnNlQrABCg9jb20ub3Jrc3RhY2sudjFCFElkZW50aXR5U2VydmljZVByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_orkstack_v1_activity, file_orkstack_v1_common, file_orkstack_v1_event_source, file_google_protobuf_timestamp, file_orkstack_v1_identity]);
 
 /**
  * @generated from message orkstack.v1.MintAttemptTokensRequest
@@ -804,6 +804,412 @@ export const OrkerProviderSchema: GenMessage<OrkerProvider> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_identity_service, 18);
 
 /**
+ * @generated from message orkstack.v1.ListPayloadKeysRequest
+ */
+export type ListPayloadKeysRequest = Message<"orkstack.v1.ListPayloadKeysRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+};
+
+/**
+ * Describes the message orkstack.v1.ListPayloadKeysRequest.
+ * Use `create(ListPayloadKeysRequestSchema)` to create a new message.
+ */
+export const ListPayloadKeysRequestSchema: GenMessage<ListPayloadKeysRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 19);
+
+/**
+ * @generated from message orkstack.v1.ListPayloadKeysResponse
+ */
+export type ListPayloadKeysResponse = Message<"orkstack.v1.ListPayloadKeysResponse"> & {
+  /**
+   * keys are the namespace's stored data keys, oldest first.
+   *
+   * @generated from field: repeated orkstack.v1.PayloadKeyInfo keys = 1;
+   */
+  keys: PayloadKeyInfo[];
+
+  /**
+   * engine_keys count, for each key of the engines this engine holds, the
+   * runs sealed under it.
+   *
+   * @generated from field: repeated orkstack.v1.PayloadEngineKeyCount engine_keys = 2;
+   */
+  engineKeys: PayloadEngineKeyCount[];
+
+  /**
+   * rotate_after is when the namespace was last rotated (RotatePayloadKey):
+   * a data key made before it is no longer served. Unset when never rotated.
+   *
+   * @generated from field: google.protobuf.Timestamp rotate_after = 3;
+   */
+  rotateAfter?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.ListPayloadKeysResponse.
+ * Use `create(ListPayloadKeysResponseSchema)` to create a new message.
+ */
+export const ListPayloadKeysResponseSchema: GenMessage<ListPayloadKeysResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 20);
+
+/**
+ * PayloadKeyInfo is one stored data key. It carries no key material.
+ *
+ * @generated from message orkstack.v1.PayloadKeyInfo
+ */
+export type PayloadKeyInfo = Message<"orkstack.v1.PayloadKeyInfo"> & {
+  /**
+   * id is the data key's id, beginning pk_.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 2;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * provider, principal and key name the key at its provider that wraps the
+   * data key now.
+   *
+   * @generated from field: string provider = 3;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string principal = 4;
+   */
+  principal: string;
+
+  /**
+   * @generated from field: string key = 5;
+   */
+  key: string;
+
+  /**
+   * current is true when provider, principal and key are the key the
+   * namespace selects now.
+   *
+   * @generated from field: bool current = 6;
+   */
+  current: boolean;
+
+  /**
+   * by is the engine that made the data key.
+   *
+   * @generated from field: string by = 7;
+   */
+  by: string;
+
+  /**
+   * rewrapped_at is when it was last wrapped under another key
+   * (RewrapPayloadKeys); unset for one never re-wrapped.
+   *
+   * @generated from field: google.protobuf.Timestamp rewrapped_at = 8;
+   */
+  rewrappedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.PayloadKeyInfo.
+ * Use `create(PayloadKeyInfoSchema)` to create a new message.
+ */
+export const PayloadKeyInfoSchema: GenMessage<PayloadKeyInfo> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 21);
+
+/**
+ * PayloadEngineKeyCount is the runs sealed under one key of the engines.
+ *
+ * @generated from message orkstack.v1.PayloadEngineKeyCount
+ */
+export type PayloadEngineKeyCount = Message<"orkstack.v1.PayloadEngineKeyCount"> & {
+  /**
+   * engine_key_id is the key's id, as a sealed run records it.
+   *
+   * @generated from field: string engine_key_id = 1;
+   */
+  engineKeyId: string;
+
+  /**
+   * runs counts the runs still open that are sealed under it, from the
+   * cluster's index. Meaningless when runs_unavailable_reason is set.
+   *
+   * @generated from field: int64 runs = 2;
+   */
+  runs: bigint;
+
+  /**
+   * runs_unavailable_reason says why runs is not known: the cluster does
+   * not index it, or it could not be read. Empty when runs is known.
+   *
+   * @generated from field: string runs_unavailable_reason = 3;
+   */
+  runsUnavailableReason: string;
+
+  /**
+   * schedules counts the schedules sealed under it. 0 when
+   * schedules_unavailable_reason is set.
+   *
+   * @generated from field: int64 schedules = 4;
+   */
+  schedules: bigint;
+
+  /**
+   * @generated from field: string schedules_unavailable_reason = 5;
+   */
+  schedulesUnavailableReason: string;
+};
+
+/**
+ * Describes the message orkstack.v1.PayloadEngineKeyCount.
+ * Use `create(PayloadEngineKeyCountSchema)` to create a new message.
+ */
+export const PayloadEngineKeyCountSchema: GenMessage<PayloadEngineKeyCount> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 22);
+
+/**
+ * @generated from message orkstack.v1.RotatePayloadKeyRequest
+ */
+export type RotatePayloadKeyRequest = Message<"orkstack.v1.RotatePayloadKeyRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+};
+
+/**
+ * Describes the message orkstack.v1.RotatePayloadKeyRequest.
+ * Use `create(RotatePayloadKeyRequestSchema)` to create a new message.
+ */
+export const RotatePayloadKeyRequestSchema: GenMessage<RotatePayloadKeyRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 23);
+
+/**
+ * @generated from message orkstack.v1.RotatePayloadKeyResponse
+ */
+export type RotatePayloadKeyResponse = Message<"orkstack.v1.RotatePayloadKeyResponse"> & {
+  /**
+   * rotate_after is the instant now recorded: every data key made before it
+   * is dropped, by every engine, within 30 seconds.
+   *
+   * @generated from field: google.protobuf.Timestamp rotate_after = 1;
+   */
+  rotateAfter?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message orkstack.v1.RotatePayloadKeyResponse.
+ * Use `create(RotatePayloadKeyResponseSchema)` to create a new message.
+ */
+export const RotatePayloadKeyResponseSchema: GenMessage<RotatePayloadKeyResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 24);
+
+/**
+ * @generated from message orkstack.v1.RewrapPayloadKeysRequest
+ */
+export type RewrapPayloadKeysRequest = Message<"orkstack.v1.RewrapPayloadKeysRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+};
+
+/**
+ * Describes the message orkstack.v1.RewrapPayloadKeysRequest.
+ * Use `create(RewrapPayloadKeysRequestSchema)` to create a new message.
+ */
+export const RewrapPayloadKeysRequestSchema: GenMessage<RewrapPayloadKeysRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 25);
+
+/**
+ * @generated from message orkstack.v1.RewrapPayloadKeysResponse
+ */
+export type RewrapPayloadKeysResponse = Message<"orkstack.v1.RewrapPayloadKeysResponse"> & {
+  /**
+   * rewrapped is how many data keys this call wrapped under the selected key.
+   *
+   * @generated from field: int64 rewrapped = 1;
+   */
+  rewrapped: bigint;
+
+  /**
+   * current is how many were already under it.
+   *
+   * @generated from field: int64 current = 2;
+   */
+  current: bigint;
+
+  /**
+   * remaining are the data keys still under another key, and why: at most
+   * 1000 of them; remaining_total says how many there are in all.
+   *
+   * @generated from field: repeated orkstack.v1.PayloadKeyRemaining remaining = 3;
+   */
+  remaining: PayloadKeyRemaining[];
+
+  /**
+   * remaining_total is how many data keys are still under another key,
+   * whether or not remaining lists them all.
+   *
+   * @generated from field: int64 remaining_total = 4;
+   */
+  remainingTotal: bigint;
+};
+
+/**
+ * Describes the message orkstack.v1.RewrapPayloadKeysResponse.
+ * Use `create(RewrapPayloadKeysResponseSchema)` to create a new message.
+ */
+export const RewrapPayloadKeysResponseSchema: GenMessage<RewrapPayloadKeysResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 26);
+
+/**
+ * PayloadKeyRemaining is a data key a rewrap could not move.
+ *
+ * @generated from message orkstack.v1.PayloadKeyRemaining
+ */
+export type PayloadKeyRemaining = Message<"orkstack.v1.PayloadKeyRemaining"> & {
+  /**
+   * id is the data key's id.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * reason is a short code:
+   *   KeyNotAllowed: the key that wraps it is no longer in
+   *     payload_encryption.allowed_keys.
+   *   CAS_CONFLICT: another change to the record won twice.
+   *   UNAVAILABLE: its provider or the store did not answer.
+   *   RecordMismatch: the record belongs to another namespace of this name,
+   *     or cannot be rewritten as the record it replaces.
+   *   RecordGone: the record was listed and is no longer there.
+   *   RecordInvalid: the stored record is not a data key of its own key.
+   *   ProviderNotDeclared: the provider that wraps it is not declared.
+   *   NoDataKeys: the provider makes no data keys.
+   *   IncompleteAnswer: the provider's answer was incomplete: a data key of
+   *     the wrong size, a wrap of nothing, or a new wrap that does not open
+   *     to the data key; nothing was written.
+   *   REFUSED: the provider refused and gave no code.
+   *   Any other value is the code in which the provider refused.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * detail says it in words.
+   *
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message orkstack.v1.PayloadKeyRemaining.
+ * Use `create(PayloadKeyRemainingSchema)` to create a new message.
+ */
+export const PayloadKeyRemainingSchema: GenMessage<PayloadKeyRemaining> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 27);
+
+/**
+ * @generated from message orkstack.v1.RewrapScheduleKeysRequest
+ */
+export type RewrapScheduleKeysRequest = Message<"orkstack.v1.RewrapScheduleKeysRequest"> & {
+  /**
+   * namespace is the namespace; empty is default.
+   *
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+};
+
+/**
+ * Describes the message orkstack.v1.RewrapScheduleKeysRequest.
+ * Use `create(RewrapScheduleKeysRequestSchema)` to create a new message.
+ */
+export const RewrapScheduleKeysRequestSchema: GenMessage<RewrapScheduleKeysRequest> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 28);
+
+/**
+ * @generated from message orkstack.v1.RewrapScheduleKeysResponse
+ */
+export type RewrapScheduleKeysResponse = Message<"orkstack.v1.RewrapScheduleKeysResponse"> & {
+  /**
+   * @generated from field: int64 rewrapped = 1;
+   */
+  rewrapped: bigint;
+
+  /**
+   * @generated from field: int64 current = 2;
+   */
+  current: bigint;
+
+  /**
+   * remaining are the schedules still under another key, and why: at most
+   * 1000 of them; remaining_total says how many there are in all.
+   *
+   * @generated from field: repeated orkstack.v1.ScheduleKeyRemaining remaining = 3;
+   */
+  remaining: ScheduleKeyRemaining[];
+
+  /**
+   * remaining_total is how many schedules are still under another key.
+   *
+   * @generated from field: int64 remaining_total = 4;
+   */
+  remainingTotal: bigint;
+};
+
+/**
+ * Describes the message orkstack.v1.RewrapScheduleKeysResponse.
+ * Use `create(RewrapScheduleKeysResponseSchema)` to create a new message.
+ */
+export const RewrapScheduleKeysResponseSchema: GenMessage<RewrapScheduleKeysResponse> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 29);
+
+/**
+ * ScheduleKeyRemaining is a schedule a rewrap could not move.
+ *
+ * @generated from message orkstack.v1.ScheduleKeyRemaining
+ */
+export type ScheduleKeyRemaining = Message<"orkstack.v1.ScheduleKeyRemaining"> & {
+  /**
+   * @generated from field: string schedule_id = 1;
+   */
+  scheduleId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message orkstack.v1.ScheduleKeyRemaining.
+ * Use `create(ScheduleKeyRemainingSchema)` to create a new message.
+ */
+export const ScheduleKeyRemainingSchema: GenMessage<ScheduleKeyRemaining> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_identity_service, 30);
+
+/**
  * IdentityService is the task identity issuer (docs/TASK_IDENTITY.md): the
  * documents it publishes and the keys it signs with. Every call answers for
  * the engine that receives it. With identity.issuer unset, GetIssuer
@@ -889,6 +1295,66 @@ export const IdentityService: GenService<{
     methodKind: "unary";
     input: typeof ListProvidersRequestSchema;
     output: typeof ListProvidersResponseSchema;
+  },
+  /**
+   * ListPayloadKeys lists the data keys stored for a namespace (docs/PAYLOAD_ENCRYPTION.md):
+   * each one's id, when it was made, which provider key wraps it now and
+   * whether that is the key the namespace selects, never a key's bytes; and,
+   * for each key of the engines, how many runs are sealed under it. It is
+   * not paged: a namespace holds at most 10000 stored data keys, and
+   * RotatePayloadKey refuses at 9000, so an answer is a few megabytes at
+   * most. Needs payload.keys.manage on the namespace.
+   *
+   * @generated from rpc orkstack.v1.IdentityService.ListPayloadKeys
+   */
+  listPayloadKeys: {
+    methodKind: "unary";
+    input: typeof ListPayloadKeysRequestSchema;
+    output: typeof ListPayloadKeysResponseSchema;
+  },
+  /**
+   * RotatePayloadKey makes the namespace's next run use a new data key. Every
+   * engine stops serving the data key it holds for the namespace within 30
+   * seconds, and the next run it admits makes and stores a new one. A run
+   * already sealed keeps the key it has. Rotating again moves the instant
+   * later, never earlier. Needs payload.keys.manage on the namespace.
+   *
+   * @generated from rpc orkstack.v1.IdentityService.RotatePayloadKey
+   */
+  rotatePayloadKey: {
+    methodKind: "unary";
+    input: typeof RotatePayloadKeyRequestSchema;
+    output: typeof RotatePayloadKeyResponseSchema;
+  },
+  /**
+   * RewrapPayloadKeys wraps every stored data key of the namespace under the
+   * key the namespace selects now, so that the key it used before can leave
+   * payload_encryption.allowed_keys. It opens each key as the namespace's own
+   * identity at the key that wraps it, so that key must still be allowed:
+   * rewrap before it is removed. A key already under the selected key is
+   * left as it is. It answers how many it re-wrapped, how many were already
+   * current and each that remains under another key, with why. It is safe to
+   * repeat. Needs payload.keys.manage on the namespace.
+   *
+   * @generated from rpc orkstack.v1.IdentityService.RewrapPayloadKeys
+   */
+  rewrapPayloadKeys: {
+    methodKind: "unary";
+    input: typeof RewrapPayloadKeysRequestSchema;
+    output: typeof RewrapPayloadKeysResponseSchema;
+  },
+  /**
+   * RewrapScheduleKeys wraps the key each schedule of the namespace holds
+   * under the key the namespace selects now. No schedule holds a key yet, so
+   * it is refused FAILED_PRECONDITION. Needs payload.keys.manage on the
+   * namespace.
+   *
+   * @generated from rpc orkstack.v1.IdentityService.RewrapScheduleKeys
+   */
+  rewrapScheduleKeys: {
+    methodKind: "unary";
+    input: typeof RewrapScheduleKeysRequestSchema;
+    output: typeof RewrapScheduleKeysResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_orkstack_v1_identity_service, 0);

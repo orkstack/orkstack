@@ -81,6 +81,14 @@ type ReleaseCluster interface {
 	// on any release or none; ok is false where the cluster does not index
 	// them.
 	RunningIdentityRuns(ctx context.Context) (n int64, ok bool, err error)
+	// ReleaseEncryptedRuns counts the runs executing on one release whose
+	// payloads are encrypted; ok is false where the cluster does not index
+	// them.
+	ReleaseEncryptedRuns(ctx context.Context, buildID string) (n int64, ok bool, err error)
+	// RunningEncryptedRuns counts every run executing whose payloads are
+	// encrypted, on any release or none; ok is false where the cluster does
+	// not index them.
+	RunningEncryptedRuns(ctx context.Context) (n int64, ok bool, err error)
 	// ReleaseEventSources counts the event sources whose workflow is pinned
 	// to one release and open.
 	ReleaseEventSources(ctx context.Context, buildID string) (int64, error)
@@ -600,6 +608,28 @@ func (c *TemporalReleaseCluster) RunningIdentityRuns(ctx context.Context) (int64
 	n, ok, err := c.runs.RunningIdentityRuns(readCtx)
 	if err != nil {
 		return 0, false, c.fail(ReleaseOpRead, "count the runs that use task identity", "", err)
+	}
+	return n, ok, nil
+}
+
+// ReleaseEncryptedRuns delegates to the run reader with this deployment's name.
+func (c *TemporalReleaseCluster) ReleaseEncryptedRuns(ctx context.Context, buildID string) (int64, bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	n, ok, err := c.runs.ReleaseEncryptedRuns(readCtx, c.deployment, buildID)
+	if err != nil {
+		return 0, false, c.fail(ReleaseOpRead, "count the runs with encrypted payloads on a release", buildID, err)
+	}
+	return n, ok, nil
+}
+
+// RunningEncryptedRuns delegates to the run reader.
+func (c *TemporalReleaseCluster) RunningEncryptedRuns(ctx context.Context) (int64, bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	n, ok, err := c.runs.RunningEncryptedRuns(readCtx)
+	if err != nil {
+		return 0, false, c.fail(ReleaseOpRead, "count the runs with encrypted payloads", "", err)
 	}
 	return n, ok, nil
 }

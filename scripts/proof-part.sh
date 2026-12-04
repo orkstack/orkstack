@@ -308,8 +308,8 @@ part_cleanup() {
 	fi
 	if [ -n "$PART_IMAGES" ]; then
 		local a
-		for a in $(make -s -C "$REPO/images" print-activities 2>/dev/null); do
-			docker image rm "$REGISTRY/orkstack/activity-$a:$PROOF_ID" >/dev/null 2>&1
+		for a in $(make -s -C "$REPO/images" print-images 2>/dev/null); do
+			docker image rm "$REGISTRY/orkstack/$a:$PROOF_ID" >/dev/null 2>&1
 		done
 	fi
 	kill -TERM -- -$$ 2>/dev/null

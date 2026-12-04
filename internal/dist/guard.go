@@ -76,10 +76,33 @@ func CheckCatalog(version Version, catalog dsl.Catalog) error {
 	if series := version.Series(); tag != series {
 		return fmt.Errorf("release %s publishes the activity images as :%s, but the built-in activity catalog "+
 			"(%s) resolves them as :%s, so this release would pull images it never published. "+
-			"Change the catalog's tag to %s, and every document that names the old one "+
+			"Change the catalog's tag to %s, the built-in source images' tag (%s) with it, "+
+			"and every document that names the old one "+
 			"(go test ./internal/docscheck -run NameTheBuiltinCatalogTag lists them), "+
 			"in the change that moves the series",
-			version, series, CatalogFile, tag, series)
+			version, series, CatalogFile, tag, series, SourceCatalogFile)
+	}
+	return nil
+}
+
+// SourceCatalogFile is where the built-in source images are written.
+const SourceCatalogFile = "pkg/eventsources/service.go"
+
+// CheckSourceCatalog refuses a release whose built-in source images
+// (`uses: nats`, `uses: sqs`) carry a tag other than the activity catalog's:
+// a release publishes both sets of images under one :MAJOR.MINOR, so a source
+// table that drifted would resolve to images the release never published.
+func CheckSourceCatalog(version Version, activities, sources dsl.Catalog) error {
+	tag, err := CatalogTag(activities)
+	if err != nil {
+		return err
+	}
+	for _, name := range sources.Names() {
+		if got := referenceTag(sources[name]); got != tag {
+			return fmt.Errorf("release %s: the built-in source image for %s in %s is %q, tagged :%s, but the activity "+
+				"catalog's tag is :%s; set BuiltinSourceTag to %s in the change that moves the series",
+				version, name, SourceCatalogFile, sources[name], got, tag, tag)
+		}
 	}
 	return nil
 }

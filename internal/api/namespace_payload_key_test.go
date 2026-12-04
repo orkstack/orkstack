@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/jwt"
 	"github.com/orkstack/orkstack/internal/provider"
@@ -293,4 +295,69 @@ func FuzzParseAllowedPayloadKeys(f *testing.F) {
 			t.Fatalf("%q does not allow its own literal fields", entry)
 		}
 	})
+}
+
+// listedSchedules is a schedule controller that lists what a test says and
+// is asked nothing else.
+type listedSchedules struct {
+	ScheduleController
+	names []string
+	err   error
+}
+
+func (l listedSchedules) List(context.Context, string, func(id, name, orkflow string) bool) ([]engine.ScheduleView, error) {
+	views := make([]engine.ScheduleView, 0, len(l.names))
+	for _, n := range l.names {
+		views = append(views, engine.ScheduleView{Name: n})
+	}
+	return views, l.err
+}
+
+// A namespace that holds schedules cannot select a payload key: their
+// stored actions keep their runs' input in plaintext. The refusal names
+// them; a list that cannot be read refuses too; one with none selects.
+func TestUpdateNamespace_AKeyIsNotSelectedOverSchedules(t *testing.T) {
+	ctx := context.Background()
+	key := &orkstackv1.PayloadEncryption{Provider: "transit", Principal: "ork-a", Key: "transit/ork-a"}
+	for name, tc := range map[string]struct {
+		schedules listedSchedules
+		code      connect.Code
+		words     []string
+	}{
+		"two schedules": {schedules: listedSchedules{names: []string{"nightly", "hourly"}},
+			code: connect.CodeFailedPrecondition, words: []string{reasonScheduleNotEncrypted, "nightly", "hourly"}},
+		"twelve schedules": {schedules: listedSchedules{names: []string{"s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12"}},
+			code: connect.CodeFailedPrecondition, words: []string{"s10", "and 2 more"}},
+		"a list that cannot be read": {schedules: listedSchedules{err: errors.New("cluster away")},
+			code: connect.CodeUnavailable, words: []string{"could not be listed"}},
+		"none": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, _ := policyService(t)
+			s.providers = payloadKeyProviders(t)
+			s.payloadEncryptionEnabled = true
+			allowed, err := ParseAllowedPayloadKeys([]string{"transit ork-* transit/ork-*"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.allowedPayloadKeys = allowed
+			s.schedules = tc.schedules
+			_, err = s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{
+				Namespace: withPayloadKey(getNS(t, s, "payments"), key)}))
+			if tc.code == 0 {
+				if err != nil {
+					t.Fatalf("a namespace with no schedules is refused: %v", err)
+				}
+				return
+			}
+			if connect.CodeOf(err) != tc.code {
+				t.Fatalf("= %v, want %v", err, tc.code)
+			}
+			for _, w := range tc.words {
+				if !strings.Contains(err.Error(), w) {
+					t.Fatalf("= %v, want it to name %q", err, w)
+				}
+			}
+		})
+	}
 }

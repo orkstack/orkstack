@@ -315,6 +315,18 @@ func (s *Service) sourceImagePreflight(ctx context.Context, ns *orkstackv1.Names
 	return sel, nil
 }
 
+// sourceReference is the registry reference `uses` names: a first-party
+// name's entry in the deployment's source catalog, or uses itself.
+func (s *Service) sourceReference(uses string) string {
+	if !eventsources.IsFirstPartyName(uses) {
+		return uses
+	}
+	if ref, ok := s.sourceCatalog[uses]; ok {
+		return ref
+	}
+	return eventsources.BuiltinSourceImages()[uses]
+}
+
 // checkSourceImage resolves the source's image, reads its labels and holds
 // the source to them and to the namespace's image policy. A registry
 // reference is resolved to a digest when its text is new; an update that
@@ -322,15 +334,11 @@ func (s *Service) sourceImagePreflight(ctx context.Context, ns *orkstackv1.Names
 // that moved changes nothing.
 func (s *Service) checkSourceImage(ctx context.Context, ns *orkstackv1.Namespace, src, prev *orkstackv1.EventSource, out *checkedSource) error {
 	uses := src.GetUses()
-	if eventsources.IsFirstPartyName(uses) {
-		return sourceError(&eventsources.Error{Reason: eventsources.ReasonImageUnsupported, Field: "uses", Message: fmt.Sprintf(
-			"%q names a first-party source image, and none ships with this release: name an image by its registry reference", uses)})
-	}
 	if s.resolver == nil {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New(
 			"this engine has no image resolver configured, so it cannot read a source image"))
 	}
-	reference := uses
+	reference := s.sourceReference(uses)
 	if prev != nil && prev.GetUses() == uses && prev.GetImage() != "" {
 		reference = prev.GetImage()
 	}
@@ -1123,15 +1131,6 @@ func (s *Service) InspectSourceImage(ctx context.Context, req *connect.Request[o
 	if err != nil {
 		return nil, err
 	}
-	reference := req.Msg.GetReference()
-	if reference == "" {
-		return connect.NewResponse(&orkstackv1.InspectSourceImageResponse{}), nil
-	}
-
-	if eventsources.IsFirstPartyName(reference) {
-		return nil, sourceError(&eventsources.Error{Reason: eventsources.ReasonImageUnsupported, Field: "reference",
-			Message: fmt.Sprintf("%q names a first-party source image, and none ships with this release", reference)})
-	}
 	if s.resolver == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(
 			"this engine has no image resolver configured, so it cannot read a source image"))
@@ -1149,6 +1148,27 @@ func (s *Service) InspectSourceImage(ctx context.Context, req *connect.Request[o
 		return nil, connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
 			"namespace %q has asked this engine for %d image inspections in the last minute; try again shortly", ns.GetName(), inspectsPerMinute))
 	}
+	// An empty reference lists the first-party source images, one entry a
+	// name, each read as `uses: <name>` would be.
+	names := []string{req.Msg.GetReference()}
+	if names[0] == "" {
+		names = eventsources.FirstPartyNames()
+	}
+	out := &orkstackv1.InspectSourceImageResponse{}
+	for _, name := range names {
+		info, err := s.inspectSourceImage(ctx, ns, name)
+		if err != nil {
+			return nil, err
+		}
+		out.Images = append(out.Images, info)
+	}
+	return connect.NewResponse(out), nil
+}
+
+// inspectSourceImage reads what one source image declares: name is a
+// first-party name or a registry reference.
+func (s *Service) inspectSourceImage(ctx context.Context, ns *orkstackv1.Namespace, name string) (*orkstackv1.SourceImage, error) {
+	reference := s.sourceReference(name)
 	sel, err := s.sourceImagePreflight(ctx, ns, "reference", reference)
 	if err != nil {
 		return nil, err
@@ -1165,9 +1185,8 @@ func (s *Service) InspectSourceImage(ctx context.Context, req *connect.Request[o
 	if err != nil {
 		return nil, sourceError(err)
 	}
-	info := &orkstackv1.SourceImage{Reference: reference, Image: res.Image.GetPinned(),
-		ContractVersions: img.Contracts, ProfileVersions: img.Profiles, Interface: img.Interface}
-	return connect.NewResponse(&orkstackv1.InspectSourceImageResponse{Images: []*orkstackv1.SourceImage{info}}), nil
+	return &orkstackv1.SourceImage{Reference: name, Image: res.Image.GetPinned(),
+		ContractVersions: img.Contracts, ProfileVersions: img.Profiles, Interface: img.Interface}, nil
 }
 
 // sourceView is a stored source as a caller reads it, with what is derived
@@ -1194,7 +1213,20 @@ func (s *Service) sourceView(ctx context.Context, memo asksMemo, src *orkstackv1
 // its document says, then what its workflow and its instances' records say.
 func (s *Service) sourceStatus(ctx context.Context, src *orkstackv1.EventSource) *orkstackv1.EventSourceStatus {
 	delivery := eventsources.Effective(src, s.eventSourceSettings.Limits).GetDelivery()
-	st := &orkstackv1.EventSourceStatus{Delivery: delivery}
+	if st := s.documentStatus(src); st != nil {
+		st.Delivery = delivery
+		return st
+	}
+	st := s.runningStatus(ctx, src)
+	st.Delivery = delivery
+	return st
+}
+
+// documentStatus is a source's state where its document, or this engine,
+// says it alone, before anything runs it is read: nil for a source that may
+// run.
+func (s *Service) documentStatus(src *orkstackv1.EventSource) *orkstackv1.EventSourceStatus {
+	st := &orkstackv1.EventSourceStatus{}
 	set := func(state orkstackv1.EventSourceState, reason, message string) *orkstackv1.EventSourceStatus {
 		st.State, st.Reason, st.Message = state, reason, message
 		return st
@@ -1219,9 +1251,7 @@ func (s *Service) sourceStatus(ctx context.Context, src *orkstackv1.EventSource)
 		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_PAUSED, eventsources.ReasonPaused,
 			"paused: "+src.GetPause().GetReason())
 	}
-	st = s.runningStatus(ctx, src)
-	st.Delivery = delivery
-	return st
+	return nil
 }
 
 // writeServiceSpec stores the service spec of the source's service revision

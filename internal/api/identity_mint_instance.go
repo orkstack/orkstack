@@ -13,6 +13,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/authz"
+	"github.com/orkstack/orkstack/internal/eventsource"
 	"github.com/orkstack/orkstack/internal/held"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -118,7 +119,7 @@ func (s *Service) mintInstance(ctx context.Context, msg *orkstackv1.MintAttemptT
 	if err != nil {
 		var m *identity.MintError
 		if errors.As(err, &m) && m.Reason == identity.ReasonRevoked {
-			s.relayRevoke(ctx, log, ref.SourceID, req.Digest, req.Save, m.Message)
+			s.relayRevoke(ctx, log, ref.SourceID, req.Pool, req.Digest, req.Save, m.Message)
 		}
 		return nil, s.instanceRefused(ctx, msg, caller, err)
 	}
@@ -140,12 +141,35 @@ func (s *Service) mintInstance(ctx context.Context, msg *orkstackv1.MintAttemptT
 // as the door does at a confirmation: the workflow's hold-down decides any
 // pause. A relay that fails is logged and counted, and the answer to the
 // mint is unchanged: the next mint or confirmation sends it again.
-func (s *Service) relayRevoke(ctx context.Context, log *slog.Logger, sourceID, digest, save, cause string) {
+//
+// A revoke of a digest and save that no slot or replacement of the open
+// workflow runs is not relayed: the engine reads the workflow's memo for
+// this check alone, never from a kept describe, and counts what it does not
+// relay (ork.event_source.revoke_ignored); it is no relay, so the relay's
+// own outcomes do not count it. The save comes from the same memo, read by
+// the held check, so the fresh read is never older than it. Where it cannot
+// tell (the memo cannot be read, names no slot yet, or the workflow is not
+// open) it relays, and the workflow ignores a stale revoke itself. The read
+// and the relay share one relayTimeout.
+func (s *Service) relayRevoke(ctx context.Context, log *slog.Logger, sourceID, pool, digest, save, cause string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayTimeout)
+	defer cancel()
+	if s.sourceStatusOf != nil {
+		read, err := s.sourceStatusOf.StatusRead(ctx, sourceID)
+		switch {
+		case err != nil:
+			log.WarnContext(ctx, "whether a slot runs a revoked save could not be read; the revoke is relayed", "save", save, "error", err)
+		case read.Found && read.Open && len(read.Now.Slots) > 0 && !runsSave(read.Now, digest, save):
+			log.InfoContext(ctx, "a revoke the mint answered is not relayed: no slot of the source runs that save", "save", save, "digest", digest)
+			s.eventSourceMetrics.RevokeIgnored(pool)
+			return
+		}
+	}
 	outcome := identity.RelayRelayed
 	if r, ok := s.sourceWorkflows.(sourceRevoker); !ok {
 		outcome = identity.RelayUnwired
 		log.ErrorContext(ctx, "a revoke the mint answered cannot be relayed: this engine tells no source's workflow", "save", save)
-	} else if err := relayWithin(ctx, func(ctx context.Context) error { return r.Revoked(ctx, sourceID, digest, save, cause) }); err != nil {
+	} else if err := r.Revoked(ctx, sourceID, digest, save, cause); err != nil {
 		outcome = identity.RelayFailed
 		log.ErrorContext(ctx, "a revoke the mint answered was not relayed to the source's workflow", "save", save, "error", err)
 	}
@@ -154,17 +178,23 @@ func (s *Service) relayRevoke(ctx context.Context, log *slog.Logger, sourceID, d
 	}
 }
 
-// relayTimeout bounds a revoke's relay: the mint's answer waits for it, and
+// runsSave reports whether a slot of the memo, or its replacement, runs the
+// spec digest and admission save.
+func runsSave(now eventsource.Now, digest, save string) bool {
+	for _, slot := range now.Slots {
+		if slot.Current.Digest == digest && slot.Current.AdmissionSave == save {
+			return true
+		}
+		if r := slot.Replacement; r != nil && r.Digest == digest && r.AdmissionSave == save {
+			return true
+		}
+	}
+	return false
+}
+
+// relayTimeout bounds a revoke's relay, its memo read included: the mint's answer waits for it, and
 // a cluster that does not answer must not hold that answer.
 const relayTimeout = 5 * time.Second
-
-// relayWithin runs relay detached from the caller's cancellation, so an
-// Orker that hangs up does not cancel it, and bounded by relayTimeout.
-func relayWithin(ctx context.Context, relay func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayTimeout)
-	defer cancel()
-	return relay(ctx)
-}
 
 // heldValue is the held check's result in the closed set an instance's
 // IDENTITY_UNAVAILABLE names.

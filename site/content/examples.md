@@ -19,21 +19,28 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 |---|---|---|
 | [approval-gate](/docs/examples/approval-gate/) | an approval only when a change is risky; apply, decline, or report a rejection | `notify-block` created first; internet access to `httpbin.org` |
 | [bake-then-verify](/docs/examples/bake-then-verify/) | a change, a five-second bake that runs no container, then a check | nothing |
+| [checksum-block](/docs/examples/checksum-block/) | a block that receives a file as an artifact input and returns a report on it as an artifact output | run through `hand-off-artifacts` |
+| [concurrency-limit](/docs/examples/concurrency-limit/) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | nothing |
 | [config-from-git](/docs/examples/config-from-git/) | resolve a branch to a commit, render one config per service, cached while the commit holds | internet access to `github.com` |
 | [decide-and-route](/docs/examples/decide-and-route/) | decide in a json task, branch three ways, re-join | nothing |
 | [each-fan-out](/docs/examples/each-fan-out/) | a fan-out over a list a json task computes | nothing |
 | [each-lines](/docs/examples/each-lines/) | a fan-out over the lines of an artifact, one item per line and one per batch of three | nothing |
+| [hand-off-artifacts](/docs/examples/hand-off-artifacts/) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `checksum-block` created first |
 | [http-post](/docs/examples/http-post/) | a POST whose JSON body is a YAML mapping, and a condition on its status | internet access to `httpbin.org` |
 | [inputs-and-escaping](/docs/examples/inputs-and-escaping/) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | nothing |
 | [notify-block](/docs/examples/notify-block/) | a reusable block: one JSON notification, its status as the declared output | internet access to `httpbin.org` |
 | [order-saga](/docs/examples/order-saga/) | a saga over an HTTP API: compensate, report either way | `notify-block` created first; internet access to `httpbin.org` |
 | [pinned-checkout](/docs/examples/pinned-checkout/) | a git checkout into a pin, validated and packaged in place | internet access to `github.com` |
 | [poll-until-ready](/docs/examples/poll-until-ready/) | polling through a retry policy, with no loop | internet access to `httpbin.org` |
+| [resume-after-failure](/docs/examples/resume-after-failure/) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | nothing |
+| [run-context](/docs/examples/run-context/) | read what started the run and which attempt this is; a fallback on the last attempt; a task only a schedule runs | nothing |
+| [run-timeout](/docs/examples/run-timeout/) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | nothing |
+| [secret-on-memory](/docs/examples/secret-on-memory/) | a secret the Orker writes to a file on memory, its value masked in the log | the local stack's `EXAMPLE_SECRET` |
 | [automation/examples](/docs/examples/automation-examples/) | a namespace's settings, a schedule and a trigger, declared in one automation document | the Orkflows it names, created first |
 
 ## Composed examples
 
-`order-saga` and `approval-gate` compose `notify-block`, so each asks one thing of you: create the block first, in the same namespace, in a command of its own.
+`order-saga` and `approval-gate` compose `notify-block`, and `hand-off-artifacts` composes `checksum-block`, so each asks one thing of you: create the block first, in the same namespace, in a command of its own. `checksum-block` takes a file, which no submit can hand it, so it runs only through `hand-off-artifacts`.
 
 ```bash
 orkctl orkflow create examples/notify-block.ork.yaml
@@ -43,6 +50,11 @@ orkctl orkflow create examples/order-saga.ork.yaml
 ```bash
 orkctl orkflow create examples/notify-block.ork.yaml
 orkctl orkflow create examples/approval-gate.ork.yaml
+```
+
+```bash
+orkctl orkflow create examples/checksum-block.ork.yaml
+orkctl orkflow create examples/hand-off-artifacts.ork.yaml
 ```
 
 Creating several Orkflows in one command checks every one against the Orkflows already stored. A block in the same command does not count yet, so the composing examples are refused.

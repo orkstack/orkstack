@@ -94,6 +94,36 @@ func (s *session) DecryptDataKey(ctx context.Context, key string, wrapped []byte
 	return dataKeyOf(answer.Data.Plaintext)
 }
 
+// EncryptDataKey wraps a data key under the Transit key: Transit's
+// ciphertext of it, which only that key opens. The plaintext is the
+// caller's to clear.
+func (s *session) EncryptDataKey(ctx context.Context, key string, plaintext []byte) ([]byte, error) {
+	mount, name, err := transitKey(key)
+	if err != nil {
+		return nil, failed(provider.Invalid, opDataKey, "reference", err)
+	}
+	if len(plaintext) != provider.DataKeySize {
+		return nil, failed(provider.Invalid, opDataKey, "data-key-size", nil)
+	}
+	// The plaintext is the caller's to clear. The base64 string made from it
+	// here, and the request body that carries it, are immutable Go strings
+	// and cannot be cleared: they live until the garbage collector takes them.
+	encoded := base64.StdEncoding.EncodeToString(plaintext)
+	body, err := s.as(ctx, opDataKey, http.MethodPost, mount+"/encrypt/"+name, map[string]any{"plaintext": encoded})
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Data struct {
+			Ciphertext string `json:"ciphertext"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &answer) != nil || answer.Data.Ciphertext == "" {
+		return nil, failed(provider.Unavailable, opDataKey, "incomplete-answer", nil)
+	}
+	return []byte(answer.Data.Ciphertext), nil
+}
+
 // dataKeyOf is a data key Transit gave in base64: exactly DataKeySize bytes.
 func dataKeyOf(encoded string) ([]byte, error) {
 	plain, err := base64.StdEncoding.DecodeString(encoded)

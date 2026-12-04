@@ -234,3 +234,65 @@ func TestResumeRun_PinLeasesHeld(t *testing.T) {
 		})
 	}
 }
+
+// endedAttemptHistory is failedHistory with task b's attempt ended at the
+// close: started as attempt, then closed by an event of typ.
+func endedAttemptHistory(t *testing.T, typ enumspb.EventType, attempt int32) ([]*historypb.HistoryEvent, time.Time) {
+	b := &resumeHistory{t: t, events: failedHistory(t, "a")}
+	b.events = b.events[:len(b.events)-1]
+	sched := b.schedule(task.ActivityExecuteTask, &orkstackv1.ExecuteTaskInput{TaskId: "b", CancellationGracePeriodSeconds: 30})
+	started := b.add(enumspb.EVENT_TYPE_ACTIVITY_TASK_STARTED, func(ev *historypb.HistoryEvent) {
+		ev.Attributes = &historypb.HistoryEvent_ActivityTaskStartedEventAttributes{
+			ActivityTaskStartedEventAttributes: &historypb.ActivityTaskStartedEventAttributes{ScheduledEventId: sched, Attempt: attempt}}
+	})
+	b.add(typ, func(ev *historypb.HistoryEvent) {
+		switch typ {
+		case enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+			ev.Attributes = &historypb.HistoryEvent_ActivityTaskFailedEventAttributes{
+				ActivityTaskFailedEventAttributes: &historypb.ActivityTaskFailedEventAttributes{ScheduledEventId: sched, StartedEventId: started}}
+		case enumspb.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT:
+			ev.Attributes = &historypb.HistoryEvent_ActivityTaskTimedOutEventAttributes{
+				ActivityTaskTimedOutEventAttributes: &historypb.ActivityTaskTimedOutEventAttributes{ScheduledEventId: sched, StartedEventId: started}}
+		case enumspb.EVENT_TYPE_ACTIVITY_TASK_CANCELED:
+			ev.Attributes = &historypb.HistoryEvent_ActivityTaskCanceledEventAttributes{
+				ActivityTaskCanceledEventAttributes: &historypb.ActivityTaskCanceledEventAttributes{ScheduledEventId: sched, StartedEventId: started}}
+		}
+	})
+	b.workflowTask()
+	id := b.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, nil)
+	return b.events, b.events[id-1].GetEventTime().AsTime()
+}
+
+// TestResumeRun_AnAttemptItsOrkerReportedNeedsNoWait: a run that failed
+// because its Orker reported a task's failure is resumed at once: that
+// attempt's container has exited. An attempt that ended without its Orker's
+// report (a timeout, a cancel), or whose earlier attempts left no report in
+// the history, keeps the wait.
+func TestResumeRun_AnAttemptItsOrkerReportedNeedsNoWait(t *testing.T) {
+	for name, tc := range map[string]struct {
+		typ     enumspb.EventType
+		attempt int32
+		wait    bool
+	}{
+		"a failure its Orker reported":       {enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED, 1, false},
+		"a failure after an earlier attempt": {enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED, 2, true},
+		"a timeout":                          {enumspb.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT, 1, true},
+		"a cancel":                           {enumspb.EVENT_TYPE_ACTIVITY_TASK_CANCELED, 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			events, closed := endedAttemptHistory(t, tc.typ, tc.attempt)
+			f := newResumeFixture(t, func(f *resumeFixture) { f.cluster.histories["exec-1"] = events })
+			f.clock.set(closed)
+			_, err := f.resume(&orkstackv1.ResumeRunRequest{DryRun: true})
+			if !tc.wait {
+				if err != nil {
+					t.Fatalf("a resume right after the run failed was not previewed: %v", err)
+				}
+				return
+			}
+			if r := refusalOf(t, err); r.GetReason() != "STILL_STOPPING" || r.GetCause() != "containers_stopping" {
+				t.Fatalf("refusal = %v, want STILL_STOPPING containers_stopping", r)
+			}
+		})
+	}
+}

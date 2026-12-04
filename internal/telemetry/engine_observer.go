@@ -202,6 +202,7 @@ func (o *EngineObserver) recordMetric(ctx context.Context, event *orkstackv1.Eve
 		orkstackv1.EventType_EVENT_TYPE_RUN_FAILED,
 		orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED:
 		o.recordRun(ctx, run, inst)
+		o.recordResumeEndingOf(ctx, event, run)
 	case orkstackv1.EventType_EVENT_TYPE_TASK_SUCCEEDED,
 		orkstackv1.EventType_EVENT_TYPE_TASK_FAILED:
 		o.recordTask(ctx, event, run, inst)

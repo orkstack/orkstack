@@ -282,7 +282,8 @@ func FuzzParseIssuers(f *testing.F) {
 			if i.Attests != "" {
 				// An accepted attesting entry: one audience, the bounds, its
 				// kind's key, no default cluster issuer, a prefix that ends in
-				// / and has no /ork/ path.
+				// / and whose path is not under /ork/ (its trust domain may be
+				// named ork).
 				if len(i.Audiences) != 1 || i.MaxLifetime > MaxAttestingLifetime || i.MaxStale > MaxAttestingStale ||
 					i.Kind != KindService || len(i.OrkerIDClaim) != 0 {
 					t.Fatalf("attesting issuer %q accepted out of bounds: %+v", name, i)
@@ -294,7 +295,8 @@ func FuzzParseIssuers(f *testing.F) {
 						t.Fatalf("kubernetes issuer %q accepted: %+v", name, i)
 					}
 				case AttestsSPIFFE:
-					if checkSPIFFEIDPrefix(i.SPIFFEIDPrefix) != nil || strings.Contains(i.SPIFFEIDPrefix, "/ork/") || len(i.PodNamespaces) != 0 {
+					_, path, err := parseSPIFFEID(i.SPIFFEIDPrefix, true)
+					if checkSPIFFEIDPrefix(i.SPIFFEIDPrefix) != nil || err != nil || strings.HasPrefix(path, "/ork/") || len(i.PodNamespaces) != 0 {
 						t.Fatalf("spiffe issuer %q accepted with prefix %q", name, i.SPIFFEIDPrefix)
 					}
 				default:

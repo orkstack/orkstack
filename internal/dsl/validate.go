@@ -316,6 +316,9 @@ func validate(wf *orkstackv1.Orkflow, opts Options) error {
 	// Rules 55 and 56: artifact inputs, the bindings that pass them to a
 	// child, and each task's delivery set. Before the template rules, so an
 	// input declared wrong is named before a template that reads it.
+	if err := validateInputTypes(wf); err != nil {
+		return err
+	}
 	artifactInputs, err := validateArtifactInputs(wf)
 	if err != nil {
 		return err

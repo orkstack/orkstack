@@ -526,6 +526,8 @@ func documentWrapKey(v Var) string {
 	switch v.Env {
 	case "ORK_ACTIVITY_CATALOG":
 		return "activities"
+	case "ORK_SOURCE_CATALOG":
+		return "sources"
 	case "ORK_AUTH_ISSUERS":
 		return "issuers"
 	case "ORK_AUTH_ORKERS":

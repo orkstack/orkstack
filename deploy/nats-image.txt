@@ -1,0 +1,7 @@
+# The NATS server image, with JetStream, the development stack runs
+# (deploy/docker-compose.yml's nats) and the source-nats image's integration
+# tests start (internal/testsupport/natstest), pinned by its multi-arch index
+# digest. Apache-2.0. It is a development and test image only: no release
+# ships or runs it, and OrkStack's ork and orker link no NATS client. A bump
+# is a pull request that proves it with TestIntegration_SourceImageNATS.
+nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a

@@ -140,7 +140,7 @@ func TestQuickstart_TheReadmeIsTheOneListOfCommands(t *testing.T) {
 	}
 	// orkctl comes from the compose file's own service, which exists.
 	compose := readFile(t, filepath.Join(root, "compose.yaml"))
-	alias := regexp.MustCompile(`^alias orkctl='docker compose run --rm ([a-z-]+)'$`)
+	alias := regexp.MustCompile(`^alias orkctl='docker compose run --rm --no-deps ([a-z-]+)'$`)
 	aliased := false
 	for _, cmd := range cmds {
 		if m := alias.FindStringSubmatch(cmd); m != nil {
@@ -239,7 +239,7 @@ func TestQuickstart_ChecksBiteOnPlantedText(t *testing.T) {
 		{[]string{"git clone u && cd orkstack"}, []string{"git clone u", "cd orkstack"}},
 		{[]string{"docker compose down      # stop; data kept"}, []string{"docker compose down"}},
 		{[]string{"# a comment", "", "  orkctl version  "}, []string{"orkctl version"}},
-		{[]string{"alias orkctl='docker compose run --rm orkctl'"}, []string{"alias orkctl='docker compose run --rm orkctl'"}},
+		{[]string{"alias orkctl='docker compose run --rm --no-deps orkctl'"}, []string{"alias orkctl='docker compose run --rm --no-deps orkctl'"}},
 		{[]string{`echo "a # b"`}, []string{`echo "a # b"`}},
 		{[]string{"echo a#b"}, []string{"echo a#b"}},
 	} {

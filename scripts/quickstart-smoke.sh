@@ -137,8 +137,9 @@ WORK="$(cd "$WORK" && pwd -P)"
 free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()'; }
 
 export COMPOSE_PROJECT_NAME="$PROJECT"
-export ORKSTACK_API_PORT ORKSTACK_TEMPORAL_UI_PORT ORKSTACK_REGISTRY_PORT
+export ORKSTACK_API_PORT ORKSTACK_TEMPORAL_UI_PORT ORKSTACK_REGISTRY_PORT ORKSTACK_DEX_PORT
 ORKSTACK_API_PORT="$(free_port)"
+ORKSTACK_DEX_PORT="$(free_port)"
 ORKSTACK_TEMPORAL_UI_PORT="$(free_port)"
 ORKSTACK_REGISTRY_PORT="$(free_port)"
 export ORKSTACK_ORKER_ID="$TOKEN"
@@ -156,12 +157,21 @@ fi
 dc() {
 	docker compose -p "$PROJECT" --project-directory "$STACK" "${FILES[@]}" "$@"
 }
+# admin_token copies the admin token the identity step minted out of its
+# volume and points every orkctl and curl of the host at it: the engine
+# authenticates every request, and the smoke never signs in at Dex.
+admin_token() {
+	dc run --rm -T --no-deps --entrypoint cat identity /admin/admin.token >"$WORK/admin.token" ||
+		fail "the identity step minted no admin token"
+	[ -s "$WORK/admin.token" ] || fail "the identity step's admin token is empty"
+	export ORK_TOKEN_FILE="$WORK/admin.token"
+}
 
 cleanup() {
 	local rc=$?
 	set +e
 	if [ -f "$STACK/compose.yaml" ]; then
-		[ "$rc" -eq 0 ] || dc logs --no-color --tail 80 activities ork orker >&2 2>/dev/null
+		[ "$rc" -eq 0 ] || dc logs --no-color --tail 80 activities identity dex release ork orker >&2 2>/dev/null
 		# --rmi local removes the images compose built and named after the
 		# project; the activities it built are named by the registry's port.
 		dc down -v --remove-orphans --rmi local --timeout 50 >/dev/null 2>&1
@@ -222,7 +232,8 @@ if [ -z "$VERSION" ]; then
 		{ tail -60 "$WORK/quickstart.log" >&2; fail "a Quickstart command failed"; }
 	say "  ran in $(($(date +%s) - start)) s"
 	watch_log="$WORK/quickstart.log"
-	orkctl() { dc run --rm -T orkctl "$@"; }
+	admin_token
+	orkctl() { dc run --rm -T --no-deps orkctl "$@"; }
 else
 	say "== release smoke $VERSION ($TOKEN, linux/$(go env GOARCH))"
 	# Every archive is stamped with the commit's time, never the clock.
@@ -296,10 +307,14 @@ else
 	say "  a blob signed, and cosign verify-blob and openssl accept it"
 
 	say "== up: the release's images"
+	# The identity and release steps are quickstart helpers no release
+	# publishes (deploy/source/Dockerfile's quickstart-tools): built here.
+	dc build identity release >"$WORK/build-tools.log" 2>&1 || { cat "$WORK/build-tools.log" >&2; fail "build the quickstart's helpers"; }
 	dc up -d --wait --no-build --quiet-pull
+	admin_token
 
 	say "== orkctl (its image)"
-	got="$(dc run --rm -T orkctl version)"
+	got="$(dc run --rm -T --no-deps orkctl version)"
 	grep -q "^orkctl: *$VERSION\$" <<<"$got" || fail "orkctl version says: $got"
 	say "  version $VERSION"
 	COMMIT="${SOURCE_COMMIT:-$(git -C "$REPO" rev-parse HEAD)}"
@@ -310,7 +325,7 @@ else
 			fail "$daemon --version does not name $VERSION at $COMMIT: $got"
 	done
 	say "  commit $COMMIT, from each of the three images"
-	dc run --rm -T orkctl orkflow create examples/each-fan-out.ork.yaml >"$WORK/apply.log" || { cat "$WORK/apply.log" >&2; fail "create"; }
+	dc run --rm -T --no-deps orkctl orkflow create examples/each-fan-out.ork.yaml >"$WORK/apply.log" || { cat "$WORK/apply.log" >&2; fail "create"; }
 	say "  created each-fan-out"
 
 	say "== orkctl (the archive's binary)"
@@ -393,6 +408,13 @@ PY
 		case "$name" in
 		approval-gate) check_example "$name" "$S" "assess=$S approval=SKIPPED apply=$S announce=$S tell-requester=SKIPPED" ;;
 		bake-then-verify) check_example "$name" "$S" "change=$S bake=$S verify=$S" ;;
+		checksum-block)
+			# A block with an artifact input: only hand-off-artifacts starts it.
+			if orkctl run submit "$name" >"$WORK/example-$name.log" 2>&1; then fail "$name: a submit was accepted"; fi
+			grep -q ARTIFACT_INPUT_UNSUPPORTED "$WORK/example-$name.log" || { cat "$WORK/example-$name.log" >&2; fail "$name: the refusal names no ARTIFACT_INPUT_UNSUPPORTED"; }
+			say "  $name: refused at submit, as its header says"
+			;;
+		concurrency-limit) check_example "$name" "$S" "deploy=$S notify=$S" ;;
 		config-from-git)
 			check_example "$name" "$S" "resolve=$S clone=$S readme=$S tmpl=$S prepare=$S render=$S manifest=$S"
 			check_example "$name" "$S" "readme=HIT tmpl=HIT prepare=HIT manifest=HIT"
@@ -400,6 +422,7 @@ PY
 		decide-and-route) check_example "$name" "$S" "decide=$S direct=$S canary=SKIPPED hold=SKIPPED notify-owner=SKIPPED report=$S" ;;
 		each-fan-out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
 		each-lines) check_example "$name" "$S" "rows=$S per-row=$S per-batch=$S report=$S" ;;
+		hand-off-artifacts) check_example "$name" "$S" "build=$S checksum=$S verify=$S" ;;
 		http-post) check_example "$name" "$S" "publish=$S archive=$S summarize=$S" ;;
 		inputs-and-escaping) check_example "$name" "$S" "regional=$S publish=SKIPPED archive=$S" ;;
 		notify-block) check_example "$name" "$S" "body=$S post=$S" ;;
@@ -409,6 +432,25 @@ PY
 			;;
 		pinned-checkout) check_example "$name" "$S" "resolve=$S checkout=$S validate=$S merge=$S package=$S checksum=$S" ;;
 		poll-until-ready) check_example "$name" "$S" "wait-ready=$S fetch=$S summarize=$S" ;;
+		resume-after-failure)
+			check_example "$name" FAILED "build=$S deploy=FAILED"
+			# The step its header names: the same run, resumed, succeeds.
+			run="$(submitted_run "$WORK/example-$name.log")"
+			orkctl run resume "$run" --reason "deploy fixed" --yes --wait >"$WORK/example-$name-resume.log" 2>&1 ||
+				{ cat "$WORK/example-$name-resume.log" >&2; fail "$name: resume $run"; }
+			orkctl -j run get "$run" >"$WORK/example-$name-resumed.json" || fail "$name: run get $run"
+			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("run", d); sys.exit(r.get("status","").removeprefix("STATUS_") != "SUCCEEDED")' \
+				"$WORK/example-$name-resumed.json" || fail "$name: the resumed run $run did not end SUCCEEDED"
+			say "  $name: resumed, SUCCEEDED"
+			;;
+		run-context) check_example "$name" "$S" "describe=$S last-attempt=$S only-scheduled=SKIPPED" ;;
+		run-timeout) check_example "$name" "$S" "work=$S tidy=$S" ;;
+		secret-on-memory)
+			check_example "$name" "$S" "check=$S"
+			orkctl run logs "$(submitted_run "$WORK/example-$name.log")" --task check >"$WORK/example-$name-logs.log" 2>&1 || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: read its log"; }
+			grep -q 'its value, masked: \*\*\*' "$WORK/example-$name-logs.log" || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: its log does not show the value masked"; }
+			if grep -q example-value-guards-nothing "$WORK/example-$name-logs.log"; then fail "$name: its log shows the secret's value"; fi
+			;;
 		*) fail "$name has no stated result here: add it, so a new example runs with no inputs too" ;;
 		esac
 	done
@@ -472,7 +514,7 @@ grep -q 'each-fan-out' <<<"$gallery" || fail "the UI's example gallery ($UI/orkf
 ws="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
 	-H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 	-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-	-H "Origin: $UI" \
+	-H "Origin: $UI" -H "Authorization: Bearer $(cat "$ORK_TOKEN_FILE")" \
 	"$UI/ws/runs/ork-probe-nonexistent?from_sequence=0" || true)"
 [ "$ws" = 404 ] || fail "the engine answers the UI's WebSocket with $ws (403 means it refuses its own origin)"
 say "  /orkflows is the UI's build, the gallery lists each-fan-out, the WebSocket from the UI's origin is accepted"

@@ -1,0 +1,69 @@
+# OrkStack orkflow DSL
+#
+# Resume a run that failed: the failed task and what follows it run again,
+# and every task that succeeded keeps its result.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Resume what failed"
+#
+#   build    succeeds and keeps its result across the resume.
+#   deploy   fails on purpose the first time. A task a resume runs again has
+#            an idempotency key of its own, ending in "@r" and the resume's
+#            number (/orkstack/input/task.json), and deploy succeeds on that one.
+#   verify   needs deploy, so the first run never starts it.
+#
+# With no inputs the run FAILS: deploy fails and verify never starts. Then
+#   orkctl run resume <run-id> --reason "deploy fixed" --yes --wait
+# runs deploy and verify again, reads build's result back without running it,
+# and the same run SUCCEEDS. `--dry-run` shows that plan and changes nothing.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/resume-after-failure.ork.yaml --assert-runs build --assert-runs deploy --assert-runs verify
+apiVersion: orkstack/v1
+kind: Orkflow
+name: resume-after-failure
+version: "0.1.0"
+description: "Fail on purpose, then resume: the failed task and what follows it run again, the rest is kept."
+labels:
+  team: platform
+  pattern: resume
+
+tasks:
+  # 1. Work that succeeded: a resume keeps its result and runs no container.
+  - id: build
+    uses: shell
+    network: none
+    with:
+      op: exec
+      command:
+        - echo
+        - "release 1.4.2 built"
+
+  # 2. The failure. It reads its own idempotency key: a first run's has no
+  #    "@r", a resume's does.
+  - id: deploy
+    uses: shell
+    network: none
+    needs:
+      - build
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        if ! grep -q '"idempotencyKey": *"[^"]*@r' /orkstack/input/task.json; then
+          echo "deploy: the target refused the release; fix it, then resume the run" >&2
+          exit 1
+        fi
+        echo "deploy: release 1.4.2 is live"
+
+  # 3. Downstream of the failure: it runs only once deploy succeeds.
+  - id: verify
+    uses: shell
+    network: none
+    needs:
+      - deploy
+    with:
+      op: exec
+      command:
+        - echo
+        - "verify: release 1.4.2 answers"

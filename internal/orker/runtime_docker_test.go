@@ -728,9 +728,12 @@ func staleProbeImageCopies(root, probeImage string) []string {
 		}
 		return string(b)
 	}
-	builds, err := filepath.Glob(filepath.Join(root, "images", "*", "Dockerfile"))
+	// The activity images build from the probe's alpine. A source image
+	// (images/source-*) runs one static binary on a distroless base and
+	// shares no base with the probe.
+	builds, err := filepath.Glob(filepath.Join(root, "images", "activity-*", "Dockerfile"))
 	if err != nil || len(builds) == 0 {
-		stale = append(stale, fmt.Sprintf("no first-party Dockerfiles under %s/images: %v", root, err))
+		stale = append(stale, fmt.Sprintf("no first-party activity Dockerfiles under %s/images: %v", root, err))
 	}
 	files := []string{"examples/custom-image-shell/Dockerfile", ".github/actions/proof-host/action.yml"}
 	for _, dockerfile := range builds {

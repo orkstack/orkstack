@@ -835,7 +835,8 @@ whose vulnerable code the module can reach, and a new one fails the run, which
 is a regression on `main` like any red nightly (§6). The fix is to bump the module it names to the fixed
 version (an exact one, §11.1 of `AGENTS.md`) and prove that change like any
 other; `go tool govulncheck -show verbose ./...` lists the ones the code cannot
-reach, which fail nothing. The one exception is `test/tools/temporal-authz`, a
+reach, which fail nothing. It scans `images/sources`, the first-party source
+images' module, the same way. The one exception is `test/tools/temporal-authz`, a
 test tool no release publishes and no binary links: `make vuln` scans it
 report-only, printing its findings in full and failing only when the scan
 cannot run, while GO-2026-6974 stays open there (every released Temporal

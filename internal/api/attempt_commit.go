@@ -240,7 +240,7 @@ func (s *Service) commitRefused(ctx context.Context, msg *orkstackv1.CommitResul
 	var denied *mintDenied
 	if errors.As(err, &denied) {
 		s.auditCommit(ctx, msg, caller, "permission_denied", fmt.Sprintf("%s at pool %q: %v", denied.perm, denied.pool, denied.err))
-		return connect.NewError(connect.CodePermissionDenied, errors.New("the caller may not commit a result for this attempt"))
+		return denied.refusal("the caller may not commit a result for this attempt")
 	}
 	var m *identity.MintError
 	if !errors.As(err, &m) {

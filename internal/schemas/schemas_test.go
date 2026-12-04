@@ -88,15 +88,18 @@ func TestSchemas_UICopyIsTheReference(t *testing.T) {
 }
 
 // TestInterfaces_LabelsAreGenerated: every Dockerfile built beside an
-// interface.ork.yaml carries, byte for byte, the LABEL line the generator
+// interface.ork.yaml or a service.ork.yaml carries, byte for byte, the LABEL line the generator
 // packs from it — the first-party images and the examples alike.
 func TestInterfaces_LabelsAreGenerated(t *testing.T) {
 	files, err := schemas.Dockerfiles(root)
 	must.OK(t, err)
 	documents, err := filepath.Glob(filepath.Join(root, "*", "*", "interface.ork.yaml"))
 	must.OK(t, err)
-	if len(files) != len(documents) || len(files) != 8 {
-		t.Errorf("the generator writes %d Dockerfiles, the tree holds %d interface documents; want eight", len(files), len(documents))
+	services, err := filepath.Glob(filepath.Join(root, "*", "*", "service.ork.yaml"))
+	must.OK(t, err)
+	documents = append(documents, services...)
+	if len(files) != len(documents) || len(files) != 10 {
+		t.Errorf("the generator writes %d Dockerfiles, the tree holds %d interface documents; want ten", len(files), len(documents))
 	}
 	for path, want := range files {
 		got, err := os.ReadFile(filepath.Join(root, path))

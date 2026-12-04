@@ -121,9 +121,15 @@ export function canRamp(release: Release): boolean {
 export type ReleaseVerb = 'promote' | 'rollback' | 'ramp';
 
 /** The CLI equivalent, every value shell-quoted. */
-export function releaseCommand(verb: ReleaseVerb, build: string, percent?: number, abandonIdentityRuns = false): string {
+export function releaseCommand(
+	verb: ReleaseVerb,
+	build: string,
+	percent?: number,
+	abandonIdentityRuns = false,
+	abandonEncryptedRuns = false
+): string {
 	if (verb === 'ramp') return `orkctl release ramp ${shellQuote(build)} --percent ${percent ?? 0}`;
-	return `orkctl release ${verb} ${shellQuote(build)}${abandonIdentityRuns ? ' --abandon-identity-runs' : ''}`;
+	return `orkctl release ${verb} ${shellQuote(build)}${abandonIdentityRuns ? ' --abandon-identity-runs' : ''}${abandonEncryptedRuns ? ' --abandon-encrypted-runs' : ''}`;
 }
 
 /**
@@ -151,6 +157,29 @@ export function unversionedIdentityLine(resp: Pick<ListReleasesResponse, 'unvers
 }
 
 /**
+ * What a release row says of its runs whose payloads are encrypted, in `orkctl
+ * release status`'s words, or "" when there is nothing to say. As with
+ * identityRunsNote, a count the index could not give is its reason, never 0.
+ */
+export function encryptedRunsNote(release: Release): string {
+	if (release.runsUnavailableReason) return '';
+	if (release.encryptedRunsUnavailableReason) return `Runs with encrypted payloads could not be counted: ${release.encryptedRunsUnavailableReason}`;
+	const n = release.openEncryptedRuns;
+	if (n <= 0n) return '';
+	const one = n === 1n;
+	return `${n} ${one ? 'run has' : 'runs have'} encrypted payloads: no release whose engines lack payload encryption may be promoted while ${one ? 'it is' : 'they are'} open`;
+}
+
+/** The status's line for runs with encrypted payloads on no release, or "". */
+export function unversionedEncryptedLine(resp: Pick<ListReleasesResponse, 'unversionedOpenEncryptedRuns' | 'unversionedEncryptedRunsUnavailableReason'>): string {
+	if (resp.unversionedEncryptedRunsUnavailableReason) return `Runs with encrypted payloads could not be counted: ${resp.unversionedEncryptedRunsUnavailableReason}`;
+	const n = resp.unversionedOpenEncryptedRuns;
+	if (n <= 0n) return '';
+	const one = n === 1n;
+	return `${n} ${one ? 'run has' : 'runs have'} encrypted payloads on no release: an engine that lacks payload encryption must not replace this deployment's engines while ${one ? 'it is' : 'they are'} open (docs/UPGRADING.md)`;
+}
+
+/**
  * Whether a promotion or rollback was refused for the runs that use task
  * identity it would strand. The engine's refusal names the one flag that lets
  * it through (internal/api/releases.go, refuseStrandedIdentityRuns), and that
@@ -158,6 +187,16 @@ export function unversionedIdentityLine(resp: Pick<ListReleasesResponse, 'unvers
  */
 export function refusedForIdentityRuns(message: string): boolean {
 	return message.includes('--abandon-identity-runs');
+}
+
+/**
+ * Whether a promotion or rollback was refused for the runs with encrypted
+ * payloads it would strand: the engine's refusal names the one flag that lets
+ * it through (internal/api/releases.go, refuseStrandedEncryptedRuns), and the
+ * page offers no override of its own.
+ */
+export function refusedForEncryptedRuns(message: string): boolean {
+	return message.includes('--abandon-encrypted-runs');
 }
 
 /**

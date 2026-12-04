@@ -71,6 +71,9 @@ func (s *Service) CreateSchedule(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseUnsealedSchedule(ctx, ns); err != nil {
+		return nil, err
+	}
 	orkflow := msg.GetOrkflowName()
 	if orkflow == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("orkflow_name is required"))
@@ -219,6 +222,9 @@ func (s *Service) UpdateSchedule(
 	msg := req.Msg
 	ns, err := s.scheduleAddress(ctx, msg.GetNamespace(), msg.GetName())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseUnsealedSchedule(ctx, ns); err != nil {
 		return nil, err
 	}
 	if err := ValidateScheduleSpec(msg.GetSpec(), s.now()); err != nil {

@@ -213,7 +213,7 @@ func Start(ctx context.Context, o Options) (*Dex, error) {
 		return nil, err
 	}
 	secretFile := filepath.Join(o.Dir, "web-client.secret")
-	secret, err := ensureSecret(secretFile)
+	secret, err := EnsureSecret(secretFile)
 	if err != nil {
 		return nil, err
 	}
@@ -436,9 +436,9 @@ func EnsureTLS(dir string) (string, error) {
 	return caFile, nil
 }
 
-// ensureSecret is the secret in path, made once: 32 random bytes in
+// EnsureSecret is the secret in path, made once: 32 random bytes in
 // base64url.
-func ensureSecret(path string) (string, error) {
+func EnsureSecret(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	switch {
 	case err == nil && strings.TrimSpace(string(b)) != "":

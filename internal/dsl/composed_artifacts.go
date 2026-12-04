@@ -3,10 +3,12 @@ package dsl
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 )
@@ -27,6 +29,41 @@ const InputsProducer = "_inputs"
 
 // InputTypeArtifact is the `type:` of an artifact input.
 const InputTypeArtifact = "artifact"
+
+// InputTypes are the words an Orkflow input's `type:` may be (docs/DSL.md,
+// "Inputs"): the parser refuses any other, and the JSON Schema's enum is
+// this list, so the two cannot differ.
+func InputTypes() []string {
+	return append(append([]string(nil), typeWords...), InputTypeArtifact)
+}
+
+// validateInputTypes refuses an input whose `type:` is not one of
+// InputTypes, naming its path. A declaration without `type:` is untyped.
+func validateInputTypes(wf *orkstackv1.Orkflow) error {
+	names := make([]string, 0, len(wf.GetInputs().GetFields()))
+	for name := range wf.GetInputs().GetFields() {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	allowed := InputTypes()
+	for _, name := range names {
+		t, ok := wf.GetInputs().GetFields()[name].GetStructValue().GetFields()["type"]
+		if !ok {
+			continue
+		}
+		field := "inputs." + name + ".type"
+		word, isString := t.GetKind().(*structpb.Value_StringValue)
+		if !isString {
+			return validationError(field, fmt.Errorf("%s: an input type is a word, one of %s",
+				field, strings.Join(allowed, ", ")))
+		}
+		if !slices.Contains(allowed, word.StringValue) {
+			return validationError(field, fmt.Errorf("%s: %q is not an input type; write one of %s",
+				field, word.StringValue, strings.Join(allowed, ", ")))
+		}
+	}
+	return nil
+}
 
 // MaxArtifactInputs bounds the artifact inputs one Orkflow declares (rule 55).
 const MaxArtifactInputs = 16

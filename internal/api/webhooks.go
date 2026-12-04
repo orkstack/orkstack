@@ -47,6 +47,22 @@ type webhookEnvelope struct {
 	Webhook webhooks.Webhook `json:"webhook"`
 }
 
+// legacyWebhook is a subscription as the legacy JSON routes answer it: as
+// they always did, without what an acknowledgment of plaintext was given for,
+// which the Connect service reports as plaintext_runs_acknowledged.
+func legacyWebhook(hook webhooks.Webhook) webhooks.Webhook {
+	hook.PlaintextAck = nil
+	return hook
+}
+
+func legacyWebhooks(hooks []webhooks.Webhook) []webhooks.Webhook {
+	out := make([]webhooks.Webhook, len(hooks))
+	for i, hook := range hooks {
+		out[i] = legacyWebhook(hook)
+	}
+	return out
+}
+
 // webhookListEnvelope is the response body for a collection.
 type webhookListEnvelope struct {
 	Webhooks []webhooks.Webhook `json:"webhooks"`
@@ -110,7 +126,7 @@ func NewWebhookHandler(registry *webhooks.Registry, recorder *AuditRecorder) htt
 			writeWebhookError(w, http.StatusInternalServerError, "storage_error", err.Error())
 			return
 		}
-		writeWebhookJSON(w, http.StatusOK, webhookListEnvelope{Webhooks: hooks})
+		writeWebhookJSON(w, http.StatusOK, webhookListEnvelope{Webhooks: legacyWebhooks(hooks)})
 	})
 	mux.HandleFunc("GET "+WebhookItemPath, func(w http.ResponseWriter, r *http.Request) {
 		hook, ok, err := registry.GetContext(r.Context(), r.PathValue("id"))
@@ -123,7 +139,7 @@ func NewWebhookHandler(registry *webhooks.Registry, recorder *AuditRecorder) htt
 				fmt.Sprintf("webhook %q not found", r.PathValue("id")))
 			return
 		}
-		writeWebhookJSON(w, http.StatusOK, webhookEnvelope{Webhook: hook})
+		writeWebhookJSON(w, http.StatusOK, webhookEnvelope{Webhook: legacyWebhook(hook)})
 	})
 	mux.HandleFunc("DELETE "+WebhookItemPath, func(w http.ResponseWriter, r *http.Request) {
 		status := &statusWriter{ResponseWriter: w}
@@ -204,7 +220,7 @@ func registerWebhook(w http.ResponseWriter, r *http.Request, registry *webhooks.
 		return entry
 	}
 	entry.Target = hook.ID
-	writeWebhookJSON(w, http.StatusCreated, webhookEnvelope{Webhook: hook})
+	writeWebhookJSON(w, http.StatusCreated, webhookEnvelope{Webhook: legacyWebhook(hook)})
 	return entry
 }
 
@@ -427,6 +443,9 @@ func (n *WebhookNotifier) deliveryOf(event *orkstackv1.Event, run *orkstackv1.Ru
 		TaskID:          event.GetTaskId(),
 		Attempt:         taskAttempt(run, event.GetTaskId()),
 		Run:             encoded,
+		// Its body would carry the run's data in plaintext: the notifier
+		// withholds it from a subscription that has not accepted that.
+		PayloadEncrypted: run.GetPayloadEncrypted(),
 	}, true
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -22,6 +23,63 @@ const reasonEnginesNoPayloadEncryption = "ENGINES_NO_PAYLOAD_ENCRYPTION"
 // payload key on an engine that cannot seal: payload encryption is off, or
 // it has no issuer or key store. Never a plaintext run in its place.
 const reasonPayloadEncryptionOff = "PAYLOAD_ENCRYPTION_OFF"
+
+// reasonScheduleNotEncrypted refuses saving a schedule in a namespace that
+// selects a payload key: a schedule's stored action holds its runs' input,
+// and this engine does not yet encrypt a schedule.
+const reasonScheduleNotEncrypted = "SCHEDULE_NOT_ENCRYPTED"
+
+// refuseUnsealedSchedule refuses saving a schedule of namespace while its
+// runs are encrypted: the schedule would hold their input in plaintext.
+func (s *Service) refuseUnsealedSchedule(ctx context.Context, namespace string) error {
+	ns, err := s.namespace(ctx, namespace)
+	if err != nil {
+		return err
+	}
+	nk, err := s.payloadKeyOfNamespace(ctx, ns)
+	if err != nil {
+		return err
+	}
+	if nk == nil {
+		return nil
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+		"%s: namespace %q encrypts its runs' payloads, and a schedule's action would hold their input in plaintext; this engine does not yet encrypt a schedule",
+		reasonScheduleNotEncrypted, namespace))
+}
+
+// schedulesNamed is how many of a namespace's schedules a refusal names.
+const schedulesNamed = 10
+
+// refuseKeyOverSchedules refuses selecting a payload key for a namespace
+// that holds schedules: their stored actions keep their runs' input in
+// plaintext, which selecting a key would not change. They are named, so
+// they can be deleted first. A list that cannot be read refuses, never
+// allows.
+func (s *Service) refuseKeyOverSchedules(ctx context.Context, namespace string) error {
+	if s.schedules == nil {
+		return nil
+	}
+	views, err := s.schedules.List(ctx, namespace, nil)
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, outage(fmt.Errorf(
+			"namespace %q's schedules could not be listed, so whether any holds its runs' input in plaintext is unknown: %w", namespace, err)))
+	}
+	if len(views) == 0 {
+		return nil
+	}
+	names := make([]string, 0, min(len(views), schedulesNamed))
+	for _, v := range views[:min(len(views), schedulesNamed)] {
+		names = append(names, v.Name)
+	}
+	more := ""
+	if len(views) > schedulesNamed {
+		more = fmt.Sprintf(" and %d more", len(views)-schedulesNamed)
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+		"%s: namespace %q holds schedules (%s%s) whose actions keep their runs' input in plaintext, which selecting a payload key would not change; delete them first",
+		reasonScheduleNotEncrypted, namespace, strings.Join(names, ", "), more))
+}
 
 // errSealedStartLocal is a sealed start that failed before anything was
 // sent to the cluster.

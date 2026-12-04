@@ -85,7 +85,10 @@ message Webhook {
   // outside every automation document. It plays no part in delivery.
   string name = 8;
 
-  // plaintext_runs_acknowledged is set from identity (O74); unset until it lands (v0.4.0 proto batch).
+  // plaintext_runs_acknowledged: this subscription accepts the bodies of runs
+  // whose payloads are encrypted, in plaintext, for the URL and the scope it
+  // has now. Unset: no delivery is made for such a run. An acknowledgment
+  // given for another URL or scope does not count.
   bool plaintext_runs_acknowledged = 9;
 }
 
@@ -99,7 +102,9 @@ message RegisterWebhookRequest {
   string task_id = 6;
   string name = 7;                         // optional; see Webhook.name
 
-  // acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch).
+  // acknowledge_plaintext_runs: the subscription accepts the bodies of runs
+  // whose payloads are encrypted, in plaintext, for this URL and scope.
+  // Needs webhook.write and run.read at the subscription's scope.
   bool acknowledge_plaintext_runs = 8;
 }
 
@@ -121,8 +126,10 @@ message UpdateWebhookRequest {
   string orkflow_name = 6;
   string task_id = 7;
 
-  // acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch).
-  bool acknowledge_plaintext_runs = 8;
+  // acknowledge_plaintext_runs must be set, to either value, by an update
+  // that changes the URL or the scope; left out by one that changes neither,
+  // it stands. False withdraws it.
+  optional bool acknowledge_plaintext_runs = 8;
 }
 
 message UpdateWebhookResponse { Webhook webhook = 1; }

@@ -1692,6 +1692,7 @@ func TestAuthz_EveryListHasItsRule(t *testing.T) {
 		orkstackv1connect.AccessServiceListSigninsProcedure:                       "the deployment",
 		orkstackv1connect.AccessServiceListAccessRevisionsProcedure:               "the deployment",
 		orkstackv1connect.IdentityServiceListProvidersProcedure:                   "the deployment",
+		orkstackv1connect.IdentityServiceListPayloadKeysProcedure:                 "the namespace, whole",
 		orkstackv1connect.NamespaceServiceListNamespaceIdentityRevisionsProcedure: "one namespace's identity policy",
 	}
 	for procedure, row := range accessRows {

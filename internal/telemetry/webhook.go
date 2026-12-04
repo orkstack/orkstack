@@ -22,6 +22,7 @@ const (
 	WebhookDeliveryAttemptsMetric = "ork.webhook.delivery.attempts"
 	WebhookDeliveryLatencyMetric  = "ork.webhook.delivery.latency"
 	WebhookNotQueuedMetric        = "ork.webhook.not_queued"
+	WebhookWithheldMetric         = "ork.webhook.deliveries_withheld"
 	// AttrWebhookID is the subscription's id, recorded only with object
 	// labels on (telemetry.object_labels).
 	AttrWebhookID      = "ork.webhook.id"
@@ -95,6 +96,7 @@ type webhookInstruments struct {
 	deliveryAttempts metric.Float64Histogram
 	deliveryLatency  metric.Float64Histogram
 	notQueued        metric.Int64Counter
+	withheld         metric.Int64Counter
 }
 
 // WebhookMetrics records webhook delivery attempts and settled deliveries on
@@ -137,6 +139,10 @@ func NewWebhookMetrics(p *Providers, route GCRouter, objectLabels bool, logger *
 				metric.WithDescription("Webhook deliveries that could not be queued, so made no request, by namespace and reason."),
 				metric.WithUnit("{delivery}"))
 			errs = append(errs, err)
+			inst.withheld, err = meter.Int64Counter(WebhookWithheldMetric,
+				metric.WithDescription("Webhook deliveries withheld from a subscription, so never started, by namespace and reason: a run whose data is encrypted, for a subscription that has not accepted it in plaintext."),
+				metric.WithUnit("{delivery}"))
+			errs = append(errs, err)
 			if err := errors.Join(errs...); err != nil {
 				return nil, err
 			}
@@ -156,6 +162,21 @@ func (m *WebhookMetrics) NotQueued(ctx context.Context, namespace, reason string
 	}
 	if inst, ok := m.sinks.forNamespace(ctx, namespace); ok {
 		inst.notQueued.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrNamespace, namespace), attribute.String(AttrNotQueuedReason, reason)))
+	}
+}
+
+// Withheld counts one delivery withheld from a subscription, with one of
+// webhooks.WithheldReasons; a reason outside them is not recorded.
+func (m *WebhookMetrics) Withheld(ctx context.Context, namespace, reason string) {
+	if m == nil {
+		return
+	}
+	if !slices.Contains(webhooks.WithheldReasons(), reason) {
+		m.sinks.warnOnce("withheld:"+reason, "a webhook withheld reason outside the metric contract is not recorded", "reason", reason)
+		return
+	}
+	if inst, ok := m.sinks.forNamespace(ctx, namespace); ok {
+		inst.withheld.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrNamespace, namespace), attribute.String(AttrNotQueuedReason, reason)))
 	}
 }
 

@@ -1,7 +1,5 @@
 # Resume a failed run
 
-> No build resumes runs yet. The command answers "this engine resumes no runs", and the run page offers no Resume. This page describes how it works once it is switched on.
-
 When a run fails, you can resume it instead of starting it again. Its failed tasks, and everything downstream of them, run again. Every other task keeps its result. The run keeps its id, and its events carry on.
 
 ## 1. Preview what would run again

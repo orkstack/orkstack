@@ -44,9 +44,15 @@ docker compose up --build -d --wait
 [`compose.yaml`](../compose.yaml), at the root of the clone, builds the engine
 (with the UI built into it), the Orker, `orkctl` and the six first-party
 activity images from the clone, then starts Temporal, SeaweedFS as the
-S3-compatible object store, an image registry for the activities, the engine,
-which serves the UI, and one Orker. It returns once each one passes its health
-check. The first build downloads the toolchains' images and the dependencies
+S3-compatible object store, an image registry for the activities, Dex as the
+identity provider people sign in at, NATS with JetStream, Moto (SQS and KMS)
+and a Vault development server, which the examples' event sources and secrets
+use, the engine, which serves the UI, and one Orker. These three listen only
+on the stack's own network, and a one-shot `seed` step gives them what the
+examples read ([examples/README.md](../examples/README.md)). A one-shot `identity` step makes the keys the stack authenticates with
+and signs the admin's and the Orker's tokens, and a one-shot `release` step
+makes this build the current release, which takes new runs. It returns once
+each one passes its health check. The first build downloads the toolchains' images and the dependencies
 and takes a few minutes; later builds reuse Docker's build cache. Everything
 listens on this machine's loopback only:
 
@@ -54,10 +60,11 @@ listens on this machine's loopback only:
 |---|---|
 | UI and engine API | http://localhost:8080 |
 | Temporal UI | http://localhost:8233 |
+| Dex, where you sign in | https://127.0.0.1:5556/dex |
 
 If a port is taken, set `ORKSTACK_API_PORT` (which moves the UI with the API),
-`ORKSTACK_TEMPORAL_UI_PORT` or `ORKSTACK_REGISTRY_PORT` (the registry, 5002)
-in a `.env` file beside `compose.yaml`. `docker compose ps` shows what is
+`ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT` (the registry, 5002) or
+`ORKSTACK_DEX_PORT` (Dex, 5556) in a `.env` file beside `compose.yaml`. `docker compose ps` shows what is
 running, and `docker compose logs -f ork orker` follows the engine's and the
 Orker's logs.
 
@@ -66,9 +73,11 @@ Docker socket the compose file mounts into it. Whoever controls that socket
 controls the machine, so read [SECURITY_MODEL.md](./SECURITY_MODEL.md) before
 running this anywhere but your own machine.
 
-Listening on loopback keeps other machines out, but it is not a login. Any
-program on this machine can reach the API and start a run. A web page you
-open cannot, by DNS rebinding through a name of its own: the engine answers
+Listening on loopback keeps other machines out, and the engine also asks
+every request who it is from (`auth.mode: enforce`,
+[AUTHENTICATION.md](./AUTHENTICATION.md)): `orkctl` presents the admin
+token, the Orker its own, and the UI signs you in at Dex. A web page you
+open cannot reach the API either, by DNS rebinding through a name of its own: the engine answers
 only `localhost`, an address and a few local names, and refuses any other
 `Host` ([DEPLOY.md](./DEPLOY.md), "The web UI"). Stop the stack with
 `docker compose down` when you are done with it. The object store's keys in the compose file
@@ -80,11 +89,15 @@ services can reach the store.
 Run it from the image the stack built, with nothing to install:
 
 ```bash
-alias orkctl='docker compose run --rm orkctl'
+alias orkctl='docker compose run --rm --no-deps orkctl'
 ```
 
 The alias works from the clone's directory, and the container sees that
-directory read-only, which is enough for `orkctl orkflow create examples/…`. A build
+directory read-only, which is enough for `orkctl orkflow create examples/…`.
+It presents the admin token the `identity` step signed, so it needs no sign-in.
+`docker compose logs identity` prints that token; an `orkctl` of your own
+uses it once you save it to a file and set `ORK_TOKEN_FILE` to that file's
+path. Each `docker compose up` signs a new one, valid for 30 days. A build
 from source calls itself `dev` (`orkctl version`). To install the binary itself, build it
 with Go (`make build` writes `bin/orkctl`, [CONTRIBUTING.md](../CONTRIBUTING.md))
 or take it from a release's archives ([UPGRADING.md](./UPGRADING.md), "Release
@@ -125,7 +138,15 @@ order, and starts nothing.
 task is an ordinary container: it reads its inputs under `/orkstack/input`,
 writes its results under `/orkstack/output`, and exits.
 
-Open the run in the UI to watch the same run as a graph of its tasks:
+Open the run in the UI to watch the same run as a graph of its tasks. The
+first visit sends you to Dex: your browser warns that Dex's certificate is
+self-signed, since the `identity` step made it for this machine, so accept
+it, then sign in as `dev@example.test` with the password `password`. That
+user is an admin of the stack.
+
+The quickstart runs no task identities: its Orker's object-store key is not
+scoped ([TASK_IDENTITY.md](./TASK_IDENTITY.md)), so the engine refuses a run whose task
+asks for one. `make up` ([CONTRIBUTING.md](../CONTRIBUTING.md)) runs them.
 
 <p align="center">
 <picture>

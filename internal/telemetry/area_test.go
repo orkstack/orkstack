@@ -225,6 +225,22 @@ func TestTriggerMetrics_ACanceledCallerStillRoutesItsRecord(t *testing.T) {
 	}
 }
 
+// A delivery withheld from a subscription is counted on its namespace's sink
+// with its reason; a reason outside the closed set is not recorded.
+func TestWebhookMetrics_WithheldCountsItsClosedReason(t *testing.T) {
+	p, reader := areaProviders(t)
+	m := NewWebhookMetrics(p, nil, false, discardLogger())
+	m.Withheld(context.Background(), "acme", webhooks.WithheldPlaintextNotAcknowledged)
+	m.Withheld(context.Background(), "acme", "something new")
+	points := collectGC(t, reader)
+	if got := value(t, points, WebhookWithheldMetric, map[string]string{AttrNamespace: "acme", AttrNotQueuedReason: "plaintext_not_acknowledged"}); got != 1 {
+		t.Fatalf("withheld = %v, want 1", got)
+	}
+	if n := len(points[WebhookWithheldMetric]); n != 1 {
+		t.Fatalf("%d points of %s, want the one closed reason: a reason outside the set is not recorded", n, WebhookWithheldMetric)
+	}
+}
+
 func TestWebhookMetrics_NotQueuedCountsItsClosedReason(t *testing.T) {
 	p, reader := areaProviders(t)
 	m := NewWebhookMetrics(p, nil, false, discardLogger())

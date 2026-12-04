@@ -62,6 +62,7 @@ type Notifier struct {
 	launcher   Launcher
 	record     func(ctx context.Context, result Result) error
 	notQueued  func(ctx context.Context, namespace, reason string)
+	withheld   func(ctx context.Context, namespace, reason string)
 	logger     *slog.Logger
 	newID      func(queuedAt time.Time) (string, error)
 
@@ -95,6 +96,10 @@ type NotifierOptions struct {
 	// OnNotQueued, when set, is told each delivery that could not be queued,
 	// with its namespace and one of NotQueuedReasons. It must not block.
 	OnNotQueued func(ctx context.Context, namespace, reason string)
+	// OnWithheld, when set, is told each delivery withheld from a
+	// subscription (Withheld), with its namespace and one of WithheldReasons.
+	// It must not block.
+	OnWithheld func(ctx context.Context, namespace, reason string)
 	// Logger records delivery outcomes. Nil discards them.
 	Logger *slog.Logger
 	// NewDeliveryID generates delivery ids from the instant the delivery was
@@ -110,6 +115,7 @@ func NewNotifier(registry *Registry, dispatcher *Dispatcher, options NotifierOpt
 		launcher:   options.Launcher,
 		record:     options.Record,
 		notQueued:  options.OnNotQueued,
+		withheld:   options.OnWithheld,
 		logger:     options.Logger,
 		newID:      options.NewDeliveryID,
 	}
@@ -197,6 +203,9 @@ func (n *Notifier) queue(ctx context.Context, delivery Delivery, hooks []Webhook
 	now := time.Now().UTC()
 	queued := 0
 	for _, hook := range hooks {
+		if n.withhold(detached, hook, delivery) {
+			continue
+		}
 		if hook.Secret == "" {
 			// A stored subscription always has a secret (registration
 			// generates one), so this can only mean the read path lost it.
@@ -221,6 +230,44 @@ func (n *Notifier) queue(ctx context.Context, delivery Delivery, hooks []Webhook
 		}(hook, one)
 	}
 	return queued
+}
+
+// WithheldPlaintextNotAcknowledged is why a delivery of a run whose payloads
+// are encrypted was not started for a subscription: it has not accepted that
+// run's data in plaintext, for its URL and scope as they are now.
+const WithheldPlaintextNotAcknowledged = "plaintext_not_acknowledged"
+
+// WithheldReasons are the closed reasons a delivery is withheld, the
+// ork.webhook.deliveries_withheld metric's reason label.
+func WithheldReasons() []string { return []string{WithheldPlaintextNotAcknowledged} }
+
+// Withheld reports why delivery must not be started for hook, or "" when it
+// may. A run whose payloads are encrypted keeps its input, output and origin
+// sealed in the cluster; its delivery would send them in plaintext to the
+// subscriber, so it goes only to a subscription that accepts that, for the
+// URL and scope it has now (Webhook.AcceptsPlaintextRuns). The delivery's
+// mark is the run's own (Run.payload_encrypted), which every reader of a
+// run sets from the run's start, so a sealed run is never read unmarked.
+func Withheld(hook Webhook, delivery Delivery) string {
+	if delivery.PayloadEncrypted && !hook.AcceptsPlaintextRuns() {
+		return WithheldPlaintextNotAcknowledged
+	}
+	return ""
+}
+
+// withhold reports whether delivery is withheld from hook, and if so logs and
+// counts it. Nothing is started, sent or recorded for it.
+func (n *Notifier) withhold(ctx context.Context, hook Webhook, delivery Delivery) bool {
+	reason := Withheld(hook, delivery)
+	if reason == "" {
+		return false
+	}
+	n.logger.Debug("webhook delivery withheld: the run's data is encrypted and the subscription has not accepted it in plaintext",
+		"webhook_id", hook.ID, "event", string(delivery.Event), "run_id", delivery.RunID, "reason", reason)
+	if n.withheld != nil {
+		n.withheld(ctx, delivery.Namespace, reason)
+	}
+	return true
 }
 
 // dispatch hands one delivery to the launcher, or makes its one in-process

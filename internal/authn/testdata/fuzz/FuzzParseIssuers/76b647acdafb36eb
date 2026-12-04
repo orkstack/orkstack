@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("issuers:\n a0000:\n    issuer: https://0\n    kind: service\n    attests: spiffe\n    spiffe_id_prefix: spiffe://ork/0/\n    dedicated: true\n    audiences:\n    - 0\n    algorithms:\n    - ES256\n    max_lifetime: 01m")

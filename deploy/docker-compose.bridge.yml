@@ -1,0 +1,15 @@
+# Publishes the example brokers on the Docker bridge's gateway as well as on
+# loopback, so a container reaches them as host.docker.internal (CONTRIBUTING.md,
+# "Linux hosts"): a source image's container reads NATS and Moto there.
+# scripts/stack.sh adds this file only on a Linux host whose Docker bridge
+# gateway is one of its own addresses, and names it in ORK_DEV_BRIDGE_ADDR;
+# Docker Desktop reaches loopback-published ports from containers already.
+# Never 0.0.0.0: the gateway address answers only this host and its containers.
+# Vault stays on loopback: no container of the examples calls it.
+services:
+  nats:
+    ports:
+      - "${ORK_DEV_BRIDGE_ADDR:-172.17.0.1}:4222:4222"
+  moto:
+    ports:
+      - "${ORK_DEV_BRIDGE_ADDR:-172.17.0.1}:4566:5000"

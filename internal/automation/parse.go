@@ -32,7 +32,7 @@ var (
 		"start_at", "end_at", "overlap", "catchup_window", "pause_on_failure", "input",
 	}
 	triggerKeys = []string{"orkflow", "version", "description"}
-	webhookKeys = []string{"url", "events", "orkflow", "task", "secret_env"}
+	webhookKeys = []string{"url", "events", "orkflow", "task", "secret_env", "acknowledge_plaintext_runs"}
 )
 
 const (
@@ -692,6 +692,12 @@ func (p *parser) webhook(namespace, name string, node *yaml.Node) (WebhookEntry,
 				p.errorAt(at, value, "secret_env %q must name an environment variable matching %s", env, secretEnvPattern)
 			}
 			entry.SecretEnv = env
+		case "acknowledge_plaintext_runs":
+			flag, err := strconv.ParseBool(value.Value)
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" || err != nil {
+				p.errorAt(at, value, "acknowledge_plaintext_runs must be true or false, got %s", describeNode(value))
+			}
+			entry.AcknowledgePlaintextRuns = flag
 		}
 	})
 	for _, key := range webhookKeys {

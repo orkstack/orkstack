@@ -78,3 +78,33 @@ func TestEnsurePayloadEngineKeySearchAttribute(t *testing.T) {
 		t.Fatalf("err = %v, want ErrRequiredSearchAttribute naming the attribute", err)
 	}
 }
+
+// Whether the cluster has the payload key attribute is asked of the cluster,
+// whatever this engine's own setting: an engine with payload encryption off
+// still has to say whether a run of another can carry it. A cluster that
+// cannot be asked is an error, never an absent attribute, and an attribute of
+// another type is an error too: a query on it would fail, and a run could
+// carry it.
+func TestPayloadEngineKeyPresent(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		svc     *fakeOperator
+		want    bool
+		wantErr bool
+	}{
+		{name: "present", svc: &fakeOperator{custom: map[string]enumspb.IndexedValueType{
+			SearchAttrOrkflowPayloadEngineKey: enumspb.INDEXED_VALUE_TYPE_KEYWORD}}, want: true},
+		{name: "absent", svc: &fakeOperator{custom: map[string]enumspb.IndexedValueType{}}},
+		{name: "of another type", svc: &fakeOperator{custom: map[string]enumspb.IndexedValueType{
+			SearchAttrOrkflowPayloadEngineKey: enumspb.INDEXED_VALUE_TYPE_TEXT}}, wantErr: true},
+		{name: "not readable", svc: &fakeOperator{listEr: errors.New("away")}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := payloadEngineKeyPresent(ctx, tc.svc, "ns")
+			if (err != nil) != tc.wantErr || got != tc.want {
+				t.Fatalf("payloadEngineKeyPresent = %t, %v; want %t, error %t", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}

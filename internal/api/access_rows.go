@@ -931,6 +931,11 @@ var accessRows = map[string]accessRow{
 	orkstackv1connect.IdentityServiceListIssuedTokensProcedure: {res: runIn("run_id"), notFound: true, checks: []check{
 		{perm: authz.PermRunRead, when: func(m proto.Message) bool { return strField(m, "event_source") == "" }},
 		{perm: authz.PermEventSourceRead, res: &issuedSourceNamed, named: true, when: func(m proto.Message) bool { return strField(m, "event_source") != "" }}}},
+	// A namespace's payload keys, at the namespace (docs/PAYLOAD_ENCRYPTION.md).
+	orkstackv1connect.IdentityServiceListPayloadKeysProcedure:    {res: inNamespace("namespace"), checks: perms(authz.PermPayloadKeysManage)},
+	orkstackv1connect.IdentityServiceRotatePayloadKeyProcedure:   {res: inNamespace("namespace"), checks: perms(authz.PermPayloadKeysManage)},
+	orkstackv1connect.IdentityServiceRewrapPayloadKeysProcedure:  {res: inNamespace("namespace"), checks: perms(authz.PermPayloadKeysManage)},
+	orkstackv1connect.IdentityServiceRewrapScheduleKeysProcedure: {res: inNamespace("namespace"), checks: perms(authz.PermPayloadKeysManage)},
 	// AttemptService: an Orker's calls for an attempt it holds. The commit
 	// asks task.result.commit at the pool the run's admission names, which
 	// only its handler reads (attempt_commit.go).

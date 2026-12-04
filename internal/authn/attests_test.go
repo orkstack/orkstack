@@ -90,6 +90,7 @@ func TestParseIssuers_Attests(t *testing.T) {
 		{spireAttesting, "a dot segment", "spiffe://orkers.acme.dev/orker/", "spiffe://orkers.acme.dev/../orker/", "SPIFFE ID"},
 		{spireAttesting, "an empty segment", "spiffe://orkers.acme.dev/orker/", "spiffe://orkers.acme.dev//orker/", "SPIFFE ID"},
 		{spireAttesting, "OrkStack's task path", "spiffe://orkers.acme.dev/orker/", "spiffe://orkers.acme.dev/ork/", "/ork/"},
+		{spireAttesting, "OrkStack's task path under a trust domain named ork", "spiffe://orkers.acme.dev/orker/", "spiffe://ork/ork/x/", "/ork/"},
 		{spireAttesting, "only the trust domain", "spiffe://orkers.acme.dev/orker/", "spiffe://orkers.acme.dev/", "a path"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,6 +102,11 @@ func TestParseIssuers_Attests(t *testing.T) {
 				t.Fatalf("got %v, want an error naming the entry and %q", err, tc.want)
 			}
 		})
+	}
+	// A trust domain named ork is not OrkStack's task path: only a path
+	// under /ork/ is.
+	if _, err := ParseIssuers([]byte(strings.Replace(spireAttesting, "spiffe://orkers.acme.dev/orker/", "spiffe://ork/0/", 1))); err != nil {
+		t.Errorf("a prefix in a trust domain named ork: %v", err)
 	}
 	// Without attests: an entry may still say what it always could.
 	if _, err := ParseIssuers([]byte(strings.Replace(strings.Replace(k8sAttesting, "    attests: kubernetes\n", "", 1),

@@ -1,0 +1,22 @@
+# The interface of images/source-sqs (docs/EVENT_SOURCE_IMAGES.md,
+# "Labels and the interface"). `go run ./internal/schemas/cmd/genschemas`
+# packs it into the Dockerfile's org.orkstack.service.interface label: edit
+# this file, never that line.
+apiVersion: orkstack/v1
+kind: ServiceInterface
+profile: event-source
+with:
+  queue_url:
+    type: string
+    required: true
+  region:
+    type: string
+    default: us-east-1
+  endpoint:
+    type: string
+event_source:
+  delivery: at-least-once
+  max_concurrency: 16
+  ordering: false
+  dead_letter: true
+  extends_leases: true

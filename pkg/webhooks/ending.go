@@ -56,6 +56,9 @@ func (n *Notifier) QueueEnding(ctx context.Context, delivery Delivery) ([]Ending
 	}
 	var refused []EndingNotQueued
 	for _, hook := range hooks {
+		if n.withhold(ctx, hook, delivery) {
+			continue
+		}
 		one := delivery
 		one.ID = EndingDeliveryID(delivery.Namespace, delivery.RunID, hook.ID, delivery.Timestamp)
 		one.QueuedAt = delivery.Timestamp.UTC()

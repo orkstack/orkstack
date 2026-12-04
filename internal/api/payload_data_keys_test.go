@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +28,15 @@ type stubKeys struct {
 	// opens asked of the provider.
 	plain  map[string][]byte
 	opened int
+	// decrypt and encrypt, when set, answer an open or a wrap before the stub does.
+	decrypt func(key string) error
+	encrypt func(key string) error
+	// encrypted is each plaintext a wrap was handed, as the slice itself, so
+	// that a test can see it cleared.
+	encrypted [][]byte
+	// wrongWrap makes a wrap that does not open to the plaintext it was made
+	// from: the wrapped bytes are as any other, the key behind them is not.
+	wrongWrap bool
 }
 
 func (s *stubKeys) count() int {
@@ -71,10 +81,33 @@ func (s *stubSession) GenerateDataKey(_ context.Context, key string) ([]byte, []
 	s.p.mu.Unlock()
 	return plain, []byte("wrapped-" + key), nil
 }
+func (s *stubSession) EncryptDataKey(_ context.Context, key string, plaintext []byte) ([]byte, error) {
+	s.p.mu.Lock()
+	defer s.p.mu.Unlock()
+	if s.p.encrypt != nil {
+		if err := s.p.encrypt(key); err != nil {
+			return nil, err
+		}
+	}
+	s.p.encrypted = append(s.p.encrypted, plaintext)
+	if s.p.plain == nil {
+		s.p.plain = map[string][]byte{}
+	}
+	s.p.plain["wrapped-"+key] = bytes.Clone(plaintext)
+	if s.p.wrongWrap {
+		s.p.plain["wrapped-"+key][0] ^= 0xff
+	}
+	return []byte("wrapped-" + key), nil
+}
 func (s *stubSession) DecryptDataKey(_ context.Context, key string, wrapped []byte) ([]byte, error) {
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
 	s.p.opened++
+	if s.p.decrypt != nil {
+		if err := s.p.decrypt(key); err != nil {
+			return nil, err
+		}
+	}
 	if string(wrapped) != "wrapped-"+key {
 		return nil, &provider.Error{Class: provider.Refused, Op: "decrypt", Code: "InvalidCiphertext"}
 	}
@@ -87,6 +120,27 @@ type memPayloadKeys struct {
 	refuse  error
 	// misname answers a read with a record of another id.
 	misname bool
+
+	// versions counts each record's writes, by id: a version is its count.
+	versions map[string]int
+	// conflicts is how many rewrites are refused as a change that won first.
+	conflicts int
+	// beforeRewrite, when set, runs under the store's lock before a rewrite
+	// is judged: another replica's change.
+	beforeRewrite func(m *memPayloadKeys)
+	listErr       error
+	// readErr refuses the read of one record (ReadPayloadKeyVersion).
+	readErr error
+	// stamp is the namespace's rotate-after stamp; stampErr refuses its read.
+	stamp      time.Time
+	stampErr   error
+	stampReads int
+	// stampBlock holds a stamp read until its context ends.
+	stampBlock bool
+	// rewriteErr refuses a rewrite alone.
+	rewriteErr error
+	// extra is keys the count reports beyond those written.
+	extra int
 }
 
 func (m *memPayloadKeys) WritePayloadKey(_ context.Context, r artifacts.PayloadKeyRecord) error {
@@ -95,8 +149,116 @@ func (m *memPayloadKeys) WritePayloadKey(_ context.Context, r artifacts.PayloadK
 	if m.refuse != nil {
 		return m.refuse
 	}
+	if m.versions == nil {
+		m.versions = map[string]int{}
+	}
 	m.written = append(m.written, r)
 	return nil
+}
+
+func (m *memPayloadKeys) ListPayloadKeys(_ context.Context, namespace string) ([]artifacts.PayloadKeyRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	var out []artifacts.PayloadKeyRecord
+	for _, r := range m.written {
+		if r.Namespace == namespace {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (m *memPayloadKeys) ReadPayloadKeyVersion(_ context.Context, namespace, id string) (artifacts.PayloadKeyRecord, string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.refuse != nil {
+		return artifacts.PayloadKeyRecord{}, "", false, m.refuse
+	}
+	if m.readErr != nil {
+		return artifacts.PayloadKeyRecord{}, "", false, m.readErr
+	}
+	for _, r := range m.written {
+		if r.Namespace == namespace && r.ID == id {
+			return r, fmt.Sprint(m.versions[id]), true, nil
+		}
+	}
+	return artifacts.PayloadKeyRecord{}, "", false, nil
+}
+
+func (m *memPayloadKeys) RewritePayloadKey(_ context.Context, next artifacts.PayloadKeyRecord, version string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.beforeRewrite != nil {
+		m.beforeRewrite(m)
+	}
+	if m.refuse != nil {
+		return m.refuse
+	}
+	if m.rewriteErr != nil {
+		return m.rewriteErr
+	}
+	if m.conflicts > 0 {
+		m.conflicts--
+		return fmt.Errorf("a change won: %w", artifacts.ErrPayloadKeyChanged)
+	}
+	for i, r := range m.written {
+		if r.Namespace == next.Namespace && r.ID == next.ID {
+			if fmt.Sprint(m.versions[r.ID]) != version {
+				return artifacts.ErrPayloadKeyChanged
+			}
+			m.written[i] = next
+			m.versions[r.ID]++
+			return nil
+		}
+	}
+	return artifacts.ErrPayloadKeyChanged
+}
+
+func (m *memPayloadKeys) CountPayloadKeys(_ context.Context, namespace string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.listErr != nil {
+		return 0, m.listErr
+	}
+	n := m.extra
+	for _, r := range m.written {
+		if r.Namespace == namespace {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *memPayloadKeys) ReadPayloadKeyRotateAfter(ctx context.Context, _ string) (time.Time, bool, error) {
+	m.mu.Lock()
+	block := m.stampBlock
+	m.mu.Unlock()
+	if block {
+		<-ctx.Done()
+		return time.Time{}, false, ctx.Err()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stampReads++
+	if m.stampErr != nil {
+		return time.Time{}, false, m.stampErr
+	}
+	return m.stamp, !m.stamp.IsZero(), nil
+}
+
+func (m *memPayloadKeys) RotatePayloadKeyAfter(_ context.Context, _ string, at time.Time) (time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stampErr != nil {
+		return time.Time{}, m.stampErr
+	}
+	if at.After(m.stamp) {
+		m.stamp = at
+	}
+	return m.stamp, nil
 }
 
 func (m *memPayloadKeys) ReadPayloadKey(_ context.Context, namespace, id string) (artifacts.PayloadKeyRecord, bool, error) {

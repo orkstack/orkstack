@@ -35,6 +35,9 @@ func FuzzParseAndPlan(f *testing.F) {
 	f.Add([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n  identity: {attempts_extra: -1, grants: {g: [x]}, extra: 1}\n"), false)
 	f.Add([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n  identity:\n    payload_encryption: {provider: vault, principal: ork-keys, key: transit/payments}\n"), false)
 	f.Add([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n  identity:\n    payload_encryption: {provider: aws, key: 1, state: ADMITS}\n"), false)
+	// A webhook's acknowledgment of plaintext, well formed and not.
+	f.Add([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nwebhooks:\n  w:\n    url: https://h.example/x\n    acknowledge_plaintext_runs: true\n"), true)
+	f.Add([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nwebhooks:\n  w:\n    url: https://h.example/x\n    acknowledge_plaintext_runs: yes\n"), false)
 	for _, seed := range []string{
 		"", "apiVersion: orkstack/v1\nkind: Automation\nnamespace: default\n",
 		"apiVersion: ! orkstack/v1\nkind: ! Automation\nnamespace: ! default\nsettings:\n  max_running: -0\n  fair_share_weight: -0\n  description: ! 12\n",

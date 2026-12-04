@@ -1,0 +1,64 @@
+# OrkStack orkflow DSL
+#
+# Hand a file to a composed Orkflow and take one back. `checksum` composes
+# `checksum-block` and binds its artifact input to a file `build` wrote; the
+# child returns its report as an artifact output, which this run reads as
+# `checksum/report` like any upstream task's artifact.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Reuse a block with declared outputs"
+#
+#   build      writes data.csv, three rows.
+#   checksum   runs checksum-block on data.csv. The child receives a
+#              reference to the same object, never a copy.
+#   verify     checks the child's report against data.csv itself.
+#
+# Needs: `checksum-block` created first, in a command of its own:
+#   orkctl orkflow create examples/checksum-block.ork.yaml
+#   orkctl orkflow create examples/hand-off-artifacts.ork.yaml
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/hand-off-artifacts.ork.yaml --assert-runs build --assert-runs checksum --assert-runs verify
+apiVersion: orkstack/v1
+kind: Orkflow
+name: hand-off-artifacts
+version: "0.1.0"
+description: "Pass a file to a composed Orkflow by reference and check the file it returns. Store checksum-block first: orkctl orkflow create examples/checksum-block.ork.yaml, then orkctl orkflow create examples/hand-off-artifacts.ork.yaml."
+
+tasks:
+  # 1. The file to hand over.
+  - id: build
+    uses: shell
+    network: none
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        printf 'id,name\n1,alpha\n2,beta\n' > /orkstack/output/artifacts/data.csv
+
+  # 2. The child run. Its input `file` is bound to build's data.csv.
+  - id: checksum
+    uses: orkflow:checksum-block@0.1.0
+    needs:
+      - build
+    artifacts:
+      file: build/data.csv
+
+  # 3. The child's report, read like any artifact of this run.
+  - id: verify
+    uses: shell
+    network: none
+    needs:
+      - checksum
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - '{{ artifact "build/data.csv" }}'
+        - '{{ artifact "checksum/report" }}'
+      script: |
+        set -eu
+        want="$(sha256sum "$1" | cut -d' ' -f1) $(wc -l < "$1" | tr -d ' ')"
+        got=$(cat "$2")
+        test "$got" = "$want"
+        echo "the child's report matches data.csv: $got"

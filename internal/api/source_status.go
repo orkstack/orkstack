@@ -23,12 +23,8 @@ type SourceStatusReader interface {
 // asked for work on its channel lately. A read that failed is said, never
 // read as a fact.
 func (s *Service) runningStatus(ctx context.Context, src *orkstackv1.EventSource) *orkstackv1.EventSourceStatus {
-	starting := func(message string) *orkstackv1.EventSourceStatus {
-		return &orkstackv1.EventSourceStatus{State: orkstackv1.EventSourceState_EVENT_SOURCE_STATE_STARTING, Reason: eventsources.ReasonNotConverged,
-			Message: message, Pending: -1, Unacknowledged: -1, Redelivered: -1, WaitingConsumers: -1, DeadLetterDepth: -1}
-	}
 	if s.sourceStatusOf == nil || s.sourceConfirms == nil {
-		return starting("this engine cannot read what runs it")
+		return startingStatus(cannotReadRunner)
 	}
 	read, err := s.sourceStatusOf.StatusRead(ctx, src.GetId())
 	if err != nil {
@@ -36,31 +32,62 @@ func (s *Service) runningStatus(ctx context.Context, src *orkstackv1.EventSource
 			s.logger.Warn("an event source's status could not be read", slog.String("namespace", src.GetNamespace()),
 				slog.String("event_source", src.GetName()), slog.String("error", err.Error()))
 		}
-		return starting("what runs it could not be read just now")
+		return startingStatus(runnerUnread)
 	}
+	st := s.statusFrom(ctx, src, read, statusInputs{
+		confirmed: s.confirmFactOf,
+		hosts:     s.sourceHostsPolled,
+		releases: func(ctx context.Context) (engine.ReleaseObservation, bool) {
+			obs, err := s.releases.ObserveReleases(ctx)
+			if err != nil && !errors.Is(err, engine.ErrNotVersioned) {
+				s.logger.Warn("whether an event source's release is still routed to could not be read", slog.String("event_source", src.GetName()), slog.String("error", err.Error()))
+			}
+			return obs, err == nil
+		},
+	})
+	// The one part of a status the reconcile pass's gauge does not derive:
+	// it reads the source's receipts (GaugeStates).
+	s.markAcceptFailing(ctx, src, st)
+	return st
+}
+
+// The messages of a running source whose status cannot be derived.
+const (
+	cannotReadRunner = "this engine cannot read what runs it"
+	runnerUnread     = "what runs it could not be read just now"
+)
+
+// startingStatus is the status of a source whose runner could not be read.
+func startingStatus(message string) *orkstackv1.EventSourceStatus {
+	return &orkstackv1.EventSourceStatus{State: orkstackv1.EventSourceState_EVENT_SOURCE_STATE_STARTING, Reason: eventsources.ReasonNotConverged,
+		Message: message, Pending: -1, Unacknowledged: -1, Redelivered: -1, WaitingConsumers: -1, DeadLetterDepth: -1}
+}
+
+// statusInputs are the reads a running source's status takes beside its
+// describe: a person's read makes each when asked; the reconcile pass's
+// gauge remembers what it may (GaugeStates).
+type statusInputs struct {
+	confirmed func(ctx context.Context, a artifacts.InstanceAttempt) confirmFact
+	hosts     func(ctx context.Context, namespace, queue string) hostFacts
+	// releases is one read of the releases; false where it could not be
+	// read, or the deployment runs no releases.
+	releases func(ctx context.Context) (engine.ReleaseObservation, bool)
+}
+
+// statusFrom is a running source's status from one describe of its
+// workflow and the reads in: the one derivation a person's read and the
+// gauge share. It decides nothing.
+func (s *Service) statusFrom(ctx context.Context, src *orkstackv1.EventSource, read engine.SourceStatusRead, in statusInputs) *orkstackv1.EventSourceStatus {
 	confirmed := func(index int32, epoch int64, attempt int32) confirmFact {
-		_, found, err := s.sourceConfirms(ctx, artifacts.InstanceAttempt{SourceID: src.GetId(), Index: int(index), Epoch: epoch, Attempt: int(attempt)})
-		switch {
-		case err != nil:
-			return confirmUnread
-		case found:
-			return confirmPresent
-		default:
-			return confirmAbsent
-		}
+		return in.confirmed(ctx, artifacts.InstanceAttempt{SourceID: src.GetId(), Index: int(index), Epoch: epoch, Attempt: int(attempt)})
 	}
 	hosts := map[string]hostFacts{}
 	if q := queueOf(read.Carry); q != "" {
-		hosts[q] = s.sourceHostsPolled(ctx, src.GetNamespace(), q)
+		hosts[q] = in.hosts(ctx, src.GetNamespace(), q)
 	}
 	st := assembleStatus(s.now(), read, confirmed, hosts)
-	s.markAcceptFailing(ctx, src, st)
 	if s.releases != nil && read.Open && read.Release != "" {
-		obs, err := s.releases.ObserveReleases(ctx)
-		switch {
-		case err != nil && !errors.Is(err, engine.ErrNotVersioned):
-			s.logger.Warn("whether an event source's release is still routed to could not be read", slog.String("event_source", src.GetName()), slog.String("error", err.Error()))
-		case err == nil:
+		if obs, ok := in.releases(ctx); ok {
 			if st.Handover = statusHandover(read, obs, s.system.BuildID); st.Handover != nil &&
 				st.Handover.GetState() != orkstackv1.HandoverState_HANDOVER_STATE_BLOCKED {
 				st.Warnings = append(st.Warnings, eventsources.ReasonHandoverPending)
@@ -68,6 +95,19 @@ func (s *Service) runningStatus(ctx context.Context, src *orkstackv1.EventSource
 		}
 	}
 	return st
+}
+
+// confirmFactOf is what the store holds of one attempt's confirm record.
+func (s *Service) confirmFactOf(ctx context.Context, a artifacts.InstanceAttempt) confirmFact {
+	_, found, err := s.sourceConfirms(ctx, a)
+	switch {
+	case err != nil:
+		return confirmUnread
+	case found:
+		return confirmPresent
+	default:
+		return confirmAbsent
+	}
 }
 
 // sourceHostsPolled is whether a source host asked for work on queue in the

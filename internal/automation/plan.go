@@ -658,6 +658,8 @@ func renderWebhookKey(key string, entry WebhookEntry) string {
 		return renderString(entry.Task)
 	case "secret_env":
 		return renderString(entry.SecretEnv)
+	case "acknowledge_plaintext_runs":
+		return strconv.FormatBool(entry.AcknowledgePlaintextRuns)
 	}
 	return ""
 }
@@ -701,6 +703,7 @@ func (p *planner) webhooks() {
 				Request: &orkstackv1.AutomationStep_RegisterWebhook{RegisterWebhook: &orkstackv1.RegisterWebhookRequest{
 					Url: entry.URL, Events: EventTypes(entry.Events), Namespace: p.namespace,
 					OrkflowName: entry.Orkflow, TaskId: entry.Task, Name: name,
+					AcknowledgePlaintextRuns: entry.AcknowledgePlaintextRuns,
 				}},
 			}
 			for _, key := range entry.Keys {
@@ -726,11 +729,18 @@ func (p *planner) webhooks() {
 		if cur.proto.GetTaskId() != entry.Task {
 			step.Changes = append(step.Changes, &orkstackv1.AutomationFieldChange{Field: "task", Before: renderString(cur.proto.GetTaskId()), After: renderString(entry.Task)})
 		}
+		if held := cur.proto.GetPlaintextRunsAcknowledged(); held != entry.AcknowledgePlaintextRuns {
+			step.Changes = append(step.Changes, &orkstackv1.AutomationFieldChange{Field: "acknowledge_plaintext_runs",
+				Before: strconv.FormatBool(held), After: strconv.FormatBool(entry.AcknowledgePlaintextRuns)})
+		}
 		if len(step.Changes) > 0 {
 			step.Action = actionUpdate
 			step.Request = &orkstackv1.AutomationStep_UpdateWebhook{UpdateWebhook: &orkstackv1.UpdateWebhookRequest{
 				Id: cur.proto.GetId(), Name: name, Url: entry.URL, Events: EventTypes(entry.Events),
 				Namespace: cur.proto.GetNamespace(), OrkflowName: entry.Orkflow, TaskId: entry.Task,
+				// Always said, as the document says it: a moved URL or scope
+				// gives it again for the new ones, or withdraws it.
+				AcknowledgePlaintextRuns: proto.Bool(entry.AcknowledgePlaintextRuns),
 			}}
 		}
 		if entry.SecretEnv != "" {

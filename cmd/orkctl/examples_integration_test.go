@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -92,6 +94,7 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 	ensureExampleImages(ctx, t, x.orkctlPath, x.root)
 	x.apply(orkflowFixtures + "/release-block.ork.yaml")
 	x.apply("examples/notify-block.ork.yaml")
+	x.apply("examples/checksum-block.ork.yaml")
 
 	// The whole of the documented exceptions: cached-pipeline's train sets
 	// no TTL on purpose (TestCompile_CacheCompiles asserts it).
@@ -732,6 +735,98 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if notes := posted(t, mark); len(notes) != 1 || notes[0] != (notification{Subject: "change", Text: "applied: web: replicas = 3"}) {
 				t.Fatalf("notifications = %+v", notes)
 			}
+		},
+		"checksum-block": func(t *testing.T) {
+			// A block with an artifact input: no submit can hand it a file, so
+			// a reader runs it only through hand-off-artifacts.
+			stdout, stderr, code := x.run("run", "submit", "checksum-block", "-n", x.ns)
+			if code == 0 || !strings.Contains(stderr, "ARTIFACT_INPUT_UNSUPPORTED") {
+				t.Fatalf("submit checksum-block exit %d, want a refusal naming ARTIFACT_INPUT_UNSUPPORTED\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			}
+		},
+		"concurrency-limit": func(t *testing.T) {
+			// Two runs for one environment: the second waits for the first.
+			first := x.submit("concurrency-limit")
+			second := x.submit("concurrency-limit")
+			a, b := x.await(first, terminal), x.await(second, terminal)
+			for _, run := range []*orkstackv1.Run{a, b} {
+				requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+				requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "deploy", "notify")
+			}
+			if started, ended := taskRunOf(t, b, "deploy").GetStartedAt().AsTime(), a.GetFinishedAt().AsTime(); started.Before(ended) {
+				t.Fatalf("the second deploy started at %v, before the first run ended at %v", started, ended)
+			}
+		},
+		"hand-off-artifacts": func(t *testing.T) {
+			run := x.runToEnd("hand-off-artifacts")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "build", "checksum", "verify")
+			sum := sha256.Sum256([]byte("id,name\n1,alpha\n2,beta\n"))
+			if got, want := string(x.download(run.GetId(), "checksum", "report", -1)), hex.EncodeToString(sum[:])+" 3\n"; got != want {
+				t.Fatalf("the child's report = %q, want %q", got, want)
+			}
+		},
+		"run-context": func(t *testing.T) {
+			run := x.runToEnd("run-context")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "describe", "last-attempt")
+			requireTaskStatus(t, run, "only-scheduled", orkstackv1.Status_STATUS_SKIPPED)
+			if got, want := taskOutput(t, run, "describe"), mustJSON(t, `{"value":"run-context 0.1.0, started by SUBMIT","exitCode":0}`); !reflect.DeepEqual(got, want) {
+				t.Fatalf("describe = %v, want %v", got, want)
+			}
+			var resp orkstackv1.ListTaskAttemptsResponse
+			must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "last-attempt")), &resp), "decode run attempts")
+			if got := len(resp.GetAttempts()); got != 3 {
+				t.Fatalf("last-attempt made %d attempts, want two that failed and the last that took its fallback", got)
+			}
+		},
+		"resume-after-failure": func(t *testing.T) {
+			run := x.runToEnd("resume-after-failure")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
+			requireTaskStatus(t, run, "build", orkstackv1.Status_STATUS_SUCCEEDED)
+			requireTaskStatus(t, run, "deploy", orkstackv1.Status_STATUS_FAILED)
+
+			// The step its header names: the same run, resumed.
+			x.in("run", "resume", run.GetId(), "--reason", "deploy fixed", "--yes", "--wait")
+			resumed := x.await(run.GetId(), terminal)
+			x.note("run %s resumed: %s", resumed.GetId(), summarizeRun(resumed))
+			requireRunStatus(t, resumed, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, resumed, orkstackv1.Status_STATUS_SUCCEEDED, "build", "deploy", "verify")
+			for task, want := range map[string]int{"build": 1, "deploy": 2} {
+				var resp orkstackv1.ListTaskAttemptsResponse
+				must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", task)), &resp), "decode run attempts")
+				if got := len(resp.GetAttempts()); got != want {
+					t.Fatalf("%s made %d attempts, want %d: build's result is kept, deploy runs again", task, got, want)
+				}
+			}
+		},
+		"secret-on-memory": func(t *testing.T) {
+			run := x.runToEnd("secret-on-memory")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "check")
+			logs := x.in("run", "logs", run.GetId(), "--task", "check")
+			if !strings.Contains(logs, "its value, masked: ***") || strings.Contains(logs, exampleSecretValue) {
+				t.Fatalf("check's log does not show the secret masked:\n%s", logs)
+			}
+			if !strings.Contains(logs, "the secret is on tmpfs") && !strings.Contains(logs, "the secret is on ramfs") {
+				t.Fatalf("check's log does not say the secret is on memory:\n%s", logs)
+			}
+		},
+		"run-timeout": func(t *testing.T) {
+			run := x.runToEnd("run-timeout")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "work", "tidy")
+
+			// The path its header names: more work than the run allows.
+			run = x.runToEnd("run-timeout", "--input", "work_seconds=300")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
+			if code := run.GetError().GetCode(); code != "RUN_TIMED_OUT" {
+				t.Fatalf("the run failed with %s, want RUN_TIMED_OUT", code)
+			}
+			if code := taskRunOf(t, run, "work").GetError().GetCode(); code != "TASK_STOPPED_BY_RUN_TIMEOUT" {
+				t.Fatalf("work failed with %s, want TASK_STOPPED_BY_RUN_TIMEOUT", code)
+			}
+			requireTaskStatus(t, run, "tidy", orkstackv1.Status_STATUS_SUCCEEDED)
 		},
 		"config-from-git": func(t *testing.T) {
 			run := x.runToEnd("config-from-git")

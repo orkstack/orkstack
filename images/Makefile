@@ -1,4 +1,4 @@
-# images/Makefile — the first-party activity images.
+# images/Makefile — the first-party activity and source images.
 #
 # The first-party images, built exactly like any third-party image would be.
 # There is no privileged internal path: `docker build` is the whole toolchain,
@@ -37,6 +37,15 @@ LAYOUT_DIR ?= $(CURDIR)/.layout
 
 ACTIVITIES := shell http file json git template
 
+# SOURCES are the first-party source images (docs/EVENT_SOURCE_IMAGES.md):
+# source-<name>, each built from its own Dockerfile with the one Go module
+# under sources/ as its context, so the two share the profile's code
+# (sources/internal/lane) and nothing of OrkStack's. They are built, pushed
+# and exported with the activities; `layout` and `contract` are the
+# activities' alone (an Orker's embedded fallback reads activity layouts, and
+# a source's contract test needs a broker: TestIntegration_SourceImage*).
+SOURCES := nats sqs
+
 # PLATFORMS (e.g. linux/amd64,linux/arm64) and LABELS (space-separated
 # key=value) reach only `make oci`; both default to empty, which builds for this
 # machine with no extra label, as every proof does. `make release-images` sets
@@ -51,6 +60,10 @@ DOCKER_BUILD_FLAGS ?=
 
 # ref/1 is the one place a first-party image reference is spelled.
 ref = $(REGISTRY)/$(NAMESPACE)/activity-$(1):$(TAG)
+sref = $(REGISTRY)/$(NAMESPACE)/source-$(1):$(TAG)
+
+# ALL_IMAGES are the make targets' suffixes of every image this file builds.
+ALL_IMAGES := $(ACTIVITIES) $(addprefix source-,$(SOURCES))
 
 # IMAGE_JOBS is how many images `images`, `push` and `oci` build (and push) at
 # once. Each image is a target of its own with its own build context and its
@@ -63,17 +76,22 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
 
 .PHONY: images
-images: ## Build and tag every first-party activity image, IMAGE_JOBS at a time
-	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix image-,$(ACTIVITIES))
+images: ## Build and tag every first-party activity and source image, IMAGE_JOBS at a time
+	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix image-,$(ALL_IMAGES))
 
 .PHONY: $(addprefix image-,$(ACTIVITIES))
 $(addprefix image-,$(ACTIVITIES)): image-%: ## Build one activity image
 	docker build $(DOCKER_BUILD_FLAGS) --tag '$(call ref,$*)' activity-$*
 	@echo "built $(call ref,$*)"
 
+.PHONY: $(addprefix image-source-,$(SOURCES))
+$(addprefix image-source-,$(SOURCES)): image-source-%: ## Build one source image
+	docker build $(DOCKER_BUILD_FLAGS) --tag '$(call sref,$*)' -f source-$*/Dockerfile sources
+	@echo "built $(call sref,$*)"
+
 .PHONY: push
 push: ## Build and push every image to REGISTRY, IMAGE_JOBS at a time (this is what mints the index digest)
-	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix push-,$(ACTIVITIES))
+	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix push-,$(ALL_IMAGES))
 	@echo
 	@echo "pinned references — paste into ORK_ACTIVITY_CATALOG:"
 	@for a in $(ACTIVITIES); do \
@@ -85,6 +103,10 @@ push: ## Build and push every image to REGISTRY, IMAGE_JOBS at a time (this is w
 .PHONY: $(addprefix push-,$(ACTIVITIES))
 $(addprefix push-,$(ACTIVITIES)): push-%: image-% ## Build and push one activity image
 	docker push '$(call ref,$*)'
+
+.PHONY: $(addprefix push-source-,$(SOURCES))
+$(addprefix push-source-,$(SOURCES)): push-source-%: image-source-% ## Build and push one source image
+	docker push '$(call sref,$*)'
 
 .PHONY: layout
 layout: push ## Export each pushed image as an OCI image layout for the embedded fallback
@@ -108,11 +130,19 @@ release: layout ## The full §4.6 delivery: build, push, and export layouts
 print-activities: ## Print the first-party activity names, for scripts
 	@echo $(ACTIVITIES)
 
+.PHONY: print-sources
+print-sources: ## Print the first-party source names, for scripts (each is the image source-<name>)
+	@echo $(SOURCES)
+
+.PHONY: print-images
+print-images: ## Print every first-party image's repository (activity-<name>, source-<name>), for scripts
+	@echo $(addprefix activity-,$(ACTIVITIES)) $(addprefix source-,$(SOURCES))
+
 .PHONY: oci
-oci: ## Build every image once as an OCI image layout into OUT/activity-<name>/, IMAGE_JOBS at a time: no push, no daemon tag
+oci: ## Build every image once as an OCI image layout into OUT/activity-<name>/ and OUT/source-<name>/, IMAGE_JOBS at a time: no push, no daemon tag
 	$(if $(strip $(OUT)),,$(error make oci needs OUT=<directory> for the layouts (absolute, or relative to images/)))
 	@mkdir -p '$(abspath $(OUT))'
-	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix oci-,$(ACTIVITIES)) OUT='$(abspath $(OUT))'
+	@$(MAKE) -j$(IMAGE_JOBS) -Otarget $(addprefix oci-,$(ALL_IMAGES)) OUT='$(abspath $(OUT))'
 
 .PHONY: $(addprefix oci-,$(ACTIVITIES))
 $(addprefix oci-,$(ACTIVITIES)): oci-%: ## Build one image as an OCI image layout into OUT/activity-<name>/
@@ -123,6 +153,16 @@ $(addprefix oci-,$(ACTIVITIES)): oci-%: ## Build one image as an OCI image layou
 	  $(if $(strip $(PLATFORMS)),--platform $(PLATFORMS)) $(foreach l,$(LABELS),--label '$(l)') \
 	  --output 'type=oci,dest=$(abspath $(OUT))/activity-$*,tar=false' \
 	  activity-$*
+
+.PHONY: $(addprefix oci-source-,$(SOURCES))
+$(addprefix oci-source-,$(SOURCES)): oci-source-%: ## Build one source image as an OCI image layout into OUT/source-<name>/
+	$(if $(strip $(OUT)),,$(error make oci-source-$* needs OUT=<directory> for the layout))
+	@echo "building source-$* -> $(abspath $(OUT))/source-$*"
+	@rm -rf '$(abspath $(OUT))/source-$*'
+	docker buildx build $(DOCKER_BUILD_FLAGS) --provenance=false --sbom=false \
+	  $(if $(strip $(PLATFORMS)),--platform $(PLATFORMS)) $(foreach l,$(LABELS),--label '$(l)') \
+	  --output 'type=oci,dest=$(abspath $(OUT))/source-$*,tar=false' \
+	  -f source-$*/Dockerfile sources
 
 # The activities the contract fixtures cover: shell is the bash fixture's
 # reference image; json, git and template have a first-party fixture each, and
@@ -162,5 +202,8 @@ test: image-shell image-json image-git image-template image-file ## Build the fi
 clean: ## Remove locally built image tags and exported layouts
 	-@for a in $(ACTIVITIES); do \
 	  docker image rm -f "$(REGISTRY)/$(NAMESPACE)/activity-$$a:$(TAG)" 2>/dev/null; \
+	done
+	-@for a in $(SOURCES); do \
+	  docker image rm -f "$(REGISTRY)/$(NAMESPACE)/source-$$a:$(TAG)" 2>/dev/null; \
 	done
 	rm -rf '$(LAYOUT_DIR)'

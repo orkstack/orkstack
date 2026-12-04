@@ -151,6 +151,12 @@ test('the CLI builders quote every value through shellQuote', () => {
 	).toBe(
 		`orkctl webhook update wh-1 --name etl --url https://x.test/ --event RUN_FAILED --deployment-wide --orkflow '' -t ''`
 	);
+	// The dialog's command says the acknowledgment the dialog sends, either way.
+	for (const plaintextRuns of [true, false]) {
+		expect(
+			webhookUpdateCli('wh-1', { name: '', url: 'https://x.test/', events: [], namespace: 'payments', orkflowName: '', taskId: '', plaintextRuns })
+		).toBe(`orkctl webhook update wh-1 --name '' --url https://x.test/ --clear-events -n payments --orkflow '' -t '' --acknowledge-plaintext-runs=${plaintextRuns}`);
+	}
 });
 
 // Apply's re-plan refuses exactly what `orkctl automation apply --expect-plan` refuses —

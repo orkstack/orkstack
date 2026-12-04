@@ -106,6 +106,10 @@ type releaseRunCount struct {
 	// why it was not counted, and is empty when it was.
 	identity        int64
 	identityUnknown string
+	// encrypted is how many of them have encrypted payloads; encryptedUnknown
+	// says why it was not counted, and is empty when it was.
+	encrypted        int64
+	encryptedUnknown string
 }
 
 // The sentences an identity-run count that was not taken stands for.
@@ -114,6 +118,22 @@ const (
 	identityRunsNotRead    = "the run index could not be asked; ask again"
 	identityRunsMoving     = "the run index changed while it was read; ask again"
 )
+
+// The sentence an encrypted-run count that was not taken stands for, where
+// it differs from the identity-run one.
+const encryptedRunsNotIndexed = "the cluster does not index them (docs/DEPLOY.md §4, \"Rolling back past payload encryption\")"
+
+// encryptedRunsUnknown is identityRunsUnknown for the runs whose payloads are
+// encrypted.
+func encryptedRunsUnknown(ok bool, err error) string {
+	switch {
+	case err != nil:
+		return identityRunsNotRead
+	case !ok:
+		return encryptedRunsNotIndexed
+	}
+	return ""
+}
 
 // identityRunsUnknown is the sentence for an identity-run count the cluster
 // did not give: ok false is an index it does not keep, err one it could not
@@ -175,6 +195,14 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		if resp.UnversionedIdentityRunsUnavailableReason != "" {
 			resp.UnversionedOpenIdentityRuns = 0
 		}
+		en, eok, eerr := s.releases.RunningEncryptedRuns(ctx)
+		if eerr != nil {
+			s.logger.Warn("list releases: the runs with encrypted payloads could not be counted", "error", eerr)
+		}
+		resp.UnversionedOpenEncryptedRuns, resp.UnversionedEncryptedRunsUnavailableReason = en, encryptedRunsUnknown(eok, eerr)
+		if resp.UnversionedEncryptedRunsUnavailableReason != "" {
+			resp.UnversionedOpenEncryptedRuns = 0
+		}
 		resp.ObservedAt = timestamppb.New(s.now())
 		return resp, obs, nil
 	}
@@ -211,6 +239,10 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		runningIdentity    int64
 		runningIdentityOK  bool
 		runningIdentityErr error
+		// runningEncrypted is the same for the runs with encrypted payloads.
+		runningEncrypted    int64
+		runningEncryptedOK  bool
+		runningEncryptedErr error
 	)
 	var caps releaseCapabilities
 	wg.Add(3)
@@ -229,6 +261,7 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 			counts[i] = releaseRunCount{n: n, runs: runs, err: err}
 			if err != nil {
 				counts[i].identityUnknown = identityRunsNotRead
+				counts[i].encryptedUnknown = identityRunsNotRead
 			}
 			if err == nil && n > 0 {
 				paused, _, perr := s.releases.ReleasePausedRuns(ctx, counted[i])
@@ -253,6 +286,17 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 					counts[i].identity = identity
 				}
 			}
+			if err == nil && n > 0 {
+				encrypted, ok, eerr := s.releases.ReleaseEncryptedRuns(ctx, counted[i])
+				if eerr != nil {
+					s.logger.Warn("list releases: the runs with encrypted payloads on a release could not be counted",
+						"build_id", counted[i], "error", eerr)
+				}
+				counts[i].encryptedUnknown = encryptedRunsUnknown(ok, eerr)
+				if counts[i].encryptedUnknown == "" {
+					counts[i].encrypted = encrypted
+				}
+			}
 			if s.resumes && err == nil {
 				// A drained release's 0 says nothing is lost by stopping it, so
 				// a count that could not be read makes its runs unknown.
@@ -262,6 +306,7 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		if obs.Routing.Current == "" {
 			running, runningErr = s.releases.RunningRuns(ctx)
 			runningIdentity, runningIdentityOK, runningIdentityErr = s.releases.RunningIdentityRuns(ctx)
+			runningEncrypted, runningEncryptedOK, runningEncryptedErr = s.releases.RunningEncryptedRuns(ctx)
 		}
 	}()
 	wg.Wait()
@@ -281,6 +326,10 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 		s.logger.Warn("list releases: the runs that use task identity could not be counted", "error", runningIdentityErr)
 	}
 
+	if runningEncryptedErr != nil {
+		s.logger.Warn("list releases: the runs with encrypted payloads could not be counted", "error", runningEncryptedErr)
+	}
+
 	resp := &orkstackv1.ListReleasesResponse{
 		DeploymentName:            obs.DeploymentName,
 		Versioned:                 true,
@@ -290,6 +339,8 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 	if obs.Routing.Current == "" {
 		resp.UnversionedOpenIdentityRuns, resp.UnversionedIdentityRunsUnavailableReason =
 			unversionedIdentityRuns(obs, runs, runningIdentity, runningIdentityOK, runningIdentityErr)
+		resp.UnversionedOpenEncryptedRuns, resp.UnversionedEncryptedRunsUnavailableReason =
+			unversionedEncryptedRuns(obs, runs, runningEncrypted, runningEncryptedOK, runningEncryptedErr)
 	}
 	if invErr != nil {
 		s.logger.Warn("list releases: the Orker inventory could not be read", "error", invErr)
@@ -349,9 +400,11 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 			release.QueuedRuns = count.queued
 			release.ResumableRuns = count.resumable
 			release.OpenIdentityRuns, release.IdentityRunsUnavailableReason = count.identity, count.identityUnknown
+			release.OpenEncryptedRuns, release.EncryptedRunsUnavailableReason = count.encrypted, count.encryptedUnknown
 		} else {
 			release.RunsUnavailableReason = releaseMsgRunsUnknown
 			release.IdentityRunsUnavailableReason = identityRunsNotRead
+			release.EncryptedRunsUnavailableReason = identityRunsNotRead
 		}
 		for _, row := range release.GetOrkers() {
 			release.EventSourceInstances += int64(row.GetServiceHost().GetInstances())
@@ -385,18 +438,36 @@ func (s *Service) releaseSnapshot(ctx context.Context, only string) (*orkstackv1
 // difference that reads low.
 func unversionedIdentityRuns(obs engine.ReleaseObservation, runs map[string]releaseRunCount,
 	total int64, ok bool, err error) (int64, string) {
-	if why := identityRunsUnknown(ok, err); why != "" {
-		return 0, why
+	return unversionedRuns(obs, runs, total, identityRunsUnknown(ok, err),
+		func(c releaseRunCount) (int64, string) { return c.identity, c.identityUnknown })
+}
+
+// unversionedEncryptedRuns is unversionedIdentityRuns for the runs whose
+// payloads are encrypted.
+func unversionedEncryptedRuns(obs engine.ReleaseObservation, runs map[string]releaseRunCount,
+	total int64, ok bool, err error) (int64, string) {
+	return unversionedRuns(obs, runs, total, encryptedRunsUnknown(ok, err),
+		func(c releaseRunCount) (int64, string) { return c.encrypted, c.encryptedUnknown })
+}
+
+// unversionedRuns is the deployment's total less every release's own count,
+// where unknown is the sentence for a total that could not be taken and pick
+// reads one release's count and its sentence.
+func unversionedRuns(obs engine.ReleaseObservation, runs map[string]releaseRunCount,
+	total int64, unknown string, pick func(releaseRunCount) (int64, string)) (int64, string) {
+	if unknown != "" {
+		return 0, unknown
 	}
 	for _, release := range obs.Releases {
 		count, counted := runs[release.BuildID]
-		switch {
-		case !counted:
+		if !counted {
 			return 0, identityRunsNotRead
-		case count.identityUnknown != "":
-			return 0, count.identityUnknown
 		}
-		total -= count.identity
+		n, why := pick(count)
+		if why != "" {
+			return 0, why
+		}
+		total -= n
 	}
 	if total < 0 {
 		return 0, identityRunsMoving
@@ -996,6 +1067,11 @@ func (s *Service) PromoteRelease(
 			return nil, err
 		}
 	}
+	if !req.Msg.GetAbandonEncryptedRuns() {
+		if err := s.refuseStrandedEncryptedRuns(ctx, build); err != nil {
+			return nil, err
+		}
+	}
 	want := engine.Routing{Current: build, Ramping: obs.Routing.Ramping, RampPercent: obs.Routing.RampPercent}
 	if obs.Routing.Ramping == build {
 		want.Ramping, want.RampPercent = "", 0
@@ -1056,6 +1132,19 @@ func (s *Service) refuseStrandedIdentityRuns(ctx context.Context, build string) 
 // advertise engine.CapabilityWorkloadIdentity, and why, in words; why is
 // also set when the engines could not be listed, which counts as lacking.
 func (s *Service) enginesLackingIdentity(ctx context.Context, build string) (int, string) {
+	return s.enginesLackingCapability(ctx, build, engine.CapabilityWorkloadIdentity, "task identity")
+}
+
+// enginesLackingPayloadEncryption is how many engine processes of build do
+// not advertise engine.CapabilityPayloadEncryption, and why, in words, as
+// enginesLackingIdentity answers it.
+func (s *Service) enginesLackingPayloadEncryption(ctx context.Context, build string) (int, string) {
+	return s.enginesLackingCapability(ctx, build, engine.CapabilityPayloadEncryption, "payload encryption")
+}
+
+// enginesLackingCapability is how many engine processes of build do not
+// advertise capability; what names it in the reason.
+func (s *Service) enginesLackingCapability(ctx context.Context, build, capability, what string) (int, string) {
 	if s.enginePresence == nil {
 		return 0, "this engine cannot list the engine processes to check"
 	}
@@ -1070,7 +1159,7 @@ func (s *Service) enginesLackingIdentity(ctx context.Context, build string) (int
 			continue
 		}
 		listed++
-		if !slices.Contains(engine.IdentityCapabilities(e.Identity), engine.CapabilityWorkloadIdentity) {
+		if !slices.Contains(engine.IdentityCapabilities(e.Identity), capability) {
 			lacking++
 		}
 	}
@@ -1082,7 +1171,45 @@ func (s *Service) enginesLackingIdentity(ctx context.Context, build string) (int
 	case lacking == 0:
 		return 0, ""
 	}
-	return lacking, engineProcessCount(lacking) + " of it lack task identity"
+	return lacking, engineProcessCount(lacking) + " of it lack " + what
+}
+
+// refuseStrandedEncryptedRuns refuses to make build current while runs whose
+// payloads are encrypted are open, or cannot be counted, and an engine of
+// build cannot read them: they would stop until one that can returns
+// (docs/DEPLOY.md §4, "Rolling back past payload encryption"). A build every
+// engine of which advertises engine.CapabilityPayloadEncryption reads them,
+// and is not asked to count. A ramp sends new runs only and never comes here.
+func (s *Service) refuseStrandedEncryptedRuns(ctx context.Context, build string) error {
+	lacking, why := s.enginesLackingPayloadEncryption(ctx, build)
+	if lacking == 0 && why == "" {
+		return nil
+	}
+	open, ok, err := s.releases.RunningEncryptedRuns(ctx)
+	switch {
+	case err != nil:
+		s.logger.Warn("promote release: the runs with encrypted payloads could not be counted", "build_id", build, "error", err)
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf(
+			"release %s may not read runs with encrypted payloads, and those open could not be counted; ask again, "+
+				"or pass --abandon-encrypted-runs to promote it anyway", build))
+	case !ok:
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+			"release %s may not read runs with encrypted payloads (%s), and whether any are open cannot be counted: "+
+				"the cluster does not index them. Pass --abandon-encrypted-runs to promote it anyway (docs/UPGRADING.md)",
+			build, why))
+	case open == 0:
+		return nil
+	}
+	// A run on build itself counts too: one there could only have been
+	// started by an engine that read it, and is stranded the same way.
+	runs := "runs with encrypted payloads are"
+	if open == 1 {
+		runs = "run with encrypted payloads is"
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+		"%d %s open, and release %s cannot read them (%s): they would stop until an engine that can read "+
+			"them returns. Let them finish, or pass --abandon-encrypted-runs to promote it anyway (docs/UPGRADING.md)",
+		open, runs, build, why))
 }
 
 // RampRelease sends a share of new runs to one release that is not current.

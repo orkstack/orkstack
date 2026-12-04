@@ -1,0 +1,6 @@
+# The NATS command-line image (nats-box) the development stack's seeding
+# (scripts/dev-seed.sh) and the source-nats image's integration tests
+# (internal/testsupport/natstest) run to create a stream and publish to it,
+# pinned by its multi-arch index digest. Apache-2.0. A development and test
+# image only: no release ships or runs it.
+natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f

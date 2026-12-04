@@ -262,7 +262,7 @@ var distinctRunPanels = map[string]bool{"Runs / min": true, "Run duration": true
 
 // endingPanels are the panels that count each ending, a resumed run's later
 // ones included.
-var endingPanels = map[string]bool{"Runs by status": true, "Failure ratio, 15 m": true}
+var endingPanels = map[string]bool{"Runs by status": true, "Failure ratio, 15 m": true, "Unresolved failures, 1 h": true}
 
 // A panel that means runs counts a run once, however often it was resumed;
 // a panel of endings counts each, so a resumed run's success or second

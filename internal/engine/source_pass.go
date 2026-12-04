@@ -92,7 +92,14 @@ type SourcePass struct {
 	Hosts func(map[[3]string]int)
 	// hostsReading is that a read for Hosts has not ended.
 	hostsReading atomic.Bool
-	Logger       *slog.Logger
+	// Sources is told what each completed walk saw of the sources it
+	// described, beside the walk and never holding one up, under a bound of
+	// its own (passSourcesWithin); a walk that ends while the last call has
+	// not returned tells it nothing. It may be nil.
+	Sources func(ctx context.Context, sources []PassSource)
+	// sourcesTelling is that a call of Sources has not returned.
+	sourcesTelling atomic.Bool
+	Logger         *slog.Logger
 
 	// Handover moves sources to the current release; nil moves none.
 	Handover *SourceHandover
@@ -152,6 +159,11 @@ type passWalk struct {
 	// knownIDs are the ids of every document a report read, which a
 	// workflow no document names is told from beside those it described.
 	knownIDs map[string]bool
+	// sources is what the walk saw of each source it described, for
+	// Sources; deletedCopies the ids whose start found a deleted source's
+	// document come back.
+	sources       []PassSource
+	deletedCopies map[string]bool
 }
 
 // orphanSeen is a workflow no document names, as its describe showed it.
@@ -207,6 +219,7 @@ func (p *SourcePass) walk(ctx context.Context) error {
 		p.Gauges(w.gauges(time.Now()))
 	}
 	w.countHosts(ctx)
+	w.tellSources(ctx)
 	if err := w.handOver(ctx); err != nil {
 		return fmt.Errorf("hand-overs: %w", err)
 	}
@@ -261,6 +274,7 @@ func (w *passWalk) look(ctx context.Context, key eventsources.Key) {
 	if err := w.act(ctx, src, e); err != nil && ctx.Err() == nil {
 		log.WarnContext(ctx, "an event source could not be put right; the next walk tries again", "error", err)
 	}
+	w.keepSource(src, e)
 }
 
 // act is the rows, in their order, from the one describe.
@@ -331,6 +345,7 @@ func (w *passWalk) start(ctx context.Context, src *orkstackv1.EventSource) error
 		w.starts++
 		w.did(PassStartUnanswered)
 	case SourceDeletedCopy:
+		w.deletedCopy(src.GetId())
 		if !w.sayOnce(src.GetId()) {
 			return err
 		}

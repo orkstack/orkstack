@@ -241,6 +241,7 @@ export function webhookUpdateCli(
 		namespace: string;
 		orkflowName: string;
 		taskId: string;
+		plaintextRuns?: boolean;
 	}
 ): string {
 	const args = ['orkctl', 'webhook', 'update', shellQuote(id)];
@@ -250,5 +251,6 @@ export function webhookUpdateCli(
 	if (edit.namespace) args.push('-n', shellQuote(edit.namespace));
 	else args.push('--deployment-wide');
 	args.push('--orkflow', shellQuote(edit.orkflowName), '-t', shellQuote(edit.taskId));
+	if (edit.plaintextRuns !== undefined) args.push(`--acknowledge-plaintext-runs=${edit.plaintextRuns}`);
 	return args.join(' ');
 }

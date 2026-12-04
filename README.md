@@ -62,12 +62,14 @@ build takes a few minutes.
 ```bash
 git clone https://github.com/orkstack/orkstack.git && cd orkstack
 docker compose up --build -d --wait
-alias orkctl='docker compose run --rm orkctl'
+alias orkctl='docker compose run --rm --no-deps orkctl'
 orkctl orkflow create examples/each-fan-out.ork.yaml
 orkctl run submit each-fan-out -w
 ```
 
-Then open the UI at http://localhost:8080. [Getting started](./docs/GETTING_STARTED.md)
+Then open the UI at http://localhost:8080 and sign in as `dev@example.test`,
+password `password`; `orkctl` presents the admin token the stack printed
+(`docker compose logs identity`). [Getting started](./docs/GETTING_STARTED.md)
 walks through each step, and how to update and stop the stack.
 
 The same Orkflow created, planned, run and read on the local stack:

@@ -1,8 +1,11 @@
 package engine_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"github.com/orkstack/orkstack/pkg/artifacts"
+	"go.temporal.io/sdk/activity"
 	"os"
 	"path/filepath"
 	"sort"
@@ -265,6 +268,11 @@ func parityCorpus(t *testing.T) []parityCase {
 			input: payload(t, map[string]any{"parts": []any{"a", "b", "c"}})},
 	}
 	for _, path := range parityDocuments(t) {
+		// An Orkflow with an artifact input starts only as a composed
+		// task's child; its tasks are compared in the composer's run.
+		if _, ok := parityStartedByAParent[filepath.Base(path)]; ok {
+			continue
+		}
 		source, err := os.ReadFile(path)
 		must.OKf(t, err, "read %s", path)
 		wf, err := dsl.Compile(source)
@@ -288,6 +296,8 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	var h *harness
+	objects, err := artifacts.NewLocalStore(t.TempDir())
+	must.OK(t, err)
 	// Every task's values are stored where CountEachItems reads them, so a
 	// fan-out over an upstream output (examples/each-fan-out.ork.yaml) really
 	// expands and its items are compared too. parityExampleValues gives the
@@ -312,6 +322,17 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 		for k, v := range parityExampleValues[c.name][in.GetTaskId()] {
 			values[k] = v
 		}
+		// They are real objects of a store, since a composed task claims
+		// what it passes its child.
+		for _, name := range parityExampleArtifacts[c.name][in.GetTaskId()] {
+			ref, err := objects.Put(context.Background(), name, strings.NewReader(name), artifacts.PutOptions{})
+			if err != nil {
+				return nil, err
+			}
+			result.Artifacts = append(result.Artifacts, &orkstackv1.ArtifactRef{
+				Name: name, Uri: ref.URI, Sha256: ref.SHA256, SizeBytes: ref.SizeBytes, ContentType: "text/plain",
+			})
+		}
 		result.ValuesJson = valuesJSON(values)
 		result.ValuesRef = h.values.put("mem://parity/"+in.GetTaskId(), result.ValuesJson)
 		return result, nil
@@ -321,8 +342,20 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 	} else {
 		h = newHarness(t, &suite, behavior)
 	}
+	// A composed task that passes artifacts stats and claims them first
+	// (examples/hand-off-artifacts.ork.yaml); the store here accepts all.
+	rec := &artifactClaimLog{}
+	activities := engine.NewArtifactClaimActivities(rec, rec)
+	h.env.RegisterActivityWithOptions(activities.StatAndClaimChildInputs,
+		activity.RegisterOptions{Name: engine.ActivityStatAndClaimChildInputs})
+	h.env.RegisterActivityWithOptions(activities.ClaimReceivedArtifacts,
+		activity.RegisterOptions{Name: engine.ActivityClaimReceivedArtifacts})
+	h.env.RegisterActivityWithOptions(activities.ClaimReturnedArtifacts,
+		activity.RegisterOptions{Name: engine.ActivityClaimReturnedArtifacts})
 	plan := parityPlan(c.wf)
 	plan.Children = parityChildren(t, c.wf)
+	claims := engine.DefaultArtifactClaims
+	plan.ArtifactClaims = &claims
 	plan.RunContextSHA256, plan.RunContextMaxBytes = strings.Repeat("c", 64), engine.DefaultRunContextMaxBytes
 	if c.continued {
 		budget := engine.DefaultContinuationBudget(engine.DefaultContinuationEvents, engine.DefaultContinuationBytes,
@@ -878,6 +911,23 @@ func needsAComposedTask(wf *orkstackv1.Orkflow) bool {
 // what a condition or a composed task's engine-rendered with: reads, so every
 // fan-out expands, every condition evaluates and every composed task renders
 // in the corpus, and their tasks' inputs are compared too.
+// parityStartedByAParent names each example that only a composed task
+// starts (an artifact input has no default and is refused at submit), with
+// the example whose run compares its tasks.
+var parityStartedByAParent = map[string]string{
+	"checksum-block.ork.yaml": "hand-off-artifacts.ork.yaml",
+}
+
+// parityExampleArtifacts names the artifacts a corpus document's tasks really
+// write, beyond the stub every task writes, where a later binding or a
+// child's outputs name them. Keyed like parityExampleValues.
+var parityExampleArtifacts = map[string]map[string][]string{
+	"hand-off-artifacts.ork.yaml": {
+		"build": {"data.csv"},
+		"sum":   {"report.txt"},
+	},
+}
+
 var parityExampleValues = map[string]map[string]map[string]any{
 	"each-fan-out.ork.yaml": {
 		"list": {"result": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"},

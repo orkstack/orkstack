@@ -92,10 +92,14 @@ func ReleasePage(notes string, version Version, images []Image) (string, error) 
 			return "", fmt.Errorf("the release page names no digest for %s", strings.Join(missing, ", "))
 		}
 	}
-	// The platform's images first, then the activities in catalog order.
+	// The platform's images first, then the activities in catalog order, then
+	// the source images.
 	order := ServiceImages()
 	for _, name := range ActivityNames() {
 		order = append(order, ActivityPrefix+name)
+	}
+	for _, name := range SourceNames() {
+		order = append(order, SourcePrefix+name)
 	}
 	ref := func(name string) string { return "ghcr.io/" + ImageNamespace + "/" + name }
 

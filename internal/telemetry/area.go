@@ -47,6 +47,23 @@ func (a *areaSinks[T]) forNamespace(ctx context.Context, namespace string) (T, b
 	return a.on(sink)
 }
 
+// sinkFor is the sink namespace's records go to, with its instruments
+// built; false when the record is dropped.
+func (a *areaSinks[T]) sinkFor(ctx context.Context, namespace string) (*Providers, bool) {
+	sink := a.defaults
+	if a.route != nil {
+		routed, ok := a.route(context.WithoutCancel(ctx), namespace)
+		if !ok || routed == nil {
+			return nil, false
+		}
+		sink = routed
+	}
+	if _, ok := a.on(sink); !ok {
+		return nil, false
+	}
+	return sink, true
+}
+
 // forDefault is the instruments of the default sink, for a record that
 // belongs to no namespace.
 func (a *areaSinks[T]) forDefault() (T, bool) { return a.on(a.defaults) }

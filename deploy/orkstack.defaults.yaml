@@ -222,6 +222,8 @@ webhooks:
 
 # activities: {}  # ork; built-in shell/http/file/json/git/template → ghcr.io/orkstack/activity-*:0.3
 
+# sources: {}  # ork; built-in nats/nats-jetstream/sqs → ghcr.io/orkstack/source-*:0.3
+
 orker:
   # id: ""  # orker; hostname-<hash of the work dir>
   # workdir: ""  # orker; temp dir

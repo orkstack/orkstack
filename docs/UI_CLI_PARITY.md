@@ -1334,6 +1334,13 @@ service; clients use the generated types.
   named subscriptions of its namespace scope, and it **requires** a namespace
   scope, because a deployment-wide subscription belongs to no namespace. It
   plays no part in delivery.
+- **Encrypted runs.** `acknowledge_plaintext_runs` (`webhook create|update
+  --acknowledge-plaintext-runs`; on **Admin → Webhooks**, "Send encrypted runs
+  to this address in plaintext" in the register form and the edit dialog)
+  accepts encrypted runs' data in plaintext for that URL and scope only; the
+  table marks a subscription "Accepts encrypted runs in plaintext", or
+  "Encrypted runs not sent" where its namespace, or for a deployment-wide one
+  the deployment, encrypts ([WEBHOOKS.md](WEBHOOKS.md)).
 - **`UpdateWebhook`** replaces name, URL, events and scope in place on the
   create path's checks (a conditional put on S3, so an update never brings
   back a deleted subscription). The id and secret never change, so a receiver
@@ -1628,7 +1635,7 @@ runs use task identity, and the page how many such runs are on no release,
 each in `release status`'s words; a count the cluster could not take is shown
 as its reason, never as 0. A promotion or rollback refused because it would
 strand such runs shows the refusal and the `--abandon-identity-runs` command;
-the override is CLI-only on purpose: the UI offers no button for it, because it strands the runs it lets through. Below the table,
+the override is CLI-only on purpose: the UI offers no button for it, because it strands the runs it lets through. A row and the page say the same of runs with encrypted payloads, and a refusal for them shows the `--abandon-encrypted-runs` command in the dialog, with no button for it. Below the table,
 `ListEventSourceHandovers` over every namespace lists each event source not
 on the current release, with its release, pool, instances and why, and each
 pool's room for instances. Every namespace is asked at once only where the
@@ -1732,6 +1739,7 @@ token, a key or a credential's value.
 | The issuer | `admin identity issuer get`, `admin identity issuer export --out DIR` | **Admin → Identity**: the issuer URL, whether the engine serves its documents, the subject format and trust domain, when the published keys and the issuer URL were last read, an example subject in each form, and the documents as served |
 | Signing keys | `admin identity keys list`, `admin identity keys retire [--compromised-from T] -- KID` | the keys table: each key's state (signing, can sign, not signing yet, published, not published, retired, compromised) by mark and word, when it was published, began signing and was retired, and the engines that hold it; **Retire** asks "rotated, or compromised?" and, for a compromise, from when, refusing a moment still to come, and says what stops verifying from then |
 | A namespace's identity policy | `namespace update NAME --audience … --grant NAME=PROVIDER:PRINCIPAL --grant-orkflow … --grant-origin … --grant-current-only … --attempts-extra N` | **Identity** on the namespace's page: its id, audiences, grants (whom each acts as, for which Orkflows, starts and versions), extra attempts and the deployment's bound on them, and revision; edited with the policy's own etag, in an update that changes nothing else, and a policy that changed since it was read is read again keeping the edit |
+| A namespace's payload key | `namespace get NAME --json` (`identity.payload_encryption`) | **Payload key** on the namespace's page: the key, its provider and principal, whether it admits new runs (admits, not answering, refused, not checked yet) by mark and word with the provider's code and since when, the current data key and its age, and the webhook subscriptions its runs are withheld from; **Select a key** and **Clear the key** save only the key, and a refusal is shown in the server's words ([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md)) |
 | A run whose results the engine records | `run get RUN --json` (`results_recorded`); `run list --filter 'results_recorded=true'` | the run header's **results recorded by the engine** plate |
 | Who bound a schedule or a trigger | `schedule get NAME` ("Bound by"), `trigger list` (BOUND BY) | the Orkflow's **Schedules** and **Triggers** tabs: "Bound by" with the principal from its binding record, verified or asserted as the record says, or — when none can be read |
 | What an Orker reports of identity | `orker list --json` (`identity_supported`, `identity_unsupported_reason`, `identity_storage`, `store_scope`, `store_scope_detail`, `store_scope_confirmed_at`, `results_scope`, `providers`) | **Admin → Pools**, each Orker's **Identity** column: whether it serves identity and why not, its store credential's verdict (scoped, unscoped, unclear, not checked) by mark and word with its detail, where it keeps tokens, how far it reaches among results, and the providers it declares |

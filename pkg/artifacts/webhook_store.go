@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
@@ -83,6 +84,21 @@ func marshalWebhookRecord(hook webhooks.Webhook) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode webhook %q: %w", hook.ID, err)
 	}
+	if hook.PlaintextAck != nil {
+		// The acknowledgment of plaintext rides beside the proto message, as
+		// a member no proto field names: what it was given for, the URL's
+		// digest and the scope. A reader that knows nothing of it ignores it
+		// (unmarshalWebhookRecord discards unknown members).
+		ack, err := stablejson.Marshal(hook.PlaintextAck)
+		if err != nil {
+			return nil, fmt.Errorf("encode webhook %q: %w", hook.ID, err)
+		}
+		body := bytes.TrimRight(raw, " \n\t")
+		if len(body) == 0 || body[len(body)-1] != '}' {
+			return nil, fmt.Errorf("encode webhook %q: the record is not one JSON object", hook.ID)
+		}
+		raw = append(append(append(body[:len(body)-1:len(body)-1], []byte(`,"`+webhookAckMember+`":`)...), ack...), '}')
+	}
 	var out bytes.Buffer
 	if err := stablejson.Indent(&out, raw, "  "); err != nil {
 		return nil, fmt.Errorf("encode webhook %q: %w", hook.ID, err)
@@ -90,6 +106,13 @@ func marshalWebhookRecord(hook webhooks.Webhook) ([]byte, error) {
 	out.WriteByte('\n')
 	return out.Bytes(), nil
 }
+
+// webhookAckMember is the record's member that holds an acknowledgment of
+// plaintext (webhooks.PlaintextAcknowledgment).
+const webhookAckMember = "plaintextAcknowledgment"
+
+// ackDigest is the shape of an acknowledgment's URL digest.
+var ackDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func unmarshalWebhookRecord(raw []byte) (webhooks.Webhook, error) {
 	message := &orkstackv1.RegisterWebhookResponse{}
@@ -125,9 +148,21 @@ func unmarshalWebhookRecord(raw []byte) (webhooks.Webhook, error) {
 	if err := webhooks.ValidateName(w.GetName(), w.GetNamespace()); err != nil {
 		return webhooks.Webhook{}, fmt.Errorf("decode webhook %q: %w", id, err)
 	}
+	var extra struct {
+		Ack *webhooks.PlaintextAcknowledgment `json:"plaintextAcknowledgment"`
+	}
+	if err := json.Unmarshal(raw, &extra); err != nil {
+		return webhooks.Webhook{}, fmt.Errorf("decode webhook %q: %w", id, err)
+	}
+	// A hand-edited acknowledgment is refused, never read as one given: it
+	// decides where an encrypted run's data may go.
+	if a := extra.Ack; a != nil && (!ackDigest.MatchString(a.URLSHA256) || a.Scope == "") {
+		return webhooks.Webhook{}, fmt.Errorf("decode webhook %q: its acknowledgment of plaintext is malformed", id)
+	}
 	return webhooks.Webhook{
 		ID: id, URL: w.GetUrl(), Events: events, Secret: message.GetSecret(), CreatedAt: w.GetCreatedAt().AsTime().UTC(),
 		Namespace: w.GetNamespace(), OrkflowName: w.GetOrkflowName(), TaskID: w.GetTaskId(), Name: w.GetName(),
+		PlaintextAck: extra.Ack,
 	}, nil
 }
 
@@ -204,10 +239,14 @@ func preparedWebhook(reg webhooks.Registration) (webhooks.Webhook, error) {
 	if err != nil {
 		return webhooks.Webhook{}, err
 	}
-	return webhooks.Webhook{
+	hook := webhooks.Webhook{
 		ID: id, URL: url, Events: events, Secret: secret, CreatedAt: time.Now().UTC(),
 		Namespace: reg.Namespace, OrkflowName: reg.OrkflowName, TaskID: reg.TaskID, Name: reg.Name,
-	}, nil
+	}
+	if reg.AcknowledgePlaintextRuns {
+		hook.PlaintextAck = webhooks.AcknowledgmentOf(hook)
+	}
+	return hook, nil
 }
 
 func webhookToken(prefix string, bytes int) (string, error) {

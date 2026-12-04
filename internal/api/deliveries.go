@@ -488,6 +488,13 @@ func (s *Service) RedeliverWebhook(
 	if err != nil {
 		return nil, err
 	}
+	// The body is built from the run as it reads now: a run whose data is
+	// encrypted goes to no subscription that has not accepted it in
+	// plaintext, by hand no more than by the notifier.
+	if reason := webhooks.Withheld(hook, webhooks.Delivery{PayloadEncrypted: run.GetPayloadEncrypted()}); reason != "" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+			"run %q's data is encrypted, and webhook %q has not accepted it in plaintext (%s); nothing was sent", run.GetId(), hook.ID, reason))
+	}
 	// A delivery body never carries a fan-out's items (docs/DSL.md "Fan-out"),
 	// the redelivery no more than the original: the same shape, the run as
 	// it reads now.

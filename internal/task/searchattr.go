@@ -355,6 +355,33 @@ func requiredAttributeError(namespace, name string, kind enumspb.IndexedValueTyp
 		ErrRequiredSearchAttribute, name, kind.String(), namespace, cause, namespace, name, kind.String())
 }
 
+// PayloadEngineKeyPresent reports whether the namespace has the payload key
+// attribute without registering it, and is an error when it is not a Keyword: an engine with payload
+// encryption off still answers whether a run of another's could carry it.
+func PayloadEngineKeyPresent(ctx context.Context, temporalClient client.Client, namespace string) (bool, error) {
+	if namespace == "" {
+		namespace = DefaultNamespace
+	}
+	return payloadEngineKeyPresent(ctx, temporalClient.OperatorService(), namespace)
+}
+
+func payloadEngineKeyPresent(ctx context.Context, svc searchAttributeRegistrar, namespace string) (bool, error) {
+	response, err := svc.ListSearchAttributes(ctx, &operatorservice.ListSearchAttributesRequest{Namespace: namespace})
+	if err != nil {
+		return false, fmt.Errorf("task: list the search attributes of %q: %w", namespace, err)
+	}
+	got, ok := response.GetCustomAttributes()[SearchAttrOrkflowPayloadEngineKey]
+	switch {
+	case !ok:
+		return false, nil
+	case got != enumspb.INDEXED_VALUE_TYPE_KEYWORD:
+		// Not absent: a run may carry it, and a query on it would fail.
+		return false, fmt.Errorf("task: %s in temporal namespace %q is %s, not %s",
+			SearchAttrOrkflowPayloadEngineKey, namespace, got, enumspb.INDEXED_VALUE_TYPE_KEYWORD)
+	}
+	return true, nil
+}
+
 // ensurePayloadEngineKeySearchAttribute registers the payload key attribute,
 // as the others are registered, and refuses when the cluster will not have
 // it: unlike them, nothing works without it.

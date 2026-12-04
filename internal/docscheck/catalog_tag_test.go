@@ -19,7 +19,7 @@ import (
 // placeholder tag such as <tag>, which names no real one. A tag ends in a
 // letter or digit, so a sentence's full stop is not part of it.
 var activityImageMention = regexp.MustCompile(
-	`ghcr\.io/orkstack/activity-([A-Za-z0-9*<>_-]+):([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)`)
+	`ghcr\.io/orkstack/(?:activity|source)-([A-Za-z0-9*<>_-]+):([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)`)
 
 // catalogTagMismatches returns one line per mention of a built-in activity
 // image in text whose tag is not tag, each naming path and line.
@@ -86,6 +86,8 @@ func TestDocs_NameTheBuiltinCatalogTag_BitesOnPlantedText(t *testing.T) {
 		{"an older series", "pull ghcr.io/orkstack/activity-shell:0.0\n", []string{"x.md:1: ghcr.io/orkstack/activity-shell:0.0 names :0.0"}},
 		{"a newer series", "see `ghcr.io/orkstack/activity-http:0.2` for more\n", []string{"x.md:1: ghcr.io/orkstack/activity-http:0.2"}},
 		{"a full version is not the series", "ghcr.io/orkstack/activity-file:0.1.0\n", []string{"names :0.1.0"}},
+		{"a source image at the right tag", "uses: ghcr.io/orkstack/source-nats:0.1\n", nil},
+		{"a source image at another series", "uses: ghcr.io/orkstack/source-sqs:0.4\n", []string{"x.md:1: ghcr.io/orkstack/source-sqs:0.4"}},
 		{"a floating tag", "ghcr.io/orkstack/activity-json:latest\n", []string{"names :latest"}},
 		{"a wildcard at the wrong tag", "\n\nghcr.io/orkstack/activity-*:0.3\n", []string{"x.md:3: ghcr.io/orkstack/activity-*:0.3"}},
 		{"two wrong among three", "a ghcr.io/orkstack/activity-git:0.1 b ghcr.io/orkstack/activity-git:0.9 c ghcr.io/orkstack/activity-git:1.0\n",

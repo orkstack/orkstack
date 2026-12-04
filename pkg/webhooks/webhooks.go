@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -224,6 +225,46 @@ type Webhook struct {
 	// subscriptions of its namespace scope, or empty for an unnamed one. It
 	// requires Namespace (ValidateName) and plays no part in delivery.
 	Name string `json:"name,omitempty"`
+	// PlaintextAck is the acknowledgment that this subscription accepts the
+	// bodies of runs whose payloads are encrypted, in plaintext, as it was
+	// given: for one URL and one scope (AcknowledgmentOf). Nil: none given.
+	// It counts only while both still match (AcceptsPlaintextRuns).
+	PlaintextAck *PlaintextAcknowledgment `json:"plaintextAcknowledgment,omitempty"`
+}
+
+// PlaintextAcknowledgment is what an acknowledgment of plaintext was given
+// for: the SHA-256 of the subscription's URL, never the URL itself, and its
+// scope.
+type PlaintextAcknowledgment struct {
+	URLSHA256 string `json:"urlSha256"`
+	Scope     string `json:"scope"`
+}
+
+// AcknowledgmentOf is the acknowledgment w would carry if it were given now,
+// for w's URL and scope.
+func AcknowledgmentOf(w Webhook) *PlaintextAcknowledgment {
+	sum := sha256.Sum256([]byte(w.URL))
+	return &PlaintextAcknowledgment{URLSHA256: hex.EncodeToString(sum[:]), Scope: ScopeLabel(w.Namespace, w.OrkflowName, w.TaskID)}
+}
+
+// ScopeLabel is a scope as a record states it: namespace/orkflow/task, each
+// part "*" when it is every.
+func ScopeLabel(namespace, orkflow, task string) string {
+	part := func(v string) string {
+		if v == "" {
+			return "*"
+		}
+		return v
+	}
+	return part(namespace) + "/" + part(orkflow) + "/" + part(task)
+}
+
+// AcceptsPlaintextRuns reports whether w accepts the bodies of runs whose
+// payloads are encrypted: it was acknowledged, and for the URL and the scope
+// w has now. Consent to send a sealed run's data to one address, for one
+// reach, is not carried to another by a change of either.
+func (w Webhook) AcceptsPlaintextRuns() bool {
+	return w.PlaintextAck != nil && *w.PlaintextAck == *AcknowledgmentOf(w)
 }
 
 // Subscribes reports whether w wants event. A subscription that named no
@@ -301,6 +342,10 @@ type Registration struct {
 	TaskID      string `json:"taskId,omitempty"`
 	// Name is optional; see Webhook.Name and ValidateName.
 	Name string `json:"name,omitempty"`
+	// AcknowledgePlaintextRuns registers the subscription as accepting the
+	// bodies of runs whose payloads are encrypted, in plaintext, for its URL
+	// and scope (Webhook.PlaintextAck).
+	AcknowledgePlaintextRuns bool `json:"acknowledgePlaintextRuns,omitempty"`
 }
 
 // maxScopeBytes and scopePattern are the slug rule AGENTS.md §7 states for a
@@ -420,6 +465,13 @@ func ApplyChange(current Webhook, change func(*Webhook) error) (Webhook, error) 
 	}
 	if err := ValidateName(next.Name, next.Namespace); err != nil {
 		return Webhook{}, err
+	}
+	// An acknowledgment of plaintext that no longer matches the URL and scope
+	// it was given for is dropped, whoever made the change: it never counts
+	// (AcceptsPlaintextRuns), and it is not kept to count again were the
+	// subscription moved back.
+	if next.PlaintextAck != nil && !next.AcceptsPlaintextRuns() {
+		next.PlaintextAck = nil
 	}
 	return next, nil
 }
@@ -553,6 +605,9 @@ func (r *Registry) RegisterContext(ctx context.Context, reg Registration) (Webho
 		OrkflowName: reg.OrkflowName,
 		TaskID:      reg.TaskID,
 		Name:        reg.Name,
+	}
+	if reg.AcknowledgePlaintextRuns {
+		hook.PlaintextAck = AcknowledgmentOf(hook)
 	}
 
 	r.mu.Lock()

@@ -73,6 +73,12 @@ type Delivery struct {
 	// for it. It is sent as X-Ork-Redelivery-Of and is otherwise not part of
 	// the body.
 	RedeliveryOf string
+	// PayloadEncrypted is the run's own mark that its payloads are encrypted
+	// (Run.payload_encrypted). Its body would carry the run's input, output
+	// and origin in plaintext, so the notifier withholds it from every
+	// subscription that has not accepted that (Withheld). It is never encoded:
+	// not in the body, and not in the delivery a workflow records as input.
+	PayloadEncrypted bool `json:"-"`
 }
 
 // ResultsKept is what a resumed run read back: the results it kept from their

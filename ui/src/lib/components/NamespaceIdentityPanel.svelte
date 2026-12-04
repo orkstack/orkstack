@@ -57,7 +57,7 @@
 		busy = true;
 		error = '';
 		try {
-			const res = await namespaceClient(fetch).updateNamespace({ namespace: { ...record, identity: policyFrom(edit, etag) } });
+			const res = await namespaceClient(fetch).updateNamespace({ namespace: { ...record, identity: policyFrom(edit, etag, record.identity?.payloadEncryption) } });
 			saved = `Saved: revision ${res.namespace?.identity?.revision ?? ''}.`;
 			edit = null;
 			await invalidateAll();
@@ -138,19 +138,19 @@
 		>
 			<label class="flex max-w-2xl flex-col gap-1">
 				<span class="text-sm font-semibold text-ink-2">Audiences, one a line</span>
-				<textarea class="field font-mono text-sm" rows="3" bind:value={edit.audiences} spellcheck="false" data-testid="ns-identity-form-audiences" aria-describedby="ns-aud-hint"></textarea>
+				<textarea class="field w-full px-3 py-2 font-mono text-sm" rows="3" bind:value={edit.audiences} spellcheck="false" data-testid="ns-identity-form-audiences" aria-describedby="ns-aud-hint"></textarea>
 				<span id="ns-aud-hint" class="text-sm text-ink-3">A trailing <code>*</code> matches any rest.</span>
 			</label>
 			<fieldset class="flex flex-col gap-3">
 				<legend class="mb-1 text-sm font-semibold text-ink-2">Grants</legend>
 				{#each edit.grants as g, i (i)}
 					<div class="grant-edit" data-testid="ns-identity-form-grant-{i}">
-						<label class="flex flex-col gap-1"><span class="text-sm text-ink-2">Name</span><input class="field font-mono" bind:value={g.name} data-testid="ns-identity-form-grant-name-{i}" /></label>
-						<label class="flex flex-col gap-1"><span class="text-sm text-ink-2">Provider</span><input class="field font-mono" bind:value={g.provider} data-testid="ns-identity-form-grant-provider-{i}" /></label>
-						<label class="flex flex-col gap-1 sm:col-span-2"><span class="text-sm text-ink-2">Principal</span><input class="field font-mono" bind:value={g.principal} data-testid="ns-identity-form-grant-principal-{i}" /></label>
+						<label class="flex flex-col gap-1"><span class="text-sm text-ink-2">Name</span><input class="field h-9 w-full px-3 font-mono text-sm" bind:value={g.name} data-testid="ns-identity-form-grant-name-{i}" /></label>
+						<label class="flex flex-col gap-1"><span class="text-sm text-ink-2">Provider</span><input class="field h-9 w-full px-3 font-mono text-sm" bind:value={g.provider} data-testid="ns-identity-form-grant-provider-{i}" /></label>
+						<label class="flex flex-col gap-1 sm:col-span-2"><span class="text-sm text-ink-2">Principal</span><input class="field h-9 w-full px-3 font-mono text-sm" bind:value={g.principal} data-testid="ns-identity-form-grant-principal-{i}" /></label>
 						<label class="flex flex-col gap-1 sm:col-span-2">
 							<span class="text-sm text-ink-2">Orkflows, one a line: a name, <code>*</code>, or <code>owner/name</code></span>
-							<textarea class="field font-mono text-sm" rows="2" bind:value={g.orkflows} spellcheck="false" data-testid="ns-identity-form-grant-orkflows-{i}"></textarea>
+							<textarea class="field w-full px-3 py-2 font-mono text-sm" rows="2" bind:value={g.orkflows} spellcheck="false" data-testid="ns-identity-form-grant-orkflows-{i}"></textarea>
 						</label>
 						<fieldset class="sm:col-span-2">
 							<legend class="text-sm text-ink-2">Serves these starts (none ticked serves every kind)</legend>

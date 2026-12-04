@@ -15,7 +15,8 @@ make up-observability
 That is `make up` with this profile: `ork` and `orker` push their logs,
 traces and metrics to the Collector, and Grafana opens at
 http://localhost:3000. `TASK_LOGS=1 make up-observability` exports task logs
-too. `make down` stops what it started, the profile included.
+too. `make down` stops what it started and the profile's own services; the shared
+infrastructure stays up until `make infra-down`.
 
 For the profile alone, with `ork` and `orker` run by hand:
 
@@ -95,11 +96,12 @@ not in it: point your own Prometheus at the Temporal server for them.
 Grafana provisions two dashboards, read-only, in its OrkStack folder:
 
 - **OrkStack** (`/d/orkstack`): a top row that always loads (runs per
-  minute, failure ratio, open runs, pollers and Orkers, tasks waiting, the
-  oldest waiting task, Temporal and object storage, telemetry age), then
-  collapsed rows, each named by the question it answers: runs and tasks,
-  Orkers and pools, the cache, schedules, webhooks, HTTP triggers,
-  concurrency limits, the engine with Temporal and object storage, and
+  minute, failure ratio, failures not yet resumed, open runs, pollers and
+  Orkers, tasks waiting, the oldest waiting task, Temporal and object
+  storage, telemetry age), then collapsed rows, each named by the question
+  it answers: runs and tasks, Orkers and pools, the cache, schedules,
+  webhooks, HTTP triggers, concurrency limits, resumed runs, the engine
+  with Temporal and object storage, and
   retention cleanup with the artifact GC. Its variables are the namespace, the Orkflow and the
   pool; the Orkflow variable lists names only while `telemetry.orkflow_label`
   is on (the default). Open runs, pollers and tasks waiting come from the

@@ -590,6 +590,36 @@ Severity warning; fires at once. A run resumed after a force cancel was force-ca
 - **Fix:** Find what stops the run before resuming it again: fix the Orkflow, its input or the build, then resume it from the task that failed, or submit it anew. A run whose resume record could not be read is counted `unknown`, and does not fire this.
 - **Related:** [OrkStackForceCancelUnsignedLeft](#orkstackforcecancelunsignedleft)
 
+### OrkStackResumeUnconfirmed
+
+Severity warning; fires at once. A resume was made whose outcome could not be confirmed.
+
+- **What it means:** The engine recorded the resume and then could not confirm it within engine.resume.confirm_timeout: the cluster's answer was lost, or the resume was applied and the run has not gone on. That means the engines cannot reach Temporal or the run's records, or the run's release has no workers running.
+- **Impact:** The run's caller was told `RESUME_UNCONFIRMED`. Trying again is safe: a resume that was made is found, never made twice.
+- **Confirm:** `orkctl run get ID -j` shows the run's `resumes` and whether it is running again; `orkctl release status` shows whether the run's release is running; kit: `ork_run_resumes_total{outcome="unconfirmed"}`.
+- **Fix:** Restore the engines' reach to Temporal and object storage, and start the run's release again if it is not running; then ask for the resume again, which finds the one that was made.
+- **Related:** [OrkStackResumeFailedBeforeRerun](#orkstackresumefailedbeforererun)
+
+### OrkStackResumeFailedBeforeRerun
+
+Severity warning; fires at once. A resumed run failed before any of its tasks ran again.
+
+- **What it means:** Before a resumed run runs anything again, it reads back the results of the tasks it keeps, within its read-back deadline. A run that fails before anything ran again most often could not read them back in time (its kept tasks end `RESUME_NOT_READ_BACK`), because object storage is slow or refuses its reads; it may also have met the same fault that ended it before.
+- **Impact:** The resume changed nothing: the run is FAILED again. Its committed results are kept, and the resume counts against the run's resume limit.
+- **Confirm:** `orkctl run get ID -j` shows the run's error and which kept tasks ended `RESUME_NOT_READ_BACK`; kit: `ork_run_resume_readback_duration_seconds`, `ork_store_request_duration_seconds`.
+- **Fix:** Restore object storage's reach and speed, or fix what failed the run, then resume it again: a kept result that was not read back is kept by the next resume.
+- **Related:** [OrkStackResumeUnconfirmed](#orkstackresumeunconfirmed), [OrkStackObjectStoreSlow](#orkstackobjectstoreslow)
+
+### OrkStackResumeContainerAfterBound
+
+Severity warning; fires at once. A resume was refused because an Orker still runs a container of the run.
+
+- **What it means:** An Orker that still runs a container of a run that ended did not act on the cluster's word that its attempt was gone: it is stuck, or cut off from the cluster while its container runtime runs on.
+- **Impact:** The run cannot be resumed until that container is gone (`STILL_STOPPING`, `container_still_running`); the container may still be doing its work.
+- **Confirm:** the refusal names the Orker and its attempts; `orkctl orker list` shows it.
+- **Fix:** Cordon that Orker (`orkctl orker cordon ID --reason TEXT`) and restart it: its boot removes the containers it left (docs/DEPLOY.md, "A container that outlived its run"). Then resume the run again.
+- **Related:** [OrkStackResumeForceCanceledAgain](#orkstackresumeforcecanceledagain)
+
 ### OrkStackAdmissionRefusing
 
 Severity info; fires after 15m. A namespace refuses submissions.

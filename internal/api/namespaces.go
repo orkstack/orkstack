@@ -696,9 +696,9 @@ func (s *Service) UpdateNamespace(
 	if err != nil {
 		return nil, err
 	}
-	if updated, changed, err := s.updateNamespacePolicy(ctx, req, spec, stored); err != nil {
+	if updated, answered, err := s.updateNamespacePolicy(ctx, req, spec, stored); err != nil {
 		return nil, err
-	} else if changed {
+	} else if answered {
 		return connect.NewResponse(&orkstackv1.UpdateNamespaceResponse{Namespace: updated}), nil
 	}
 	spec = withoutIdentity(spec)

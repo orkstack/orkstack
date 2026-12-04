@@ -86,7 +86,7 @@ func TestSourceDockerfile_StagesAreTheReleasesOwn(t *testing.T) {
 		}
 		delete(byName, want.name)
 	}
-	if extra, want := slices.Sorted(maps.Keys(byName)), sorted([]string{binariesStage, uiBuildStage, uiStage}); !slices.Equal(extra, want) {
+	if extra, want := slices.Sorted(maps.Keys(byName)), sorted([]string{binariesStage, uiBuildStage, uiStage, "tools", "quickstart-tools"}); !slices.Equal(extra, want) {
 		t.Errorf("%s's stages beyond the release's are %v, want only %v", sourceDockerfilePath, extra, want)
 	}
 	// The shape is not blind to a change.
@@ -138,6 +138,24 @@ func TestSourceDockerfile_CompilesTheReleaseCommandsStatically(t *testing.T) {
 	// linux binary the release ships.
 	var copied []string
 	for _, s := range stages {
+		switch s.name {
+		case "tools":
+			continue // the quickstart's devtoken build starts from the module the binaries stage copied
+		case "quickstart-tools":
+			// The quickstart's helpers: orkctl from the build and devtoken
+			// from its own, and nothing else; no release image.
+			var got []string
+			for _, ins := range s.all("COPY") {
+				if from := ins.flags["from"]; from != "" {
+					sources, _ := copyOperands(ins)
+					got = append(got, from+":"+strings.Join(sources, ","))
+				}
+			}
+			if want := []string{binariesStage + ":/out/orkctl", "tools:/tools/devtoken"}; !slices.Equal(sorted(got), sorted(want)) {
+				t.Errorf("stage quickstart-tools copies %v, want %v", got, want)
+			}
+			continue
+		}
 		for _, ins := range s.all("COPY") {
 			if ins.flags["from"] != binariesStage {
 				continue

@@ -13,7 +13,7 @@ An activity is an image that reads its inputs from `/orkstack/input`, writes its
 Run these commands in the clone's folder, in one terminal window. Set the `orkctl` alias in that window too. The alias lasts only for that window, so set it again in a new one:
 
 ```bash
-alias orkctl='docker compose run --rm orkctl'
+alias orkctl='docker compose run --rm --no-deps orkctl'
 docker compose ps
 ```
 

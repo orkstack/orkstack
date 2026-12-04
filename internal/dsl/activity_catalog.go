@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // The catalog maps a short activity name to a registry reference (§4.2).
@@ -58,6 +60,11 @@ type catalogDocument struct {
 	Activities map[string]string `yaml:"activities"`
 }
 
+// sourceCatalogDocument is the YAML shape of ORK_SOURCE_CATALOG.
+type sourceCatalogDocument struct {
+	Sources map[string]string `yaml:"sources"`
+}
+
 // ParseCatalog reads the ORK_ACTIVITY_CATALOG document.
 //
 // An empty document selects the built-in table rather than an empty catalog:
@@ -99,6 +106,45 @@ func ParseCatalog(document []byte) (Catalog, error) {
 		if _, err := ParseReference(reference); err != nil {
 			return nil, fmt.Errorf("ORK_ACTIVITY_CATALOG: activity %q maps to %q, "+
 				"which is not an OCI reference: %v", name, reference, err)
+		}
+		catalog[name] = reference
+	}
+	return catalog, nil
+}
+
+// ParseSourceCatalog reads the ORK_SOURCE_CATALOG document, `sources:` and
+// its entries: where each first-party source name
+// (eventsources.FirstPartyNames) resolves. No document selects
+// eventsources.BuiltinSourceImages. The document may
+// point a name at another reference, never add one: a name outside the
+// first-party set would make a registry reference change meaning.
+// A name the section leaves out keeps its built-in reference.
+func ParseSourceCatalog(document []byte) (Catalog, error) {
+	catalog := Catalog(eventsources.BuiltinSourceImages())
+	if strings.TrimSpace(string(document)) == "" {
+		return catalog, nil
+	}
+	if line, found := SecondDocumentLine(document); found {
+		return nil, fmt.Errorf("ORK_SOURCE_CATALOG: line %d: a second YAML document begins here; the setting holds one", line)
+	}
+	var doc sourceCatalogDocument
+	if err := RefuseMergeTags(document, doc); err != nil {
+		return nil, fmt.Errorf("ORK_SOURCE_CATALOG: %w", err)
+	}
+	if err := yaml.Unmarshal(document, &doc); err != nil {
+		return nil, fmt.Errorf("ORK_SOURCE_CATALOG: parse yaml: %w", err)
+	}
+	if doc.Sources == nil {
+		return nil, fmt.Errorf("ORK_SOURCE_CATALOG: no `sources:` mapping; " +
+			"the document is `sources:` followed by `<name>: <reference>` pairs")
+	}
+	for name, reference := range doc.Sources {
+		if !eventsources.IsFirstPartyName(name) {
+			return nil, fmt.Errorf("ORK_SOURCE_CATALOG: sources: %q is not a first-party source name (%s); "+
+				"name any other source image by its registry reference", name, strings.Join(eventsources.FirstPartyNames(), ", "))
+		}
+		if _, err := ParseReference(reference); err != nil || !looksLikeReference(reference) {
+			return nil, fmt.Errorf("ORK_SOURCE_CATALOG: sources: %q maps to %q, which is not an OCI reference", name, reference)
 		}
 		catalog[name] = reference
 	}

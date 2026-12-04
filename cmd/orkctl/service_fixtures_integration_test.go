@@ -331,12 +331,14 @@ func docker(ctx context.Context, t *testing.T, args ...string) {
 }
 
 // runServiceTest runs `orkctl service test --json` on image and returns
-// the report it printed, its stderr and its exit code.
-func runServiceTest(ctx context.Context, t *testing.T, orkctlPath, root, image string) (serviceTestReport, string, int) {
+// the report it printed, its stderr and its exit code. extra flags follow the
+// fixtures' --publish-exec, so one of their own replaces it.
+func runServiceTest(ctx context.Context, t *testing.T, orkctlPath, root, image string, extra ...string) (serviceTestReport, string, int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, orkctlPath, "service", "test", image, "--json", "--publish-exec", servicePublish)
+	args := append([]string{"service", "test", image, "--json", "--publish-exec", servicePublish}, extra...)
+	cmd := exec.CommandContext(ctx, orkctlPath, args...)
 	cmd.Dir, cmd.Env = root, testbin.StackEnv(os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

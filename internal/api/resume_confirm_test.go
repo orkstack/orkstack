@@ -139,6 +139,10 @@ func TestResumeRun_RepeatedConfirm(t *testing.T) {
 	if err != nil || !again.GetAlreadyResumed() || !proto.Equal(again.GetResume(), first.GetResume()) || again.GetSeqBase() != 10 {
 		t.Fatalf("again = %v, %v; want the resume already made", again, err)
 	}
+	// The run's first resume says so, as its RUN_RESUMED's count will.
+	if n := first.GetResume().GetResumeCount(); n != first.GetResumesUsed()+1 || n != 1 {
+		t.Errorf("resume_count = %d with %d resumes used, want 1", n, first.GetResumesUsed())
+	}
 	for name, change := range map[string]func(*orkstackv1.ResumeRunRequest){
 		"another plan":   func(r *orkstackv1.ResumeRunRequest) { r.ExpectedPlanDigest = strings.Repeat("ab", 32) },
 		"another task":   func(r *orkstackv1.ResumeRunRequest) { r.FromTaskId = "a" },

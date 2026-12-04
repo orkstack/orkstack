@@ -22,6 +22,11 @@ type DataKeySession interface {
 	GenerateDataKey(ctx context.Context, key string) (plaintext, wrapped []byte, err error)
 	// DecryptDataKey opens a wrapped data key made under key.
 	DecryptDataKey(ctx context.Context, key string, wrapped []byte) ([]byte, error)
+	// EncryptDataKey wraps an existing data key (DataKeySize bytes) under
+	// key, bound to the session's namespace as GenerateDataKey binds one, and
+	// answers the wrapped form. It is what a re-wrap under another key needs;
+	// the plaintext stays the caller's, who clears it.
+	EncryptDataKey(ctx context.Context, key string, plaintext []byte) (wrapped []byte, err error)
 }
 
 // DataKeySize is the size of a data key, in bytes.

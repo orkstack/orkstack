@@ -1,0 +1,49 @@
+# OrkStack orkflow DSL
+#
+# A reusable block that receives a file and returns one: its input `file` is
+# of `type: artifact`, and its output `report` is an artifact too. Files pass
+# between runs by reference, never as bytes.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Reuse a block with declared outputs"
+#
+#   sum   reads the file it was handed at `_inputs/file` and writes
+#         report.txt: the file's SHA-256 and its line count.
+#
+# Only a composed task can start it: a run of an Orkflow with an artifact
+# input is refused at submit (ARTIFACT_INPUT_UNSUPPORTED). Store it first,
+# then run `hand-off-artifacts`, which composes it:
+#   orkctl orkflow create examples/checksum-block.ork.yaml
+#   orkctl orkflow create examples/hand-off-artifacts.ork.yaml
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/checksum-block.ork.yaml --assert-runs sum
+apiVersion: orkstack/v1
+kind: Orkflow
+name: checksum-block
+version: "0.1.0"
+description: "A block that receives a file and returns a report on it, both as artifacts. Only a composed task starts it: run hand-off-artifacts."
+
+inputs:
+  file:
+    type: artifact
+    required: true
+
+outputs:
+  report:
+    artifact: sum/report.txt
+
+tasks:
+  # The one task that names the input, so the only one it is staged for.
+  - id: sum
+    uses: shell
+    network: none
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - '{{ artifact "_inputs/file" }}'
+      script: |
+        set -eu
+        sum=$(sha256sum "$1" | cut -d' ' -f1)
+        lines=$(wc -l < "$1" | tr -d ' ')
+        printf '%s %s\n' "$sum" "$lines" > /orkstack/output/artifacts/report.txt

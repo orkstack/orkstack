@@ -157,3 +157,35 @@ func TestWebhookScopeCell_IsPositionalWithAStarForEachUnsetComponent(t *testing.
 		}
 	}
 }
+
+// --acknowledge-plaintext-runs reaches the server on create, and on update
+// only when given: =false withdraws it, and an update that moves the URL of a
+// subscription that has it, without saying it, is refused by the server and
+// changes nothing. The list says which subscriptions are sent encrypted runs.
+func TestWebhook_AcknowledgePlaintextRunsFlag(t *testing.T) {
+	f, registry := newWebhookFixture(t)
+	f.run("webhook", "create", "https://example.test/hooks", "-n", "payments", "--acknowledge-plaintext-runs").requireExit(t, exitOK)
+	stored := registry.List()
+	if len(stored) != 1 || !stored[0].AcceptsPlaintextRuns() {
+		t.Fatalf("server holds %+v, want one subscription that accepts encrypted runs", stored)
+	}
+	id := stored[0].ID
+	if out := f.run("webhook", "list").requireExit(t, exitOK); !strings.Contains(out.stdout, "sent in plaintext") {
+		t.Errorf("list does not say the subscription is sent encrypted runs:\n%s", out.stdout)
+	}
+	f.run("webhook", "update", id, "--name", "pay-sink").requireExit(t, exitOK)
+	if !registry.List()[0].AcceptsPlaintextRuns() {
+		t.Fatal("an update that moved nothing dropped the acknowledgment")
+	}
+	refused := f.run("webhook", "update", id, "--url", "https://example.test/elsewhere")
+	if refused.code == exitOK || !strings.Contains(refused.stderr, "say whether") {
+		t.Fatalf("a move without saying = exit %d, %q; want refused", refused.code, refused.stderr)
+	}
+	if got := registry.List()[0]; got.URL != "https://example.test/hooks" {
+		t.Fatalf("a refused move changed the URL to %s", got.URL)
+	}
+	f.run("webhook", "update", id, "--url", "https://example.test/elsewhere", "--acknowledge-plaintext-runs=false").requireExit(t, exitOK)
+	if got := registry.List()[0]; got.AcceptsPlaintextRuns() || got.URL != "https://example.test/elsewhere" {
+		t.Fatalf("a move that withdraws = %+v", got)
+	}
+}
