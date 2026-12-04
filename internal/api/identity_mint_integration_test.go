@@ -73,6 +73,7 @@ type mintRig struct {
 	minter   *identity.Minter
 	runID    string
 	sha      string
+	audience string
 	wfQueue  string
 	actQueue string
 
@@ -88,8 +89,9 @@ type startedAttempt struct {
 }
 
 type mintRigOptions struct {
-	slots       int32 // the admission's identity slots for the task
-	maxAttempts int32 // the activity's retry policy
+	slots       int32  // the admission's identity slots for the task
+	maxAttempts int32  // the activity's retry policy
+	audience    string // the task's one identity's; "sts" when empty
 }
 
 func newMintRig(t *testing.T, o mintRigOptions) *mintRig {
@@ -113,7 +115,10 @@ func newMintRig(t *testing.T, o mintRigOptions) *mintRig {
 	r := &mintRig{t: t, ctx: ctx, records: records, raw: raw, bucket: cfg.S3Bucket,
 		temporal: mintTemporal(ctx, t, mintNamespace(t, stamp)),
 		runID:    engine.NewRunID(), wfQueue: "mint-wf-" + stamp, actQueue: "mint-act-" + stamp,
-		started: make(chan startedAttempt, 16), release: map[int32]chan error{}}
+		started: make(chan startedAttempt, 16), release: map[int32]chan error{}, audience: o.audience}
+	if r.audience == "" {
+		r.audience = "sts"
+	}
 	r.starts = identity.ClusterStarts{RecordStore: records, Temporal: r.temporal}
 	r.sha = r.admit(o.slots)
 
@@ -132,7 +137,7 @@ func newMintRig(t *testing.T, o mintRigOptions) *mintRig {
 			return r.starts.Describe(ctx, runID, "")
 		},
 		Policy: func(context.Context, string, string) (artifacts.NamespacePolicy, error) {
-			return artifacts.NamespacePolicy{Audiences: []string{"sts"}}, nil
+			return artifacts.NamespacePolicy{Audiences: []string{r.audience}}, nil
 		},
 		Signer: func() (*jwt.Signer, error) { return signer, nil },
 		Issuer: mintIssuer, Deployment: "mint-test",
@@ -176,7 +181,7 @@ func (r *mintRig) admit(slots int32) string {
 		Origin: artifacts.AdmittedOrigin{Kind: "submit"}, Nonce: strings.Repeat("0f", 16), AdmittedAt: time.Now().UTC(),
 		EngineBuild: "mint-test", SubjectFormat: artifacts.SubjectFormatOrk, SpecVersion: 1, Issuer: mintIssuer,
 		NamespaceID: "ns_default", OrkflowID: "of_1", TokenTTL: 3600,
-		Sets: []artifacts.IdentitySet{{Identities: []artifacts.AdmittedIdentity{{Name: "aws", Audience: "sts", TTLSeconds: 900, Refresh: "required"}}}},
+		Sets: []artifacts.IdentitySet{{Identities: []artifacts.AdmittedIdentity{{Name: "aws", Audience: r.audience, TTLSeconds: 900, Refresh: "required"}}}},
 		Tasks: map[string]artifacts.AdmittedTask{mintTask: {Set: 1, Pool: "main", SpecSHA256: strings.Repeat(mintSpec, 64),
 			IdentitySlots: slots, AttemptDeadline: 3600}}}
 	body, sha, err := artifacts.EncodeAdmission(adm)
@@ -287,7 +292,7 @@ func (r *mintRig) held(attempt int32) string {
 
 func (r *mintRig) request(attempt int32) *orkstackv1.MintAttemptTokensRequest {
 	return &orkstackv1.MintAttemptTokensRequest{Namespace: artifacts.DefaultNamespace, RunId: r.runID, TaskId: mintTask, Attempt: attempt,
-		TaskSpecSha256: strings.Repeat(mintSpec, 64), AdmissionSha256: r.sha, Tokens: []*orkstackv1.TokenRequest{{Name: "aws", Audience: "sts"}}}
+		TaskSpecSha256: strings.Repeat(mintSpec, 64), AdmissionSha256: r.sha, Tokens: []*orkstackv1.TokenRequest{{Name: "aws", Audience: r.audience}}}
 }
 
 func (r *mintRig) mint(orker string, req *orkstackv1.MintAttemptTokensRequest) (*orkstackv1.MintAttemptTokensResponse, error) {
@@ -432,6 +437,44 @@ func TestIntegration_Mint_AStolenOrkerIsRefused(t *testing.T) {
 	r.granted(honest, r.request(1))
 	if recs := r.issued(); len(recs) != 1 || recs[0].OrkerID != honest {
 		t.Fatalf("issued records = %+v", recs)
+	}
+}
+
+// TestIntegration_MintRefusesOrkerAudience (e63-design.md §9.5): a run
+// admitted with an identity whose audience the engine now reserves (its own
+// auth.public_url, or an attesting issuer's audience, configured after the
+// admission) is refused IDENTITY_AUDIENCE_RESERVED at the mint, whatever the
+// namespace allows, before any slot is taken, and the refusal is audited.
+// Control: once the reservation is lifted, the same attempt is granted under
+// a cap of one, so the refusal spent nothing. The same refusal at create and
+// at submit is TestCheckIdentityPolicy_ReservedAudience's and
+// TestSubmit_RefusesAReservedAudience's; a run reaches the mint with such an
+// audience only when it was admitted before the reservation.
+func TestIntegration_MintRefusesOrkerAudience(t *testing.T) {
+	for name, c := range map[string]struct{ audience, reserved string }{
+		"auth.public_url, spelled with a slash": {"https://ork.example.test", "https://ork.example.test/"},
+		"an attesting issuer's audience":        {"orkstack-orkers", "orkstack-orkers"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newMintRig(t, mintRigOptions{slots: 1, maxAttempts: 1, audience: c.audience})
+			r.minter.ReservedAudiences = []string{c.reserved}
+			r.orker(honest)
+			r.held(1)
+
+			r.refused(honest, r.request(1), connect.CodeInvalidArgument, identity.ReasonAudienceReserved)
+			if got := r.refusals()[identity.ReasonAudienceReserved]; len(got) != 1 {
+				t.Fatalf("reserved-audience records = %v; want one", got)
+			}
+			if recs := r.issued(); len(recs) != 0 {
+				t.Fatalf("issued records after the refusal = %+v", recs)
+			}
+			// Control: the slot is unspent.
+			r.minter.ReservedAudiences = nil
+			r.granted(honest, r.request(1))
+			if recs := r.issued(); len(recs) != 1 || recs[0].Attempt != 1 {
+				t.Fatalf("issued records = %+v", recs)
+			}
+		})
 	}
 }
 
