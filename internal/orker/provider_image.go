@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -485,40 +484,19 @@ func awaitOperation(ctx context.Context, rt imageRuntime, id ContainerID, timeou
 	}
 }
 
-// openContainerAnswer is servicehost.OpenContainerAnswer (a test's, to
-// refuse as a starting holder is refused).
-var openContainerAnswer = servicehost.OpenContainerAnswer
+// openContainerAnswer is servicehost.OpenContainerAnswerOnce, one attempt
+// (a test's, to refuse as a starting holder is refused); openStartedHolder
+// asks again itself, within its own context.
+var openContainerAnswer = servicehost.OpenContainerAnswerOnce
 
-// holderReadyWait bounds how long a holder's root is asked for again while
-// the kernel refuses it, and holderReadyStep is the first pause between
-// asks, doubling. The runtime answers a start before the holder's init has
-// executed, and until it has, runc keeps the process undumpable, so the
-// kernel refuses to open its root to anyone but root (seen on a loaded CI
-// runner, never on a quiet host). A refusal for longer is the refusal.
-var (
-	holderReadyWait = 10 * time.Second
-	holderReadyStep = 5 * time.Millisecond
-)
+// holderStarting is how long and how often a holder still starting is asked
+// again: servicehost.StartingBounds, which says why (a test shortens it).
+var holderStarting = servicehost.StartingBounds()
 
 // openStartedHolder opens the answer mount of the holder process pid, asking
 // again while the kernel refuses it as one whose init is still starting.
 func openStartedHolder(ctx context.Context, pid int) (*servicehost.AnswerDir, error) {
-	deadline := time.Now().Add(holderReadyWait)
-	step := holderReadyStep
-	for {
-		dir, err := openContainerAnswer(pid, holderMount)
-		if err == nil || !errors.Is(err, fs.ErrPermission) || !time.Now().Add(step).Before(deadline) {
-			return dir, err
-		}
-		t := time.NewTimer(step)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return nil, errors.Join(err, ctx.Err())
-		case <-t.C:
-		}
-		step = min(2*step, 250*time.Millisecond)
-	}
+	return holderStarting.Retry(ctx, func() (*servicehost.AnswerDir, error) { return openContainerAnswer(pid, holderMount) })
 }
 
 // openThroughHolder opens an answer volume through its holder's root, by

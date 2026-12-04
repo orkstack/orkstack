@@ -62,7 +62,7 @@ func assembleStatus(now time.Time, read engine.SourceStatusRead, confirmed confi
 		return st
 	}
 	c := read.Carry
-	bounds := instanceTimes{Beat: c.Pinned.Heartbeat, Confirm: sourceConfirmEvery}
+	bounds := instanceTimes{Beat: c.Pinned.Heartbeat, Confirm: sourceConfirmEvery, RestartBase: c.Pinned.RestartBase, RestartMax: c.Pinned.RestartMax}
 	revisions := revisionsOf(c)
 	listed := listedEpochs(read.Now)
 
@@ -236,6 +236,9 @@ func instanceRow(v instanceView) *orkstackv1.EventSourceInstance {
 		if !t.at.IsZero() {
 			*t.set = timestamppb.New(t.at)
 		}
+	}
+	if v.RestartDelay > 0 {
+		row.RestartDelay = durationpb.New(v.RestartDelay)
 	}
 	return row
 }

@@ -834,6 +834,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if cfg.sourceHostErr != nil {
 		return cfg.sourceHostErr
 	}
+	cfg.sourceHost.LogAllowances(logger)
 	// And once more for the pin cap. An operator who asked for pins and got a
 	// silently-zero cap would have an Orker that refuses every pinned submit to
 	// its pool with a message about no pin host existing, which names the
@@ -970,6 +971,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// lookup: an activity is an OCI image (§6.1). Built before the dial, which
 	// names the Orker id it resolves.
 	activities := orker.NewActivitiesWithOptions(store, opts)
+	activities.WarnSourceHostBlind(logger)
 	if err := checkCredentialOrker(activities.Dispatcher().OrkerID, credentialOrker, cfg.engine.Configured(), logger); err != nil {
 		return err
 	}
@@ -1096,6 +1098,13 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 				return err
 			}
 			defer done()
+			// What its instances measure (docs/DEPLOY.md, "Event-source metrics"):
+			// each namespace's records go to its own sink, the twins to the
+			// default one. With no sink exporting metrics nothing is measured; with
+			// only a named one, only the namespaces that select it are.
+			if sinks.AnyMetrics() {
+				hosting.Observer = telemetry.NewSourceObserver(sinks, logger)
+			}
 			activities.SetHosting(hosting)
 			go activities.RunHostPermissionCheck(ctx, engine)
 		}
@@ -1104,7 +1113,18 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// clean the Orker reports itself unfit, and it asks again every hour at an
 	// offset of its own (docs/DEPLOY.md, "Source hosts"). It asks the engine, set
 	// above, what its image is held to.
-	go activities.RunReachProbes(ctx, adminAddr, cfg.temporalAddress)
+	// Shutdown waits for it, so its canaries, which listen for ever, are
+	// removed before the process exits.
+	waitReachProbes := activities.StartReachProbes(ctx, adminAddr, cfg.temporalAddress)
+	// Every way out of run waits for it too, a worker that failed to start
+	// included: stop ends the probe's context first, and a second wait after
+	// the one below returns at once.
+	defer func() {
+		stop()
+		if !waitReachProbes(orker.ReachProbeStopBound) {
+			logger.Warn("the reach probe did not finish removing its containers; the next boot reaps them", "waited", orker.ReachProbeStopBound)
+		}
+	}()
 	// The periodic profile audit: every audit_interval, each device of an
 	// audited profile again; a difference is drift (docs/DEPLOY.md,
 	// "Running a device Orker"). With no profile it returns at once.
@@ -1283,6 +1303,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		os.Exit(1)
 	})
 	outcome := stopping.Finish()
+	// The probe's context ended with the first signal; it removes what it made
+	// on a context of its own, within a bound.
+	if !waitReachProbes(orker.ReachProbeStopBound) {
+		logger.Warn("the reach probe did not finish removing its containers; the next boot reaps them", "waited", orker.ReachProbeStopBound)
+	}
 	logger.Info("stopped", "why", outcome.Ended.String(), "handed_back", outcome.HandedBack)
 	return nil
 }
@@ -1633,6 +1658,11 @@ func orkerOptions(
 		// Whether this Orker hosts event-source instances, and how
 		// (docs/ORKER_SERVICE_CONTRACT.md).
 		SourceHost: cfg.sourceHost,
+		// Whether the default sink exports metrics: a source host says so, and
+		// warns where it does not, because the operator twins, the receipts and
+		// every namespace that selects no sink live there
+		// (docs/DEPLOY.md, "Event-source metrics").
+		MetricsExported: sinks.DefaultMetrics(),
 		// Whether Boot asks the host's instance metadata endpoints
 		// (docs/DEPLOY.md, "Keeping tasks away from the host's identity").
 		MetadataProbe: cfg.metadataProbe,

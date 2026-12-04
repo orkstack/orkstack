@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -66,6 +67,9 @@ type Instance struct {
 	// Hold is what the Orker holds the instance back for, "" for nothing: it
 	// writes no poll while it does.
 	Hold func() string
+	// Metrics is told what the instance measures (metrics.go); nil measures
+	// nothing.
+	Metrics Metrics
 
 	mu       sync.Mutex
 	waiter   *Waiter
@@ -91,15 +95,27 @@ type Instance struct {
 	beat     servicehost.Beat
 	lastBeat time.Time
 
-	shown      shown
-	waitCause  string
-	readySince time.Time
-	acceptedAt time.Time
-	pollOkAt   time.Time
-	block      brokerStatus
-	checkedAt  time.Time
-	looked     time.Time
-	finished   chan struct{}
+	shown     shown
+	waitCause string
+	// waitOn, waitSince and waitOf are the wait that is counted as begun
+	// (noteWait); droppedSeen is the image's running total of what it dropped;
+	// checkFailing, that its check was failing at the last status; rateHeld, the
+	// lanes whose poll the rate held back, counted once each; lastStatus, the
+	// status read last.
+	waitOn       bool
+	waitSince    time.Time
+	waitOf       string
+	droppedSeen  int64
+	checkFailing bool
+	rateHeld     map[int]bool
+	lastStatus   servicehost.StepID
+	readySince   time.Time
+	acceptedAt   time.Time
+	pollOkAt     time.Time
+	block        brokerStatus
+	checkedAt    time.Time
+	looked       time.Time
+	finished     chan struct{}
 }
 
 type heldMessage struct {
@@ -149,6 +165,7 @@ func (in *Instance) Run(ctx context.Context) Ending {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer in.laneRecovered(d)
 			in.lane(work, i)
 		}()
 	}
@@ -156,12 +173,13 @@ func (in *Instance) Run(ctx context.Context) Ending {
 	in.Finished()
 	go func() { wg.Wait(); close(done); <-returned; close(in.finished) }()
 	defer close(returned)
-	ending := in.loop(ctx, work)
+	ending := in.loopRecovered(ctx, work)
 	if ending.stops() {
 		in.windDown(stopPolls, cancel, done)
 	}
 	cancel()
 	in.lanesEnded(done)
+	in.measuresEnd()
 	if ending.stops() {
 		// What a lane found while it finished is not a clean stop.
 		select {
@@ -202,6 +220,8 @@ func (in *Instance) windDown(stopPolls, cancel context.CancelFunc, done <-chan s
 		// It is stopped by its signals then.
 		in.Drivers[0].failed("stop", err)
 	}
+	// What an at-most-once image dropped as it stopped is in its last status.
+	defer func() { _, _ = in.readStatus(in.Now(), &in.lastStatus) }()
 	within := stopInFlight
 	if in.Config.AtMostOnce {
 		within = stopBuffered
@@ -295,7 +315,6 @@ func (in *Instance) endings() chan Ending {
 // loop is the instance's own loop: the beat every aliveSeconds, the
 // status, the wait's steps and the watchdog.
 func (in *Instance) loop(ctx, work context.Context) Ending {
-	var lastStatus servicehost.StepID
 	ticker := time.NewTicker(instanceTick)
 	defer ticker.Stop()
 	for {
@@ -303,7 +322,7 @@ func (in *Instance) loop(ctx, work context.Context) Ending {
 		if err := in.beatDue(now); err != nil {
 			return Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "the beat could not be written: " + err.Error()}
 		}
-		if e, done := in.readStatus(now, &lastStatus); done {
+		if e, done := in.readStatus(now, &in.lastStatus); done {
 			return e
 		}
 		hold := in.heldBack()
@@ -318,6 +337,7 @@ func (in *Instance) loop(ctx, work context.Context) Ending {
 			in.command(cmdRelease, false)
 			in.mu.Lock()
 			in.waiter.Released(now)
+			in.noteWait(now)
 			in.mu.Unlock()
 		case StepProbe:
 			// Bounded: the loop that asks is the one that writes the beat,
@@ -331,9 +351,10 @@ func (in *Instance) loop(ctx, work context.Context) Ending {
 				in.tryLane = 0
 			}
 			in.mu.Unlock()
+			in.metrics().Probe(probeResult(ok))
 		}
-		if in.unresponsive(now) {
-			return Ending{Reason: eventsources.ReasonServiceUnresponsive, Retried: true, Detail: "more than a quarter of the lanes stopped answering"}
+		if gone, why := in.unresponsive(now); gone {
+			return Ending{Reason: eventsources.ReasonServiceUnresponsive, Retried: true, Detail: why}
 		}
 		if k, stalled := in.stalled(now); stalled {
 			return Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: fmt.Sprintf("lane %d of this Orker's own made no step past the longest hold", k)}
@@ -376,6 +397,7 @@ func (in *Instance) readStatus(now time.Time, last *servicehost.StepID) (Ending,
 			in.status.Observe(s, now, id != *last)
 			if id != *last {
 				in.block, in.checkedAt = readBroker(s.Block), now
+				in.noteDropped(in.block.Dropped)
 			}
 			in.mu.Unlock()
 			*last = id
@@ -384,6 +406,13 @@ func (in *Instance) readStatus(now time.Time, last *servicehost.StepID) (Ending,
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	health := in.status.Health(now)
+	// A check that begins to fail is one error, not one for each status that
+	// says so.
+	failing := health == servicehost.HealthUnhealthy
+	if failing && !in.checkFailing {
+		in.metrics().Error(ErrCheck)
+	}
+	in.checkFailing = failing
 	if health != servicehost.HealthReady {
 		in.readySince = time.Time{}
 	} else if in.readySince.IsZero() {
@@ -426,7 +455,7 @@ func violationEnding(err error) Ending {
 }
 
 // unresponsive is the watchdog over every lane.
-func (in *Instance) unresponsive(now time.Time) bool {
+func (in *Instance) unresponsive(now time.Time) (bool, string) {
 	lanes := make([]*servicehost.Lane, len(in.Drivers))
 	for i, d := range in.Drivers {
 		lanes[i] = &d.Lane
@@ -487,8 +516,18 @@ func (in *Instance) mayPoll(i int) bool {
 	}
 	now := in.Now()
 	if now.Before(in.nextPoll) {
+		// Counted once for each poll the rate held back, however many looks it
+		// waited.
+		if in.rateHeld == nil {
+			in.rateHeld = map[int]bool{}
+		}
+		if !in.rateHeld[i] {
+			in.rateHeld[i] = true
+			in.metrics().Throttled()
+		}
 		return false
 	}
+	delete(in.rateHeld, i)
 	in.nextPoll = now.Add(time.Second / time.Duration(rate))
 	return true
 }
@@ -544,6 +583,35 @@ func (in *Instance) lane(ctx context.Context, i int) {
 	}
 }
 
+// loopRecovered is the instance's own loop with a panic in it recovered: counted
+// and told with its stack, and the attempt ends as the Orker's own failure.
+// Run then ends its lanes and its counts as it does for any ending, which a
+// panic must not skip.
+func (in *Instance) loopRecovered(ctx, work context.Context) (e Ending) {
+	defer func() {
+		if r := recover(); r != nil {
+			err := fmt.Errorf("the instance's loop panicked: %v\n%s", r, debug.Stack())
+			if len(in.Drivers) > 0 {
+				in.Drivers[0].failed("panic", err)
+			} else {
+				in.metrics().Error(ErrPanic)
+			}
+			e = Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "this Orker's own loop panicked"}
+		}
+	}()
+	return in.loop(ctx, work)
+}
+
+// laneRecovered is a lane that panicked: never swallowed. It is counted (kind
+// panic) and told with its stack, and the attempt ends as the Orker's own
+// failure, which is retried.
+func (in *Instance) laneRecovered(d *LaneDriver) {
+	if r := recover(); r != nil {
+		d.failed("panic", fmt.Errorf("lane %d panicked: %v\n%s", d.Index, r, debug.Stack()))
+		in.finish(Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "a lane of this Orker's own panicked"})
+	}
+}
+
 func endingFor(err error) Ending {
 	if errors.Is(err, ErrUnresponsive) {
 		return Ending{Reason: eventsources.ReasonServiceUnresponsive, Retried: true, Detail: err.Error()}
@@ -561,6 +629,12 @@ func (in *Instance) took(ctx context.Context, i int, d *LaneDriver, ex Exchange)
 		in.mu.Unlock()
 	case ExchangeReceiveFailed:
 		in.mu.Lock()
+		kind := ErrPoll
+		if ex.Error.Kind == KindLocal {
+			// The image's fault, never the broker's (06 §4.3).
+			kind = ErrLocal
+		}
+		in.metrics().Error(kind)
 		if ex.Error.Kind == KindLocal {
 			in.locals[i]++
 			if in.locals[i] >= localInARow {
@@ -639,6 +713,7 @@ func (in *Instance) settled(ctx context.Context, ex Exchange) bool {
 		d := ex.Decision
 		in.waiter.Tried(&d, in.Now())
 	}
+	in.noteWait(in.Now())
 	in.mu.Unlock()
 	if ex.Decision.Disposition == Pause {
 		in.finish(Ending{Stop: ex.Decision.Stop, Detail: "the engine stopped it"})
@@ -688,11 +763,17 @@ func (in *Instance) hold(ctx context.Context, i int, d *LaneDriver, ex Exchange)
 		_, again := in.waiter.Tried(&ex.Decision, in.Now())
 		if again {
 			in.mu.Unlock()
-			return in.releaseOne(ctx, i, d, h, ex.Decision)
+			// The probes passed and a real accept did not.
+			in.metrics().Recurrence(WaitCause(ex.Decision.Cause))
+			recurred := ex.Decision
+			recurred.Recurred = true
+			return in.releaseOne(ctx, i, d, h, recurred)
 		}
 	}
 	in.waiter.Begin(in.Now())
+	in.noteWait(in.Now())
 	in.mu.Unlock()
+	d.flying(PhaseParked, h.since)
 	look := time.NewTicker(lookEvery)
 	defer look.Stop()
 	for {
@@ -714,7 +795,9 @@ func (in *Instance) hold(ctx context.Context, i int, d *LaneDriver, ex Exchange)
 			}
 			in.mu.Lock()
 			in.waiter.Retried(next.Disposition != Wait, in.Now())
+			in.noteWait(in.Now())
 			in.mu.Unlock()
+			in.metrics().Probe(probeResult(next.Disposition != Wait))
 			if next.Disposition != Wait {
 				res, err := d.Verdict(ctx, h.msg, next)
 				if res.Kind == ExchangeHeld && (err == nil || errors.Is(err, ErrReceiptRequired)) {
@@ -723,6 +806,7 @@ func (in *Instance) hold(ctx context.Context, i int, d *LaneDriver, ex Exchange)
 					// the next park.
 					in.mu.Lock()
 					in.waiter.Begin(in.Now())
+					in.noteWait(in.Now())
 					in.mu.Unlock()
 					continue
 				}
@@ -769,6 +853,12 @@ func (in *Instance) release(ctx context.Context, d *LaneDriver, h *heldMessage, 
 		Receipt: Receipt{Outcome: artifacts.ReceiptReleased, Reason: eventsources.ReasonMessageReleasedAcceptFailing, Cause: why.Cause}}
 	if in.Config.AtMostOnce {
 		release.Receipt.Outcome, release.Receipt.Required = artifacts.ReceiptDropped, true
+	}
+	switch {
+	case in.isStopping():
+		release.Receipt.MetricCause = CauseStopped
+	case why.Recurred:
+		release.Receipt.MetricCause = CauseAcceptFailing
 	}
 	if r, ok := DeadLettered(why, h.msg.DeliveryCount, limit, in.Config.AtMostOnce); ok {
 		release.Receipt = r

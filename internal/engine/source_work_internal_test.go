@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -279,12 +280,17 @@ func TestSourceWorker_Pauses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorkWorld(t)
+			seen := &countingObserver{}
+			w.Observer = seen
 			var before *orkstackv1.EventSource
 			if !tc.absent {
 				before = w.create(t, tc.edit)
 			}
 			if paused, err := w.PauseEventSource(t.Context(), ask); err != nil || paused != tc.paused {
 				t.Fatalf("%v, %v", paused, err)
+			}
+			if want := map[bool]int{true: 1}[tc.written]; len(seen.pauses) != want || want == 1 && seen.pauses[0] != "team/orders "+ask.Code {
+				t.Errorf("pauses counted %v; want %d of code %s", seen.pauses, want, ask.Code)
 			}
 			if tc.absent {
 				return
@@ -334,6 +340,54 @@ func TestSourceWorker_Pauses(t *testing.T) {
 	}
 }
 
+// countingObserver keeps what a worker was told to count.
+type countingObserver struct {
+	pauses    []string
+	missing   int
+	continued []string
+}
+
+func (c *countingObserver) Pause(_ context.Context, namespace, name, _, code string) {
+	c.pauses = append(c.pauses, namespace+"/"+name+" "+code)
+}
+
+func (c *countingObserver) DocumentMissing() { c.missing++ }
+
+func (c *countingObserver) Continuation(how string) { c.continued = append(c.continued, how) }
+
+// A load that answers counts how its execution came, where its ask says; a
+// purge's continuation is not the contract's, and a load that fails counts
+// nothing.
+func TestSourceWorker_CountsHowAnExecutionCame(t *testing.T) {
+	w := newWorkWorld(t)
+	seen := &countingObserver{}
+	w.Observer = seen
+	w.create(t, nil)
+	for _, how := range []string{eventsource.EndedIdle, eventsource.EndedPurged, ""} {
+		ask := workAsk
+		ask.Continued = how
+		if _, err := w.LoadEventSource(t.Context(), ask); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.Documents = failingDocuments{w.docs}
+	ask := workAsk
+	ask.Continued = eventsource.EndedHandover
+	if _, err := w.LoadEventSource(t.Context(), ask); err == nil {
+		t.Fatal("a load whose store fails answered")
+	}
+	if !slices.Equal(seen.continued, []string{eventsource.EndedIdle}) {
+		t.Errorf("continuations counted %q; want only idle", seen.continued)
+	}
+}
+
+// failingDocuments fails every read.
+type failingDocuments struct{ SourceDocuments }
+
+func (failingDocuments) Get(context.Context, string, string) (*orkstackv1.EventSource, error) {
+	return nil, errors.New("the store is down")
+}
+
 // racingDocuments changes the document between a read and the write over it.
 type racingDocuments struct {
 	SourceDocuments
@@ -357,11 +411,13 @@ func (r *racingDocuments) Replace(ctx context.Context, src *orkstackv1.EventSour
 }
 
 // A missing document is logged by the load that first finds it so, and once a
-// day after.
+// day after; every such load is counted.
 func TestSourceWorker_SaysWhatIsMissing(t *testing.T) {
 	var log strings.Builder
 	w := newWorkWorld(t)
 	w.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	seen := &countingObserver{}
+	w.Observer = seen
 	if err := w.docs.PutSpec(t.Context(), workSource, strings.Repeat("a", 64), []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
@@ -375,5 +431,9 @@ func TestSourceWorker_SaysWhatIsMissing(t *testing.T) {
 		if strings.Contains(log.String(), "EVENT_SOURCE_DOCUMENT_MISSING") != want {
 			t.Errorf("said at %s: %q", said, log.String())
 		}
+	}
+	// Each of the three loads is counted, said or not.
+	if seen.missing != 3 {
+		t.Errorf("missing loads counted %d, want 3", seen.missing)
 	}
 }

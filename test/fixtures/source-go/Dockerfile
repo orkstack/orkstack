@@ -10,4 +10,4 @@ USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/source-go"]
 LABEL org.orkstack.service.contract='1'
 LABEL org.orkstack.service.profile='event-source/1'
-LABEL org.orkstack.service.interface='{"schemaVersion":1,"profile":"event-source","eventSource":{"delivery":"DELIVERY_CLASS_AT_LEAST_ONCE","maxConcurrency":1,"deadLetter":true,"extendsLeases":true}}'
+LABEL org.orkstack.service.interface='{"schemaVersion":1,"profile":"event-source","eventSource":{"delivery":"DELIVERY_CLASS_AT_LEAST_ONCE","maxConcurrency":4,"deadLetter":true,"extendsLeases":true}}'

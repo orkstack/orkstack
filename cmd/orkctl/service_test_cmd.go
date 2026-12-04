@@ -302,7 +302,7 @@ func (s *serviceSuite) start(ctx context.Context, name string) (*serviceRun, err
 		}
 		return nil, startFailure(err, r.exited, func() error { return r.waitErr }, r.logs.bytes())
 	}
-	if r.answer, err = servicehost.OpenContainerAnswer(r.pid, servicehost.PathAnswer); err != nil {
+	if r.answer, err = servicehost.OpenContainerAnswer(ctx, r.pid, servicehost.PathAnswer); err != nil {
 		return nil, fmt.Errorf("open the container's answer filesystem: %w", err)
 	}
 	go r.beatLoop(time.Duration(l.AliveSeconds) * time.Second)

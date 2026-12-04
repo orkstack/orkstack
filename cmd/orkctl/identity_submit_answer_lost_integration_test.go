@@ -169,7 +169,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			if err == nil {
 				break
 			}
-			if !(transportError(err) || strings.Contains(err.Error(), "no poller seen")) || time.Now().After(back) || s.ctx.Err() != nil {
+			if !workersNotBack(err) || time.Now().After(back) || s.ctx.Err() != nil {
 				t.Fatalf("the engine's workers did not answer the claim of %s again: %v", key, err)
 			}
 			time.Sleep(500 * time.Millisecond)
@@ -186,17 +186,24 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	// claimed is the run id the cluster's claim of key names.
 	// A claim's query is answered by an engine's worker, whose link has just
-	// come back: an answer lost on the way (the call cut, cancelled or out
-	// of its own time) is asked again, within two minutes; any other error,
-	// and a claim that names no run, fails at once.
+	// come back. One answered query does not mean the next finds a worker:
+	// while the engine's pollers reconnect, the cluster can answer "no poller
+	// seen" right after it answered a query of the same claim (proof run
+	// 47346021443). So an answer lost on the way (the call
+	// cut, cancelled or out of its own time) and "no poller seen" are asked
+	// again, within two minutes, and counted; any other error, and a claim
+	// that names no run, fails at once.
 	claimed := func(t *testing.T, key string) string {
 		t.Helper()
 		deadline := time.Now().Add(2 * time.Minute)
-		for {
+		for asked := 0; ; asked++ {
 			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 			v, err := s.temporal.QueryWorkflow(call, claimID(key), "", engine.ClaimQueryName)
 			cancel()
 			if err == nil {
+				if asked > 0 {
+					t.Logf("the claim of %s was answered after %d queries no worker answered", key, asked)
+				}
 				var c engine.Claim
 				must.OK(t, v.Get(&c))
 				if c.RunID == "" {
@@ -204,7 +211,7 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 				}
 				return c.RunID
 			}
-			if !transportError(err) || time.Now().After(deadline) || s.ctx.Err() != nil {
+			if !workersNotBack(err) || time.Now().After(deadline) || s.ctx.Err() != nil {
 				t.Fatalf("query the claim of %s: %v", key, err)
 			}
 			time.Sleep(500 * time.Millisecond)
@@ -358,6 +365,12 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			t.Fatalf("the key answered the id something else started, %s", admitted)
 		}
 	})
+}
+
+// workersNotBack is a query of a claim that no engine worker answered yet:
+// the call lost its way, or the cluster saw no poller of the claim's channel.
+func workersNotBack(err error) bool {
+	return transportError(err) || strings.Contains(err.Error(), "no poller seen")
 }
 
 // transportError is a call that lost its way, not an answer: unavailable,

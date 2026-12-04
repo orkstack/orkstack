@@ -253,9 +253,9 @@ Severity warning; fires at once. An OrkStack process failed to export telemetry.
 
 ### OrkStackTelemetryRecordsDropped
 
-Severity warning; fires at once. An engine dropped telemetry for a namespace.
+Severity warning; fires at once. An engine or Orker dropped telemetry for a namespace.
 
-- **What it means:** A namespace's telemetry policy names a sink this process does not declare (`sink_unknown`), or its records could not be routed (`unrouted`, `lookup_failed`, `instruments_failed`). Such records are dropped and counted, never sent to the default sink. A namespace whose policy is still loading (`pending`) is not alerted.
+- **What it means:** A namespace's telemetry policy names a sink this process does not declare (`sink_unknown`), or its records could not be routed (`unrouted`, `lookup_failed`, `instruments_failed`), or its sink exports no metrics (`sink_no_metrics`), or recording one panicked (`record_panicked`, logged with its stack by the Orker). Such records are dropped and counted, never sent to the default sink. A namespace whose policy is still loading (`pending`) is not alerted.
 - **Impact:** That namespace's runs report nothing to its sink; the operator twins on the default sink still count them.
 - **Confirm:** `orkctl namespace get NS` shows the namespace's telemetry policy; compare its sink with the deployment's `ORK_TELEMETRY_SINKS`.
 - **Fix:** Declare the sink on every engine and Orker, or change the namespace's policy to a sink they declare.

@@ -71,9 +71,9 @@ func pipelineRules() []Rule {
 		{
 			Name: "TelemetryRecordsDropped", Group: g, Component: c, Severity: Warning, For: "0m",
 			Expr:        NEW(`ork_telemetry_records_dropped_total{reason!="pending"}`, "15m", "ork_telemetry_signal", "reason"),
-			Summary:     "An engine dropped telemetry for a namespace.",
-			Description: `An engine dropped {{ $labels.ork_telemetry_signal }} records for a namespace, for the reason "{{ $labels.reason }}".`,
-			Meaning:     "A namespace's telemetry policy names a sink this process does not declare (`sink_unknown`), or its records could not be routed (`unrouted`, `lookup_failed`, `instruments_failed`). Such records are dropped and counted, never sent to the default sink. A namespace whose policy is still loading (`pending`) is not alerted.",
+			Summary:     "An engine or Orker dropped telemetry for a namespace.",
+			Description: `An engine or Orker dropped {{ $labels.ork_telemetry_signal }} records for a namespace, for the reason "{{ $labels.reason }}".`,
+			Meaning:     "A namespace's telemetry policy names a sink this process does not declare (`sink_unknown`), or its records could not be routed (`unrouted`, `lookup_failed`, `instruments_failed`), or its sink exports no metrics (`sink_no_metrics`), or recording one panicked (`record_panicked`, logged with its stack by the Orker). Such records are dropped and counted, never sent to the default sink. A namespace whose policy is still loading (`pending`) is not alerted.",
 			Impact:      "That namespace's runs report nothing to its sink; the operator twins on the default sink still count them.",
 			Confirm:     "`orkctl namespace get NS` shows the namespace's telemetry policy; compare its sink with the deployment's `ORK_TELEMETRY_SINKS`.",
 			Fix:         "Declare the sink on every engine and Orker, or change the namespace's policy to a sink they declare.",

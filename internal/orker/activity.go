@@ -110,6 +110,10 @@ type Options struct {
 	// SourceHost is orker.event_sources.* and orker.services.*: whether this
 	// Orker hosts event-source instances, and how.
 	SourceHost SourceHostSettings
+	// MetricsExported is whether the default sink's metric exporter is
+	// configured, where the operator twins and the drop counts go; a source host
+	// says so in DescribeOrker.
+	MetricsExported bool
 	// MetadataProbe is orker.metadata_probe: whether Boot asks the host's
 	// instance metadata endpoints from a container on the default network,
 	// and what an answer does (metadata_probe.go). Empty is off.
@@ -220,17 +224,22 @@ type Activities struct {
 	// sourceHost is orker.event_sources.* and orker.services.*; services is
 	// what DescribeOrker reports of hosting services.
 	sourceHost SourceHostSettings
+	// metricsExported is Options.MetricsExported.
+	metricsExported bool
 	// reachImage is where the reach probe's image comes from: the operator's
 	// orker.services.probe_image, or this release's own orker image, judged
 	// as the profile probes' is (probe_image.go); build is this Orker's
 	// commit, which the image's label must carry.
 	reachImage *probeImageSource
+	// reachProbe, where a test sets it, runs one reach probe in place of resolving
+	// the image and running it on the runtime; nil in every Orker that is run.
+	reachProbe func(context.Context, ReachProbeConfig) ReachProbeRun
 	build      string
 	services   serviceHostState
 	// hosting is what this Orker hosts event sources with, and answers opens a
 	// started container's answer filesystem where a test does it otherwise.
 	hosting *SourceHosting
-	answers func(pid int, path string) (*servicehost.AnswerDir, error)
+	answers func(ctx context.Context, pid int, path string) (*servicehost.AnswerDir, error)
 	// engine answers who this Orker's credential is; nil where it hosts no source.
 	engine Whoamier
 	// metadataProbe is orker.metadata_probe; metadata is what Boot's probe
@@ -400,23 +409,24 @@ func NewActivitiesWithOptions(store artifacts.Store, opts Options) *Activities {
 			LogUnmasked:         opts.LogUnmasked,
 			AllowSecretValues:   opts.AllowSecretValues,
 		},
-		pool:           opts.Pool,
-		maxConc:        maxConc,
-		maxPins:        opts.MaxPins,
-		sourceHost:     opts.SourceHost,
-		metadataProbe:  opts.MetadataProbe,
-		identityConfig: opts.Identity,
-		secretsDir:     opts.SecretsDir,
-		profiles:       newProfileState(opts.Profiles, opts.Build).withProbe(opts.ReleaseProbe, opts.Logger),
-		build:          opts.Build,
-		reachImage:     newReachImageSource(opts.SourceHost.ProbeImage, opts.ReleaseProbe, opts.Logger),
-		cordon:         NewCordon(),
-		pins:           newOpenPins(),
-		stops:          newStopRegistry(),
-		capacity:       capacity,
-		capacityErr:    capacityErr,
-		taskQueue:      opts.TaskQueue,
-		sourceQueue:    opts.SourceQueue,
+		pool:            opts.Pool,
+		maxConc:         maxConc,
+		maxPins:         opts.MaxPins,
+		sourceHost:      opts.SourceHost,
+		metricsExported: opts.MetricsExported,
+		metadataProbe:   opts.MetadataProbe,
+		identityConfig:  opts.Identity,
+		secretsDir:      opts.SecretsDir,
+		profiles:        newProfileState(opts.Profiles, opts.Build).withProbe(opts.ReleaseProbe, opts.Logger),
+		build:           opts.Build,
+		reachImage:      newReachImageSource(opts.SourceHost.ProbeImage, opts.ReleaseProbe, opts.Logger),
+		cordon:          NewCordon(),
+		pins:            newOpenPins(),
+		stops:           newStopRegistry(),
+		capacity:        capacity,
+		capacityErr:     capacityErr,
+		taskQueue:       opts.TaskQueue,
+		sourceQueue:     opts.SourceQueue,
 	}
 	// A typed interruption that depends on the stop (CONTAINER_STOPPED_BY_RUNTIME)
 	// asks the cordon whether this Orker is stopping (emission.go).

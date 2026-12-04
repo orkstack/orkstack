@@ -433,7 +433,7 @@ func TestIntegration_ProviderImage_AnswerThroughHolder(t *testing.T) {
 		t.Fatalf("the fixture exited %d (the control: it answered and ended): %s", status.Code, out.String())
 	}
 	if pid, err := rt.ContainerPid(ctx, id); err == nil && pid > 0 {
-		if dir, err := servicehost.OpenContainerAnswer(pid, servicehost.PathAnswer); err == nil {
+		if dir, err := servicehost.OpenContainerAnswer(ctx, pid, servicehost.PathAnswer); err == nil {
 			_ = dir.Close()
 			t.Fatal("an exited container's answer opened through its own root; the holder would not be needed")
 		}

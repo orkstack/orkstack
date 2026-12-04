@@ -1771,13 +1771,28 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	auditVerified := func() bool { return cfg.auth.enabled() }
 	gateActivities.WithResetRecords(auditStore, auditVerified, nil)
 	engine.RegisterGateActivities(runWorker, gateActivities)
+	policyCache := telemetry.NewPolicyCache(ctx, sinks, telemetry.PolicySource{
+		List:       namespaces.List,
+		Names:      namespaces.ListNames,
+		Get:        namespaces.Get,
+		IsNotFound: func(err error) bool { return errors.Is(err, artifacts.ErrNotFound) },
+	}, logger)
+	// The event sources' engine-side metrics: the host service's answers,
+	// the pass, the pauses OrkStack writes and what a source's load finds
+	// (docs/DEPLOY.md, "Event-source metrics"). Nil records nothing.
+	var eventSourceMetrics *telemetry.EventSourceEngineMetrics
+	if wireEventObserver(tcfg) {
+		eventSourceMetrics = telemetry.NewEventSourceEngineMetrics(sinks.Default(), func(ctx context.Context, namespace string) (*telemetry.Providers, bool) {
+			return policyCache.For(ctx, namespace, telemetry.SignalMetrics)
+		}, logger)
+	}
 	// What event sources' workflows ask of the engine that runs their tasks.
 	sourcePin := eventsource.Pin(eventSourceSettings.InstanceMaxAge, eventSourceSettings.RestartMaxInterval, eventSourceSettings.Readmit)
 	sourceStarter := &engine.SourceStarter{Client: temporalClient, Tombstoned: eventSourceInstances.Tombstoned, Namespaces: namespaces, DefaultQueue: cfg.orkerQueue,
 		Pin: sourcePin, Versioned: cfg.deployment.BuildID != "", Runs: sourcesRun(eventSourceSettings, cfg), Logger: logger}
 	engine.RegisterSourceActivities(runWorker, &engine.SourceWorker{Documents: eventSourceStore, Records: eventSourceInstances, Namespaces: namespaces,
 		DefaultQueue: cfg.orkerQueue, MaxEvents: cfg.historyMaxEvents, MaxBytes: cfg.historyMaxBytes, Now: time.Now, Logger: logger,
-		Pin: sourcePin})
+		Pin: sourcePin, Observer: eventSourceMetrics})
 	concurrencyGauges := telemetry.NewConcurrencyGauges(sinks.Default(), cfg.censusSettings.Interval,
 		cfg.censusSettings.Timeout, !index.Limits(), logger)
 	engine.RegisterCensusActivities(runWorker, engine.NewCensusActivities(temporalClient, censusSink{gauges: concurrencyGauges}))
@@ -1798,12 +1813,6 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// before this engine serves, bounded; past the bound the engine starts
 	// and those records are dropped as unrouted until a refresh succeeds
 	// (docs/DEPLOY.md, "Where a namespace's records go").
-	policyCache := telemetry.NewPolicyCache(ctx, sinks, telemetry.PolicySource{
-		List:       namespaces.List,
-		Names:      namespaces.ListNames,
-		Get:        namespaces.Get,
-		IsNotFound: func(err error) bool { return errors.Is(err, artifacts.ErrNotFound) },
-	}, logger)
 	observer.WithPolicyCache(policyCache)
 	if wireEventObserver(tcfg) {
 		if err := policyCache.Load(ctx, telemetry.PolicyLoadBound); err != nil {
@@ -2216,8 +2225,21 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// reads by the same walk.
 	sourcePass := &engine.SourcePass{Starter: sourceStarter, Documents: eventSourceStore, Confirmed: eventSourceInstances.Confirmed,
 		Interval: eventSourceSettings.Reconcile, Readmit: eventSourceSettings.Readmit, Logger: logger,
+		Did: func(d engine.PassDid) {
+			// A withheld hand-over is counted with its cause, below; a
+			// removal is no rule of the contract's.
+			if d != engine.PassHandoverWithheld && d != engine.PassRemoved {
+				eventSourceMetrics.ReconcileAction(string(d), "")
+			}
+		},
+		Walked: eventSourceMetrics.Walked,
+		Gauges: func(g engine.PassGauges) { eventSourceMetrics.Gauges(telemetry.EventSourceGauges(g)) },
+		Hosts:  eventSourceMetrics.SourceHosts,
 		Handover: &engine.SourceHandover{BuildID: cfg.deployment.BuildID, Releases: releases, Fleet: starter, Index: engine.SourceIndex(temporalClient, cfg.temporalNamespace),
-			Spec: eventSourceStore.ReadSpec, MaxSources: eventSourceSettings.Limits.MaxSources}}
+			Spec: eventSourceStore.ReadSpec, MaxSources: eventSourceSettings.Limits.MaxSources,
+			Withheld: func(cause string, _ []string) {
+				eventSourceMetrics.ReconcileAction(string(engine.PassHandoverWithheld), cause)
+			}}}
 	svc := api.NewService(api.Config{
 		ReservedAudiences:      cfg.auth.reservedAudiences(),
 		Minter:                 minter,
@@ -2377,6 +2399,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		TriggerMetrics:                triggerMetrics,
 		ScheduleMetrics:               scheduleMetrics,
 		ConcurrencyMetrics:            concMetrics,
+		EventSourceMetrics:            eventSourceMetrics,
 		// One usage measurement is shared by GetUsage and an enforced
 		// budget's admission check, reused for ORK_USAGE_CACHE_TTL.
 		UsageCacheTTL:  api.UsageCacheTTLFromEnv(),

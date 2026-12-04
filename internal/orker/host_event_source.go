@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,9 @@ type SourceHosting struct {
 	Attempts InstanceAttemptStore
 	// Deployment names the deployment in a service's context.
 	Deployment string
+	// Observer is the Orker's telemetry for the instances it hosts
+	// (internal/telemetry); nil measures nothing.
+	Observer sourcehost.Observer
 }
 
 // SetHosting is what this Orker hosts event sources with; it is set before its
@@ -204,6 +208,10 @@ type instanceHost struct {
 	exitCode     *int32
 	// laneSaid is when a lane's failure of each kind was last said.
 	laneSaid map[string]time.Time
+	// metrics is what the attempt measures (sourcehost/metrics.go): bound when it
+	// is taken, routed by its first accepted confirmation. routed is run's alone.
+	metrics sourcehost.InstanceMetrics
+	routed  bool
 }
 
 func (a *Activities) newInstanceHost(in *orkstackv1.HostEventSourceInput, attempt int32, earlier eventsources.HeartbeatDetails) *instanceHost {
@@ -217,6 +225,10 @@ func (a *Activities) newInstanceHost(in *orkstackv1.HostEventSourceInput, attemp
 	if earlier.Epoch != in.GetEpoch() {
 		// Not this activity's.
 		h.judgment.HeldSince = time.Time{}
+	}
+	h.metrics = sourcehost.NoInstanceMetrics()
+	if obs := a.hosting.Observer; obs != nil {
+		h.metrics = obs.Instance(sourcehost.Binding{Namespace: in.GetNamespace(), Name: in.GetName(), Pool: a.hostPool()})
 	}
 	h.door = &sourcehost.DoorClient{Conn: a.hosting.Conn, Now: time.Now, MaxDeliveries: h.maxDeliveries,
 		Instance: &orkstackv1.InstanceRef{Namespace: in.GetNamespace(), Name: in.GetName(), EventSourceId: in.GetEventSourceId(),
@@ -298,8 +310,27 @@ func (h *instanceHost) details() []byte {
 	return d.Encode()
 }
 
-// host runs the attempt and says how it ended.
-func (h *instanceHost) host(ctx context.Context, beat *Heartbeater) instanceEnding {
+// host runs the attempt and says how it ended. Its end is counted once, and its
+// gauges taken away; an Orker that dies counts nothing.
+//
+// A panic in it is an Orker's own failure, never swallowed: it is counted (kind
+// panic), logged with its stack, and the attempt ends SERVICE_HOST_STALLED, the
+// host's own failure, which is retried; its end is counted and its gauges taken
+// away all the same.
+func (h *instanceHost) host(ctx context.Context, beat *Heartbeater) (e instanceEnding) {
+	defer h.metrics.Close()
+	defer func() { h.metrics.End(instanceEndWord(e)) }()
+	defer func() {
+		if r := recover(); r != nil {
+			h.metrics.Error(sourcehost.ErrPanic)
+			h.logger().Error("an event source's instance panicked; it ends as the Orker's own failure", "panic", r, "stack", string(debug.Stack()))
+			e = instanceEnding{instanceFailure: *instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's own code panicked: %v", r)}
+		}
+	}()
+	return h.hosted(ctx, beat)
+}
+
+func (h *instanceHost) hosted(ctx context.Context, beat *Heartbeater) instanceEnding {
 	attempt, end := context.WithCancelCause(ctx)
 	defer end(nil)
 	// Registered before this Orker's own state is asked: what changes it evicts
@@ -347,7 +378,7 @@ func (h *instanceHost) logger() *slog.Logger {
 func (h *instanceHost) endedBy(ctx context.Context) instanceEnding {
 	cause := context.Cause(ctx)
 	if e, ok := errors.AsType[*evicted](cause); ok {
-		return instanceEnding{instanceFailure: instanceFailure{Reason: e.reason, Detail: e.detail}}
+		return instanceEnding{instanceFailure: instanceFailure{Reason: e.reason, Detail: e.detail}, Evicted: true}
 	}
 	if _, lost := errors.AsType[*heartbeatUnanswered](cause); lost {
 		// The cluster has given it to another by now, or is about to: what is
@@ -390,6 +421,12 @@ func (h *instanceHost) run(ctx context.Context) instanceEnding {
 		if first, e, ok = h.firstConfirmation(ctx); !ok {
 			return e
 		}
+		if !h.routed {
+			// Where its namespaced records go is pinned by the first confirmation
+			// that accepted it, and not by a later one.
+			h.routed = true
+			h.metrics.Route(first.Telemetry, first.Source.GetUses())
+		}
 		confirmed := time.Now()
 		if f := h.prepare(ctx, first); f != nil {
 			return failed(f)
@@ -408,8 +445,10 @@ func (h *instanceHost) run(ctx context.Context) instanceEnding {
 		return failed(instanceFail(eventsources.ReasonServiceHostStalled, "its context: %v", err))
 	}
 	h.log = newInstanceLog(context.WithoutCancel(ctx), h.a.hosting.Logs, h.ref(), h.a.dispatcher.LogOpts, h.a.sourceHost.LogBytesPerHour, func(err error) {
+		h.metrics.Error(sourcehost.ErrLog)
 		h.logger().Warn("an instance's log could not be stored", "error", err)
 	})
+	h.log.window.Dropped = h.metrics.LogsDropped
 	defer h.log.Close()
 	// What it reads through its grants, logged in to as the engine's answer
 	// names them, within the setup budget.
@@ -491,7 +530,7 @@ func (h *instanceHost) readLabels(ctx context.Context, spec *eventsources.Servic
 }
 
 // openAnswer opens a started container's answer filesystem.
-func (a *Activities) openAnswer() func(int, string) (*servicehost.AnswerDir, error) {
+func (a *Activities) openAnswer() func(context.Context, int, string) (*servicehost.AnswerDir, error) {
 	if a.answers != nil {
 		return a.answers
 	}
@@ -523,6 +562,7 @@ func (h *instanceHost) firstConfirmation(ctx context.Context) (sourcehost.Confir
 // observe takes a confirmation's answer into the attempt's judgment.
 func (h *instanceHost) observe(c sourcehost.Confirmed, err error) (sourcehost.JudgmentEnd, bool) {
 	if err != nil {
+		h.metrics.Error(sourcehost.ErrConfirm)
 		h.logger().Warn("an instance's confirmation got no answer", "error", err)
 	}
 	if err == nil && c.Kind == sourcehost.ConfirmAccepted {
@@ -558,13 +598,13 @@ func (h *instanceHost) held() string {
 func (h *instanceHost) newInstance(c *serviceContainer, first sourcehost.Confirmed) *sourcehost.Instance {
 	spec := first.Service
 	atMostOnce := spec.Delivery == eventsources.DeliveryWord(orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_MOST_ONCE)
-	instance := &sourcehost.Instance{Door: h.door, Steps: c.answer, Asks: c.ask, Now: time.Now, Started: c.started, Hold: h.held,
+	instance := &sourcehost.Instance{Metrics: h.metrics, Door: h.door, Steps: c.answer, Asks: c.ask, Now: time.Now, Started: c.started, Hold: h.held,
 		Config: sourcehost.InstanceConfig{Limits: spec.Limits, Park: time.Duration(eventsources.ParkSeconds(spec.Limits.HoldSeconds)) * time.Second, AtMostOnce: atMostOnce}}
 	if h.attempt == 1 {
 		instance.Config.Trial = h.in.GetTrial()
 	}
 	records := &sourcehost.Records{Store: h.a.hosting.Records, Instance: h.door.Instance, OrkerID: h.a.dispatcher.OrkerID, Now: time.Now,
-		Provider: func() string { return instance.Snapshot().Provider }, Limit: instance.DeliveryLimit}
+		Provider: func() string { return instance.Snapshot().Provider }, Limit: instance.DeliveryLimit, Metrics: h.metrics}
 	judge := sourcehost.NewJudge(first.Source, first.Revision, h.door, records, time.Now)
 	judge.MaxMessageBytes, judge.AtMostOnce = spec.Limits.MaxBodyBytes, atMostOnce
 	judge.Ref = sourcehost.SourceRef{ID: spec.Source.ID, Name: spec.Source.Name, Image: spec.Image}
@@ -572,23 +612,32 @@ func (h *instanceHost) newInstance(c *serviceContainer, first sourcehost.Confirm
 	seconds := func(n int) time.Duration { return time.Duration(n) * time.Second }
 	for k := range int(spec.Concurrency) {
 		instance.Drivers = append(instance.Drivers, &sourcehost.LaneDriver{Index: k, Steps: c.answer, Asks: c.ask, Judge: judge, Recorder: records.Lane(k), Now: time.Now,
-			Parse: h.a.services.parseShare(h.a.sourceHost.ParseBytes), Failed: h.laneFailed,
+			Parse: h.a.services.parseShare(h.a.sourceHost.ParseBytes), Failed: h.laneFailed, Metrics: h.metrics,
 			Limits: sourcehost.LaneLimits{PollWait: seconds(spec.Limits.PollWaitSeconds), Answer: seconds(spec.Limits.AnswerSeconds), Settle: seconds(spec.Limits.SettleSeconds),
 				Hold: seconds(spec.Limits.HoldSeconds), LeaseSeconds: leaseSeconds, MaxBodyBytes: spec.Limits.MaxBodyBytes}})
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.instance, h.judge, h.started = instance, judge, c.started
+	h.mu.Unlock()
+	// Not under h.mu: the gauges read through it (readings), from a collection
+	// that holds the SDK's lock.
+	h.metrics.Watch(h.readings)
 	return instance
 }
 
 // laneFailed says a failure a lane went on from.
 func (h *instanceHost) laneFailed(kind string, err error) {
-	if !h.due(kind) {
+	if !h.laneSays(kind) {
 		return
 	}
 	h.logger().Warn("an instance's lane; the same of this instance is said once a minute", "kind", kind, "error", err)
 	h.log.Orker("%s: %v", kind, errorKind(err))
+}
+
+// laneSays reports whether a lane's failure of a kind is said now: a panic
+// always is, with its stack, and any other once a minute.
+func (h *instanceHost) laneSays(kind string) bool {
+	return kind == sourcehost.ErrPanic || h.due(kind)
 }
 
 // due reports whether a lane's failure of a kind is said now.
@@ -600,6 +649,17 @@ func (h *instanceHost) due(kind string) bool {
 		return true
 	}
 	return false
+}
+
+// panicEnds is deferred by a goroutine of the conversation: a panic in it is
+// counted (kind panic), logged with its stack, and ends the attempt as the
+// Orker's own failure, which is retried.
+func (h *instanceHost) panicEnds(what string, end func(sourcehost.Ending)) {
+	if r := recover(); r != nil {
+		h.metrics.Error(sourcehost.ErrPanic)
+		h.logger().Error("a goroutine of an event source's instance panicked; the attempt ends as the Orker's own failure", "where", what, "panic", r, "stack", string(debug.Stack()))
+		end(sourcehost.Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: "this Orker's own code panicked: " + what})
+	}
 }
 
 // parseShare is this Orker's one share of the bodies being read.
@@ -618,8 +678,26 @@ func (h *instanceHost) converse(ctx context.Context, c *serviceContainer, instan
 	talking, hangUp := context.WithCancel(context.WithoutCancel(ctx))
 	defer hangUp()
 	ended := make(chan sourcehost.Ending, 1)
-	go func() { ended <- instance.Run(talking) }()
+	// What panics in any goroutine of the conversation is the Orker's own
+	// failure, counted and told with its stack, and ends the attempt: it is sent
+	// where the instance's own ending is, and the first of them wins.
+	end := func(e sourcehost.Ending) {
+		select {
+		case ended <- e:
+		default:
+		}
+	}
+	// looped closes when the instance's loop has returned, its lanes ended or
+	// given up on: from then on nothing of the conversation writes into the
+	// container's workspace.
+	looped := make(chan struct{})
 	go func() {
+		defer close(looped)
+		defer h.panicEnds("the instance's loop", end)
+		end(instance.Run(talking))
+	}()
+	go func() {
+		defer h.panicEnds("the container's exit", end)
 		select {
 		case <-c.exited:
 			instance.Exited(c.ending(talking.Err() != nil, !instance.Snapshot().Reported))
@@ -632,14 +710,30 @@ func (h *instanceHost) converse(ctx context.Context, c *serviceContainer, instan
 	watched, stopWatching := context.WithCancel(ctx)
 	defer stopWatching()
 	refused := make(chan *instanceFailure, 1)
-	wg.Go(func() { h.confirmations(watched, again, refused) })
-	reports := h.reports(watched, again, &wg)
+	wg.Go(func() {
+		defer h.panicEnds("its confirmations", end)
+		h.confirmations(watched, again, refused)
+	})
+	reports := h.reports(watched, again, &wg, end)
 	tick := time.NewTicker(instanceTick)
 	defer tick.Stop()
+	// hungUp hangs up and waits for the instance's loop to return, up to the
+	// bound, so that nothing of it writes where the workspace is about to be
+	// removed. An ending from the loop itself finds it returned already.
+	hungUp := func() {
+		hangUp()
+		select {
+		case <-looped:
+		case <-time.After(instanceEnds):
+			h.logger().Error("an instance's own loop did not end; its container is stopped without it")
+		}
+	}
 	// stop ends the conversation and says how, where it did not end of itself
 	// meanwhile.
 	stop := func(how instanceEnding) instanceEnding {
-		hangUp()
+		// The first ending, whoever sent it, is not proof the loop is done:
+		// wait for the loop, then read what ended it.
+		hungUp()
 		select {
 		case e := <-ended:
 			// What trying again cannot change is said whenever it is found. Any
@@ -650,8 +744,7 @@ func (h *instanceHost) converse(ctx context.Context, c *serviceContainer, instan
 			if e.Detail != "" {
 				h.logger().Info("what an event source's instance ended with as it was stopped", "reason", e.Reason, "detail", e.Detail, "stop", e.Stop, "paused", e.Paused)
 			}
-		case <-time.After(instanceEnds):
-			h.logger().Error("an instance's own loop did not end; its container is stopped without it")
+		default:
 		}
 		how.ReadyFor = h.ready(instance)
 		return how
@@ -659,6 +752,8 @@ func (h *instanceHost) converse(ctx context.Context, c *serviceContainer, instan
 	for {
 		select {
 		case e := <-ended:
+			// An ending from beside the loop leaves the loop running.
+			hungUp()
 			return h.said(e)
 		case <-ctx.Done():
 			return stop(h.endedBy(ctx))
@@ -767,7 +862,7 @@ func (h *instanceHost) confirmations(ctx context.Context, again <-chan struct{},
 // reports tells the engine when the instance is first ready, when its first check
 // says its configuration is wrong, and when it has been healthy for ten minutes,
 // each once, until it is answered.
-func (h *instanceHost) reports(ctx context.Context, again chan<- struct{}, wg *sync.WaitGroup) func(time.Time, sourcehost.Snapshot) {
+func (h *instanceHost) reports(ctx context.Context, again chan<- struct{}, wg *sync.WaitGroup, end func(sourcehost.Ending)) func(time.Time, sourcehost.Snapshot) {
 	told := map[orkstackv1.InstanceReport]bool{}
 	tell := func(what orkstackv1.InstanceReport, reason string) {
 		if told[what] {
@@ -775,6 +870,7 @@ func (h *instanceHost) reports(ctx context.Context, again chan<- struct{}, wg *s
 		}
 		told[what] = true
 		wg.Go(func() {
+			defer h.panicEnds("its reports", end)
 			for wait := time.Second; ; wait = min(2*wait, confirmAgain) {
 				stop, err := h.door.Report(ctx, what, reason)
 				if err != nil && ctx.Err() == nil && wait == time.Second {
@@ -833,6 +929,7 @@ func (h *instanceHost) record(ctx context.Context, e instanceEnding) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	if err := h.a.hosting.Attempts.PutInstanceAttempt(ctx, h.ref(), r); err != nil {
+		h.metrics.Error(sourcehost.ErrRecord)
 		h.logger().Warn("an instance's attempt record could not be written", "error", err)
 	}
 }

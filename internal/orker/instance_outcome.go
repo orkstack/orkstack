@@ -29,6 +29,8 @@ type instanceEnding struct {
 	Cancelled bool
 	// Rotated: it reached the bound of its age.
 	Rotated bool
+	// Evicted: this Orker ended it itself.
+	Evicted bool
 	// ReadyFor is how long it had been ready when it ended, none if it was not.
 	ReadyFor time.Duration
 	// Unread is spec or record (sourcehost.JudgmentEnd).

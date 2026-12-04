@@ -68,6 +68,9 @@ type PassDocuments interface {
 // nothing about a source that the source's own workflow would not decide, and
 // a walk over what has not changed sends nothing.
 type SourcePass struct {
+	// healthy is how long an instance is ready before it is healthy:
+	// passHealthy, unless an in-process case sets it shorter.
+	healthy   time.Duration
 	Starter   *SourceStarter
 	Documents PassDocuments
 	// Confirmed reads the engine's record that an attempt confirmed.
@@ -79,7 +82,17 @@ type SourcePass struct {
 	// when one ended; both may be nil.
 	Did    func(PassDid)
 	Walked func(at time.Time)
-	Logger *slog.Logger
+	// Gauges is told what a completed walk saw, by pool; may be nil.
+	Gauges func(PassGauges)
+	// Hosts is told the inventory's source hosts by pool, whether each is
+	// fit to host and whether it exports metrics ("true" or "false"), read
+	// after each completed walk and never holding one up; nil where the
+	// inventory could not be read. An Orker that did not answer is not
+	// counted. It may be nil.
+	Hosts func(map[[3]string]int)
+	// hostsReading is that a read for Hosts has not ended.
+	hostsReading atomic.Bool
+	Logger       *slog.Logger
 
 	// Handover moves sources to the current release; nil moves none.
 	Handover *SourceHandover
@@ -190,6 +203,10 @@ func (p *SourcePass) walk(ctx context.Context) error {
 	if p.Walked != nil {
 		p.Walked(time.Now())
 	}
+	if p.Gauges != nil {
+		p.Gauges(w.gauges(time.Now()))
+	}
+	w.countHosts(ctx)
 	if err := w.handOver(ctx); err != nil {
 		return fmt.Errorf("hand-overs: %w", err)
 	}
@@ -383,7 +400,7 @@ func (w *passWalk) instances(ctx context.Context, id string, carry *eventsource.
 				}
 				continue
 			}
-			for _, r := range reported(a, of.Epoch) {
+			for _, r := range reported(a, of.Epoch, w.healthyAfter()) {
 				if !awaits(e.now, index, of.Epoch, r.what) {
 					continue
 				}
@@ -435,8 +452,9 @@ func (w *passWalk) isConfirmed(ctx context.Context, a artifacts.InstanceAttempt)
 
 type reportedOf struct{ what, reason string }
 
-// reported is what a confirmed instance has reported, as its beat shows it.
-func reported(a *workflowpb.PendingActivityInfo, epoch int64) []reportedOf {
+// reported is what a confirmed instance has reported, as its beat shows it;
+// one ready for healthy after a restart is also healthy.
+func reported(a *workflowpb.PendingActivityInfo, epoch int64, healthy time.Duration) []reportedOf {
 	out := []reportedOf{{what: eventsource.ReportStarted}}
 	payloads := a.GetHeartbeatDetails().GetPayloads()
 	if len(payloads) != 1 {
@@ -451,9 +469,17 @@ func reported(a *workflowpb.PendingActivityInfo, epoch int64) []reportedOf {
 		out = append(out, reportedOf{what: eventsource.ReportInvalid, reason: d.Reason})
 	case instanceActive, instanceWaiting:
 		out = append(out, reportedOf{what: eventsource.ReportReady})
-		if a.GetAttempt() > 1 && !d.Since.IsZero() && time.Since(d.Since) >= passHealthy {
+		if a.GetAttempt() > 1 && !d.Since.IsZero() && time.Since(d.Since) >= healthy {
 			out = append(out, reportedOf{what: eventsource.ReportHealthy})
 		}
 	}
 	return out
+}
+
+// healthyAfter is the pass's healthy bound.
+func (p *SourcePass) healthyAfter() time.Duration {
+	if p.healthy > 0 {
+		return p.healthy
+	}
+	return passHealthy
 }

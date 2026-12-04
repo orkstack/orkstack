@@ -32,7 +32,7 @@ type serviceStart struct {
 	image   string // by its digest
 	log     *instanceLog
 	// openAnswer opens the container's answer filesystem.
-	openAnswer func(pid int, path string) (*servicehost.AnswerDir, error)
+	openAnswer func(ctx context.Context, pid int, path string) (*servicehost.AnswerDir, error)
 	// granted are the secrets read through its grants, nil for none.
 	granted *instanceGrants
 }
@@ -146,7 +146,7 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 	}()
 	pid, err := rt.ContainerPid(ctx, c.id)
 	if err == nil {
-		c.answer, err = s.openAnswer(pid, servicehost.PathAnswer)
+		c.answer, err = s.openAnswer(ctx, pid, servicehost.PathAnswer)
 	}
 	if err == nil {
 		// Asked again: what was opened is this container's only if it is still

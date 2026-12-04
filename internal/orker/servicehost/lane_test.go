@@ -139,24 +139,25 @@ func TestLane_WedgedQuarterAndLongest(t *testing.T) {
 	lanes := []*Lane{{}, {}, {}, {}}
 	wedge(lanes[0], 30*time.Second)
 	at := t0.Add(30*time.Second + 61*time.Second)
-	if Unresponsive(lanes, at, 16*time.Minute) {
+	if ok, _ := Unresponsive(lanes, at, 16*time.Minute); ok {
 		t.Fatal("one wedged lane of four is not more than a quarter")
 	}
 	wedge(lanes[1], 30*time.Second)
-	if !Unresponsive(lanes, at, 16*time.Minute) {
-		t.Fatal("two of four wedged past twice their deadline")
+	if ok, why := Unresponsive(lanes, at, 16*time.Minute); !ok || why != "more than a quarter of the lanes stopped answering" {
+		t.Fatalf("two of four wedged past twice their deadline: %v %q", ok, why)
 	}
-	if Unresponsive(lanes, t0.Add(30*time.Second+30*time.Second), 16*time.Minute) {
+	if ok, _ := Unresponsive(lanes, t0.Add(30*time.Second+30*time.Second), 16*time.Minute); ok {
 		t.Fatal("wedged, but not yet for twice the deadline")
 	}
 	one := []*Lane{{}, {}, {}, {}}
 	wedge(one[0], time.Minute)
-	if !Unresponsive(one, t0.Add(time.Minute+17*time.Minute), 16*time.Minute) {
-		t.Fatal("a lane wedged past the longest hold")
+	// One lane past the hold says so, and which lane: it is not a quarter.
+	if ok, why := Unresponsive(one, t0.Add(time.Minute+17*time.Minute), 16*time.Minute); !ok || why != PastTheHold(0) || why != "lane 0 waited past the longest hold" {
+		t.Fatalf("a lane wedged past the longest hold: %v %q", ok, why)
 	}
 	single := []*Lane{{}}
 	wedge(single[0], time.Second)
-	if !Unresponsive(single, t0.Add(4*time.Second), time.Hour) {
+	if ok, _ := Unresponsive(single, t0.Add(4*time.Second), time.Hour); !ok {
 		t.Fatal("the only lane wedged past twice its deadline")
 	}
 }

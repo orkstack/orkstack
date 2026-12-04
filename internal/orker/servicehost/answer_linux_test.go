@@ -238,7 +238,7 @@ func TestOpenContainerAnswer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(`{"schemaVersion":1}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d, err := OpenContainerAnswer(os.Getpid(), dir)
+	d, err := OpenContainerAnswer(t.Context(), os.Getpid(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,12 +253,12 @@ func TestOpenContainerAnswer(t *testing.T) {
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := OpenContainerAnswer(os.Getpid(), link); err == nil {
+	if d, err := OpenContainerAnswer(t.Context(), os.Getpid(), link); err == nil {
 		d.Close()
 		t.Fatal("an answer path that is a symbolic link was followed")
 	}
 	disk := t.TempDir()
-	if _, err := OpenContainerAnswer(os.Getpid(), disk); err == nil {
+	if _, err := OpenContainerAnswer(t.Context(), os.Getpid(), disk); err == nil {
 		var st syscall.Statfs_t
 		if syscall.Statfs(disk, &st) == nil && st.Type != 0x01021994 {
 			t.Fatal("an answer mount that is not a memory filesystem opened")
@@ -268,7 +268,7 @@ func TestOpenContainerAnswer(t *testing.T) {
 		pid  int
 		path string
 	}{{0, dir}, {os.Getpid(), "relative"}, {os.Getpid(), dir + "/../x"}, {1 << 30, dir}} {
-		if _, err := OpenContainerAnswer(bad.pid, bad.path); err == nil {
+		if _, err := OpenContainerAnswer(t.Context(), bad.pid, bad.path); err == nil {
 			t.Errorf("OpenContainerAnswer(%d, %q) opened", bad.pid, bad.path)
 		}
 	}

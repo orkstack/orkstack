@@ -38,6 +38,8 @@ type scriptedDoor struct {
 	spec    *orkstackv1.ServiceSpec
 	judging *orkstackv1.JudgingSpec
 	policy  *orkstackv1.ImagePolicySelection
+	// telemetry is the namespace's selection each accepted confirmation carries.
+	telemetry *orkstackv1.TelemetrySelection
 	// confirm answers the n-th confirmation, from 1; nil accepts it.
 	confirm   func(n int) (*orkstackv1.DoorAnswer, error)
 	offer     func(n int) (*orkstackv1.DoorAnswer, error)
@@ -64,7 +66,7 @@ func (e *scriptedDoor) ConfirmInstance(_ context.Context, r *connect.Request[ork
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.confirms, e.at = append(e.confirms, r.Msg), append(e.at, time.Now())
-	out := &orkstackv1.ConfirmInstanceResponse{Answer: ok, ImagePolicy: e.policy}
+	out := &orkstackv1.ConfirmInstanceResponse{Answer: ok, ImagePolicy: e.policy, Telemetry: e.telemetry}
 	if e.confirm != nil {
 		a, err := e.confirm(len(e.confirms))
 		if err != nil {
@@ -163,6 +165,15 @@ type sourceRuntime struct {
 	pullTakes time.Duration
 	// starting is called as its container is started.
 	starting func()
+	// removing is called as its container is removed, before it is.
+	removing func()
+}
+
+func (r *sourceRuntime) Remove(ctx context.Context, id ContainerID) error {
+	if r.removing != nil {
+		r.removing()
+	}
+	return r.faultServiceRuntime.Remove(ctx, id)
 }
 
 func (r *sourceRuntime) Pull(context.Context, string) (PullInfo, error) {
@@ -268,6 +279,8 @@ type hostRig struct {
 	attempt  int32
 	earlier  eventsources.HeartbeatDetails
 	rotateAt time.Time
+	// onHost is told of each attempt's host as it is made, before it runs.
+	onHost func(*instanceHost)
 }
 
 func hostedSource() *orkstackv1.EventSource {
@@ -303,7 +316,9 @@ func newHostRig(t *testing.T) *hostRig {
 			ConfirmWaitMax: 15 * time.Minute, ParseBytes: 1 << 20, LogBytesPerHour: 1 << 20, EngineURL: "https://ork:8080"}})
 	r.a.SetHosting(SourceHosting{Records: records, Logs: logs, Attempts: attempts, Deployment: "prod",
 		Conn: sourcehost.NewHostConn(func() (orkstackv1connect.EventSourceHostServiceClient, func()) { return r.engine, func() {} })})
-	r.a.answers = func(int, string) (*servicehost.AnswerDir, error) { return servicehost.OpenAnswerDir(answer) }
+	r.a.answers = func(context.Context, int, string) (*servicehost.AnswerDir, error) {
+		return servicehost.OpenAnswerDir(answer)
+	}
 	r.a.services.setAnswerFS(true)
 	if err := os.Chmod(memory, 0o700); err != nil {
 		t.Fatal(err)
@@ -356,6 +371,9 @@ func (r *hostRig) start() *hosting {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	g := &hosting{r: r, cancel: cancel, done: make(chan instanceEnding, 1), h: r.a.newInstanceHost(r.in, r.attempt, r.earlier)}
 	g.h.rotateAt = r.rotateAt
+	if r.onHost != nil {
+		r.onHost(g.h)
+	}
 	beat := &Heartbeater{send: func(context.Context, HeartbeatProgress) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()

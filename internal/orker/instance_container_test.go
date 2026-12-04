@@ -171,7 +171,7 @@ func serviceRig(t *testing.T) (*Activities, *faultServiceRuntime, serviceStart, 
 	t.Cleanup(log.Close)
 	answer := t.TempDir()
 	return a, rt, serviceStart{name: "one", spec: spec, context: contextOf(t, spec), image: spec.Image, log: log,
-		openAnswer: func(int, string) (*servicehost.AnswerDir, error) {
+		openAnswer: func(context.Context, int, string) (*servicehost.AnswerDir, error) {
 			if err := rt.failed("answer"); err != nil {
 				return nil, err
 			}

@@ -52,9 +52,9 @@ groups:
       severity: warning
     annotations:
       dashboard: /d/orkstack
-      description: An engine dropped {{ $labels.ork_telemetry_signal }} records for a namespace, for the reason "{{ $labels.reason }}".
+      description: An engine or Orker dropped {{ $labels.ork_telemetry_signal }} records for a namespace, for the reason "{{ $labels.reason }}".
       runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacktelemetryrecordsdropped
-      summary: An engine dropped telemetry for a namespace.
+      summary: An engine or Orker dropped telemetry for a namespace.
   - alert: OrkStackEngineAllDown
     expr: (absent_over_time(ork_build_info{ork_orker_id=""}[5m]) or (count by (ork_deployment) (max_over_time(ork_build_info{ork_orker_id=""}[1h])) unless on (ork_deployment) count by (ork_deployment) (max_over_time(ork_build_info{ork_orker_id=""}[5m])))) and on () (count(max_over_time(otelcol_process_uptime_seconds_total[5m])) > 0 and on () ((sum(rate(otelcol_exporter_send_failed_metric_points_total[5m])) or vector(0)) == 0))
     for: 2m

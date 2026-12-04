@@ -70,6 +70,9 @@ type instanceTimes struct {
 	Beat time.Duration
 	// Confirm is the Orker's confirmation interval.
 	Confirm time.Duration
+	// RestartBase and RestartMax are the run's pinned restart spacing: a restart
+	// waits RestartBase doubled per attempt, at most RestartMax. 0 pins none.
+	RestartBase, RestartMax time.Duration
 }
 
 // instanceView is one row of a source's instances.
@@ -87,6 +90,8 @@ type instanceView struct {
 	NextStartAt time.Time
 	Held        string
 	HeldSince   time.Time
+	// RestartDelay is how long a restart of it would wait now: 0 for none.
+	RestartDelay time.Duration
 }
 
 // The instance states, as EventSourceInstance names them.
@@ -116,7 +121,10 @@ func waitReason(now time.Time, a sourceActivity, hosts hostFacts) (reason, messa
 		return eventsources.ReasonSourceRestarting, "its last attempt failed; it is started again when its next start is due"
 	case now.Sub(a.ScheduledAt) < unscheduledFor:
 		return "", ""
-	case hosts.PolledKnown && !hosts.Polled:
+	case !hosts.PolledKnown:
+		// Never said full where nobody could tell.
+		return "", "it waits for a source host; whether one asks for work on this pool could not be read just now"
+	case !hosts.Polled:
 		return eventsources.ReasonSourceHostUnavailable, "no source host has asked for work on this pool in the last minute"
 	default:
 		return eventsources.ReasonSourceHostFull, "every source host of the pool is at its maximum or has no room"
@@ -144,6 +152,7 @@ func instanceOf(now time.Time, index int32, acts []sourceActivity, hosts hostFac
 		}
 	}
 	v.Attempt, v.Revision, v.LastFailure = shown.Attempt, shown.Revision, shown.LastFailure
+	v.RestartDelay = restartDelay(bounds.RestartBase, bounds.RestartMax, shown.Attempt)
 	if !shown.Started {
 		if shown.Retrying {
 			v.NextStartAt = shown.NextAttemptAt
@@ -183,6 +192,24 @@ func instanceOf(now time.Time, index int32, acts []sourceActivity, hosts hostFac
 		v.State, v.Reason = state, eventsources.SafeText(d.Reason, heartbeatTextMax)
 	}
 	return v
+}
+
+// restartDelay is how long a restart of the activity's attempt waits under the
+// engine's retry policy (initial interval base, coefficient 2, maximum bound,
+// internal/engine's source workflow): base doubled attempt-1 times, at most
+// bound. 0 for no attempt yet or no pinned spacing.
+func restartDelay(base, bound time.Duration, attempt int32) time.Duration {
+	if attempt < 1 || base <= 0 || bound <= 0 {
+		return 0
+	}
+	d := min(base, bound)
+	for n := int32(1); n < attempt && d < bound; n++ {
+		if d > bound/2 {
+			return bound
+		}
+		d *= 2
+	}
+	return min(d, bound)
 }
 
 // heartbeatStates are the words an Orker's heartbeat says of an instance it

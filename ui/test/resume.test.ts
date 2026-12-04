@@ -23,6 +23,9 @@ import {
 	refusalOf,
 	rerunSucceeded,
 	resumeCommand,
+	resumeIsNew,
+	resumedSince,
+	recheckOnVisible,
 	resumeOffer,
 	sectionKeyOf,
 	unknownAttempts
@@ -193,4 +196,37 @@ test('an unconfirmed resume says which of its two causes stands', () => {
 	const busy = refusalOf(refused('RESUME_IN_PROGRESS', ResumeRefusalClass.WAIT), false);
 	expect(busy?.cls).toBe('wait');
 	expect(refusalLead(busy!)).toBe('Not now: try again in 12 s.');
+});
+
+// E85: a RUN_RESUMED the page's snapshot does not show yet is a resume made
+// since it was read (from orkctl, or another page): the run lives again, and
+// the page re-reads it. One the snapshot shows is history its replay passes
+// through.
+test('resumeIsNew tells a resume made since the snapshot from one it shows', () => {
+	const event = (count: number) => ({ resumed: { resumeCount: count } }) as unknown as Parameters<typeof resumeIsNew>[1];
+	expect(resumeIsNew(0, event(1))).toBe(true);
+	expect(resumeIsNew(1, event(2))).toBe(true);
+	expect(resumeIsNew(1, event(1))).toBe(false);
+	expect(resumeIsNew(2, event(1))).toBe(false);
+	// An event that says no count is not taken for a new one.
+	expect(resumeIsNew(0, { resumed: undefined } as unknown as Parameters<typeof resumeIsNew>[1])).toBe(false);
+});
+
+// The narrow re-check: a page left on a run that failed, its stream closed,
+// asks once for the run when it is shown again, and reopens the stream only
+// if the run was resumed since the page read it.
+test('recheckOnVisible asks only for a failed run shown again', () => {
+	expect(recheckOnVisible(Status.FAILED, 'visible')).toBe(true);
+	expect(recheckOnVisible(Status.FAILED, 'hidden')).toBe(false);
+	for (const s of [Status.SUCCEEDED, Status.CANCELED, Status.RUNNING, Status.PENDING]) {
+		expect(recheckOnVisible(s, 'visible')).toBe(false);
+	}
+});
+
+test('resumedSince says whether the run read now shows a resume the page does not', () => {
+	const run = (n: number) => ({ resumes: Array.from({ length: n }, () => ({})) }) as unknown as Parameters<typeof resumedSince>[1];
+	expect(resumedSince(0, run(1))).toBe(true);
+	expect(resumedSince(1, run(1))).toBe(false);
+	expect(resumedSince(2, run(1))).toBe(false);
+	expect(resumedSince(1, undefined)).toBe(false);
 });

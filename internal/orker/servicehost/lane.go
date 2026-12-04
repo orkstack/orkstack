@@ -1,6 +1,7 @@
 package servicehost
 
 import (
+	"fmt"
 	"sync"
 	"time"
 )
@@ -116,14 +117,21 @@ func (l *Lane) Await(now time.Time, allowed time.Duration) {
 // wedging the lane. It reports whether this lane alone now ends the
 // attempt.
 func (l *Lane) Tick(now time.Time) (endsAttempt bool) {
+	endsAttempt, _ = l.TickLate(now)
+	return endsAttempt
+}
+
+// TickLate is Tick that also says whether this look is the one that found the
+// step late, once per late step.
+func (l *Lane) TickLate(now time.Time) (endsAttempt, late bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.awaiting && !l.lateCounted && now.After(l.deadline) {
-		l.lateCounted, l.lateThisOne = true, true
+		l.lateCounted, l.lateThisOne, late = true, true, true
 		l.wedgedSince, l.lastDeadline = l.deadline, l.allowed
 		l.lateInARow++
 	}
-	return l.lateInARow >= maxLateInARow
+	return l.lateInARow >= maxLateInARow, late
 }
 
 // Arrived takes a container's step of seq. A step of the current exchange
@@ -153,24 +161,35 @@ func (l *Lane) Close() {
 	l.open, l.awaiting, l.wedgedSince = false, false, time.Time{}
 }
 
+// PastTheHold is the ending's detail for a lane wedged for longer than the
+// profile's longest hold (14 §4.4). The lane's own driver and the watchdog
+// over every lane judge the same rule, and whichever looks first after the
+// bound ends the attempt, so both say it in these words.
+func PastTheHold(lane int) string {
+	return fmt.Sprintf("lane %d waited past the longest hold", lane)
+}
+
 // Unresponsive is the watchdog's judgement over every lane of a service
 // (14 §4.4): more than a quarter of the lanes, and at least one, wedged for
 // longer than twice the deadline each missed; or any lane wedged for longer
 // than longestHold. One stopped lane of four cannot hide behind three
-// healthy ones.
-func Unresponsive(lanes []*Lane, now time.Time, longestHold time.Duration) bool {
+// healthy ones. why says which bound it was, for the attempt's ending.
+func Unresponsive(lanes []*Lane, now time.Time, longestHold time.Duration) (ok bool, why string) {
 	stuck := 0
-	for _, l := range lanes {
+	for i, l := range lanes {
 		wedged, since, deadline := l.wedgedFor()
 		if !wedged {
 			continue
 		}
 		if now.Sub(since) > longestHold {
-			return true
+			return true, PastTheHold(i)
 		}
 		if now.Sub(since) > 2*deadline {
 			stuck++
 		}
 	}
-	return stuck >= 1 && stuck*4 > len(lanes)
+	if stuck >= 1 && stuck*4 > len(lanes) {
+		return true, "more than a quarter of the lanes stopped answering"
+	}
+	return false, ""
 }

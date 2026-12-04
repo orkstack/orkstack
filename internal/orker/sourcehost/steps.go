@@ -89,6 +89,15 @@ type HandedMessage struct {
 	BodySHA256 string
 }
 
+// size is the body's size as its message says it: the bytes it holds, or those
+// it is over its bound by.
+func (m HandedMessage) size() int64 {
+	if m.Oversize {
+		return m.OversizeBytes
+	}
+	return m.BodyBytes
+}
+
 // ReadMessage reads message.json from the Orker's copy. What breaks the
 // contract (the shape, a count below zero, both or neither of bodyBytes
 // and oversizeBytes, broker facts over their bound) is a violation that

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -66,6 +67,8 @@ type LaneDriver struct {
 	// receipt that is not required and could not be written. It counts and
 	// logs them; nil drops them.
 	Failed func(kind string, err error)
+	// Metrics is told what the lane measures (metrics.go); nil measures nothing.
+	Metrics Metrics
 
 	// Hold is what the Orker holds its instance back for, "" for nothing: no
 	// message is judged meanwhile. Nil holds it back for nothing.
@@ -76,12 +79,25 @@ type LaneDriver struct {
 
 	// polled is when the current exchange's poll was written.
 	polled time.Time
+	// answeredSeq and answeredStep are the poll whose answer last closed it and
+	// the file that answered, 0 and "" before any: the other answer file of
+	// that seq is a second answer (14 §4.4).
+	answeredSeq  int64
+	answeredStep string
 	// refused is the exchange whose required receipt the store refused, and 0
 	// when it refused none: such a receipt holds its verdict once.
 	refused int64
 	// moved is when this lane last made a step of its own, for the instance's
 	// watch over it.
 	moved atomic.Pointer[time.Time]
+
+	// phase is where the message the lane holds is counted in flight, "" for
+	// none, and heldSince when it was handed over (metrics.go).
+	fmu       sync.Mutex
+	phase     string
+	heldSince time.Time
+	// ended: the instance counted its end, and nothing is counted after it.
+	ended bool
 }
 
 // step says the lane moves.
@@ -99,6 +115,13 @@ func (d *LaneDriver) lastMoved() time.Time {
 }
 
 func (d *LaneDriver) failed(kind string, err error) {
+	switch kind {
+	case "stalled", "stop":
+		// The Orker's own: a lane of it that did not end, a stop it could not write.
+		d.m().Error(ErrInternal)
+	case "panic":
+		d.m().Error(ErrPanic)
+	}
 	if d.Failed != nil {
 		d.Failed(kind, err)
 	}
@@ -149,6 +172,10 @@ func (d *LaneDriver) Poll(ctx context.Context, waitSeconds int) (Exchange, error
 // and handles a message it was handed until ctx does.
 func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (Exchange, error) {
 	d.step()
+	// A second answer may land just after the read that closed the last poll.
+	if err := d.secondAnswer(); err != nil {
+		return Exchange{}, err
+	}
 	seq, ok := d.Lane.Begin()
 	if !ok {
 		return Exchange{}, fmt.Errorf("lane %d: an exchange is open", d.Index)
@@ -174,6 +201,10 @@ func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (E
 			}
 			if done {
 				d.Lane.Close()
+				d.answeredSeq, d.answeredStep = e.Seq, StepEmpty
+				if err := d.secondAnswer(); err != nil {
+					return Exchange{}, err
+				}
 				if e.Error != nil {
 					return Exchange{Kind: ExchangeReceiveFailed, Error: e.Error}, nil
 				}
@@ -192,7 +223,13 @@ func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (E
 				return Exchange{}, err
 			}
 			if done {
+				d.answeredSeq, d.answeredStep = msg.Seq, StepMessage
+				if err := d.secondAnswer(); err != nil {
+					return Exchange{}, err
+				}
 				msg.Taken = d.Now()
+				d.m().Size(msg.size())
+				d.flying(PhaseAccepting, msg.Taken)
 				return d.judge(ctx, msg)
 			}
 		}
@@ -212,6 +249,41 @@ func (d *LaneDriver) arrived(seq int64) (bool, error) {
 		return false, nil
 	}
 	return false, &servicehost.ViolationError{Name: LanePath(d.Index, "*"), Reason: "a step nobody asked for"}
+}
+
+// secondAnswer is a violation when the answer file the last closed poll was not
+// answered by carries that poll's seq: one poll has one answer (14 §4.4). A file
+// of an earlier seq is a leftover and is ignored.
+func (d *LaneDriver) secondAnswer() error {
+	if d.answeredSeq == 0 {
+		return nil
+	}
+	other, bound := StepMessage, MaxMessageStepBytes
+	if d.answeredStep == StepMessage {
+		other, bound = StepEmpty, MaxSmallStepBytes
+	}
+	raw, err := d.read(other, int64(bound))
+	if err != nil || raw == nil {
+		return err
+	}
+	var seq int64
+	if other == StepMessage {
+		m, err := ReadMessage(raw)
+		if err != nil {
+			return err
+		}
+		seq = m.Seq
+	} else {
+		e, err := ReadEmpty(raw)
+		if err != nil {
+			return err
+		}
+		seq = e.Seq
+	}
+	if seq != d.answeredSeq {
+		return nil
+	}
+	return &servicehost.ViolationError{Name: LanePath(d.Index, other), Reason: "a second answer to one poll"}
 }
 
 // judge reads a message's body, decides it, and gives its verdict unless
@@ -262,6 +334,9 @@ func (d *LaneDriver) decide(ctx context.Context, msg *HandedMessage, body *[]byt
 			if ctx.Err() != nil {
 				return Decision{}, ctx.Err()
 			}
+			// No call of the Orker's failed: its own share of the bodies being
+			// read ran out, which is its own.
+			d.m().Error(ErrInternal)
 			return d.Judge.waitErr("parse_share", err), nil
 		}
 		defer release()
@@ -282,8 +357,18 @@ func (d *LaneDriver) decide(ctx context.Context, msg *HandedMessage, body *[]byt
 	decision, err := d.Judge.Decide(try, *msg, *body)
 	d.step()
 	if err != nil && ctx.Err() == nil && try.Err() != nil {
-		// Where it got to, its next try finds.
-		return d.Judge.waitErr("timeout", err), nil
+		// Where it got to, its next try finds. The call that was in flight when
+		// the try ran out is the one that failed.
+		kind := decision.ErrKind
+		decision = d.Judge.waitErr("timeout", err)
+		decision.ErrKind = kind
+		err = nil
+	}
+	if err == nil && decision.Err != nil {
+		// Every failure a decision carries is counted here, once, after the
+		// conversions above; a timeout that no call was in flight under is the
+		// Orker's own.
+		d.m().Error(cmp.Or(decision.ErrKind, ErrInternal))
 	}
 	if errors.Is(err, ErrBodyMismatch) {
 		return Decision{}, &servicehost.ViolationError{Name: LanePath(d.Index, StepBody), Reason: err.Error()}
@@ -309,6 +394,7 @@ func (d *LaneDriver) Verdict(ctx context.Context, msg HandedMessage, decision De
 		// is written, and the receipt says the message was given back.
 		d.recordClose(ctx, msg, decision.Receipt, false)
 		d.Lane.Close()
+		d.flying("", time.Time{})
 		return Exchange{Kind: ExchangeHoldExpired, Message: msg, Decision: decision}, nil
 	}
 	receipt := decision.Receipt
@@ -317,7 +403,7 @@ func (d *LaneDriver) Verdict(ctx context.Context, msg HandedMessage, decision De
 	}
 	if receipt.Outcome != "" {
 		if err := d.Recorder.Record(ctx, msg, d.Lane.Seq(), receipt); err != nil {
-			d.failed("receipt", err)
+			d.receiptFailed(msg, err)
 			if receipt.Required && (d.refused != d.Lane.Seq() || ctx.Err() != nil) {
 				d.refused = d.Lane.Seq()
 				return Exchange{Kind: ExchangeHeld, Message: msg, Decision: decision}, fmt.Errorf("%w: %v", ErrReceiptRequired, err)
@@ -346,8 +432,11 @@ func (d *LaneDriver) Verdict(ctx context.Context, msg HandedMessage, decision De
 				// The container closed at its hold bound as the verdict was
 				// written, and both sides ignore that verdict.
 				d.recordClose(ctx, msg, receipt, true)
+				d.flying("", time.Time{})
 				return Exchange{Kind: ExchangeHoldExpired, Message: msg, Decision: decision}, nil
 			}
+			d.settledCounted(msg, receipt, *s)
+			d.flying("", time.Time{})
 			return Exchange{Kind: ExchangeSettled, Message: msg, Decision: decision, Settled: *s}, nil
 		}
 		if err := d.tick(ctx); err != nil {
@@ -467,11 +556,39 @@ func (d *LaneDriver) recordClose(ctx context.Context, msg HandedMessage, decided
 	if r.Outcome == artifacts.ReceiptReleased {
 		r = d.lastDelivery(msg, Decision{Disposition: Wait, Receipt: r})
 	}
+	// The container gave the message back at the hold bound: a lease the Orker
+	// let run out, whatever came of the receipt.
+	d.m().LeaseLost(HoldExpired)
+	d.m().Settled(settledOf(msg, r, d.Now()))
 	if written && r.Outcome == decided.Outcome {
 		return
 	}
 	if err := d.Recorder.Record(ctx, msg, d.Lane.Seq(), r); err != nil {
-		d.failed("receipt", err)
+		d.receiptFailed(msg, err)
+	}
+}
+
+// receiptFailed tells of a receipt that could not be written, naming the
+// message whose it is.
+func (d *LaneDriver) receiptFailed(msg HandedMessage, err error) {
+	d.m().Error(ErrReceipt)
+	d.failed("receipt", fmt.Errorf("message %q: %w", msg.ID, err))
+}
+
+// settledCounted counts a delivery whose verdict was settled. A settle that did
+// not take effect settled nothing: the broker ended the lease (the message will
+// be delivered again), or could not take the settle, so it is told as what it
+// is and the delivery is not counted, to be counted when it is delivered again.
+func (d *LaneDriver) settledCounted(msg HandedMessage, r Receipt, s Settled) {
+	if s.Error == nil {
+		d.m().Settled(settledOf(msg, r, d.Now()))
+		return
+	}
+	switch s.Error.Kind {
+	case KindLeaseLost:
+		d.m().LeaseLost(LeaseLost)
+	case KindTransient, KindRefused:
+		d.m().Error(ErrSettle)
 	}
 }
 
@@ -493,6 +610,7 @@ func (d *LaneDriver) HoldExpired(ctx context.Context, msg HandedMessage) (bool, 
 	}
 	d.recordClose(ctx, msg, Receipt{}, false)
 	d.Lane.Close()
+	d.flying("", time.Time{})
 	return true, nil
 }
 
@@ -510,11 +628,16 @@ func (d *LaneDriver) read(step string, bound int64) ([]byte, error) {
 // instance's watchdog judges the lanes together (servicehost.Unresponsive).
 func (d *LaneDriver) tick(ctx context.Context) error {
 	d.step()
-	if d.Lane.Tick(d.Now()) {
+	ends, late := d.Lane.TickLate(d.Now())
+	if late {
+		// Counted when the deadline passes, not when the step arrives.
+		d.m().Error(ErrLate)
+	}
+	if ends {
 		return fmt.Errorf("%w: lane %d had three late exchanges in a row", ErrUnresponsive, d.Index)
 	}
 	if wedged, since := d.Lane.Wedged(); wedged && d.Limits.Hold > 0 && d.Now().Sub(since) > d.Limits.Hold {
-		return fmt.Errorf("%w: lane %d waited past the longest hold", ErrUnresponsive, d.Index)
+		return fmt.Errorf("%w: %s", ErrUnresponsive, servicehost.PastTheHold(d.Index))
 	}
 	t := time.NewTimer(lookEvery)
 	defer t.Stop()

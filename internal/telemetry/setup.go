@@ -489,6 +489,15 @@ const DropReasonSinkUnknown = "sink_unknown"
 // not be built, which the process logs once per sink.
 const DropReasonInstrumentsFailed = "instruments_failed"
 
+// DropReasonSinkNoMetrics is a record bound for a sink that exports no
+// metrics: recording it there would discard it where nobody counts it, so it
+// is counted here instead.
+const DropReasonSinkNoMetrics = "sink_no_metrics"
+
+// DropReasonRecordPanicked is a record whose recording panicked, which was
+// recovered: telemetry never fails what it measures.
+const DropReasonRecordPanicked = "record_panicked"
+
 // DropRecords counts n records of signal dropped for reason, on the default
 // sink: a task log line, one attempt's span, one attempt's metrics, or one run
 // event's or refusal's metrics is one record. It never blocks and never fails:
@@ -830,6 +839,13 @@ func (s *Sinks) Shutdown(ctx context.Context) error {
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// DefaultMetrics reports whether the default sink exports metrics: what an
+// Orker's operator twins, its receipts, its drop count and every namespace that
+// selects no sink depend on.
+func (s *Sinks) DefaultMetrics() bool {
+	return s != nil && s.def != nil && s.def.cfg.MetricsEnabled()
 }
 
 // AnyMetrics reports whether any sink of s, the default or a named one,

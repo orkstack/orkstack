@@ -2,6 +2,8 @@
 
 package servicehost
 
+import "context"
+
 // AnswerDir is unsupported off Linux: openat2's resolve flags are the only
 // reader the contract allows (14 §4.3), so such an Orker hosts no service.
 type AnswerDir struct{}
@@ -24,4 +26,9 @@ func (*AnswerDir) ReadStepID(string, int64) ([]byte, StepID, error) {
 }
 
 // OpenContainerAnswer is ErrUnsupported off Linux.
-func OpenContainerAnswer(int, string) (*AnswerDir, error) { return nil, ErrUnsupported }
+func OpenContainerAnswer(context.Context, int, string) (*AnswerDir, error) {
+	return nil, ErrUnsupported
+}
+
+// OpenContainerAnswerOnce is ErrUnsupported off Linux.
+func OpenContainerAnswerOnce(int, string) (*AnswerDir, error) { return nil, ErrUnsupported }

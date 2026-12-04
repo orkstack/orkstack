@@ -7637,9 +7637,14 @@ type ServiceHost struct {
 	// max_request is the largest request one instance may make.
 	MaxRequest *ResourceRequest `protobuf:"bytes,7,opt,name=max_request,json=maxRequest,proto3" json:"max_request,omitempty"`
 	// probed_at is when its last reach probe ended.
-	ProbedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=probed_at,json=probedAt,proto3" json:"probed_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProbedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=probed_at,json=probedAt,proto3" json:"probed_at,omitempty"`
+	// metrics_exported is whether this source host's default telemetry sink
+	// exports metrics, which is where the deployment twins and the series of
+	// namespaces that select no sink go (09 §2 source_hosts{metrics}; the
+	// engine's gauge reads it).
+	MetricsExported bool `protobuf:"varint,9,opt,name=metrics_exported,json=metricsExported,proto3" json:"metrics_exported,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ServiceHost) Reset() {
@@ -7726,6 +7731,13 @@ func (x *ServiceHost) GetProbedAt() *timestamppb.Timestamp {
 		return x.ProbedAt
 	}
 	return nil
+}
+
+func (x *ServiceHost) GetMetricsExported() bool {
+	if x != nil {
+		return x.MetricsExported
+	}
+	return false
 }
 
 // ServiceProfileVersions is one profile an Orker hosts and its versions.
@@ -8665,7 +8677,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x15declared_max_attempts\x18\b \x01(\x05R\x13declaredMaxAttempts\x12.\n" +
 	"\x13own_attempts_before\x18\t \x01(\x05R\x11ownAttemptsBefore\x12=\n" +
 	"\frun_deadline\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\vrunDeadline\"\xde\x02\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\vrunDeadline\"\x89\x03\n" +
 	"\vServiceHost\x12+\n" +
 	"\x11contract_versions\x18\x01 \x03(\x05R\x10contractVersions\x12?\n" +
 	"\bprofiles\x18\x02 \x03(\v2#.orkstack.v1.ServiceProfileVersionsR\bprofiles\x12\x10\n" +
@@ -8675,7 +8687,8 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\tinstances\x18\x06 \x01(\x05R\tinstances\x12=\n" +
 	"\vmax_request\x18\a \x01(\v2\x1c.orkstack.v1.ResourceRequestR\n" +
 	"maxRequest\x127\n" +
-	"\tprobed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bprobedAt\"H\n" +
+	"\tprobed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bprobedAt\x12)\n" +
+	"\x10metrics_exported\x18\t \x01(\bR\x0fmetricsExported\"H\n" +
 	"\x16ServiceProfileVersions\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bversions\x18\x02 \x03(\x05R\bversions\"\x94\x04\n" +

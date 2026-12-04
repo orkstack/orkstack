@@ -21,6 +21,9 @@ type LogWindow struct {
 	Setting string
 	Write   func(line string)
 	Now     func() time.Time
+	// Dropped is told of the bytes of a line the budget dropped; nil is told
+	// nothing.
+	Dropped func(bytes int64)
 
 	mu      sync.Mutex
 	head    int64
@@ -62,6 +65,9 @@ func (w *LogWindow) Line(line string) {
 				streamNames[i], w.PerHour, w.Setting, s.since.Add(time.Hour).UTC().Format(time.RFC3339)))
 		}
 		s.dropped += size
+		if w.Dropped != nil {
+			w.Dropped(size)
+		}
 		return
 	}
 	s.used += size
