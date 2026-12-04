@@ -305,7 +305,10 @@ for _ in $(seq 1 60); do
 		[ -s "$attest/wrong-audience.log" ] && break
 	sleep 5
 done
-expect "$attest/wrong-audience.log" "did not accept this Orker's credential|orker\.engine\.auth\.attestor" \
+# Refused for its credential, never for anything else the engine checks first.
+! grep -q "does not answer to Host" "$attest/wrong-audience.log" ||
+	fail "the wrong-audience Orker was refused for its Host header, not its credential"
+expect "$attest/wrong-audience.log" "did not accept this Orker's credential \(token_file\): unauthenticated|orker\.engine\.auth\.attestor" \
 	"an Orker given a token for another audience refuses to boot"
 
 # At boot, then past the first token's exp + the leeway and one check.

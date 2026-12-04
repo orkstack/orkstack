@@ -39,6 +39,10 @@ spec:
               value: 0.0.0.0:8443
             - name: ORK_ADMIN_ADDR
               value: 127.0.0.1:9464
+            # The Service's name, which the Orkers reach it by; orkctl
+            # reaches it by the node's IP, which every listener admits.
+            - name: ORK_ALLOWED_HOSTS
+              value: ork-attest.orkstack-attest.svc.cluster.local
             # An Orker presents its token only over https to an engine that
             # is not on its own loopback.
             - name: ORK_TLS_CERT_FILE
