@@ -293,7 +293,7 @@ kctl apply -k deploy/kubernetes/kind/attest/orker >/dev/null || fail "the attest
 kctl apply -k deploy/kubernetes/kind/attest/orker-wrong-audience >/dev/null || fail "the wrong-audience Orker could not be applied"
 kctl -n orkstack-attest rollout status deploy/orker --timeout=600s >/dev/null || fail "the attested Orker never became ready"
 booted=$(date +%s)
-pod=$(kctl -n orkstack-attest get pods -l app.kubernetes.io/name=orker,'!orkstack.test/attest' -o jsonpath='{.items[0].metadata.name}')
+pod=$(kctl -n orkstack-attest get pods -l orkstack.test/attest=attested -o jsonpath='{.items[0].metadata.name}')
 uid=$(kctl -n orkstack-attest get pod "$pod" -o jsonpath='{.metadata.uid}')
 orker_id=cluster/orkstack-attest/$pod/$uid
 first_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token) ||

@@ -13,6 +13,12 @@ resources:
   - ../../../orker-userns
 components:
   - ../../../check/common
+# Its own label in its selector, which the wrong-audience control replaces
+# with its own, so neither Deployment's selector matches the other's pods.
+labels:
+  - pairs:
+      orkstack.test/attest: attested
+    includeSelectors: true
 images:
   - name: orker
     newName: localhost/orkstack-k8s/orker
