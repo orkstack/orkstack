@@ -147,6 +147,21 @@ type mintDenied struct {
 
 func (d *mintDenied) Error() string { return d.err.Error() }
 
+// refusal is what a refused mint or commit answers: the generic sentence,
+// except for a caller refused because it is not attested at an attested
+// pool, which is told so and where, so its task fails with that cause
+// (AGENTS.md §15). That discloses nothing new: the caller already reads the
+// same refusal in its own GetSignin (orker_refusals), as an Orker does every
+// check. Every other denial says nothing of why.
+func (d *mintDenied) refusal(generic string) error {
+	var denied *authz.DeniedError
+	if errors.As(d.err, &denied) && denied.Reason == authz.ReasonOrkerNotAttested {
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s: %s at pool %q, where only an attested Orker may",
+			generic, authz.ReasonOrkerNotAttested, d.pool))
+	}
+	return connect.NewError(connect.CodePermissionDenied, errors.New(generic))
+}
+
 // mintRefused answers a mint that issued nothing: the reason first in the
 // message, as an Orker reads it, a Connect code that says whether asking
 // again can help, and, for a refusal that says something about the caller
@@ -156,7 +171,7 @@ func (s *Service) mintRefused(ctx context.Context, msg *orkstackv1.MintAttemptTo
 	var denied *mintDenied
 	if errors.As(err, &denied) {
 		s.auditMint(ctx, msg, caller, "permission_denied", fmt.Sprintf("%s at pool %q: %v", denied.perm, denied.pool, denied.err))
-		return connect.NewError(connect.CodePermissionDenied, errors.New("the caller may not mint for this attempt"))
+		return denied.refusal("the caller may not mint for this attempt")
 	}
 	var m *identity.MintError
 	if !errors.As(err, &m) {
