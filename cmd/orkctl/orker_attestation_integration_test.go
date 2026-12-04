@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,14 +25,14 @@ import (
 // processes with orkctl as the admin, an attestor that is a real Kubernetes
 // API server or a real SPIRE, and no identity provider of our own.
 //
-// What these cannot ask is stated where it is left out. Two things the spec
-// row names are reached by no call short of a mint or a commit for a task
-// attempt the cluster says the caller holds, which needs a whole run of a
-// task that holds an identity (E63d, §9.5): the audit record of a refused
-// mint and the counter ork.auth.orker_unattested, and the refusal of a widened
-// caller under a mode record (recordRefuses). The tests ask GetSignin
+// What these cannot ask is stated where it is left out. A refusal of a mint
+// or a commit needs a task attempt the cluster says the caller holds, so a
+// whole run of a task that holds an identity: MintAtAttestedPool (§9.5) runs
+// one, and reads the refused mint's audit record. The others ask GetSignin
 // (permissions and orker_refusals) and ExplainAccess instead, which decide
-// by the same policy, and say so.
+// by the same policy, and say so; the counter ork.auth.orker_unattested and
+// the refusal of a widened caller under a mode record (recordRefuses) are
+// read by none.
 
 // TestIntegration_OrkerAttestation: a real engine and real Orkers whose
 // credentials are pods' service-account tokens of a real API server.
@@ -328,6 +330,122 @@ func TestIntegration_OrkerAttestation(t *testing.T) {
 		revokedCheck.steps(ctx, 3)
 		if revokedCheck.refused() != nil {
 			t.Errorf("the cordon was not lifted by three good checks: %v", revokedCheck.refused())
+		}
+	})
+
+	// MintAtAttestedPool (e63-design.md §9.5): the mint itself, at a pool
+	// whose record moved from observe to enforce while a run was in flight.
+	// - A static Orker that holds an identity task's attempt there is refused
+	//   its tokens ORKER_NOT_ATTESTED, audited, and the run ends FAILED.
+	// - Once that Orker's own check has heard the refusal, a submit to the
+	//   pool is refused POOL_NO_IDENTITY_SUPPORT, naming it and why.
+	// - The best effort, stated: with that Orker cordoned by an operator the
+	//   probe skips it and the run is admitted; the attested Orker runs it to
+	//   SUCCEEDED, which is the control that the engine serves the pool.
+	// The other branch of the gap (uncordoned, the static Orker cordons itself
+	// or its task fails as above) is the first part's shape. Up to twelve
+	// minutes: the static Orker's check runs every five
+	// (orker.IdentitySupportInterval).
+	t.Run("MintAtAttestedPool", func(t *testing.T) {
+		s := newAttestStack(ctx, t, "mint", cluster.issuerDoc())
+		s.scopedStore(t)
+		entries := []orkerEntry{staticEntry("gpu"), saEntry("gpu", "orker")}
+		// The move from observe to enforce is a restart of the engine; the
+		// next takes the address the first had, so the Orkers already
+		// running reach it.
+		observing := s.startEngine(t, "ork-observe", engineSpec{mode: "enforce", rung: "observe", orkers: entries})
+		addr := observing.addr
+		staticProc := s.startOrker(t, "orker-static", s.staticID, "gpu", s.staticFile, "", addr)
+		s.awaitOrker(t, addr, staticProc, s.staticID, func(o *orkstackv1.Orker) bool { return o.GetIdentitySupported() })
+
+		s.cli(addr, "namespace", "update", "default", "--audience", identityE2EAudience)
+		create := func(name, source string) {
+			t.Helper()
+			path := filepath.Join(t.TempDir(), name+".ork.yaml")
+			must.OK(t, os.WriteFile(path, []byte(source), 0o644))
+			s.cli(addr, "-n", "default", "orkflow", "create", path)
+		}
+		get := func(id string) *orkstackv1.Run {
+			t.Helper()
+			return decodeRun(t, s.cli(addr, "-n", "default", "run", "get", id, "--json"))
+		}
+		create("gated", orkflowHeader("gated", "")+
+			"  - id: approval\n    await:\n      timeout_seconds: 900\n"+
+			holdsToken("mint", "    pool: gpu\n    needs:\n      - approval\n"))
+		create("relay", orkflowHeader("relay", "")+holdsToken("mint", "    pool: gpu\n"))
+
+		// Admitted under observe, the static Orker gpu's only one; its
+		// identity task waits on the approval while the engine moves to
+		// enforce.
+		gated := parseRunID(t, s.cli(addr, "-n", "default", "run", "submit", "gated"))
+		s.await(t, "the approval to be awaited", func() (bool, string) {
+			row := rowIn(get(gated), "approval")
+			return row.GetStatus() == orkstackv1.Status_STATUS_AWAITING, row.GetStatus().String()
+		})
+		observing.stop()
+		s.restartEngineAt(t, "ork-enforce", engineSpec{mode: "enforce", rung: "enforce", orkers: entries, addr: addr})
+		since := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+		s.cli(addr, "-n", "default", "run", "resolve", gated, "--task", "approval", "--values", `{"ok":true}`)
+		s.try(addr, "-n", "default", "run", "watch", gated)
+		run := get(gated)
+		if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || !strings.Contains(fmt.Sprint(run.GetError(), rowIn(run, "mint")), "ORKER_NOT_ATTESTED") {
+			t.Fatalf("the static Orker's run ended %v: %v; tasks %v; want FAILED, ORKER_NOT_ATTESTED", run.GetStatus(), run.GetError(), run.GetTaskRuns())
+		}
+		trail := s.cli(addr, "--json", "admin", "audit", "--filter", "action=identity.token.refused", "--filter", "at>="+since)
+		if !strings.Contains(trail, "ORKER_NOT_ATTESTED") || !strings.Contains(trail, gated) {
+			t.Errorf("no audit record of the refused mint names its run and ORKER_NOT_ATTESTED:\n%s", trail)
+		}
+
+		// The attested Orker joins the pool; the static one's next check
+		// hears the refusal and it says so, while not yet cordoned. Its check
+		// runs every five minutes, and one that fell while the engine was
+		// restarting heard no answer, so this waits up to twelve.
+		podA := cluster.newPod(ctx, t, "orker")
+		attestedProc := s.startOrker(t, "orker-attested", podA.orkerID(), "gpu", podA.file, "kubernetes", addr)
+		s.awaitOrker(t, addr, attestedProc, podA.orkerID(), func(o *orkstackv1.Orker) bool { return o.GetIdentitySupported() })
+		var static *orkstackv1.Orker
+		for deadline := time.Now().Add(12 * time.Minute); ; {
+			resp, err := s.listOrkers(addr)
+			if err == nil {
+				static = attestOrkerRow(resp, s.staticID)
+			}
+			if static != nil && !static.GetIdentitySupported() && strings.Contains(static.GetIdentityUnsupportedReason(), "not attested") {
+				break
+			}
+			if time.Now().After(deadline) || ctx.Err() != nil {
+				t.Fatalf("the static Orker never said it is not attested: %v (err %v)", static, err)
+			}
+			select {
+			case <-staticProc.exited:
+				t.Fatalf("the static Orker exited; log:\n%s", staticProc.log.String())
+			case <-time.After(5 * time.Second):
+			}
+		}
+		if static.GetCordoned() {
+			t.Fatalf("the static Orker cordoned itself before the submit could be asked: %v", static)
+		}
+		_, stderr, code := s.try(addr, "-n", "default", "run", "submit", "relay")
+		for _, want := range []string{"POOL_NO_IDENTITY_SUPPORT", s.staticID, "not attested"} {
+			if code == 0 || !strings.Contains(stderr, want) {
+				t.Errorf("a submit to a pool with an unattested Orker (exit %d) does not say %q: %s", code, want, stderr)
+			}
+		}
+
+		// The gap: cordoned by its operator, the static Orker is not asked,
+		// and the run is admitted; the attested Orker runs it.
+		s.cli(addr, "orker", "cordon", s.staticID, "--reason", "not attested")
+		s.await(t, "the cordon to be listed", func() (bool, string) {
+			resp, err := s.listOrkers(addr)
+			if err != nil {
+				return false, err.Error()
+			}
+			row := attestOrkerRow(resp, s.staticID)
+			return row.GetCordoned(), fmt.Sprint(row)
+		})
+		relay := parseRunID(t, s.cli(addr, "-n", "default", "run", "submit", "relay"))
+		s.try(addr, "-n", "default", "run", "watch", relay)
+		if run := get(relay); run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
+			t.Fatalf("the attested Orker's run ended %v: %v; tasks %v", run.GetStatus(), run.GetError(), run.GetTaskRuns())
 		}
 	})
 }
