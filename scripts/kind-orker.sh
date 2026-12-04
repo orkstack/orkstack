@@ -286,17 +286,18 @@ kctl -n orkstack-attest create configmap ork-attest \
     pool: attest
     attested: kubernetes
 " >/dev/null
-kctl apply -k deploy/kubernetes/kind/attest/engine >/dev/null
+kctl apply -k deploy/kubernetes/kind/attest/engine >/dev/null || fail "the attested step's engine could not be applied"
 kctl -n orkstack-attest rollout status deploy/ork-attest --timeout=300s >/dev/null || fail "the attested step's engine never became ready"
 attested_orkctl() { "$tools/orkctl" --server "https://$node_ip:30443" --ca-file "$tls/ca.crt" "$@"; }
-kctl apply -k deploy/kubernetes/kind/attest/orker >/dev/null
-kctl apply -k deploy/kubernetes/kind/attest/orker-wrong-audience >/dev/null
+kctl apply -k deploy/kubernetes/kind/attest/orker >/dev/null || fail "the attested Orker could not be applied"
+kctl apply -k deploy/kubernetes/kind/attest/orker-wrong-audience >/dev/null || fail "the wrong-audience Orker could not be applied"
 kctl -n orkstack-attest rollout status deploy/orker --timeout=600s >/dev/null || fail "the attested Orker never became ready"
 booted=$(date +%s)
 pod=$(kctl -n orkstack-attest get pods -l app.kubernetes.io/name=orker,'!orkstack.test/attest' -o jsonpath='{.items[0].metadata.name}')
 uid=$(kctl -n orkstack-attest get pod "$pod" -o jsonpath='{.metadata.uid}')
 orker_id=cluster/orkstack-attest/$pod/$uid
-first_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token)
+first_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token) ||
+	fail "the attested Orker's token could not be read"
 
 # The control: a wrong audience is refused at boot, naming the credential.
 for _ in $(seq 1 60); do
@@ -318,7 +319,8 @@ jq -e --arg id "$orker_id" '.orkers[] | select(.orkerId == $id) | select(.attest
 	select((.credentialRefused // null) == null) | select((.cordoned // false) | not)' \
 	"$attest/orkers-after.json" >/dev/null ||
 	fail "past its first token's life, the attested Orker's row is not kubernetes, unrefused and uncordoned"
-last_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token)
+last_iat=$(kctl -n orkstack-attest exec "$pod" -c token-watch -- cut -d. -f2 /var/run/orkstack/engine/token) ||
+	fail "the attested Orker's token could not be read again"
 [ "$first_iat" != "$last_iat" ] || fail "the kubelet never rewrote the attested Orker's token"
 log "ok: the kubelet rewrote the token, and the Orker's checks past the first one's life were accepted"
 kctl -n orkstack-attest logs deploy/orker -c orker >"$attest/orker.log" 2>&1 || :

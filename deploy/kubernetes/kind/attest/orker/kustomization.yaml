@@ -18,8 +18,26 @@ images:
     newName: localhost/orkstack-k8s/orker
     newTag: proof
 patches:
-  # The id the engine derives for a pod-bound token: <entry>/<namespace>/<pod>/<uid>.
-  # POD_UID is defined before ORK_ORKER_ID, which expands it.
+  # The id the engine derives for a pod-bound token:
+  # <entry>/<namespace>/<pod>/<uid>. The base's ORK_ORKER_ID goes, by name;
+  # POD_UID and the new ORK_ORKER_ID are appended, after the POD_NAME and
+  # POD_NAMESPACE it expands, whatever order the merges leave the rest in.
+  - target:
+      kind: Deployment
+      name: orker
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orker
+      spec:
+        template:
+          spec:
+            containers:
+              - name: orker
+                env:
+                  - name: ORK_ORKER_ID
+                    $patch: delete
   - target:
       kind: Deployment
       name: orker
@@ -27,19 +45,18 @@ patches:
       - op: test
         path: /spec/template/spec/containers/0/name
         value: orker
-      - op: test
-        path: /spec/template/spec/containers/0/env/2/name
-        value: ORK_ORKER_ID
       - op: add
-        path: /spec/template/spec/containers/0/env/2
+        path: /spec/template/spec/containers/0/env/-
         value:
           name: POD_UID
           valueFrom:
             fieldRef:
               fieldPath: metadata.uid
-      - op: replace
-        path: /spec/template/spec/containers/0/env/3/value
-        value: cluster/$(POD_NAMESPACE)/$(POD_NAME)/$(POD_UID)
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: ORK_ORKER_ID
+          value: cluster/$(POD_NAMESPACE)/$(POD_NAME)/$(POD_UID)
   - target:
       kind: Deployment
       name: orker

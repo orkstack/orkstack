@@ -14,9 +14,18 @@ patches:
   - target:
       kind: Deployment
     patch: |-
-      - op: test
-        path: /spec/template/spec/volumes/5/name
-        value: engine-token
-      - op: replace
-        path: /spec/template/spec/volumes/5/projected/sources/0/serviceAccountToken/audience
-        value: https://not-the-engine.orkstack.test/orker
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orker
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: engine-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://not-the-engine.orkstack.test/orker
+                        expirationSeconds: 600
+                        path: token
