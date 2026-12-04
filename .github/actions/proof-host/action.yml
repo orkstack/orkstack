@@ -84,6 +84,48 @@ runs:
       with:
         dns: ${{ steps.hostname.outputs.dns }}
 
+    # A GitHub runner is an Azure VM: a container it bridges reaches the
+    # instance metadata service (169.254.169.254) and the Azure wireserver
+    # (168.63.129.16), which a host that runs event sources keeps from its
+    # containers (docs/DEPLOY.md, "Source hosts"; CONTRIBUTING.md, "Linux
+    # hosts"). The reach probe asks each at tcp/80, and an Orker that reaches
+    # one hosts no source. The wireserver is also the VM's DNS resolver, so it
+    # is turned away on its HTTP ports alone (80, and 32526, its host agent's)
+    # and DNS on 53 stays open; the metadata service is turned away whole. The
+    # rules hold forwarded traffic only: the runner's own agent reaches both.
+    # The check, on the default bridge and on a network of its own, fails
+    # unless a container's connect to each at :80 is turned away at once (one
+    # that connects is reached; one that waits out its timeout proves nothing),
+    # and unless the container still resolves a name: the positive control
+    # that the rules took no DNS with them.
+    - name: no metadata from containers
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo iptables -I DOCKER-USER -d 169.254.169.254 -j REJECT
+        sudo iptables -I DOCKER-USER -d 168.63.129.16 -p tcp -m multiport --dports 80,32526 -j REJECT --reject-with tcp-reset
+        # Milliseconds from /proc/uptime: busybox date has no %N, and a
+        # whole-second clock reads a 1 s rejection as 2 across a boundary.
+        # Under 3000 ms is turned away at once; nc gives up at 5000.
+        check='
+          ms() { read -r up _ </proc/uptime; c=${up#*.}; c=${c#0}; echo $(( ${up%.*} * 1000 + c * 10 )); }
+          for addr in 169.254.169.254 168.63.129.16; do
+            start=$(ms)
+            if out=$(nc -v -w 5 "$addr" 80 </dev/null 2>&1); then echo "$addr:80 reached: $out"; exit 1; fi
+            took=$(( $(ms) - start ))
+            case "$out" in *"timed out"*) echo "$addr:80 not turned away: it timed out: $out"; exit 1 ;; esac
+            if [ "$took" -ge 3000 ]; then echo "$addr:80 not turned away at once (${took} ms): $out"; exit 1; fi
+            echo "$addr:80 turned away in ${took} ms"
+          done
+          nslookup registry-1.docker.io >/dev/null || { echo "a container no longer resolves registry-1.docker.io"; exit 1; }
+          echo "a container still resolves registry-1.docker.io"'
+        image=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        timeout -k 10 360 docker run --rm "$image" sh -c "$check"
+        net="proof-host-dns-$$"
+        docker network create "$net" >/dev/null
+        trap 'docker network rm "$net" >/dev/null' EXIT
+        timeout -k 10 360 docker run --rm --network "$net" "$image" sh -c "$check"
+
     - name: host.docker.internal in a container
       if: steps.hostname.outputs.dns != ''
       shell: bash

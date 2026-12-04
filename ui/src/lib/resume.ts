@@ -4,7 +4,7 @@
 // (cmd/orkctl/resume.go): the same sections, the same rule for when to ask,
 // the same exits by class.
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ResumeHintState, type ResumeHint } from './gen/orkstack/v1/run_pb';
+import { ResumeHintState, type Event, type ResumeHint, type Run } from './gen/orkstack/v1/run_pb';
 import {
 	ResumeCategory,
 	ResumeRefusalClass,
@@ -298,4 +298,33 @@ export function resumeCommand(
 	if (ackUnknown) words.push('--acknowledge-unknown-attempts');
 	if (accepted.has('gap') && gapUpTo > 0n) words.push(ACCEPTANCES.gap.flag, String(gapUpTo));
 	return words.join(' ');
+}
+
+/**
+ * resumeIsNew reports whether a RUN_RESUMED event is a resume made after the
+ * page's snapshot was read, which shows `shown` of the run's resumes: the run
+ * lives again, and the page re-reads it. One the snapshot already shows is
+ * history that a replay of the run's stream passes through. An event that
+ * names no resume count is never taken for a new one.
+ */
+export function resumeIsNew(shown: number, event: Pick<Event, 'resumed'>): boolean {
+	const count = event.resumed?.resumeCount ?? 0;
+	return count > 0 && count > shown;
+}
+
+/**
+ * recheckOnVisible reports whether a page shown again should ask once whether
+ * its run was resumed while it was hidden: only for a run that failed, the one
+ * ending a resume starts from, whose event stream has closed.
+ */
+export function recheckOnVisible(status: Status, visibility: DocumentVisibilityState): boolean {
+	return visibility === 'visible' && status === Status.FAILED;
+}
+
+/**
+ * resumedSince reports whether the run read now shows a resume the page,
+ * which shows `shown` of them, does not.
+ */
+export function resumedSince(shown: number, run: Pick<Run, 'resumes'> | undefined): boolean {
+	return (run?.resumes.length ?? 0) > shown;
 }

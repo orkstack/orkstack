@@ -117,6 +117,38 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	return w
 }
 
+// The loads of an execution say how the one before it ended until one of
+// them answers, and none after: the one that answers counts it.
+func TestEventSourceWorkflow_TellsHowItCameUntilALoadAnswers(t *testing.T) {
+	w := newSourceWorld(t)
+	w.load = func(SourceLoadAsk) (eventsource.Load, error) {
+		if len(w.loads) < 3 {
+			return eventsource.Load{}, fmt.Errorf("the store is down")
+		}
+		return sourceFound("d1", 1), nil
+	}
+	w.at(20*time.Minute, func() { w.env.SignalWorkflow(SignalSourceSync, nil) })
+	w.finish(25 * time.Minute)
+	pin := sourcePinned()
+	pin.LoadBackoff = 5 * time.Minute
+	in := sourceIn
+	var err error
+	if in.Carry, err = eventsource.FirstCarry(pin).Encode(); err != nil {
+		t.Fatal(err)
+	}
+	in.StartedAfter = eventsource.EndedAbandoned
+	if err := w.run(in); err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	for _, l := range w.loads {
+		told = append(told, l.Continued)
+	}
+	if want := []string{eventsource.EndedAbandoned, eventsource.EndedAbandoned, eventsource.EndedAbandoned, ""}; !slices.Equal(told, want) {
+		t.Errorf("the loads told %q; want %q", told, want)
+	}
+}
+
 func sourceFound(digest string, revision int64) eventsource.Load {
 	return eventsource.Load{Outcome: eventsource.LoadFound, Pool: "gpu", Instances: 2, MaxEvents: 51200, MaxBytes: 50 << 20,
 		Target: eventsource.Spec{Revision: revision, Digest: digest, AdmissionSave: "s1", Queue: sourceQueue, CPU: "500m", Memory: "64Mi"}}

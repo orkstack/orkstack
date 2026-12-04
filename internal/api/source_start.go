@@ -99,6 +99,9 @@ func (s *Service) startMessage(ctx context.Context, call *heldCall, req *orkstac
 	if err := s.boundParts(call.src, req.GetParts()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	if s.holdMessage != nil && s.holdMessage(msg.ID) {
+		return doorWait("", "held by the case under test"), nil
+	}
 	run, answer := s.claimedRun(ctx, call, msg.ID)
 	switch {
 	case answer != nil:
@@ -121,6 +124,9 @@ func (s *Service) startMessage(ctx context.Context, call *heldCall, req *orkstac
 	}
 	// From here the message's run is admitted and has its id: what fails is
 	// made again by the message's next try, under the same id.
+	if s.messageClaimed != nil {
+		s.messageClaimed(ctx, msg.ID, run.runID)
+	}
 	if sub.plan.InputArtifacts, answer = s.copyParts(ctx, call, msg.ID, run.runID, req.GetParts()); answer != nil {
 		return answer, nil
 	}

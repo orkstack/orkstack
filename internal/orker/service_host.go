@@ -3,6 +3,7 @@ package orker
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -144,6 +145,7 @@ func (a *Activities) describeServiceHost(result *orkstackv1.DescribeOrkerResult)
 		MaxInstances:     int32(a.sourceHost.MaxInstances),
 		Instances:        a.services.hostedNow(),
 		MaxRequest:       &orkstackv1.ResourceRequest{Cpu: a.sourceHost.MaxRequestCPU, Memory: a.sourceHost.MaxRequestMemory},
+		MetricsExported:  a.metricsExported,
 	}
 	if !probedAt.IsZero() {
 		host.ProbedAt = timestamppb.New(probedAt)
@@ -294,4 +296,15 @@ func (a *Activities) reapServiceNetworks(ctx context.Context) {
 	if removed > 0 {
 		log.Info("service networks reaped", "removed", removed)
 	}
+}
+
+// WarnSourceHostBlind warns, once, that a source host's default sink exports no metrics: every
+// alert that reads an Orker's event-source series is then blind to it, and says
+// nothing, which looks like health. It is warned and reported (DescribeOrker),
+// never refused. An Orker that hosts no source says nothing.
+func (a *Activities) WarnSourceHostBlind(logger *slog.Logger) {
+	if !a.sourceHost.HostsSources() || a.metricsExported {
+		return
+	}
+	logger.Warn("this source host's default telemetry sink exports no metrics (set a metrics exporter): alerts that read an Orker's event-source series are blind to it, and say nothing, which looks like health")
 }

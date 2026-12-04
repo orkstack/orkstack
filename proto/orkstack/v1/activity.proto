@@ -1800,6 +1800,11 @@ message ServiceHost {
   ResourceRequest max_request = 7;
   // probed_at is when its last reach probe ended.
   google.protobuf.Timestamp probed_at = 8;
+  // metrics_exported is whether this source host's default telemetry sink
+  // exports metrics, which is where the deployment twins and the series of
+  // namespaces that select no sink go (09 §2 source_hosts{metrics}; the
+  // engine's gauge reads it).
+  bool metrics_exported = 9;
 }
 
 // ServiceProfileVersions is one profile an Orker hosts and its versions.

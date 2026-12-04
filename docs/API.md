@@ -5672,6 +5672,7 @@ not.
 | `instances` | `int32` | instances is how many it runs now. |
 | `max_request` | [`ResourceRequest`](#resourcerequest) | max_request is the largest request one instance may make. |
 | `probed_at` | `google.protobuf.Timestamp` | probed_at is when its last reach probe ended. |
+| `metrics_exported` | `bool` | metrics_exported is whether this source host's default telemetry sink exports metrics, which is where the deployment twins and the series of namespaces that select no sink go (09 §2 source_hosts{metrics}; the engine's gauge reads it). |
 
 ### ServiceInterface
 

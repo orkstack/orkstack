@@ -146,7 +146,10 @@ Every step obeys these rules:
    socket, a FIFO, a directory, a file with more than one name or a file over
    its bound at a name the Orker reads is a contract violation.
 5. **One closing step** ends an exchange; any later file of that `seq` is
-   ignored by both sides.
+   ignored by both sides. The exception is a second answer to one poll: the
+   other answer file carrying the closed poll's `seq` (`message.json` beside
+   `empty.json`) is a contract violation, looked for when the poll closes and
+   again at the start of the next one.
 
 **How the Orker reads.** It holds one handle on the `answer` mount, opened
 once from the verified container process, and opens every file relative to

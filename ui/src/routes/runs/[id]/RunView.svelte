@@ -5,7 +5,7 @@
 	import { pollWhileVisible } from '#lib/visibility.ts';
 	import { rememberRecent } from '#lib/palette/recent.ts';
 	import { eventSourceClient } from '#lib/clients/eventSources.ts';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { chainListHref, childrenListHref } from '#lib/compose.ts';
@@ -150,7 +150,7 @@
 	import DrawingFrame from '#lib/components/DrawingFrame.svelte';
 	import ActivityIcon from '#lib/components/ActivityIcon.svelte';
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
-	import { ACCEPT_GAP_PERMISSION, resumeOffer } from '#lib/resume.ts';
+	import { ACCEPT_GAP_PERMISSION, recheckOnVisible, resumedSince, resumeIsNew, resumeOffer } from '#lib/resume.ts';
 	import ActivitySymbol from '#lib/components/ActivitySymbol.svelte';
 	import { safeIcon } from '#lib/activityIcon.ts';
 	import { activityKind } from '#lib/activityIcon.ts';
@@ -1125,6 +1125,37 @@
 	}
 	onDestroy(() => clearTimeout(pauseRefresh));
 
+	// refreshResumed re-reads a run resumed since its snapshot was read, once
+	// for a burst.
+	let resumedRefresh: ReturnType<typeof setTimeout> | undefined;
+	function refreshResumed(): void {
+		if (resumedRefresh) return;
+		resumedRefresh = setTimeout(() => {
+			resumedRefresh = undefined;
+			void invalidateAll();
+		}, 250);
+	}
+	onDestroy(() => clearTimeout(resumedRefresh));
+
+	// A page left on a run that failed, its stream closed, asks once when it is
+	// shown again whether the run was resumed meanwhile (here, from orkctl or
+	// from another page), and reopens the stream if so: RUN_RESUMED and what
+	// ran again then arrive as they would have. No polling and no timer.
+	async function recheckResumed(): Promise<void> {
+		if (!run || !recheckOnVisible(runStatus, document.visibilityState)) return;
+		try {
+			const res = await runClient(fetch).getRun({ runId: run.id, namespace: data.namespace });
+			if (resumedSince(untrack(() => data.run?.resumes.length ?? 0), res.run)) socketEpoch++;
+		} catch {
+			// The next showing asks again; nothing is decided from a failed read.
+		}
+	}
+	onMount(() => {
+		const onVisible = () => void recheckResumed();
+		document.addEventListener('visibilitychange', onVisible);
+		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
+
 	// refreshQueued keeps the Queued card true to the run. Its place and the
 	// runs it waits behind are read live by GetRun, so the card changes only
 	// through a re-read: when the run joins a line the snapshot does not show,
@@ -1224,6 +1255,27 @@
 				finishedAt = event.timestamp;
 				if (!terminalFactsRead) refreshTerminalFacts();
 				break;
+			// A resumed run goes on past the ending before it (E85). A resume
+			// the snapshot does not show yet was made since it was read, here
+			// or elsewhere: the page forgets that ending and re-reads the run,
+			// which brings its resume and what it kept. One the snapshot shows
+			// is history: the run's later events, its next ending included,
+			// set where it stands now.
+			case EventType.RUN_RESUMED: {
+				const isNew = resumeIsNew(untrack(() => data.run?.resumes.length ?? 0), event);
+				// History of a finished run the snapshot already shows: its
+				// last ending, replayed after, says where it stands.
+				if (!isNew && isTerminal(untrack(() => data.run?.status ?? Status.UNSPECIFIED))) break;
+				runStatus = status ?? Status.RUNNING;
+				finishedAt = undefined;
+				runErrorMessage = '';
+				// What the ending before it set is not this run's any more: its
+				// next ending is read again, and it did not fail while watched.
+				terminalFactsRead = false;
+				failedWhileWatched = false;
+				if (isNew) refreshResumed();
+				break;
+			}
 			// TASK_SCHEDULED and TASK_STARTED are the live "this task reached an
 			// Orker" signal, and the page needs it as a TIMESTAMP, not only a
 			// status: CANCELED alone cannot say whether a task ever ran, and

@@ -60,6 +60,16 @@ func (a *Activities) checkInstancePolicy(ctx context.Context, spec *eventsources
 		return instanceFail(eventsources.ReasonResourcesUnsatisfiable, "it asks for %s; an instance of this pool may ask for %s (%s, %s)",
 			request, ceiling, SourceHostMaxRequestCPUVar, SourceHostMaxRequestMemoryVar)
 	}
+	// The engine holds a memory the source names to what its lanes hold; one
+	// it leaves to the pool's most is held to it here, where that most is known.
+	memory, err := quantity.Memory(asked.Memory)
+	if err != nil {
+		return instanceFail(eventsources.ReasonResourcesUnsatisfiable, "its resources do not read: %v", err)
+	}
+	if err := eventsources.CheckMemory(int64(memory), spec.Concurrency, spec.Limits.MaxBodyBytes); err != nil {
+		return instanceFail(eventsources.ReasonResourcesUnsatisfiable, "its memory (%s, the pool's most where the source names none: %s): %v",
+			asked.Memory, SourceHostMaxRequestMemoryVar, err)
+	}
 	if size := servicehost.AnswerBytes(spec.Concurrency, spec.Limits.MaxBodyBytes); size > a.sourceHost.SpoolBytes {
 		return instanceFail(eventsources.ReasonSpoolUnsatisfiable, "its answer filesystem for %d lanes of %d bytes a message would be %d bytes; this pool's may be %d (%s)",
 			spec.Concurrency, spec.Limits.MaxBodyBytes, size, a.sourceHost.SpoolBytes, SourceHostSpoolBytesVar)

@@ -3,6 +3,7 @@ package orker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -103,5 +104,43 @@ func TestBoot_ReapsItsOwnServiceNetworks(t *testing.T) {
 	a.reapServiceNetworks(context.Background())
 	if rt.label != "ork.orker=orker-7" || strings.Join(rt.removed, ",") != "n1,n3" {
 		t.Fatalf("listed by %q, removed %q", rt.label, rt.removed)
+	}
+}
+
+// TestServiceHost_SaysWhetherItExportsMetrics: the engine's source_hosts gauge
+// reads it (events/09 §2), so an Orker says it in its answer, both ways.
+func TestServiceHost_SaysWhetherItExportsMetrics(t *testing.T) {
+	for _, exported := range []bool{true, false} {
+		a := NewActivitiesWithOptions(nil, Options{Runtime: &reapRecorder{}, WorkRoot: t.TempDir(), MetricsExported: exported,
+			SourceHost: SourceHostSettings{MaxInstances: 4, MaxRequestCPU: "500m", MaxRequestMemory: "256Mi", EngineURL: "https://ork:8080"}})
+		got, _ := a.DescribeOrker(context.Background())
+		if sh := got.GetServiceHost(); sh == nil || sh.GetMetricsExported() != exported {
+			t.Errorf("exporting %v: reported %v", exported, sh)
+		}
+	}
+}
+
+// TestServiceHost_WarnsOnceAtBootWhenItExportsNothing: a source host that
+// exports no metrics is warned about and never refused, naming what it costs; an
+// exporting one, and an Orker that hosts no source, say nothing.
+func TestServiceHost_WarnsOnceAtBootWhenItExportsNothing(t *testing.T) {
+	tests := []struct {
+		name     string
+		hosts    int
+		exported bool
+		warns    bool
+	}{{"blind source host", 4, false, true}, {"exporting source host", 4, true, false}, {"no source host", 0, false, false}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			logger := slog.New(slog.NewTextHandler(&out, nil))
+			a := NewActivitiesWithOptions(nil, Options{Runtime: &reapRecorder{}, WorkRoot: t.TempDir(), MetricsExported: tt.exported,
+				SourceHost: SourceHostSettings{MaxInstances: tt.hosts, MaxRequestCPU: "500m", MaxRequestMemory: "256Mi", EngineURL: "https://ork:8080"}})
+			a.WarnSourceHostBlind(logger)
+			got := out.String()
+			if (got != "") != tt.warns || tt.warns && (!strings.Contains(got, "level=WARN") || !strings.Contains(got, "blind") || strings.Count(got, "\n") != 1) {
+				t.Errorf("logged %q, want a warning: %v", got, tt.warns)
+			}
+		})
 	}
 }

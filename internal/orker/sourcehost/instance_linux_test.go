@@ -44,6 +44,11 @@ type laneSource struct {
 	// has.
 	longPolls atomic.Bool
 	quiet     atomic.Int64
+	// frozen are the lanes whose loop is stopped while the status stays fresh,
+	// as a container whose one lane's process was sent a stop signal: it answers
+	// nothing on them, and the others go on. Set and read under mu: the fake
+	// container is already running when a test sets it.
+	frozen map[int]bool
 }
 
 func (f *laneSource) rename(name string, body []byte) {
@@ -65,7 +70,13 @@ func (f *laneSource) run(ctx context.Context) {
 			f.statuses.Add(1)
 			lastStatus = time.Now()
 		}
+		f.mu.Lock()
+		frozen := f.frozen
+		f.mu.Unlock()
 		for k := 0; k < f.lanes; k++ {
+			if frozen[k] {
+				continue
+			}
 			if raw, err := os.ReadFile(filepath.Join(f.ask, LanePath(k, StepPoll))); err == nil {
 				var p Poll
 				if json.Unmarshal(raw, &p) == nil && p.Seq > polls[k] && !f.longPolls.Load() {

@@ -58,9 +58,6 @@ func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
 		got := rowIn(vs.get("default", id), "hold").GetStatus()
 		return got == orkstackv1.Status_STATUS_RUNNING, got.String()
 	})
-	// The next read is of a new value.
-	vs.do("POST", "kv/app", map[string]any{"password": vs.secret + "-next", "ttl": "60s"})
-
 	generations := func() []string {
 		var out []string
 		_ = filepath.WalkDir(bindableOrkerWorkRoot(t), func(path string, d fs.DirEntry, err error) error {
@@ -73,10 +70,16 @@ func TestIntegration_AnOrkerKilledWhileItReplacesACredential(t *testing.T) {
 		})
 		return out
 	}
-	first := generations()
-	if len(first) == 0 {
-		t.Fatal("the Orker's work root holds no generation of the credential")
-	}
+	// RUNNING says the activity started, not that the Orker has written the
+	// credential: that follows its commit check, its identity's mint, the
+	// login and the first read.
+	var first []string
+	vs.await("the Orker to write the credential's first generation", func() (bool, string) {
+		first = generations()
+		return len(first) > 0, strconv.Itoa(len(first)) + " generations"
+	})
+	// The next read is of a new value.
+	vs.do("POST", "kv/app", map[string]any{"password": vs.secret + "-next", "ttl": "60s"})
 	deadline := time.Now().Add(3 * time.Minute)
 	for {
 		if now := generations(); len(now) > len(first) {

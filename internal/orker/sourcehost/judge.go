@@ -57,6 +57,9 @@ type Receipt struct {
 	// Sampled: a FILTERED receipt, written at most one per source per
 	// instance per ten minutes.
 	Sampled bool
+	// MetricCause is the cause the delivery's metric carries where it is not the
+	// one Cause says: the instance stopping, or a recurrence (events/09 §3).
+	MetricCause string
 }
 
 // Decision is one message's disposition: its verdict (none for a wait,
@@ -72,8 +75,15 @@ type Decision struct {
 	// asking for a pause.
 	Uncertain bool
 	// Err is a wait's underlying failure, for the instance to log and
-	// count with its cause.
-	Err error
+	// count with its cause; ErrKind is the call that failed, as the metric's
+	// error kind says it (offer, start, upload, confirm). A Decide that returns
+	// its context's end sets ErrKind alone, to the call that was in flight, so
+	// that its caller can count a try that ran out under it.
+	Err     error
+	ErrKind string
+	// Recurred: the wait is a recurrence, a message tried after every probe
+	// passed that could still not be accepted.
+	Recurred bool
 	// Stop is, for a pause, what the engine stopped the instance for.
 	Stop string
 	// ConfirmedAt is, for a FILTERED settle, when the judging revision it
@@ -207,9 +217,9 @@ func (j *Judge) Decide(ctx context.Context, msg HandedMessage, body []byte) (Dec
 		answer, err := j.Door.Offer(ctx, offer)
 		if err != nil {
 			if ctx.Err() != nil {
-				return Decision{}, ctx.Err()
+				return Decision{ErrKind: ErrOffer}, ctx.Err()
 			}
-			return j.waitErr("engine_unreachable", err), nil
+			return j.waitFailed(ErrOffer, "engine_unreachable", err), nil
 		}
 		if answer.Kind == AnswerRefresh {
 			if answer.Source == nil || answer.Source.GetJudgingRevision() < revision {
@@ -251,7 +261,7 @@ func (j *Judge) confirmed(ctx context.Context) (fresh bool, d Decision, ok bool)
 	}
 	c, err := j.Door.Confirm(ctx, revision)
 	if err != nil {
-		return false, j.waitErr("engine_unreachable", err), false
+		return false, j.waitFailed(ErrConfirm, "engine_unreachable", err), false
 	}
 	if c.Stop {
 		return false, j.pause(c.Reason), false
@@ -300,21 +310,21 @@ func (j *Judge) start(ctx context.Context, msg HandedMessage, body []byte, offer
 			s, err := j.Stager.Stage(ctx, msg, p, bytes)
 			if err != nil {
 				if ctx.Err() != nil {
-					return Decision{}, ctx.Err()
+					return Decision{ErrKind: ErrUpload}, ctx.Err()
 				}
-				return j.waitErr("upload", err), nil
+				return j.waitFailed(ErrUpload, "upload", err), nil
 			}
 			staged = append(staged, s)
 		}
 		answer, err := j.Door.Start(ctx, Start{Offer: offer, Staged: staged, Retry: retry})
 		if err != nil {
 			if ctx.Err() != nil {
-				return Decision{}, ctx.Err()
+				return Decision{ErrKind: ErrStart}, ctx.Err()
 			}
 			// No answer: a wait. The message's next judgement offers it
 			// again, and the engine finds the run by the message's claim if
 			// this start reached it.
-			return j.waitErr("engine_unreachable", err), nil
+			return j.waitFailed(ErrStart, "engine_unreachable", err), nil
 		}
 		if answer.Kind == AnswerUploadAgain {
 			retry = true
@@ -360,6 +370,13 @@ func (j *Judge) wait(cause string) Decision {
 
 func (j *Judge) waitErr(cause string, err error) Decision {
 	return Decision{Disposition: Wait, Cause: cause, Err: err}
+}
+
+// waitFailed is a wait for a call that failed, and which call it was.
+func (j *Judge) waitFailed(kind, cause string, err error) Decision {
+	d := j.waitErr(cause, err)
+	d.ErrKind = kind
+	return d
 }
 
 func (j *Judge) pause(reason string) Decision {

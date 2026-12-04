@@ -33,10 +33,10 @@ func TestOpenThroughHolder_WaitsForAHolderStillStarting(t *testing.T) {
 		}
 		return dir
 	}
-	defer func(o func(int, string) (*servicehost.AnswerDir, error), w, s time.Duration) {
-		openContainerAnswer, holderReadyWait, holderReadyStep = o, w, s
-	}(openContainerAnswer, holderReadyWait, holderReadyStep)
-	holderReadyStep = time.Millisecond
+	defer func(o func(int, string) (*servicehost.AnswerDir, error), b servicehost.Starting) {
+		openContainerAnswer, holderStarting = o, b
+	}(openContainerAnswer, holderStarting)
+	holderStarting.Step = time.Millisecond
 
 	for name, tc := range map[string]struct {
 		refusals int
@@ -50,7 +50,7 @@ func TestOpenThroughHolder_WaitsForAHolderStillStarting(t *testing.T) {
 		"another error is not waited out":      {other: errors.New("servicehost: the answer mount is not a memory filesystem"), wait: time.Second, calls: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
-			holderReadyWait = tc.wait
+			holderStarting.Wait = tc.wait
 			calls := 0
 			openContainerAnswer = func(pid int, path string) (*servicehost.AnswerDir, error) {
 				calls++

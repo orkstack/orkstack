@@ -1702,7 +1702,7 @@ container to try (AGENTS.md §6). Close it on the host:
 | EC2 | `169.254.169.254`, `fd00:ec2::254` | IMDSv2 required with a hop limit of 1, which a container on a bridge network cannot answer across: `aws ec2 modify-instance-metadata-options --instance-id <id> --http-tokens required --http-put-response-hop-limit 1` |
 | ECS, EKS Pod Identity | `169.254.170.2`, `169.254.170.23` | the endpoint answers only with a path or token the Orker holds, under `AWS_*` and the token file those variables name, which no secret floor admits to a task; block the address as well |
 | GCE, GKE | `169.254.169.254`, `metadata.google.internal` | no hop limit exists: a firewall rule on the host; on GKE, Workload Identity with the node's own scopes reduced |
-| Azure | `169.254.169.254`, `168.63.129.16` | a firewall rule on the host |
+| Azure | `169.254.169.254`, `168.63.129.16` | a firewall rule on the host: `169.254.169.254` whole, and `168.63.129.16` on tcp/80 and tcp/32526 only, since it is also the VM's DNS resolver and a rule on all of it takes DNS from every container |
 | Any host with Docker | | a rule in the `DOCKER-USER` chain dropping `169.254.0.0/16` from the bridge |
 | Rootless Podman | | the user-space network sends a container's packets from a process on the host, so a hop limit does not stop them: an `owner` match rule for the Orker's user |
 | Kubernetes | | a role bound to the pod, never the node; a `NetworkPolicy` that excludes `169.254.0.0/16` |
@@ -5702,6 +5702,16 @@ that is put right clears it at the next probe, two minutes later at most. While
 the engine does not answer, the image is judged by the policy last known, and
 before one was ever known by its signature and digest alone.
 
+A probe makes its networks and containers together; it is cut off after four
+minutes, and each dialling container is waited for only as long as its
+targets take plus 30 seconds. A probe that could not
+run, for any reason, is asked again two minutes later. The Orker logs each
+probe's start (`reach probe started`) and its end (`reach probe finished`, or
+`reach probe did not run to an answer` with the last stage it began,
+`last_stage`, and the time taken); each stage's duration is a debug line. An
+Orker that stops, or fails to start, waits up to 65 seconds for a probe in
+progress to remove its containers and networks.
+
 **The stuck-service cordon.** A service container not gone a minute after
 its SIGKILL ends its attempt `SERVICE_STOP_STUCK`, and cordons its Orker with
 a cause of its own: the Orker keeps the container's reservation, keeps trying
@@ -8062,6 +8072,122 @@ the process that recorded them, so a duration can be recorded once, late, well
 after the interval it describes actually elapsed — a metrics backend that
 prefers "arrived recently" over "happened recently" will place it there.
 
+### Event-source metrics
+
+A source host (an Orker that hosts instances, "Source hosts") measures what its
+instances of event sources do: the messages they receive and settle, their
+waits, and their containers. Every number below is the Orker's, per process,
+and an Orker that exports no metrics is invisible to them: an alert that reads
+one then says nothing, which looks like health. Count the source hosts that
+export by what the engine's inventory says, and export from the engines at the
+least. A source host reports whether its default sink exports metrics in `DescribeOrker`
+(`ServiceHost.metrics_exported`, which the engine's `source_hosts` gauge reads), and one
+whose default sink exports none logs a warning at boot saying its alerts are blind; it is warned and reported, never
+refused. It is the default sink that counts, not any sink: the twins, the receipts, the
+count of dropped records and every namespace that selects no sink live there, and the alerts read those. Nothing in OrkStack's UI or CLI reads these.
+
+Each namespaced series is bound to the instance it belongs to, and goes to the
+sink its namespace's telemetry policy selected when the instance was
+confirmed: its telemetry selection arrives with its first accepted
+confirmation. A change of policy reaches an instance at its next attempt (a new
+revision, a restart, or a restart after a failure; `orkctl event-source
+restart` makes one). Until that first confirmation, and for a sink this Orker
+does not declare, a namespaced record is dropped and counted as
+`ork.telemetry.records_dropped` (`unrouted`, `sink_unknown`, and `sink_no_metrics`
+for a sink that exports no metrics): never held for later, and never sent to the
+default sink. A record that the twins would have taken and could not (`sink_no_metrics`
+where the default sink exports none, `instruments_failed` where they could not be
+built, which is not tried again), or whose recording failed with a panic
+(`record_panicked`, logged with its stack at most once a minute), is counted the
+same way, and so is an instance whose gauges have no sink to go to, once for
+each reason, however often it is collected. The twins carry no namespace and no name, and go to the
+default sink for every namespace. Telemetry never blocks or fails a delivery.
+
+`ork.event_source.image` is the source's `uses:` where it is a first-party
+name (`nats-jetstream`, `nats`, `sqs`), else `other`: no first-party image ships
+in this release and an Orker's specs do not carry `uses:`, so it is `other`.
+A label an image or the engine makes up never becomes a value: `reason` is one
+of OrkStack's own `MESSAGE_*` reasons or `other`, and `cause` a closed set.
+
+| Metric | Kind, unit | Labels | Meaning |
+|---|---|---|---|
+| `ork.event_source.messages` | counter, `{message}` | `ork.namespace`, `ork.event_source.name`, `.image`, `.outcome`, `.reason`, `.cause` | deliveries settled, by outcome (`accepted`, `duplicate`, `filtered`, `rejected`, `released`, `dead_lettered`, `dropped`). `reason` is set for `rejected`, `released`, `dead_lettered` and `dropped`; `cause` for `released`, `dead_lettered` and `dropped`: `rejected` (the message itself), a wait's `admission`, `pool`, `rollout`, `outage`, `timeout`, `engine`, `broker`, `accept_failing`, or `stopped` |
+| `ork.event_source.accept.duration` | histogram, `s` | `ork.namespace`, `ork.event_source.name`, `.image`, `.outcome` | from a message being handed over to its verdict, parking included |
+| `ork.event_source.message.age` | histogram, `s` | the source's three | for each accepted delivery whose message has a publish time: from that time to the verdict that started its run |
+| `ork.event_source.message.size` | histogram, `By` | the source's three | body size of each message handed over |
+| `ork.event_source.in_flight` | up-down counter, `{message}` | the source's three, `ork.event_source.phase` (`accepting`, `parked`) | messages this process's instances hold now |
+| `ork.event_source.oldest_in_flight` | gauge, `s` | the source's three | age of the oldest message this process holds for the source; 0 when none. A value above 15 minutes is a fault |
+| `ork.event_source.waits`, `ork.event_source.wait.duration` | counter `{wait}`, histogram `s` | the source's three, `ork.event_source.wait.cause` (`admission`, `pool`, `rollout`, `outage`, `timeout`, `engine`, `broker`, `uncertain`) | times an instance began to wait, and how long each wait lasted, recorded when it ends |
+| `ork.event_source.recurrences` | counter, `{recurrence}` | the source's three, `ork.event_source.wait.cause` | times a message tried after every probe passed still could not be accepted; each costs that message one delivery |
+| `ork.event_source.probes` | counter, `{probe}` | the source's three, `ork.event_source.probe.result` (`admitted`, `refused`) | rounds of probes made while waiting, and retries of a parked message |
+| `ork.event_source.throttled` | counter, `{poll}` | the source's three | polls that had to wait for the source's rate first |
+| `ork.event_source.leases.lost` | counter, `{message}` | the source's three, `ork.event_source.lease.lost` (`lease_lost`, `hold_expired`) | messages given back with no acknowledgement taking effect, each to be delivered again; `hold_expired` is the Orker giving no verdict in time, a fault of the Orker's |
+| `ork.event_source.errors` | counter, `{error}` | the source's three, `ork.event_source.error.kind` | every failure that is not an outcome: `poll`, `settle`, `check` (a container's check that begins to fail), `confirm`, `offer`, `start`, `upload`, `receipt`, `log`, `record`, `late` (a step past its deadline, counted when the deadline passes), `local` (the container could not hand a message over: the image's fault), `internal`, `panic` (a panic in the Orker's own code for an instance, which ends that attempt as `SERVICE_HOST_STALLED`: it is never swallowed). A delivery whose settle did not take effect is no `messages` or `message.age` count: it is counted when it is settled |
+| `ork.event_source.lanes.wedged` | gauge, `{lane}` | the source's three | lanes of this process's instances waiting on a step past its deadline |
+| `ork.event_source.confirm.age` | gauge, `s` | the source's three | seconds since the engine last confirmed this process's instances of the source; the largest among them; absent before the first |
+| `ork.event_source.logs.dropped` | counter, `By` | the source's three | bytes of an instance's output its log budget dropped |
+| `ork.event_source.buffer.dropped` | counter, `{message}` | the source's three, `ork.event_source.buffer.when` (`running`, `stopped`) | messages an at-most-once image reported it received and never handed over (its `broker.dropped`, as increments): the image's word, in no outcome |
+| `ork.event_source.consumers` | gauge, `{consumer}` | the source's three | instances of the source this process runs and finds ready, polling or waiting |
+| `ork.event_source.receive.last_success` | gauge, `s` | the source's three | unix time of the last poll of the source this process had answered without error, quiet polls included |
+| `ork.event_source.instance.ends` | counter, `{attempt}` | the source's three, `ork.event_source.instance.end` | attempts of an instance that ended: `stopped`, `rotated`, `evicted`, `not_held`, `not_permitted`, `stop_stuck`, `unfit`, `not_ready_in_time`, `contract`, `policy`, `credentials`, or `failed`. An Orker that dies counts nothing |
+| `ork.event_source.backlog.messages`, `ork.event_source.backlog.unacknowledged`, `ork.event_source.backlog.redelivered`, `ork.event_source.dead_letter.messages` | gauge, `{message}` | the source's three | the broker's counts as the image last reported them, the largest among this process's instances (one broker object). Absent where the image gave none and once its report is older than three status intervals, never zero |
+| `ork.event_source.receipts` | counter, `{record}` | `ork.event_source.receipt.result` (`written`, `dropped`) | receipt records attempted, on the default sink alone with no namespace; a `dropped` one is a delivery's decision that was not recorded |
+
+The twins are the same kind and unit as their originals, on the default sink,
+and carry the closed values alone: `ork.event_source.image`, and
+`ork.pool` where it says so.
+
+| Twin | Labels | Across processes |
+|---|---|---|
+| `ork.deployment.event_source.messages` | `.image`, `.outcome`, `.reason`, `.cause` | `sum` |
+| `ork.deployment.event_source.errors` | `.image`, `.error.kind` | `sum` |
+| `ork.deployment.event_source.recurrences` | `.image`, `.wait.cause` | `sum` |
+| `ork.deployment.event_source.instance.ends` | `.image`, `.instance.end`, `ork.pool` | `sum` |
+| `ork.deployment.event_source.dead_letter.messages` | `.image` | `max`, never `sum`: the sum over the sources whose depth this process knows now, one for each source; no series when it knows none |
+| `ork.deployment.event_source.consumers` | `.image`, `ork.pool` | `sum` |
+| `ork.deployment.event_source.oldest_in_flight` | `.image` | `max`: the largest among this process's instances; 0 when it holds nothing (the series is `other`'s, at 0, when no instance is live) |
+| `ork.deployment.event_source.lanes.wedged` | `.image`, `ork.pool` | `sum` |
+| `ork.deployment.event_source.confirm.age` | `ork.pool` | `max` |
+| `ork.deployment.event_source.receive.stalest_age` | `.image` | `max`: among this process's instances that are polling, not waiting, the longest time since one's last poll was answered without error; 0 when none is polling (the series is `other`'s, at 0, when no instance is live) |
+
+Counters add across processes (`sum`); `consumers`, `receive.last_success` and
+`oldest_in_flight` are one value per Orker and source. The `ork.event_source.*`
+series of the table above are Prometheus's `ork_event_source_messages_total`
+and the like by the usual derivation (a unit `s` adds `_seconds`, `By` adds
+`_bytes`, a counter `_total`). A message lost before OrkStack saw it, and an
+Orker that is not running or exports nothing, are in no metric.
+
+The engines measure their own side: what each replica's host service
+answered, what its reconcile pass did, the pauses OrkStack wrote itself, and
+what a source's workflow found when it loaded. Each is per replica. A pause
+belongs to its namespace and goes to its selected sink only, as an Orker's
+namespaced records do; every other engine metric, and the pause's twin,
+carries no namespace and goes to the default sink. A value outside a closed
+set is logged once and not recorded.
+
+| Metric | Kind, unit | Labels | Meaning |
+|---|---|---|---|
+| `ork.event_source.pauses` | counter, `{pause}` | `ork.namespace`, `ork.event_source.name`, `.image`, `ork.event_source.pause.code` | pauses OrkStack wrote itself, by code: `EVENT_SOURCE_REFUSED`, `EVENT_SOURCE_ALL_REJECTED`, `EVENT_SOURCE_SETTLE_FAILING`, `EVENT_SOURCE_SETTLE_UNANSWERED`, `EVENT_SOURCE_INSTANCE_FAILED`. A person's pause is not counted |
+| `ork.event_source.reconcile.age` | gauge, `s` | none | seconds since this replica last completed a reconcile pass; absent before its first |
+| `ork.event_source.reconcile.actions` | counter, `{action}` | `ork.event_source.reconcile.what`, and `ork.event_source.reconcile.cause` on `handover_withheld` alone | what this replica's passes did: `described`, `describe_failed`, `started`, `start_unanswered`, `sync`, `handover`, `handover_withheld` (a walk that had a source to hand over and told nobody, because what the pools are spoken for could not be counted: `cause` is `index`, `describe` or `count`), `reroute`, `report`. On a deployment where nothing changes only `described` rises |
+| `ork.deployment.event_source.continuations` | counter, `{continuation}` | `ork.event_source.continuation.how` (`idle`, `forced`, `limit`, `handover`, `abandoned`) | continuations of a source's workflow, by how each came, counted by the new execution's first load that answers |
+| `ork.deployment.event_source.document_missing` | counter, `{load}` | none | loads of a source's workflow that found its document missing ("A source with no document"); a source left so adds one at each load, every fifteen minutes at most, while the log says it once a day |
+| `ork.deployment.event_source.instances` | gauge, `{instance}` | `ork.pool`, `ork.event_source.instance.state` | instances per pool as the cluster reports them to this replica's last completed pass: `running`, `pending` (scheduled, no source host took it), `retrying` (scheduled again after a failed attempt), `stopping` (every stop asked and not finished, however recent: a stuck stop is this series standing for a minute, which an alert says with `for: 1m`, not a narrower gauge); every state of a pool the pass saw is reported, 0 included |
+| `ork.deployment.event_source.instances_wanted` | gauge, `{instance}` | `ork.pool` | how many instances should be running: the sources that are not paused, held or being deleted. Above `instances{state="running"}` it says something should run and does not; a start or a roll makes that true briefly, so an alert on it needs a `for` |
+| `ork.deployment.event_source.revoke_pending` | gauge, `{source}` | `ork.pool` | sources whose workflow holds a revoke observation (`EVENT_SOURCE_REVOKE_PENDING`); one standing past twice the hold-down is a check that cannot read |
+| `ork.deployment.event_source.unknown_end_reasons` | gauge, `{source}` | `ork.pool`, `ork.event_source.reason` | sources whose workflow met an end it did not know in the last day (`EVENT_SOURCE_UNKNOWN_END_REASON`). `reason` is the end's reason where it is one of this engine's own, else `other`; the raw reason is only in the warning |
+| `ork.deployment.event_source.sources_history_high` | gauge, `{source}` | none | sources whose workflow's history is past twice its budget: on their way to a continuation that restarts their instances; one that stays here is waiting for a pending change to end |
+| `ork.deployment.event_source.source_hosts` | gauge, `{orker}` | `ork.pool`, `ork.orker.fit`, `ork.orker.metrics` (`true`, `false`) | source hosts in the inventory per pool, by whether each is fit to host and whether its default sink exports metrics (`DescribeOrker`'s `ServiceHost`). It comes from the inventory, so it says how many source hosts export nothing even where none does; an Orker that does not answer is not counted, and an inventory that cannot be read leaves no series until a read can. Each replica reads it after each of its passes, beside the pass and never holding it up, one read at a time: one `DescribeOrker` per Orker, per replica, per reconcile interval |
+| `ork.deployment.event_source.door.requests` | counter, `{request}` | `ork.event_source.door.rpc` (`confirm`, `report`, `offer`, `start`, `probe`, `pause`), `ork.event_source.door.disposition` | calls of the host service answered, by RPC and the answer's disposition (`ok`, `proceed`, `accepted`, `duplicate`, `reject`, `wait`, `uncertain`, `stop`, `refresh`, `upload_again`, `refused`). A call refused with an error, such as a credential that may not call, counts as `refused` |
+| `ork.deployment.event_source.door.duration` | histogram, `s` | `ork.event_source.door.rpc` | how long each call took, with the buckets of `accept.duration` |
+
+The gauges are read from this replica's last completed reconcile pass, from
+the first one on; before it there is no series. Across replicas take the
+`max`.
+
+The pause's twin is `ork.deployment.event_source.pauses`, labelled
+`.image` and `.pause.code`, summed across replicas.
+
 ### Named sinks
 
 `ORK_TELEMETRY_SINKS` declares every OTLP destination this deployment has,
@@ -8213,6 +8339,7 @@ sink is visible on the default sink through its twins alone.
 | `ork.deployment.orker.task.oom_kills` | `ork.pool` |
 | `ork.deployment.orker.task.oom_unknown` | `ork.pool` |
 | `ork.deployment.orker.task.usage.unmeasured` | `ork.pool`, `ork.unmeasured_reason` |
+| `ork.deployment.event_source.*` (messages, errors, recurrences, instance.ends, dead_letter.messages, consumers, oldest_in_flight, lanes.wedged, confirm.age, receive.stalest_age, pauses, continuations, document_missing, instances, instances_wanted, revoke_pending, unknown_end_reasons, sources_history_high, source_hosts, door.requests, door.duration) | `ork.event_source.image` and the closed values each says, `ork.pool` where it does ("Event-source metrics") |
 
 Twins are exported only when the default sink exports metrics.
 

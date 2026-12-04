@@ -3,6 +3,7 @@
 package servicehost
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -189,8 +190,15 @@ func openat2(dir int, name string, how *unix.OpenHow) (int, error) {
 // process's own root, then proof the handle still names a live process, so
 // a pid the kernel has given another process is never read. The mount
 // must be a memory filesystem. The handle is kept for the attempt and
-// never resolved by number again.
-func OpenContainerAnswer(pid int, path string) (*AnswerDir, error) {
+// never resolved by number again. A container still starting refuses the
+// open for a moment, so it is asked again while it does (StartingBounds).
+func OpenContainerAnswer(ctx context.Context, pid int, path string) (*AnswerDir, error) {
+	return StartingBounds().Retry(ctx, func() (*AnswerDir, error) { return OpenContainerAnswerOnce(pid, path) })
+}
+
+// OpenContainerAnswerOnce is OpenContainerAnswer's one attempt, for a caller
+// that asks again itself within its own context (StartingBounds().Retry).
+func OpenContainerAnswerOnce(pid int, path string) (*AnswerDir, error) {
 	if pid <= 0 || !strings.HasPrefix(path, "/") || strings.Contains(path, "..") {
 		return nil, fmt.Errorf("servicehost: open the answer of pid %d at %q", pid, path)
 	}

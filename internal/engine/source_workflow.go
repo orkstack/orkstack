@@ -105,6 +105,10 @@ type SourceLoadAsk struct {
 	Revision int64 `json:"revision"`
 	// MissingSaid is when the document's absence was last logged.
 	MissingSaid time.Time `json:"missingSaid,omitzero"`
+	// Continued is how the execution before this one ended, on this
+	// execution's loads until one answers: that load counts it
+	// (ork.deployment.event_source.continuations).
+	Continued string `json:"continued,omitempty"`
 }
 
 // SourcePauseAsk is a pause to write.
@@ -211,6 +215,9 @@ type sourceRun struct {
 	written   [2]string
 	over      bool
 	carriesOn bool
+	// continuedTold is that a load answered for the ask that carried how
+	// this execution came, and loadTells that the load running carries it.
+	continuedTold, loadTells bool
 }
 
 func (r *sourceRun) ref() SourceRef {
@@ -232,6 +239,9 @@ func (r *sourceRun) do(ctx workflow.Context, cmds []eventsource.Command) {
 			ask := SourceLoadAsk{SourceRef: r.ref(), MissingSaid: c.MissingSaid}
 			if r.m.Loaded != nil {
 				ask.Revision = r.m.Loaded.Revision
+			}
+			if r.loadTells = !r.continuedTold && r.m.Continued != nil; r.loadTells {
+				ask.Continued = r.m.Continued.How
 			}
 			r.load = r.local(ctx, p.LoadTimeout, nil, ActivityLoadEventSource, ask)
 		case eventsource.StartPurge:
@@ -360,6 +370,8 @@ func (r *sourceRun) answers(ctx workflow.Context, s workflow.Selector) {
 		var l eventsource.Load
 		if err := f.Get(ctx, &l); err != nil {
 			l = eventsource.Load{Outcome: eventsource.LoadFailed}
+		} else if r.loadTells {
+			r.continuedTold = true
 		}
 		if l.Outcome == eventsource.LoadFound {
 			r.source.Pool, r.source.Instances = l.Pool, l.Instances

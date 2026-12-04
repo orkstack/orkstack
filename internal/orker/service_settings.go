@@ -3,6 +3,7 @@ package orker
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -175,4 +176,27 @@ func SourceHostSettingsFromEnv(getenv func(string) string, engineURL string) (So
 			SourceHostMaxInstancesVar, s.MaxInstances, EngineURLVar))
 	}
 	return s, errors.Join(errs...)
+}
+
+// LogAllowances says, at warn, each services allowance its operator accepted:
+// what a probe would otherwise refuse this Orker hosting services for. It is
+// said at every boot, so an allowance left on is never quiet (docs/DEPLOY.md
+// §1).
+func (s SourceHostSettings) LogAllowances(logger *slog.Logger) {
+	for _, a := range []struct {
+		on        bool
+		key, env  string
+		accepting string
+	}{
+		{s.AllowMetadataReach, "orker.services.allow_metadata_reach", ServicesAllowMetadataReachVar,
+			"a container on a service network may reach an instance-metadata endpoint"},
+		{s.AllowOpenCluster, "orker.services.allow_open_cluster", ServicesAllowOpenClusterVar,
+			"the cluster serves a container on a service network that presents no credential: any tenant's long-lived container could act as any worker of the deployment; for a trial deployment only"},
+		{s.AllowContainerReach, "orker.services.allow_container_reach", ServicesAllowContainerReachVar,
+			"a container on a service network may reach a container on another service's network or the runtime's default one; for a host with one tenant"},
+	} {
+		if a.on {
+			logger.Warn("services allowance accepted: "+a.accepting, "setting", a.key, "env", a.env)
+		}
+	}
 }

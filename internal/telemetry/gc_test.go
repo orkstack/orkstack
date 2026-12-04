@@ -64,6 +64,10 @@ func collectGC(t *testing.T, reader *sdkmetric.ManualReader) map[string][]gcPoin
 				for _, dp := range data.DataPoints {
 					out[m.Name] = append(out[m.Name], gcPoint{labelsOf(dp.Attributes.ToSlice()), float64(dp.Count)})
 				}
+			case metricdata.Histogram[int64]:
+				for _, dp := range data.DataPoints {
+					out[m.Name] = append(out[m.Name], gcPoint{labelsOf(dp.Attributes.ToSlice()), float64(dp.Count)})
+				}
 			default:
 				t.Fatalf("%s: unexpected data %T", m.Name, m.Data)
 			}

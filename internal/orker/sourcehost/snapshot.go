@@ -34,11 +34,18 @@ type Snapshot struct {
 	Reported bool
 	Checked  time.Time
 
+	// OldestInFlight is the age of the oldest message the instance holds, none
+	// when it holds none.
+	OldestInFlight time.Duration
+
 	Lanes          eventsources.LaneDetails
 	Broker         *eventsources.BrokerDetails
 	Warnings       []string
 	LastAcceptedAt time.Time
 	LastPollOkAt   time.Time
+	// RedeliveredKnown and DeadLetterKnown say that the image gave those counts:
+	// a count it does not give is absent, never zero.
+	RedeliveredKnown, DeadLetterKnown bool
 	// Provider is its broker's kind, and Dropped how many messages an
 	// at-most-once image received and never handed over.
 	Provider string
@@ -66,6 +73,9 @@ type brokerStatus struct {
 	Dropped int64 `json:"dropped"`
 
 	seen bool
+	// redeliveredSet and depthSet: the image gave the count, as against giving
+	// none, which is not zero.
+	redeliveredSet, depthSet bool
 }
 
 // readBroker reads a status's broker block, nothing of one that is not of its
@@ -74,6 +84,16 @@ func readBroker(block jsontext.Value) brokerStatus {
 	b := brokerStatus{seen: true}
 	if len(block) == 0 || json.Unmarshal(block, &b) != nil {
 		return brokerStatus{}
+	}
+	var given struct {
+		Redelivered *int64 `json:"redelivered"`
+		DeadLetter  *struct {
+			Depth *int64 `json:"depth"`
+		} `json:"deadLetter"`
+	}
+	if json.Unmarshal(block, &given) == nil {
+		b.redeliveredSet = given.Redelivered != nil
+		b.depthSet = given.DeadLetter != nil && given.DeadLetter.Depth != nil
 	}
 	return b
 }
@@ -97,6 +117,7 @@ func (in *Instance) Snapshot() Snapshot {
 			out.Lanes.Wedged++
 		}
 		out.Lanes.OldestStepSeconds = max(out.Lanes.OldestStepSeconds, int(owed/time.Second))
+		out.OldestInFlight = max(out.OldestInFlight, d.oldest(now))
 	}
 	out.Lanes.Busy = max(out.Lanes.Busy-out.Lanes.Parked, 0)
 	if in.status != nil {
@@ -109,6 +130,7 @@ func (in *Instance) Snapshot() Snapshot {
 			RetentionSeconds: b.RetentionSeconds, Pending: b.Pending, Unacknowledged: b.Unacknowledged, Redelivered: b.Redelivered, DeadLetterDepth: b.DeadLetter.Depth}
 		kind, _, _ := strings.Cut(b.Object, ":")
 		out.Provider, out.Dropped = SafeWord(kind, 32), b.Dropped
+		out.RedeliveredKnown, out.DeadLetterKnown = b.redeliveredSet, b.depthSet
 	}
 	return out
 }

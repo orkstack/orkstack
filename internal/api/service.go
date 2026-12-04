@@ -382,6 +382,9 @@ type Config struct {
 	// ConcurrencyMetrics counts a concurrency limit's submit refusals as
 	// arrivals (ork.concurrency.arrivals); nil counts none.
 	ConcurrencyMetrics *telemetry.ConcurrencyMetrics
+	// EventSourceMetrics counts the host service's answers and the pauses
+	// OrkStack writes itself; nil counts none.
+	EventSourceMetrics *telemetry.EventSourceEngineMetrics
 
 	// UsageCacheTTL is how long one whole usage measurement is reused, by
 	// GetUsage and by the admission gate alike. Used verbatim: zero or
@@ -850,6 +853,7 @@ type Service struct {
 	triggerMetrics     *telemetry.TriggerMetrics
 	scheduleMetrics    *telemetry.ScheduleMetrics
 	concurrencyMetrics *telemetry.ConcurrencyMetrics
+	eventSourceMetrics *telemetry.EventSourceEngineMetrics
 	// usage measures a namespace's reserved consumption for GetUsage and for
 	// an enforced budget's admission check — one measurement both share
 	// (usage.go). It is a measuring component, not a map of answers: its
@@ -954,6 +958,14 @@ type Service struct {
 	artifactReclaim   ArtifactReclaimer
 	restoreReconciler RestoreReconciler
 	acceptedRuns      AcceptedRunNoter
+	// holdMessage and messageClaimed are the in-process event-source cases'
+	// seams on a message's start, nil in every deployment. holdMessage,
+	// asked before the claim, answers WAIT where it holds, so the Orker
+	// releases the message and its broker delivers it again; messageClaimed
+	// is told once the message is claimed for its run and before the run is
+	// started, so a case can stop there.
+	holdMessage    func(identity string) bool
+	messageClaimed func(ctx context.Context, identity, runID string)
 	// imagePolicies is the deployment's image supply-chain floor (see
 	// Config.ImagePolicies); signatures verifies a namespace's signer.
 	imagePolicies   artifacts.ImagePolicyStore
@@ -1049,6 +1061,7 @@ func NewService(cfg Config) *Service {
 		triggerMetrics:           cfg.TriggerMetrics,
 		scheduleMetrics:          cfg.ScheduleMetrics,
 		concurrencyMetrics:       cfg.ConcurrencyMetrics,
+		eventSourceMetrics:       cfg.EventSourceMetrics,
 		artifacts:                cfg.Artifacts,
 		limits:                   cfg.Limits,
 		eachMaxItems:             eachMaxItemsOf(cfg.EachMaxItems),

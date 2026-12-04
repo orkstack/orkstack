@@ -56,7 +56,16 @@ func TestIntegration_ARunIDStartedBySomethingElseHoldsNoIdentity(t *testing.T) {
 	}
 
 	// Start the id again, from outside every engine, with its first start's
-	// own input.
+	// own input. The run's ending is published before its execution closes,
+	// and the cluster takes a second start of the id only once it has.
+	s.await("the run's own execution to close", func() (bool, string) {
+		d, err := describeExecution(s.temporal, s.ctx, id, "")
+		if err != nil {
+			return false, err.Error()
+		}
+		status := d.GetWorkflowExecutionInfo().GetStatus()
+		return status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING, status.String()
+	})
 	first := s.historyOf(id)[0].GetWorkflowExecutionStartedEventAttributes()
 	started, err := s.temporal.WorkflowService().StartWorkflowExecution(s.ctx, &workflowservice.StartWorkflowExecutionRequest{
 		Namespace: s.namespace, WorkflowId: id, WorkflowType: first.GetWorkflowType(), TaskQueue: first.GetTaskQueue(),

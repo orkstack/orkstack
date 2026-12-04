@@ -379,6 +379,7 @@ func (s *Service) pauseSource(ctx context.Context, call *heldCall, code, refusal
 	default:
 		s.logger.WarnContext(ctx, "an event source was paused", "namespace", src.GetNamespace(), "event_source", src.GetName(),
 			"event_source_id", src.GetId(), "code", code, "refusal_code", refusalCode, "requested_by_orker", orker)
+		s.eventSourceMetrics.Pause(ctx, src.GetNamespace(), src.GetName(), src.GetUses(), code)
 	}
 	if s.sourceWorkflows != nil {
 		if err := s.sourceWorkflows.Sync(ctx, call.ref.SourceID); err != nil {

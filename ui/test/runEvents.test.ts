@@ -134,8 +134,45 @@ test('a gap in the stream is delivered and the stream goes on to the run end', (
 	expect(socket.closed).toBe(false);
 	socket.frame(5, 'RUN_FAILED');
 	expect(w.events).toEqual([1n, 4n, 5n]);
-	expect(socket.closed).toBe(true);
+	// The engine closes the stream once it has sent the run's end.
+	socket.close({ code: 1000, reason: 'run finished' });
 	expect(w.states.at(-1)).toBe('closed');
+	expect(w.delays).toEqual([]);
+});
+
+// E85: a resumed run's stream holds an ending, then RUN_RESUMED and what
+// ran again, then another ending. The page reads past the first ending to
+// the run's last, which the engine closes the stream after; nothing
+// reconnects then.
+test("a resumed run's stream is read past its first ending to its last", () => {
+	const w = watcher();
+	const socket = w.socket();
+	socket.open();
+	socket.frame(4, 'TASK_FAILED');
+	socket.frame(5, 'RUN_FAILED');
+	expect(socket.closed).toBe(false);
+	socket.frame(6, 'RUN_RESUMED');
+	socket.frame(7, 'TASK_STARTED');
+	socket.frame(8, 'RUN_SUCCEEDED');
+	expect(w.events).toEqual([4n, 5n, 6n, 7n, 8n]);
+	socket.close({ code: 1000, reason: 'run finished' });
+	expect(w.states.at(-1)).toBe('closed');
+	expect(w.delays).toEqual([]);
+	expect(w.failures).toEqual([]);
+});
+
+// A stream that drops after an ending and a resume, before the run's next
+// end, is resumed from where it was: the run goes on.
+test('a stream that drops after a resume reconnects from its last sequence', () => {
+	const w = watcher();
+	const socket = w.socket();
+	socket.open();
+	socket.frame(5, 'RUN_FAILED');
+	socket.frame(6, 'RUN_RESUMED');
+	socket.close({ code: 1006 });
+	expect(w.delays).toEqual([100]);
+	w.elapse();
+	expect(w.socket().url).toContain('from_sequence=6');
 });
 
 test('a reconnect resumes from the last sequence, and dedupes', () => {
@@ -207,4 +244,21 @@ test('an interruption notice reaches the page', () => {
 		})
 	});
 	expect(w.events).toEqual([3n]);
+});
+
+// Only the engine's own close after an ending ends the stream: a drop after
+// it (a proxy's idle timeout, a deploy) reconnects, and the engine, with
+// nothing more to send, closes the new stream at once.
+test('a drop after an ending reconnects; the engine closing after it ends the stream', () => {
+	const w = watcher();
+	const socket = w.socket();
+	socket.open();
+	socket.frame(5, 'RUN_FAILED');
+	socket.close({ code: 1006 });
+	expect(w.delays).toEqual([100]);
+	w.elapse();
+	expect(w.socket().url).toContain('from_sequence=5');
+	w.socket().close({ code: 1000, reason: 'run finished' });
+	expect(w.states.at(-1)).toBe('closed');
+	expect(w.delays).toEqual([100]);
 });

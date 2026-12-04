@@ -51,7 +51,7 @@ func (s *Service) runningStatus(ctx context.Context, src *orkstackv1.EventSource
 	}
 	hosts := map[string]hostFacts{}
 	if q := queueOf(read.Carry); q != "" {
-		hosts[q] = s.sourceHostsPolled(ctx, q)
+		hosts[q] = s.sourceHostsPolled(ctx, src.GetNamespace(), q)
 	}
 	st := assembleStatus(s.now(), read, confirmed, hosts)
 	s.markAcceptFailing(ctx, src, st)
@@ -71,12 +71,18 @@ func (s *Service) runningStatus(ctx context.Context, src *orkstackv1.EventSource
 }
 
 // sourceHostsPolled is whether a source host asked for work on queue in the
-// last minute; not known where that cannot be read.
-func (s *Service) sourceHostsPolled(ctx context.Context, queue string) hostFacts {
-	if s.pools == nil {
+// last minute, as the cluster that runs namespace's sources answers it; not
+// known where that cannot be read. The service's own resolver holds no probe:
+// each cluster's is its binding's (resolverFor).
+func (s *Service) sourceHostsPolled(ctx context.Context, namespace, queue string) hostFacts {
+	if s.router == nil {
 		return hostFacts{}
 	}
-	pollers, ok := s.pools.Probe.(engine.PoolPollers)
+	binding, err := s.binding(namespace)
+	if err != nil {
+		return hostFacts{}
+	}
+	pollers, ok := binding.Pools.(engine.PoolPollers)
 	if !ok {
 		return hostFacts{}
 	}

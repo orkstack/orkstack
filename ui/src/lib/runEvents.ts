@@ -34,9 +34,17 @@ export interface WatchRunEventsOptions {
 // watchRunEvents subscribes to the engine's WebSocket bridge for a run. It
 // replays the backlog (from_sequence=0, or opts.fromSequence), delivers every
 // event in order, dedupes by sequence, and reconnects with a resume cursor
-// until the run reaches a terminal event — or until maxRetries reconnects in a
-// row delivered nothing, when it stops for good with state 'failed' and a
-// reason naming what the browser could tell. Returns an unsubscribe function.
+// until the engine closes the stream after the run's end — or until maxRetries
+// reconnects in a row delivered nothing, when it stops for good with state
+// 'failed' and a reason naming what the browser could tell. Returns an
+// unsubscribe function.
+//
+// A terminal event is not where the stream ends: a resumed run's stream goes
+// on past an ending (RUN_RESUMED, then what ran again, then another ending).
+// The engine sends the whole of it and closes the stream after the last, with
+// a normal closure; the client stops once the stream closes so with an ending
+// as the last thing it delivered. Any other close reconnects: the engine, with
+// nothing more to send, closes the new stream at once.
 //
 // namespace is where the run is addressed. It travels as a query parameter
 // because the path is the run's address and a socket has no request body; the
@@ -60,6 +68,9 @@ export function watchRunEvents(
 	// CONSECUTIVE connections that delivered no frame.
 	let retries = 0;
 	let everOpened = false;
+	// ended: the last event delivered was an ending, so a close is the stream's
+	// end rather than a drop.
+	let ended = false;
 	let lastClose = 'the connection dropped';
 
 	const setState = (s: RunSocketState, detail?: string) => onState?.(s, detail);
@@ -99,12 +110,8 @@ export function watchRunEvents(
 			retries = 0;
 			if (event.sequence <= lastSequence) return; // dedupe on resume
 			lastSequence = event.sequence;
+			ended = isTerminalEventType(event.type);
 			onEvent(event);
-			if (isTerminalEventType(event.type)) {
-				stopped = true;
-				socket?.close();
-				setState('closed');
-			}
 		};
 
 		socket.onerror = () => setState('error');
@@ -112,6 +119,12 @@ export function watchRunEvents(
 		socket.onclose = (event?: { code?: number; reason?: string }) => {
 			socket = null;
 			if (stopped) return;
+			if (ended && event?.code === 1000) {
+				// The engine closed the stream after the run's end.
+				stopped = true;
+				setState('closed');
+				return;
+			}
 			lastClose = describeClose(event);
 			if (retries >= maxRetries) {
 				// TERMINAL, and it says why: nothing reconnects after this.

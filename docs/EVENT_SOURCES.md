@@ -121,6 +121,10 @@ A source that leaves `resources.cpu` or `resources.memory` unset runs its
 instances with the pool's most for it, `orker.event_sources.max_request.cpu`
 or `.memory` ([DEPLOY.md](DEPLOY.md) §1), the same on every source host of
 the pool.
+Where that most does not cover its lanes, the Orker refuses the instance
+`RESOURCES_UNSATISFIABLE`, naming the arithmetic and the setting, and the
+source is paused: name a `memory` that covers them, or lower `concurrency`
+or `max_bytes`.
 
 ## Mapping
 
@@ -316,6 +320,13 @@ could not be read or is not there.
   revision that was tried and did not work leaves the last one that did
   running, and is not tried again by itself. A change to how messages are
   judged (`match`, `map`, `max_bytes`, …) restarts nothing.
+- **A source on a pool where no source host can take it** is accepted,
+  never refused for it: its instances wait, with no container, and the source
+  reads `STARTING` with `SOURCE_HOST_UNAVAILABLE` (no Orker of the pool is a
+  source host, or none is fit to be one) or `SOURCE_HOST_FULL` (the pool's
+  source hosts have no room). The wait is not a failure and pauses nothing:
+  an instance starts as soon as a source host takes it. `orkctl orker get`
+  says why an Orker of the pool is not fit to host.
 - **A failing instance** is started again after 1 s, then 2 s, up to
   `event_sources.restart_max_interval`, for as long as it takes. A reason
   that trying again cannot change pauses the source
@@ -363,6 +374,16 @@ where it dropped lines the output says how many bytes.
 `create` and `update` wait, up to 90 seconds unless `--no-wait`, for the
 revision they wrote, and say what happened. The wait is a convenience: a
 revision that does not work replaces nothing whether anybody waits or not.
+
+## What a source host measures
+
+Source hosts export what their instances do: messages by outcome, how long
+each took to settle and how old it was, the waits and probes, leases lost, the
+errors by kind, lanes that are wedged, how long since the engine last
+confirmed an instance, what the broker says is waiting, and how each attempt
+ended. The names, labels and what to aggregate them with are in
+[DEPLOY.md](DEPLOY.md#event-source-metrics). They are off with the rest of
+telemetry unless the Orker exports metrics.
 
 ## Restarting, and changing in place
 

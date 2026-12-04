@@ -30,6 +30,18 @@ type SourceRecords interface {
 	Purge(ctx context.Context, sourceID string, batch int) (left bool, err error)
 }
 
+// SourceObserver is told what a source's workflow's tasks found that an
+// operator counts (telemetry.EventSourceEngineMetrics).
+type SourceObserver interface {
+	// Pause is a pause OrkStack wrote itself.
+	Pause(ctx context.Context, namespace, name, uses, code string)
+	// DocumentMissing is a load that found the source's document missing.
+	DocumentMissing()
+	// Continuation is how the execution before a load's ended, told by
+	// the first load of an execution that answers.
+	Continuation(how string)
+}
+
 // SourceWorker answers sources' workflows from the stores of the engine that
 // runs their tasks.
 type SourceWorker struct {
@@ -49,6 +61,8 @@ type SourceWorker struct {
 	MaxEvents, MaxBytes int64
 	Now                 func() time.Time
 	Logger              *slog.Logger
+	// Observer, when set, is told what is counted.
+	Observer SourceObserver
 }
 
 var _ SourceWork = (*SourceWorker)(nil)
@@ -65,6 +79,15 @@ func (w *SourceWorker) LoadEventSource(ctx context.Context, ask SourceLoadAsk) (
 	if l.Outcome == eventsource.LoadMissing && eventsource.SayMissing(w.Now(), ask.MissingSaid) {
 		w.Logger.ErrorContext(ctx, "an event source runs and its document is not in the store: OrkStack stops nothing for it, and a person ends its workflow (docs/DEPLOY.md)",
 			"reason", eventsources.ReasonDocumentMissing, "namespace", ask.Namespace, "event_source", ask.Name, "event_source_id", ask.ID)
+	}
+	// Every such load is counted; the log says it once a day.
+	if l.Outcome == eventsource.LoadMissing && w.Observer != nil {
+		w.Observer.DocumentMissing()
+	}
+	// A purge's continuation is the workflow's own clean-up, not one the
+	// contract counts.
+	if ask.Continued != "" && ask.Continued != eventsource.EndedPurged && w.Observer != nil {
+		w.Observer.Continuation(ask.Continued)
 	}
 	l.MaxEvents, l.MaxBytes = w.MaxEvents, w.MaxBytes
 	return l, nil
@@ -187,6 +210,9 @@ func (w *SourceWorker) pause(ctx context.Context, ask SourcePauseAsk, pause *ork
 		}
 		w.Logger.WarnContext(ctx, "an event source was paused", "namespace", ask.Namespace, "event_source", ask.Name, "event_source_id", ask.ID,
 			"code", ask.Code, "refusal_code", ask.Refusal)
+		if w.Observer != nil {
+			w.Observer.Pause(ctx, ask.Namespace, ask.Name, src.GetUses(), ask.Code)
+		}
 		return true, nil
 	}
 	return false, fmt.Errorf("its document changed %d times while it was written", pauseTries)

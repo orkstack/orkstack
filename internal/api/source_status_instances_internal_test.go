@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
+	"log/slog"
+	"math"
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/orker/sourcehost"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
@@ -45,7 +49,7 @@ func TestInstanceOf_ByTheRulesOfASourcesStatus(t *testing.T) {
 		{name: "scheduled, hosts polled", acts: []sourceActivity{waiting(1, time.Minute)}, hosts: polled,
 			state: instanceStarting, reason: eventsources.ReasonSourceHostFull},
 		{name: "scheduled, whether hosts polled not known", acts: []sourceActivity{waiting(1, time.Minute)},
-			state: instanceStarting, reason: eventsources.ReasonSourceHostFull},
+			state: instanceStarting},
 		{name: "no host serves the namespace", acts: []sourceActivity{waiting(1, 5*time.Second)}, hosts: hostFacts{PolledKnown: true, Polled: true, NamespaceNotServed: true},
 			state: instanceStarting, reason: eventsources.ReasonSourceHostUnavailable},
 		{name: "waiting to be retried", acts: []sourceActivity{with(waiting(1, time.Minute), func(a *sourceActivity) {
@@ -126,5 +130,72 @@ func TestHeartbeatStates_AreTheOrkersWords(t *testing.T) {
 func TestSourceConfirmEvery_IsTheOrkers(t *testing.T) {
 	if sourceConfirmEvery != sourcehost.ConfirmEvery {
 		t.Fatalf("the engine reads %s; the Orker confirms every %s", sourceConfirmEvery, sourcehost.ConfirmEvery)
+	}
+}
+
+// What a restart of an instance would wait now doubles from the pinned base
+// to the pinned bound, by the attempt it shows, and a huge attempt cannot
+// overflow it.
+func TestInstanceOf_RestartDelayDoublesToThePinnedBound(t *testing.T) {
+	bounds := statusBounds
+	bounds.RestartBase, bounds.RestartMax = time.Second, 4*time.Second
+	for _, c := range []struct {
+		attempt int32
+		want    time.Duration
+	}{{0, 0}, {1, time.Second}, {2, 2 * time.Second}, {3, 4 * time.Second}, {4, 4 * time.Second}, {10, 4 * time.Second}, {math.MaxInt32, 4 * time.Second}} {
+		got := instanceOf(statusNow, 0, []sourceActivity{with(waiting(1, time.Minute), func(a *sourceActivity) { a.Attempt = c.attempt })}, hostFacts{}, bounds)
+		if got.RestartDelay != c.want {
+			t.Errorf("attempt %d: restart delay %v, want %v", c.attempt, got.RestartDelay, c.want)
+		}
+	}
+	// A bound near the type's limit does not wrap.
+	huge := bounds
+	huge.RestartBase, huge.RestartMax = time.Hour, math.MaxInt64
+	if got := instanceOf(statusNow, 0, []sourceActivity{with(waiting(1, time.Minute), func(a *sourceActivity) { a.Attempt = math.MaxInt32 })}, hostFacts{}, huge); got.RestartDelay != math.MaxInt64 {
+		t.Errorf("a bound at the limit: restart delay %v", got.RestartDelay)
+	}
+	// Unpinned values say nothing.
+	if got := instanceOf(statusNow, 0, []sourceActivity{with(waiting(1, time.Minute), func(a *sourceActivity) { a.Attempt = 5 })}, hostFacts{}, statusBounds); got.RestartDelay != 0 {
+		t.Errorf("no pinned base: restart delay %v", got.RestartDelay)
+	}
+}
+
+// The row carries it as restart_delay, and says nothing for none.
+func TestInstanceRow_RestartDelay(t *testing.T) {
+	if got := instanceRow(instanceView{RestartDelay: 2 * time.Second}).RestartDelay.AsDuration(); got != 2*time.Second {
+		t.Errorf("restart_delay = %v", got)
+	}
+	if instanceRow(instanceView{}).RestartDelay != nil {
+		t.Error("restart_delay set for none")
+	}
+}
+
+// pollersOf is a cluster's answer to which Orkers poll a channel.
+type pollersOf map[string][]engine.OrkerPresence
+
+func (p pollersOf) ObservePool(context.Context, string) (engine.PoolLiveness, error) {
+	return engine.PoolLiveness{}, nil
+}
+
+func (p pollersOf) PollingOrkers(_ context.Context, queue string) ([]engine.OrkerPresence, error) {
+	return p[queue], nil
+}
+
+// TestSourceHostsPolled_AsksTheSourcesCluster: whether a source host polls a
+// source's pool is the source's cluster's answer: an empty pool is known to
+// be unpolled, and a service with no cluster of its own to ask knows nothing.
+func TestSourceHostsPolled_AsksTheSourcesCluster(t *testing.T) {
+	probe := pollersOf{"ork-source-main": {{Identity: "orker-a", LastSeen: statusNow}}}
+	s := &Service{logger: slog.New(slog.DiscardHandler), pools: &engine.PoolResolver{},
+		router: engine.NewSingleRouter(engine.Binding{Pools: probe})}
+	if got := s.sourceHostsPolled(t.Context(), "default", "ork-source-main"); got != (hostFacts{PolledKnown: true, Polled: true}) {
+		t.Fatalf("a polled pool: %+v", got)
+	}
+	if got := s.sourceHostsPolled(t.Context(), "default", "ork-source-spare"); got != (hostFacts{PolledKnown: true}) {
+		t.Fatalf("a pool no source host polls: %+v", got)
+	}
+	s.router = engine.NewSingleRouter(engine.Binding{})
+	if got := s.sourceHostsPolled(t.Context(), "default", "ork-source-main"); got != (hostFacts{}) {
+		t.Fatalf("a cluster that cannot say: %+v", got)
 	}
 }

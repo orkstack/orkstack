@@ -137,6 +137,13 @@ func canonicalInt(s string) (int, bool) {
 	return n, err == nil && strconv.Itoa(n) == s
 }
 
+// DialBudget is the longest a run of n targets takes to ask: they are asked
+// parallel at a time, each within DefaultTimeout. The Orker bounds its wait
+// for a dialling container by it and a margin for the container's own start.
+func DialBudget(n int) time.Duration {
+	return time.Duration((n+parallel-1)/parallel) * DefaultTimeout
+}
+
 // Ask tries every target, at most parallel at once, each within timeout,
 // and returns one observation per target in the order given.
 func Ask(ctx context.Context, targets []Target, timeout time.Duration) []servicehost.Observation {

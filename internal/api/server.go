@@ -230,7 +230,8 @@ func newMux(svc *Service, opts MuxOptions) (*http.ServeMux, []string) {
 	// EventSourceHostService is what an Orker that hosts a source's instance
 	// calls. It answers nothing but an Orker's verified credential, and
 	// refuses every call where the deployment does not authenticate callers.
-	sourceHostPath, sourceHostHandler := orkstackv1connect.NewEventSourceHostServiceHandler(svc, handlerOptions...)
+	sourceHostPath, sourceHostHandler := orkstackv1connect.NewEventSourceHostServiceHandler(svc,
+		append(slices.Clip(handlerOptions), connect.WithInterceptors(svc.doorCounter()))...)
 	mux.Handle(sourceHostPath, sourceHostHandler)
 
 	// AutomationService plans and exports a namespace's automation document.

@@ -157,3 +157,19 @@ func TestInstanceResources(t *testing.T) {
 		})
 	}
 }
+
+// TestInstancePolicy_MemoryFloorNamed: an instance whose memory is the pool's
+// most (its source named none) and does not cover the messages its lanes hold
+// is refused, naming the floor, instead of starting a container that the
+// messages in hand would run out of memory.
+func TestInstancePolicy_MemoryFloorNamed(t *testing.T) {
+	h := newPolicyHarness(t)
+	a := &Activities{dispatcher: h.d, sourceHost: SourceHostSettings{MaxInstances: 1, MaxRequestCPU: "500m", MaxRequestMemory: "256Mi", SpoolBytes: 1 << 40}}
+	spec := instanceSpec(h)
+	spec.Resources = eventsources.SpecResources{}
+	spec.Concurrency, spec.Limits.MaxBodyBytes = 4, 64<<20
+	f := a.checkInstancePolicy(t.Context(), spec, &orkstackv1.ImagePolicySelection{})
+	if f == nil || f.Reason != "RESOURCES_UNSATISFIABLE" || !strings.Contains(f.Detail, "2 × 4 × 67108864") || !strings.Contains(f.Detail, SourceHostMaxRequestMemoryVar) {
+		t.Fatalf("%+v; want RESOURCES_UNSATISFIABLE naming the floor and %s", f, SourceHostMaxRequestMemoryVar)
+	}
+}

@@ -216,9 +216,9 @@ tests:
         severity: warning
       exp_annotations:
         dashboard: /d/orkstack
-        description: An engine dropped logs records for a namespace, for the reason "sink_unknown".
+        description: An engine or Orker dropped logs records for a namespace, for the reason "sink_unknown".
         runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacktelemetryrecordsdropped
-        summary: An engine dropped telemetry for a namespace.
+        summary: An engine or Orker dropped telemetry for a namespace.
 - name: 'OrkStackTelemetryRecordsDropped: steady for 2 days'
   interval: 10m
   input_series:
@@ -260,9 +260,9 @@ tests:
         severity: warning
       exp_annotations:
         dashboard: /d/orkstack
-        description: An engine dropped logs records for a namespace, for the reason "sink_unknown".
+        description: An engine or Orker dropped logs records for a namespace, for the reason "sink_unknown".
         runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacktelemetryrecordsdropped
-        summary: An engine dropped telemetry for a namespace.
+        summary: An engine or Orker dropped telemetry for a namespace.
 - name: 'OrkStackTelemetryRecordsDropped: same Orker under a new instance'
   interval: 5m
   input_series:
@@ -284,9 +284,9 @@ tests:
         severity: warning
       exp_annotations:
         dashboard: /d/orkstack
-        description: An engine dropped logs records for a namespace, for the reason "sink_unknown".
+        description: An engine or Orker dropped logs records for a namespace, for the reason "sink_unknown".
         runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacktelemetryrecordsdropped
-        summary: An engine dropped telemetry for a namespace.
+        summary: An engine or Orker dropped telemetry for a namespace.
 - name: 'OrkStackTelemetryRecordsDropped: a new Prometheus meets a counter already above 0'
   interval: 5m
   input_series:

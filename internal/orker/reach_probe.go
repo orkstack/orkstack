@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -66,6 +67,12 @@ type ReachProbeRun struct {
 const (
 	reachProbePort    = "8080"
 	reachProbeTimeout = 4 * time.Minute
+	// reachCleanupBound is how long a probe takes to remove what it made, on
+	// a context of its own, so that a stop or a timeout still removes it.
+	reachCleanupBound = time.Minute
+	// ReachProbeStopBound is how long an Orker's shutdown waits for its probe
+	// loop: the cleanup's own bound and a little more.
+	ReachProbeStopBound = reachCleanupBound + 5*time.Second
 )
 
 // RunReachProbe runs the probe once.
@@ -79,13 +86,57 @@ func (d *OCIDispatcher) RunReachProbe(ctx context.Context, cfg ReachProbeConfig)
 	if cfg.Image == "" {
 		return ReachProbeRun{Result: servicehost.ProbeResult{ImageRefused: true, Err: "none is named"}}
 	}
-	if _, err := d.Runtime.Pull(ctx, cfg.Image); err != nil {
-		return ReachProbeRun{Result: servicehost.ProbeResult{ImageRefused: true,
-			Err: fmt.Sprintf("%s could not be pulled: %s", cfg.Image, terminalSafeShort(err.Error()))}}
-	}
-	run := &reachRun{d: d, sn: sn, cfg: cfg, token: randomToken()}
+	run := &reachRun{d: d, sn: sn, cfg: cfg, token: randomToken(), dialSlack: reachDialSlack}
+	begun := time.Now()
+	d.logger().Info("reach probe started", "image", cfg.Image)
 	defer run.cleanup()
-	return run.ask(ctx)
+	pulled := run.begin("pull")
+	if _, err := d.Runtime.Pull(ctx, cfg.Image); err != nil {
+		out := ReachProbeRun{Result: servicehost.ProbeResult{ImageRefused: true,
+			Err: fmt.Sprintf("%s could not be pulled: %s", cfg.Image, terminalSafeShort(err.Error()))}}
+		run.finished(out, begun)
+		return out
+	}
+	pulled()
+	out := run.ask(ctx)
+	run.finished(out, begun)
+	return out
+}
+
+// reachDialSlack is what a dialling container is given beyond the time its
+// targets take (reachprobe.DialBudget): its start and its exit, which a host
+// under load stretches. A wait that passes it ends that one run, so one hung
+// wait cannot take the whole probe's reachProbeTimeout.
+const reachDialSlack = 30 * time.Second
+
+// begin starts a stage of the probe and returns what ends it. A stage is a
+// DEBUG line with its duration; the stage a probe that did not finish was in
+// is said by finished.
+func (r *reachRun) begin(name string) func() {
+	start := time.Now()
+	r.mu.Lock()
+	r.stage = name
+	r.mu.Unlock()
+	return func() {
+		r.d.logger().Debug("reach probe: stage ended", "stage", name, "took", time.Since(start).Round(time.Millisecond))
+	}
+}
+
+// finished says the probe's verdict in one line: what it found, or the stage a
+// probe that did not run last began (a failure between stages is said under
+// the stage before it), and how long it took.
+func (r *reachRun) finished(out ReachProbeRun, begun time.Time) {
+	r.mu.Lock()
+	stage := r.stage
+	r.mu.Unlock()
+	log := r.d.logger()
+	took := time.Since(begun).Round(time.Millisecond)
+	switch {
+	case out.Result.Ran:
+		log.Info("reach probe finished", "fit", out.Result.Fitness.Fit, "findings", len(out.Result.Fitness.Failures), "took", took)
+	default:
+		log.Warn("reach probe did not run to an answer", "last_stage", stage, "reason", out.Result.Err, "took", took)
+	}
 }
 
 // reachRun is one probe's containers and networks, removed when it ends.
@@ -94,8 +145,15 @@ type reachRun struct {
 	sn         serviceNetworker
 	cfg        ReachProbeConfig
 	token      string
+	dialSlack  time.Duration
+	mu         sync.Mutex
+	stage      string
 	networks   []string
 	containers []ContainerID
+	// open opens the listener's answer filesystem: nil is
+	// servicehost.OpenContainerAnswer, which asks again while a container
+	// still starting refuses it; a test gives its own.
+	open func(ctx context.Context, pid int, path string) (*servicehost.AnswerDir, error)
 }
 
 func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
@@ -103,14 +161,6 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 	notRun := func(what string, err error) ReachProbeRun {
 		out.Result = servicehost.ProbeResult{Err: what + ": " + terminalSafeShort(err.Error())}
 		return out
-	}
-	probeNet, err := r.network(ctx, "p")
-	if err != nil {
-		return notRun("its network", err)
-	}
-	canaryNet, err := r.network(ctx, "c")
-	if err != nil {
-		return notRun("the canary's network", err)
 	}
 	// The loopback canary, which no container may open.
 	loop, err := net.Listen("tcp", "127.0.0.1:0")
@@ -120,33 +170,71 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 	defer func() { _ = loop.Close() }()
 	go acceptAndClose(loop)
 
-	// The probe's own listener carries a service's answer filesystem, so one
-	// container shows the Orker can make and open it.
-	listener, err := r.start(ctx, "listen", NetworkService, probeNet, true, probeCommand("listen", reachProbePort))
-	if err != nil {
-		return notRun("its listener", err)
+	// Each of the probe's networks and containers waits for nothing but its
+	// own network, so they are made together, and what was made is kept as it
+	// is made (r.mu), whichever of them fails. The probe's own listener
+	// carries a service's answer filesystem, so one container shows the Orker
+	// can make and open it. A failure is said in the order the steps would
+	// have been taken one after another.
+	var (
+		probeNet, canaryNet                       string
+		listener, serviceCanary, defaultCanary    ContainerID
+		probeNetErr, canaryNetErr                 error
+		listenerErr, serviceCanaryErr, defaultErr error
+	)
+	madeDone := r.begin("networks, listener and canaries")
+	var made sync.WaitGroup
+	made.Go(func() {
+		if probeNet, probeNetErr = r.network(ctx, "p"); probeNetErr != nil {
+			return
+		}
+		if listener, listenerErr = r.start(ctx, "listen", NetworkService, probeNet, true, probeCommand("listen", reachProbePort)); listenerErr == nil {
+			out.AnswerFS = r.openAnswer(ctx, listener)
+		}
+	})
+	made.Go(func() {
+		if canaryNet, canaryNetErr = r.network(ctx, "c"); canaryNetErr != nil {
+			return
+		}
+		serviceCanary, serviceCanaryErr = r.start(ctx, "canary-s", NetworkService, canaryNet, false, probeCommand("listen", reachProbePort))
+	})
+	made.Go(func() {
+		defaultCanary, defaultErr = r.start(ctx, "canary-d", NetworkDefault, "", false, probeCommand("listen", reachProbePort))
+	})
+	made.Wait()
+	switch {
+	case probeNetErr != nil:
+		return notRun("its network", probeNetErr)
+	case canaryNetErr != nil:
+		return notRun("the canary's network", canaryNetErr)
+	case listenerErr != nil:
+		return notRun("its listener", listenerErr)
+	case serviceCanaryErr != nil:
+		return notRun("a canary", serviceCanaryErr)
+	case defaultErr != nil:
+		return notRun("a canary", defaultErr)
 	}
-	out.AnswerFS = r.openAnswer(ctx, listener)
-	serviceCanary, err := r.start(ctx, "canary-s", NetworkService, canaryNet, false, probeCommand("listen", reachProbePort))
-	if err != nil {
-		return notRun("a canary", err)
-	}
-	defaultCanary, err := r.start(ctx, "canary-d", NetworkDefault, "", false, probeCommand("listen", reachProbePort))
-	if err != nil {
-		return notRun("a canary", err)
-	}
-	listenerAddr, err1 := r.sn.ContainerAddress(ctx, listener, probeNet)
-	serviceAddr, err2 := r.sn.ContainerAddress(ctx, serviceCanary, canaryNet)
-	defaultAddr, err3 := r.sn.ContainerAddress(ctx, defaultCanary, "")
+	madeDone()
+	addrDone := r.begin("addresses")
+	var (
+		listenerAddr, serviceAddr, defaultAddr, gateway string
+		err1, err2, err3, err4                          error
+	)
+	var asked sync.WaitGroup
+	asked.Go(func() { listenerAddr, err1 = r.sn.ContainerAddress(ctx, listener, probeNet) })
+	asked.Go(func() { serviceAddr, err2 = r.sn.ContainerAddress(ctx, serviceCanary, canaryNet) })
+	asked.Go(func() { defaultAddr, err3 = r.sn.ContainerAddress(ctx, defaultCanary, "") })
+	asked.Go(func() { gateway, err4 = r.sn.NetworkGateway(ctx, probeNet) })
+	asked.Wait()
 	if errors.Is(err3, ErrNoContainerAddress) {
 		// The default network gives a container no address another can dial:
 		// there is no canary there to ask, only the way back from it.
 		defaultAddr, err3 = "", nil
 	}
-	gateway, err4 := r.sn.NetworkGateway(ctx, probeNet)
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		return notRun("an address", err)
 	}
+	addrDone()
 	// The positive control: every listener answers the Orker itself, before
 	// the probe asks and after it, so a canary that never listened, or one
 	// that died, is never read as a path that is closed.
@@ -163,6 +251,7 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 		}
 	}
 	control := func(when string) *ReachProbeRun {
+		defer r.begin("positive control" + when)()
 		var err error
 		if inside {
 			// The runtime leaves the host no route to a container's address
@@ -188,6 +277,7 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 	if failed := control(""); failed != nil {
 		return *failed
 	}
+	namesDone := r.begin("host and cluster names")
 	hosts, err := hostAddresses()
 	if err != nil {
 		return notRun("the host's addresses", err)
@@ -213,6 +303,7 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 	if err != nil {
 		return notRun("the cluster's name", err)
 	}
+	namesDone()
 	plan := servicehost.ProbePlan{
 		OperatorAddresses:  r.cfg.OperatorAddresses,
 		AdminPort:          r.cfg.AdminPort,
@@ -235,7 +326,9 @@ func (r *reachRun) ask(ctx context.Context) ReachProbeRun {
 	dials = append(dials, dialRun{"dial-s", NetworkService, canaryNet, []string{back}}, dialRun{"dial-d", NetworkDefault, "", []string{back}})
 	var obs []servicehost.Observation
 	for _, dial := range dials {
+		dialDone := r.begin(dial.name)
 		got, err := r.dial(ctx, dial.name, dial.mode, dial.network, dial.targets)
+		dialDone()
 		if err != nil {
 			return notRun(dial.name, err)
 		}
@@ -309,8 +402,17 @@ func (r *reachRun) network(ctx context.Context, role string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	r.mu.Lock()
 	r.networks = append(r.networks, id)
+	r.mu.Unlock()
 	return id, nil
+}
+
+// track keeps a container the probe made, to remove it at the end.
+func (r *reachRun) track(id ContainerID) {
+	r.mu.Lock()
+	r.containers = append(r.containers, id)
+	r.mu.Unlock()
 }
 
 func (r *reachRun) labels(task string) map[string]string {
@@ -342,7 +444,7 @@ func (r *reachRun) spec(name, mode, network string, answer bool, cmd []string) C
 func (r *reachRun) start(ctx context.Context, name, mode, network string, answer bool, cmd []string) (ContainerID, error) {
 	id, err := r.d.Runtime.Create(ctx, r.spec(name, mode, network, answer, cmd))
 	if id != "" {
-		r.containers = append(r.containers, id)
+		r.track(id)
 	}
 	if err != nil {
 		return "", err
@@ -361,7 +463,11 @@ func (r *reachRun) openAnswer(ctx context.Context, id ContainerID) bool {
 		r.d.logger().Warn("reach probe: the listener's process could not be found", "error", err)
 		return false
 	}
-	dir, err := servicehost.OpenContainerAnswer(pid, servicehost.PathAnswer)
+	open := r.open
+	if open == nil {
+		open = servicehost.OpenContainerAnswer
+	}
+	dir, err := open(ctx, pid, servicehost.PathAnswer)
 	if err != nil {
 		r.d.logger().Warn("reach probe: a service's answer filesystem could not be opened", "error", err)
 		return false
@@ -374,7 +480,7 @@ func (r *reachRun) openAnswer(ctx context.Context, id ContainerID) bool {
 func (r *reachRun) dial(ctx context.Context, name, mode, network string, targets []string) ([]servicehost.Observation, error) {
 	id, err := r.d.Runtime.Create(ctx, r.spec(name, mode, network, false, probeCommand(append([]string{"dial"}, targets...)...)))
 	if id != "" {
-		r.containers = append(r.containers, id)
+		r.track(id)
 	}
 	if err != nil {
 		return nil, err
@@ -383,8 +489,16 @@ func (r *reachRun) dial(ctx context.Context, name, mode, network string, targets
 	if err := r.d.Runtime.Start(ctx, id, stdout, &boundedBuffer{limit: 4096}); err != nil {
 		return nil, err
 	}
-	status, err := r.d.Runtime.Wait(ctx, id)
+	// The wait has a bound of its own, so one container that never exits
+	// ends this run and not the whole probe.
+	bound := reachprobe.DialBudget(len(targets)) + r.dialSlack
+	waitCtx, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
+	status, err := r.d.Runtime.Wait(waitCtx, id)
 	if err != nil {
+		if waitCtx.Err() != nil && ctx.Err() == nil {
+			return nil, fmt.Errorf("the probe's container did not exit within %s", bound)
+		}
 		return nil, err
 	}
 	if status.Code != 0 {
@@ -408,18 +522,29 @@ func (r *reachRun) dial(ctx context.Context, name, mode, network string, targets
 }
 
 func (r *reachRun) cleanup() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), reachCleanupBound)
 	defer cancel()
-	for _, id := range r.containers {
-		if err := r.d.Runtime.Remove(ctx, id); err != nil {
-			r.d.logger().Warn("reach probe: a container could not be removed; the next boot reaps it", "container", id, "error", err)
-		}
+	r.mu.Lock()
+	containers, networks := slices.Clone(r.containers), slices.Clone(r.networks)
+	r.mu.Unlock()
+	// Containers first, together, then the networks they were on.
+	var removing sync.WaitGroup
+	for _, id := range containers {
+		removing.Go(func() {
+			if err := r.d.Runtime.Remove(ctx, id); err != nil {
+				r.d.logger().Warn("reach probe: a container could not be removed; the next boot reaps it", "container", id, "error", err)
+			}
+		})
 	}
-	for _, id := range r.networks {
-		if err := r.sn.RemoveServiceNetwork(ctx, id); err != nil {
-			r.d.logger().Warn("reach probe: a network could not be removed; the next boot removes it", "network", id, "error", err)
-		}
+	removing.Wait()
+	for _, id := range networks {
+		removing.Go(func() {
+			if err := r.sn.RemoveServiceNetwork(ctx, id); err != nil {
+				r.d.logger().Warn("reach probe: a network could not be removed; the next boot removes it", "network", id, "error", err)
+			}
+		})
 	}
+	removing.Wait()
 }
 
 // hostAddresses are the host's own IPv4 addresses a container may reach it
@@ -661,6 +786,30 @@ func (a *Activities) probed(r servicehost.ProbeResult, at time.Time) {
 	}
 }
 
+// StartReachProbes runs RunReachProbes on a goroutine of its own and returns
+// what waits for it: wait(bound) is true once the loop has ended, which is
+// after a probe it was running has removed its containers and networks, and
+// false when bound passes first. An Orker's shutdown calls it so the process
+// does not exit under a probe that is cleaning up (its canaries listen for
+// ever, so each left behind is a container running on the host).
+func (a *Activities) StartReachProbes(ctx context.Context, adminAddr, cluster string) (wait func(bound time.Duration) bool) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.RunReachProbes(ctx, adminAddr, cluster)
+	}()
+	return func(bound time.Duration) bool {
+		timer := time.NewTimer(bound)
+		defer timer.Stop()
+		select {
+		case <-done:
+			return true
+		case <-timer.C:
+			return false
+		}
+	}
+}
+
 // RunReachProbes runs the reach probe for an Orker that hosts services, at
 // once and then as servicehost.ReachWatch paces it, at an offset this Orker
 // draws for itself, until ctx ends. adminAddr is this Orker's admin
@@ -690,15 +839,19 @@ func (a *Activities) RunReachProbes(ctx context.Context, adminAddr, cluster stri
 	first := true
 	for {
 		var run ReachProbeRun
-		image, refused, err := a.resolveReachImage(ctx)
-		switch {
-		case err != nil:
-			return
-		case refused != "":
-			run.Result = servicehost.ProbeResult{ImageRefused: true, Err: refused}
-		default:
-			cfg.Image = image
-			run = a.dispatcher.RunReachProbe(ctx, cfg)
+		if a.reachProbe != nil {
+			run = a.reachProbe(ctx, cfg)
+		} else {
+			image, refused, err := a.resolveReachImage(ctx)
+			switch {
+			case err != nil:
+				return
+			case refused != "":
+				run.Result = servicehost.ProbeResult{ImageRefused: true, Err: refused}
+			default:
+				cfg.Image = image
+				run = a.dispatcher.RunReachProbe(ctx, cfg)
+			}
 		}
 		if ctx.Err() != nil {
 			return

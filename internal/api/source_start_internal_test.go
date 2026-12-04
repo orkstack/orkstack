@@ -640,3 +640,25 @@ type unstatted struct{ artifacts.Store }
 func (unstatted) Stat(context.Context, string) (artifacts.ArtifactRef, error) {
 	return artifacts.ArtifactRef{}, errFault
 }
+
+// TestStartMessageRun_CaseSeams: the in-process cases' seams. A held message
+// is answered WAIT before anything is claimed or started, so its Orker
+// releases it; once it is no longer held, its start is told the run its
+// claim named before that run is started.
+func TestStartMessageRun_CaseSeams(t *testing.T) {
+	w := newStartWorld(t)
+	held := true
+	w.s.holdMessage = func(identity string) bool { return held && identity == offeredID }
+	var claimedRun string
+	var startedBefore bool
+	w.s.messageClaimed = func(_ context.Context, identity, runID string) {
+		claimedRun, startedBefore = runID, len(w.starter.plans) > 0
+	}
+	if got := w.start(t, w.startRequest()); got.GetDisposition() != orkstackv1.Disposition_DISPOSITION_WAIT || len(w.starter.plans) != 0 || claimedRun != "" {
+		t.Fatalf("a held message: %v, %d runs, claimed %q", got, len(w.starter.plans), claimedRun)
+	}
+	held = false
+	if got := w.start(t, w.startRequest()); got.GetDisposition() != orkstackv1.Disposition_DISPOSITION_ACCEPTED || claimedRun != mintedID || startedBefore {
+		t.Fatalf("%v; claimed %q, a run started before the claim was told: %v", got, claimedRun, startedBefore)
+	}
+}

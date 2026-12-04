@@ -334,6 +334,24 @@ docker run --rm alpine:3.24 getent hosts host.docker.internal
 `172.17.0.1` is the gateway of Docker's default bridge; a host with a
 customized `docker0` uses its own gateway address.
 
+A host that is a cloud VM usually lets its containers reach the cloud's
+instance metadata service (`169.254.169.254`) and, on Azure, its wireserver
+(`168.63.129.16`). An Orker's reach probe finds them from a service's
+network and hosts no event source there (docs/DEPLOY.md, "Source hosts"), so
+the event-source suites find no fit source host and time out. Keep them from
+the containers, as a host that runs event sources would. The wireserver is
+also an Azure VM's DNS resolver, so turn it away on its HTTP ports alone and
+leave 53 open; the rules turn away forwarded traffic only, and the host
+itself still reaches both:
+
+```bash
+sudo iptables -I DOCKER-USER -d 169.254.169.254 -j REJECT
+sudo iptables -I DOCKER-USER -d 168.63.129.16 -p tcp -m multiport --dports 80,32526 -j REJECT --reject-with tcp-reset
+```
+
+The proof workflows' runners, which are Azure VMs, add the same two rules
+(`.github/actions/proof-host`, "no metadata from containers").
+
 Docker Hub limits anonymous pulls per IP. A host that runs many proofs, or
 shares its address, can point its Docker daemon at `mirror.gcr.io`, the
 public cache of Docker Hub CI runners use (docs/PROOFS.md §5): add

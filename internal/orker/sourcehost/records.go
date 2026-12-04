@@ -47,6 +47,8 @@ type Records struct {
 	Provider func() string
 	Limit    func() (int, time.Time)
 	Now      func() time.Time
+	// Metrics counts each receipt written or lost; nil counts none.
+	Metrics Metrics
 
 	mu       sync.Mutex
 	filtered time.Time
@@ -87,7 +89,10 @@ func (l laneRecords) Record(ctx context.Context, msg HandedMessage, seq int64, r
 	defer func() {
 		if err != nil {
 			undo()
+			orNone(l.Metrics).Receipt(ReceiptLost)
+			return
 		}
+		orNone(l.Metrics).Receipt(ReceiptWritten)
 	}()
 	id := receiptIdentity(msg.ID)
 	key, err := artifacts.ReceiptKey(artifacts.ReceiptKeyParts{Namespace: l.Instance.GetNamespace(), SourceID: l.Instance.GetEventSourceId(),
