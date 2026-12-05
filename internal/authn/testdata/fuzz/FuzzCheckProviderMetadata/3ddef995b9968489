@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"issuer\":\"https://login.example.test\",\"authorization_endpoint\":\"https://0\",\"token_endpoint\":\"httpS://0\"}")

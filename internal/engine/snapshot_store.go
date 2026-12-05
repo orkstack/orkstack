@@ -106,6 +106,7 @@ func (a *SnapshotActivities) WriteSnapshot(
 	ctx context.Context,
 	run *orkstackv1.Run,
 	sequence int64,
+	chainAdmission string,
 ) (string, error) {
 	if run == nil {
 		return "", fmt.Errorf("engine: write snapshot: run is required")
@@ -125,6 +126,7 @@ func (a *SnapshotActivities) WriteSnapshot(
 	if err != nil {
 		return "", fmt.Errorf("engine: persist snapshot for run %s: %w", runID, err)
 	}
+	a.completeChain(ctx, run, chainAdmission)
 	return uri, nil
 }
 
@@ -132,8 +134,9 @@ func (a *SnapshotActivities) WriteSnapshot(
 // (identity.CompleteRootChain): an error says why it was not written.
 type ChainCompleter func(ctx context.Context, namespace, runID, admissionSHA256 string) error
 
-// WithChainCompleter has a switch's checkpoint write complete the run's
-// chain record too, for a root run that is admitted.
+// WithChainCompleter has a switch's checkpoint write, and the snapshot of a
+// root run's first event, complete the run's chain record too, for a root
+// run that is admitted.
 func (a *SnapshotActivities) WithChainCompleter(c ChainCompleter) *SnapshotActivities {
 	a.chains = c
 	return a

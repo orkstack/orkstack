@@ -849,6 +849,13 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				}
 			}
 		},
+		"orders-nats": func(t *testing.T) {
+			// With no inputs it runs for its default order; its event source
+			// is run as shipped elsewhere (sourceExamplesProven).
+			run := x.runToEnd("orders-nats")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "receive")
+		},
 		"bake-then-verify": func(t *testing.T) {
 			run := x.runToEnd("bake-then-verify")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
@@ -996,6 +1003,17 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				x.apply(x.noInputVariant(t, file))
 			}
 			result(t)
+		}
+		// A shipped event source (examples/*.source.yaml) is no Orkflow to
+		// submit, and this stack hosts no source: each is run as shipped by
+		// the test sourceExamplesProven names, and its Orkflow ran above.
+		for _, path := range eventSourceExampleFiles(t, x.root) {
+			file := filepath.Base(path)
+			proven, ok := sourceExamplesProven[file]
+			if !ok {
+				t.Fatalf("examples/%s is an event source no test runs: run it as shipped, and name that test in sourceExamplesProven", file)
+			}
+			x.note("examples/%s: an event source, not run here; %s runs it as shipped", file, proven)
 		}
 	})
 }

@@ -517,6 +517,22 @@ declare](DSL.md#what-an-orkflow-does-not-declare).
 
 Examples: [the automation document](../examples/automation/examples.ork.yaml).
 
+## Start a run per message
+
+An event source ([EVENT_SOURCES.md](EVENT_SOURCES.md)) starts one run of an
+Orkflow for each message a broker delivers, through a source image that
+holds the broker connection: no task waits for a message.
+
+- The Orkflow declares what it needs as inputs; the source's `map:` fills
+  them from the message, and `match:` filters what starts nothing.
+- A message is handed to the run as artifacts too, and is delivered at least
+  once: a redelivery is the same message, never a second run of it.
+- The Orkflow runs on its own as well, from its defaults, so it is tested
+  like any other.
+
+Example: [orders-nats](../examples/orders-nats.ork.yaml), with [its event
+source](../examples/orders-nats.source.yaml).
+
 ## Plan before you run
 
 `orkctl run plan` and the submit panel's Plan decide conditions, joins and
@@ -555,6 +571,7 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/inputs-and-escaping.ork.yaml`](../examples/inputs-and-escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
 | [`examples/notify-block.ork.yaml`](../examples/notify-block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
 | [`examples/order-saga.ork.yaml`](../examples/order-saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
+| [`examples/orders-nats.ork.yaml`](../examples/orders-nats.ork.yaml) | one run per created order on a NATS stream, started by [`examples/orders-nats.source.yaml`](../examples/orders-nats.source.yaml) | "Start a run per message" |
 | [`examples/pinned-checkout.ork.yaml`](../examples/pinned-checkout.ork.yaml) | a git checkout in a pin | "Share a working tree: pins", "Pin moving inputs: resolve, then use the commit" |
 | [`examples/poll-until-ready.ork.yaml`](../examples/poll-until-ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
 | [`examples/resume-after-failure.ork.yaml`](../examples/resume-after-failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |

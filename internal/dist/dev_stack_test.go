@@ -553,6 +553,80 @@ func TestDevStack_IdentityZeroIsAsserted(t *testing.T) {
 	}
 }
 
+// The commit the stand-in Orkers report, and the probe image the stand-in
+// registry pins for it.
+const (
+	stackCommit     = "0123456789abcdef0123456789abcdef01234567"
+	stackProbeImage = "localhost:5001/orkstack/orker-probe@sha256:" +
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+)
+
+// TestDevStack_IsAReleaseWithASourceHost: make up is the release dev,
+// promoted once its Orker has registered, with event sources on and its Orker
+// a source host, whose reach probe image is built from this tree's Orker,
+// labelled with its commit and named by digest (docs/EVENT_SOURCES.md).
+// IDENTITY=0, whose callers are not authenticated, hosts no source.
+func TestDevStack_IsAReleaseWithASourceHost(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+
+	code, out := s.up()
+
+	if code != 0 {
+		t.Fatalf("make up exited %d:\n%s", code, out)
+	}
+	s.await("ork")
+	ork, orkerEnv := s.stackSettings(config.BinaryOrk), s.stackSettings(config.BinaryOrker)
+	for name, want := range map[string]string{"ORK_BUILD_ID": "dev", "ORK_EVENT_SOURCES_ENABLED": "true"} {
+		if ork[name] != want {
+			t.Errorf("the engine's %s = %q, want %q", name, ork[name], want)
+		}
+	}
+	for name, want := range map[string]string{
+		"ORK_BUILD_ID":                             "dev",
+		"ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES":     "2",
+		"ORK_ORKER_SERVICES_PROBE_IMAGE":           stackProbeImage,
+		"ORK_ORKER_SERVICES_ALLOW_OPEN_CLUSTER":    "true",
+		"ORK_ORKER_SERVICES_ALLOW_CONTAINER_REACH": "true",
+	} {
+		if orkerEnv[name] != want {
+			t.Errorf("the Orker's %s = %q, want %q", name, orkerEnv[name], want)
+		}
+	}
+	docker, err := os.ReadFile(filepath.Join(s.logs, "docker"))
+	must.OK(t, err)
+	if !strings.Contains(string(docker), "--target orker --build-arg BUILD="+stackCommit+" ") {
+		t.Errorf("the probe image was not built as the Orker's commit:\n%s", docker)
+	}
+	if !strings.Contains(string(docker), "push --quiet localhost:5001/orkstack/orker-probe:dev") {
+		t.Errorf("the probe image was not pushed to the local registry:\n%s", docker)
+	}
+	if calls := s.await("orkctl"); !strings.Contains(calls, "release promote dev --yes") {
+		t.Errorf("make up did not promote the release dev:\n%s", calls)
+	}
+
+	s = newStackRepo(t)
+	if code, out := s.up("IDENTITY=0"); code != 0 {
+		t.Fatalf("IDENTITY=0 up exited %d:\n%s", code, out)
+	}
+	s.await("ork")
+	conf, err := os.ReadFile(filepath.Join(s.root, ".run", "orkstack.yaml"))
+	must.OK(t, err)
+	for _, key := range []string{"build_id:", "event_sources:", "probe_image:"} {
+		if strings.Contains(string(conf), key) {
+			t.Errorf("IDENTITY=0 wrote %s, though its callers are not authenticated:\n%s", key, conf)
+		}
+	}
+	docker, err = os.ReadFile(filepath.Join(s.logs, "docker"))
+	must.OK(t, err)
+	if strings.Contains(string(docker), "orker-probe") {
+		t.Errorf("IDENTITY=0 built or pushed a reach probe image:\n%s", docker)
+	}
+	if calls := s.await("orkctl"); strings.Contains(calls, "release promote") {
+		t.Errorf("IDENTITY=0 promoted a release:\n%s", calls)
+	}
+}
+
 // TestDevStack_IdentityRefusesOtherValues: IDENTITY is 1 or 0; anything else
 // is refused before anything starts, rather than read as one of them.
 func TestDevStack_IdentityRefusesOtherValues(t *testing.T) {
@@ -668,6 +742,8 @@ func newStackRepo(t *testing.T) *stackRepo {
 
 	s.write(filepath.Join(s.root, "scripts", "stack.sh"), string(readRepoFile(t, "scripts/stack.sh")))
 	s.write(filepath.Join(s.root, "deploy", "dex-image.txt"), string(readRepoFile(t, "deploy/dex-image.txt")))
+	// The reach probe image's build context holds it.
+	s.write(filepath.Join(s.root, "LICENSE"), "license\n")
 	// Present, so the script installs nothing.
 	must.OK(t, os.MkdirAll(filepath.Join(s.root, "ui", "node_modules"), 0o755))
 	// A process the script starts stays up until the test stops it, or until
@@ -689,6 +765,7 @@ compose) case "$*" in
 	*"config --services"*) printf 'registry\ntemporal\n' ;;
 	esac ;;
 container) [ "$2" != inspect ] || { [ -n "${STORE_STOPPED:-}" ] && echo false || echo true; exit 0; } ;;
+image) [ "$2" != inspect ] || echo ` + shellQuote(stackProbeImage) + ` ;;
 exec) in="$(cat)"; [ -n "$in" ] || exit 0
 	printf '%s\n' "$in" >> ` + shellQuote(filepath.Join(s.logs, "store")) + `
 	[ -z "${STORE_IGNORES:-}" ] || in=s3.configure
@@ -715,18 +792,22 @@ esac
 		filepath.Join(standIns, "sleep"): "",
 		// `go build -o OUT` writes a stand-in that records its calls: devtoken's
 		// returns; dexrun's prints the container it started, as dexrun does.
-		filepath.Join(standIns, "go"): `out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { out="$2"; shift; }; shift; done
+		// `go env GOARCH` answers; a built orker reports the commit bin/orker does.
+		filepath.Join(standIns, "go"): `[ "$1" != env ] || { echo amd64; exit 0; }
+out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { out="$2"; shift; }; shift; done
 case "$out" in
 */seaweedscope) cp ` + shellQuote(seaweedscope(t)) + ` "$out" ;;
 */dexrun) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "dexrun")) + `\necho {\\"id\\":\\"0123abcd\\"}\n' > "$out" ;;
+*/dist/bin/*/orker) printf '#!/bin/sh\necho "commit: ` + stackCommit + `"\n' > "$out" ;;
 */spirerun) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "spirerun")) + `\ncase "$1" in start) echo {\\"agent\\":\\"bb02\\",\\"helper\\":\\"cc03\\",\\"server\\":\\"aa01\\"} ;; esac\n' > "$out" ;;
 *) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "devtoken")) + `\n' > "$out" ;;
 esac
 chmod +x "$out"
 `,
-		filepath.Join(standIns, "bun"):        record("ui", "$ORK_SERVER") + stay,
-		filepath.Join(s.root, "bin", "ork"):   record("ork", "$*") + stay,
-		filepath.Join(s.root, "bin", "orker"): stay,
+		filepath.Join(standIns, "bun"):      record("ui", "$ORK_SERVER") + stay,
+		filepath.Join(s.root, "bin", "ork"): record("ork", "$*") + stay,
+		filepath.Join(s.root, "bin", "orker"): `[ "$1" != --version ] || { echo "commit: ` + stackCommit + `"; exit 0; }
+` + stay,
 		filepath.Join(s.root, "bin", "orkctl"): record("orkctl-token", "$ORK_TOKEN_FILE") + record("orkctl", "$*") +
 			`echo '"liveOrkerCount": 1'` + "\n",
 	} {

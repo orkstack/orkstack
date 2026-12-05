@@ -71,9 +71,6 @@ func (s *Service) CreateSchedule(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.refuseUnsealedSchedule(ctx, ns); err != nil {
-		return nil, err
-	}
 	orkflow := msg.GetOrkflowName()
 	if orkflow == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("orkflow_name is required"))
@@ -87,6 +84,12 @@ func (s *Service) CreateSchedule(
 		return nil, orkflowStoreError(err, "orkflow %q version %q in namespace %q", orkflow, version, ns)
 	}
 	if err := refuseArtifactInputs(stored, orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE, "a schedule"); err != nil {
+		return nil, err
+	}
+	// A schedule of a namespace that selects a payload key is saved sealed
+	// under a key of its own: its record holds its runs' input.
+	seal, err := s.scheduleSealFor(ctx, ns, msg.GetName(), stored)
+	if err != nil {
 		return nil, err
 	}
 	if err := ValidateScheduleSpec(msg.GetSpec(), s.now()); err != nil {
@@ -134,7 +137,12 @@ func (s *Service) CreateSchedule(
 	if err := s.addScheduleBinding(ctx, ns, id, entry); err != nil {
 		return nil, err
 	}
-	view, err := s.schedules.Create(ctx, rec, msg.GetPaused())
+	var view engine.ScheduleView
+	if seal != nil {
+		view, err = s.schedules.CreateSealed(ctx, rec, msg.GetPaused(), *seal)
+	} else {
+		view, err = s.schedules.Create(ctx, rec, msg.GetPaused())
+	}
 	if err != nil {
 		// The cluster holds no such schedule: the object is removed, best
 		// effort. One left behind names an id no schedule has.
@@ -142,6 +150,11 @@ func (s *Service) CreateSchedule(
 			_ = s.scheduleBindings.Delete(context.WithoutCancel(ctx), ns, id)
 		}
 		return nil, scheduleConnectError(ctx, err, ns, msg.GetName())
+	}
+	if seal == nil {
+		if err := s.refusePlaintextScheduleCreated(ctx, ns, msg.GetName(), id); err != nil {
+			return nil, err
+		}
 	}
 	s.trimScheduleBindings(ctx, ns, view, entry)
 	s.scheduleMetrics.Request(ctx, ns, telemetry.ScheduleActionCreate)
@@ -224,9 +237,6 @@ func (s *Service) UpdateSchedule(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.refuseUnsealedSchedule(ctx, ns); err != nil {
-		return nil, err
-	}
 	if err := ValidateScheduleSpec(msg.GetSpec(), s.now()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -250,6 +260,9 @@ func (s *Service) UpdateSchedule(
 	var added bool
 	var savedID string
 	var wasSub artifacts.ScheduleBinding
+	if err := s.refuseUnsealedScheduleUpdate(ctx, ns, msg.GetName()); err != nil {
+		return nil, err
+	}
 	view, err := s.schedules.Update(ctx, ns, msg.GetName(), func(rec *orkstackv1.ScheduleRecord) error {
 		// The SDK may run this more than once: what an earlier run decided
 		// is undone and forgotten, so only this run's outcome stands.

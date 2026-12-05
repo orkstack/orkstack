@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -17,6 +18,7 @@ import (
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -60,6 +62,24 @@ func payloadKeyProviders(t *testing.T) provider.Set {
 	return set
 }
 
+// encryptingEngines turns payload encryption on for s, with every engine
+// process able to read encrypted payloads under the one engines' key s
+// holds; the fleet it answers from is returned, to change.
+func encryptingEngines(t *testing.T, s *Service) *fleetCaps {
+	t.Helper()
+	s.payloadEncryptionEnabled = true
+	ek, err := payloadcrypt.NewKey(bytes.Repeat([]byte{5}, payloadcrypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.payloadEngineKeys, err = payloadcrypt.NewEngineKeys(ek); err != nil {
+		t.Fatal(err)
+	}
+	caps := &fleetCaps{lacking: map[string][]string{}}
+	s.capabilities = caps
+	return caps
+}
+
 // withPayloadKey is ns asking for key, with nothing else changed.
 func withPayloadKey(ns *orkstackv1.Namespace, key *orkstackv1.PayloadEncryption) *orkstackv1.Namespace {
 	next := proto.Clone(ns).(*orkstackv1.Namespace)
@@ -78,7 +98,7 @@ func TestUpdateNamespace_SelectsAPayloadKey(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := policyService(t)
 	s.providers = payloadKeyProviders(t)
-	s.payloadEncryptionEnabled = true
+	encryptingEngines(t, s)
 	allowed, err := ParseAllowedPayloadKeys([]string{"kms arn:aws:iam::123456789012:role/ork-* alias/ork-*", "transit ork-* transit/ork-*"})
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +193,7 @@ func TestGetNamespace_ShowsThePayloadKeysState(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := policyService(t)
 	s.providers = payloadKeyProviders(t)
-	s.payloadEncryptionEnabled = true
+	encryptingEngines(t, s)
 	s.allowedPayloadKeys, _ = ParseAllowedPayloadKeys([]string{"kms * alias/*"})
 	key := &orkstackv1.PayloadEncryption{Provider: "kms", Principal: "role", Key: "alias/ork-payments"}
 	if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{
@@ -261,7 +281,7 @@ func TestUpdateNamespace_AnUnchangedPayloadKeyIsNotCheckedAgain(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := policyService(t)
 	s.providers = payloadKeyProviders(t)
-	s.payloadEncryptionEnabled = true
+	encryptingEngines(t, s)
 	s.allowedPayloadKeys, _ = ParseAllowedPayloadKeys([]string{"kms * alias/*"})
 	key := &orkstackv1.PayloadEncryption{Provider: "kms", Principal: "role", Key: "alias/ork-payments"}
 	if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{
@@ -301,14 +321,18 @@ func FuzzParseAllowedPayloadKeys(f *testing.F) {
 // is asked nothing else.
 type listedSchedules struct {
 	ScheduleController
-	names []string
-	err   error
+	names  []string // saved in plaintext
+	sealed []string
+	err    error
 }
 
 func (l listedSchedules) List(context.Context, string, func(id, name, orkflow string) bool) ([]engine.ScheduleView, error) {
-	views := make([]engine.ScheduleView, 0, len(l.names))
+	views := make([]engine.ScheduleView, 0, len(l.names)+len(l.sealed))
 	for _, n := range l.names {
 		views = append(views, engine.ScheduleView{Name: n})
+	}
+	for _, n := range l.sealed {
+		views = append(views, engine.ScheduleView{Name: n, Sealed: true})
 	}
 	return views, l.err
 }
@@ -330,12 +354,13 @@ func TestUpdateNamespace_AKeyIsNotSelectedOverSchedules(t *testing.T) {
 			code: connect.CodeFailedPrecondition, words: []string{"s10", "and 2 more"}},
 		"a list that cannot be read": {schedules: listedSchedules{err: errors.New("cluster away")},
 			code: connect.CodeUnavailable, words: []string{"could not be listed"}},
-		"none": {},
+		"none":                  {},
+		"only sealed schedules": {schedules: listedSchedules{sealed: []string{"nightly"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _ := policyService(t)
 			s.providers = payloadKeyProviders(t)
-			s.payloadEncryptionEnabled = true
+			encryptingEngines(t, s)
 			allowed, err := ParseAllowedPayloadKeys([]string{"transit ork-* transit/ork-*"})
 			if err != nil {
 				t.Fatal(err)
@@ -359,5 +384,75 @@ func TestUpdateNamespace_AKeyIsNotSelectedOverSchedules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A namespace cannot select a payload key while an engine process that could
+// take its runs' workflow tasks or event publishes cannot read encrypted
+// payloads, or holds no engines' key in common with this one: every submit
+// of it would then be refused, and every fire after it (payload-encryption.md
+// §5, N2). The selection is refused as such a submit is, nothing is written,
+// and a key left as it is is not asked about again.
+func TestUpdateNamespace_APayloadKeyWaitsForEveryEngine(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := policyService(t)
+	s.providers = payloadKeyProviders(t)
+	caps := encryptingEngines(t, s)
+	allowed, err := ParseAllowedPayloadKeys([]string{"transit ork-* transit/ork-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.allowedPayloadKeys = allowed
+	key := &orkstackv1.PayloadEncryption{Provider: "transit", Principal: "ork-payments", Key: "transit/ork-payments"}
+	update := func(key *orkstackv1.PayloadEncryption) error {
+		_, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{
+			Namespace: withPayloadKey(getNS(t, s, "payments"), key)}))
+		return err
+	}
+	ek := s.payloadEngineKeys.IDs()[0]
+
+	for name, tc := range map[string]struct {
+		lacking map[string][]string
+		err     error
+		code    connect.Code
+		says    string
+	}{
+		"an engine process that cannot read encrypted payloads": {
+			lacking: map[string][]string{engine.CapabilityPayloadEncryption: {"1@old-release@"}},
+			code:    connect.CodeFailedPrecondition, says: "1 engine process runs a release that cannot read an encrypted run"},
+		"an engine process with no engines' key in common": {
+			lacking: map[string][]string{engine.PayloadKeyCapability(ek): {"2@other@"}},
+			code:    connect.CodeFailedPrecondition, says: "no engines' payload key this engine holds is held by every engine process"},
+		"engine processes that cannot be listed": {err: errors.New("the cluster did not answer"),
+			code: connect.CodeUnavailable, says: "could not be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			caps.lacking, caps.err = tc.lacking, tc.err
+			err := update(key)
+			if connect.CodeOf(err) != tc.code || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), `namespace "payments"`) {
+				t.Fatalf("= %v, want %v saying %q and naming the namespace", err, tc.code, tc.says)
+			}
+			if got := getNS(t, s, "payments").GetIdentity().GetPayloadEncryption(); got != nil {
+				t.Fatalf("refused, the namespace still selected %v", got)
+			}
+		})
+	}
+
+	caps.lacking, caps.err = map[string][]string{}, nil
+	if err := update(key); err != nil {
+		t.Fatalf("with every engine process able to read: %v", err)
+	}
+	// The policy changed in another way, its key left as it is: the fleet
+	// is not asked about a key already selected.
+	caps.lacking = map[string][]string{engine.CapabilityPayloadEncryption: {"1@old-release@"}}
+	next := withPayloadKey(getNS(t, s, "payments"), key)
+	extra := int32(1)
+	next.Identity.AttemptsExtra = &extra
+	if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: next})); err != nil {
+		t.Fatalf("an update leaving the key as it is = %v; want it taken", err)
+	}
+	// Clearing a key asks nothing either.
+	if err := update(nil); err != nil {
+		t.Fatalf("clearing the key = %v; want it taken", err)
 	}
 }

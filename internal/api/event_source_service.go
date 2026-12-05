@@ -34,9 +34,8 @@ import (
 )
 
 // EventSourceService stores, reads and evaluates event sources
-// (docs/EVENT_SOURCES.md). In this release no source consumes anything: a
-// source is written, read and evaluated, and its document is all there is
-// of it.
+// (docs/EVENT_SOURCES.md). Its instances run on source hosts, kept by the
+// source's own workflow.
 //
 // One namespace decides every request: the source's own (docs/ACCESS.md,
 // "A request that carries a document"). A create, an update and a

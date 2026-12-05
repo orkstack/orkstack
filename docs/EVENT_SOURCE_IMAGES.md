@@ -9,9 +9,10 @@ every service shares — the two mounts, how the Orker reads a file, deadlines,
 the status, the beat, stopping and exits — is the contract's and is not
 repeated here.
 
-No release yet starts an instance of a source: the Orker side and
-`orkctl service test` are in place, and the engine side comes with a later
-release.
+A source host starts a source's instances
+([EVENT_SOURCES.md](EVENT_SOURCES.md)); `make up` and the quickstart run one,
+with the first-party images below, and `orkctl service test` checks an image
+without one.
 
 ## The shape
 

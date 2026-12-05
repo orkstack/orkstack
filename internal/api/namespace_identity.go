@@ -202,6 +202,9 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 		if err := s.refuseKeyOverSchedules(ctx, stored.GetName()); err != nil {
 			return nil, false, err
 		}
+		if err := s.refuseKeyBeforeEngines(ctx, stored.GetName()); err != nil {
+			return nil, false, err
+		}
 	}
 	var ifGeneration int64
 	if etag := next.GetIdentity().GetEtag(); etag != "" {
@@ -255,6 +258,9 @@ func (s *Service) checkPlannedPolicy(ctx context.Context, spec *orkstackv1.Names
 			return err
 		}
 		if err := s.refuseKeyOverSchedules(ctx, spec.GetName()); err != nil {
+			return err
+		}
+		if err := s.refuseKeyBeforeEngines(ctx, spec.GetName()); err != nil {
 			return err
 		}
 	}

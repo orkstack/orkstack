@@ -205,7 +205,7 @@ func newHarnessShared(t *testing.T, suite *testsuite.WorkflowTestSuite, snapshot
 	snapshotActivities := engine.NewSnapshotActivities(snapshots)
 	write := snapshotActivities.WriteSnapshot
 	h.env.RegisterActivityWithOptions(
-		func(ctx context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(ctx context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			h.mu.Lock()
 			hook := h.onSnapshot
 			h.mu.Unlock()
@@ -214,15 +214,15 @@ func newHarnessShared(t *testing.T, suite *testsuite.WorkflowTestSuite, snapshot
 					return "", err
 				}
 			}
-			return write(ctx, run, sequence)
+			return write(ctx, run, sequence, "")
 		},
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
 	)
 	h.env.RegisterActivityWithOptions(
 		func(ctx context.Context, run *orkstackv1.Run, sequence int64, base engine.SnapshotBase,
-			policy engine.OverlayPolicy,
+			policy engine.OverlayPolicy, _ string,
 		) (engine.SnapshotWritten, error) {
-			written, err := snapshotActivities.WriteSnapshotOrOverlay(ctx, run, sequence, base, policy)
+			written, err := snapshotActivities.WriteSnapshotOrOverlay(ctx, run, sequence, base, policy, "")
 			h.mu.Lock()
 			h.overlayBases = append(h.overlayBases, base)
 			h.overlayWrites = append(h.overlayWrites, written)
@@ -995,7 +995,7 @@ tasks:
 	healthy := newTestSnapshotStore()
 	snapshots := engine.NewSnapshotActivities(healthy)
 	env.RegisterActivityWithOptions(
-		func(ctx context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(ctx context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			failing := run.GetStatus() == orkstackv1.Status_STATUS_FAILED
 			for _, taskRun := range run.GetTaskRuns() {
 				if taskRun.GetStatus() == orkstackv1.Status_STATUS_FAILED {
@@ -1005,7 +1005,7 @@ tasks:
 			if failing {
 				return "", errors.New("object storage is down")
 			}
-			return snapshots.WriteSnapshot(ctx, run, sequence)
+			return snapshots.WriteSnapshot(ctx, run, sequence, "")
 		},
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
 	)

@@ -87,7 +87,7 @@ func (h *archiveHarness) apply(t *testing.T, yaml string) {
 
 func (h *archiveHarness) snapshotURI(t *testing.T, run *orkstackv1.Run) string {
 	t.Helper()
-	uri, err := h.snapshots.WriteSnapshot(context.Background(), run, time.Now().UnixNano())
+	uri, err := h.snapshots.WriteSnapshot(context.Background(), run, time.Now().UnixNano(), "")
 	must.OKf(t, err, "WriteSnapshot")
 	return uri
 }

@@ -469,3 +469,99 @@ func TestNamespaceFieldChanges_AgreesWithSpecDifference(t *testing.T) {
 		})
 	}
 }
+
+// TestPlanAutomation_ReadsTheStoredIdentityPolicy: a plan reads a
+// namespace's identity policy as GetNamespace does, `default` included, so
+// a document that repeats it plans no policy write, a changed policy is
+// written against the revision the plan read (alone or after the other
+// settings it changes), an exported document plans no step, and a stored
+// policy a lowered bound would refuse does not hold up a plan that leaves it
+// as it is.
+func TestPlanAutomation_ReadsTheStoredIdentityPolicy(t *testing.T) {
+	for _, ns := range []string{artifacts.DefaultNamespace, "payments"} {
+		t.Run(ns, func(t *testing.T) {
+			ctx := context.Background()
+			ids, err := artifacts.NewIncarnationStore(ctx, artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+			must.OK(t, err)
+			var cfg api.Config
+			h := newAutomationHarness(t, func(c *api.Config) {
+				c.Incarnations, c.NamespacePolicies, c.IdentityAttemptsMaxExtra = ids, ids, 4
+				cfg = *c
+			})
+			doc := func(audience string, more string) string {
+				return "apiVersion: orkstack/v1\nkind: Automation\nnamespace: " + ns + "\nsettings:\n" + more +
+					"  identity:\n    attempts_extra: 3\n    audiences:\n      - " + audience + "\n"
+			}
+			apply := func(yaml string) (updates int) {
+				t.Helper()
+				plan, err := h.plan(t, yaml, false)
+				must.OK(t, err)
+				if automation.HasErrors(plan.GetIssues()) {
+					t.Fatalf("plan issues: %v", plan.GetIssues())
+				}
+				for _, step := range plan.GetSteps() {
+					if req := step.GetUpdateNamespace(); req != nil {
+						updates++
+						if _, err := h.svc.UpdateNamespace(ctx, connect.NewRequest(req)); err != nil {
+							t.Fatalf("apply step %v: %v", step.GetChanges(), err)
+						}
+					}
+				}
+				return updates
+			}
+			read := func() *orkstackv1.Namespace {
+				t.Helper()
+				got, err := h.svc.GetNamespace(ctx, connect.NewRequest(&orkstackv1.GetNamespaceRequest{Name: ns}))
+				must.OK(t, err)
+				return got.Msg.GetNamespace()
+			}
+			want := func(what, audience string, revision int64, maxRunning int32) {
+				t.Helper()
+				got := read()
+				if a := got.GetIdentity().GetAudiences(); len(a) != 1 || a[0] != audience || got.GetIdentity().GetRevision() != revision || got.GetMaxRunning() != maxRunning {
+					t.Fatalf("%s: %s reads audiences %v at revision %d, max_running %d; want %s at %d, %d",
+						what, ns, a, got.GetIdentity().GetRevision(), got.GetMaxRunning(), audience, revision, maxRunning)
+				}
+			}
+
+			if n := apply(doc("https://a.example", "")); n != 1 {
+				t.Fatalf("the first apply made %d updates; want the policy's one", n)
+			}
+			want("first apply", "https://a.example", 1, 0)
+			if n := apply(doc("https://a.example", "")); n != 0 {
+				t.Fatalf("an unchanged document planned %d updates; want none", n)
+			}
+			if n := apply(doc("https://b.example", "")); n != 1 {
+				t.Fatalf("a changed policy made %d updates; want one", n)
+			}
+			want("a changed policy", "https://b.example", 2, 0)
+			if n := apply(doc("https://b.example", "  max_running: 3\n")); n != 1 {
+				t.Fatalf("another setting changed made %d updates; want the document's one", n)
+			}
+			want("another setting changed", "https://b.example", 2, 3)
+			if n := apply(doc("https://c.example", "  max_running: 5\n")); n != 2 {
+				t.Fatalf("a policy and a setting changed made %d updates; want the settings', then the policy's", n)
+			}
+			want("a policy and a setting changed", "https://c.example", 3, 5)
+
+			exported, err := h.svc.ExportAutomation(ctx, connect.NewRequest(&orkstackv1.ExportAutomationRequest{Namespace: ns}))
+			must.OK(t, err)
+			if !strings.Contains(exported.Msg.GetYaml(), "https://c.example") {
+				t.Fatalf("the export leaves out the policy:\n%s", exported.Msg.GetYaml())
+			}
+			if n := apply(exported.Msg.GetYaml()); n != 0 {
+				t.Fatalf("the exported document planned %d updates; want none", n)
+			}
+
+			// The deployment lowers identity.attempts.max_extra below the
+			// stored attempts_extra: a plan that leaves the policy as it is
+			// still plans and applies another setting.
+			cfg.IdentityAttemptsMaxExtra = 1
+			h.svc = api.NewService(cfg)
+			if n := apply(doc("https://c.example", "  max_running: 6\n")); n != 1 {
+				t.Fatalf("under a lowered bound, another setting changed made %d updates; want one", n)
+			}
+			want("under a lowered bound", "https://c.example", 3, 6)
+		})
+	}
+}

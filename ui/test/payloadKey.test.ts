@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { NamespaceIdentitySchema, PayloadEncryptionSchema, PayloadKeyState } from '../src/lib/gen/orkstack/v1/namespace_pb.ts';
-import { keyProblems, keyState, withheldFrom, withPayloadKey } from '../src/lib/payloadKey.ts';
+import { keyProblems, keyState, runKeyLine, withheldFrom, withPayloadKey } from '../src/lib/payloadKey.ts';
+import { RunSchema } from '../src/lib/gen/orkstack/v1/run_pb.ts';
 import { WebhookSchema } from '../src/lib/gen/orkstack/v1/webhook_service_pb.ts';
 
 // A key's state is said in the panel's own words: whether it admits new runs,
@@ -55,4 +56,24 @@ test('withheldFrom names the subscriptions this namespace is withheld from', () 
 		create(WebhookSchema, { id: 'wh-other', namespace: 'billing' })
 	];
 	expect(withheldFrom(hooks, 'payments').map((h) => h.id)).toEqual(['wh-own', 'wh-all']);
+});
+
+// The run header's key line (surfaces.md, Run → header): said only for an
+// encrypted run whose key cannot be had now, with the provider's code; a run
+// that is not encrypted, or whose key admits, has none.
+test('runKeyLine says a live run’s unavailable key, with its code, and nothing otherwise', () => {
+	const run = (payloadEncrypted: boolean, payloadKeyState: PayloadKeyState, payloadKeyDetail = '') => create(RunSchema, { payloadEncrypted, payloadKeyState, payloadKeyDetail });
+	expect(runKeyLine(run(false, PayloadKeyState.NOT_ANSWERING, 'x'))).toBeNull();
+	expect(runKeyLine(run(true, PayloadKeyState.UNSPECIFIED))).toBeNull();
+	expect(runKeyLine(run(true, PayloadKeyState.ADMITS))).toBeNull();
+	const waiting = runKeyLine(run(true, PayloadKeyState.NOT_ANSWERING, 'ServiceUnavailable'))!;
+	expect(waiting.word).toBe('Key not answering');
+	expect(waiting.sentence).toBe('Its key’s provider is not answering (ServiceUnavailable): this page shows what the run’s last saved state holds.');
+	expect(waiting.stamp).toContain('mark-pause');
+	const refused = runKeyLine(run(true, PayloadKeyState.REFUSED, 'KeyNotAllowed'))!;
+	expect(refused.word).toBe('Key refused');
+	expect(refused.sentence).toBe('Its key’s provider refused the key (KeyNotAllowed): this page shows what the run’s last saved state holds.');
+	expect(refused.stamp).toContain('mark-tri');
+	expect(runKeyLine(run(true, PayloadKeyState.REFUSED))!.sentence.startsWith('Its key’s provider refused the key:')).toBe(true);
+	for (const said of [waiting, refused]) expect(/revoked|locked|shredded/i.test(`${said.word} ${said.sentence}`)).toBe(false);
 });

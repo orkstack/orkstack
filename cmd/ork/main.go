@@ -573,21 +573,23 @@ func temporalSecurity(ctx context.Context, address string, sinks *telemetry.Sink
 //
 // It returns the client and the identity it was dialed with, which a
 // cancellation that records who asked names on the cluster itself
-// (TemporalStarter.CancelRun).
+// (TemporalStarter.CancelRun), and, with payload encryption, the RunKeys its
+// converter opens a run's sealed payloads with outside workflow code: an
+// engine activity's (PublishEvent's) arguments, and the reader's.
 //
 // dialing, when set, is told the options just before the dial: a test's way
 // to see exactly what this process dials with, without a cluster to dial. It
 // is nil in production.
 func connectTemporal(ctx context.Context, cfg config, sinks *telemetry.Sinks, logger *slog.Logger,
 	dialing func(client.Options),
-) (temporalClient client.Client, identity string, err error) {
+) (temporalClient client.Client, identity string, runKeys *engine.RunKeys, err error) {
 	sec, err := temporalSecurity(ctx, cfg.temporalAddress, sinks, logger)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	temporalOptions, err := telemetry.ClientOptions(cfg.temporalAddress, cfg.temporalNamespace, sinks.Default(), logger, sec)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	// The identity says what this build can run, then what this engine is:
 	// the engines' presence channel lists it (engine.EngineDescription).
@@ -601,6 +603,7 @@ func connectTemporal(ctx context.Context, cfg config, sinks *telemetry.Sinks, lo
 	// With payload encryption the engines' keys open what a run's memo
 	// wraps; without, nothing is sealed and nothing is opened.
 	temporalOptions = engine.ClientOptions(temporalOptions, cfg.payload.engineKeys())
+	runKeys = engine.ReadRunsWith(&temporalOptions, cfg.payload.engineKeys())
 	// An engine with payload encryption says so, and names each engines' key
 	// it holds, so a submit admits a run sealed only under a key every
 	// process that could read it holds.
@@ -611,7 +614,10 @@ func connectTemporal(ctx context.Context, cfg config, sinks *telemetry.Sinks, lo
 		dialing(temporalOptions)
 	}
 	temporalClient, err = client.DialContext(ctx, temporalOptions)
-	return temporalClient, temporalOptions.Identity, err
+	if err == nil && runKeys != nil {
+		runKeys.Bind(temporalClient)
+	}
+	return temporalClient, temporalOptions.Identity, runKeys, err
 }
 
 // sdkIdentity is the identity the Temporal SDK gives a client that names
@@ -1360,7 +1366,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 
-	temporalClient, clusterIdentity, err := connectTemporal(ctx, cfg, sinks, logger, nil)
+	temporalClient, clusterIdentity, dialedKeys, err := connectTemporal(ctx, cfg, sinks, logger, nil)
 	if err != nil {
 		return err
 	}
@@ -1694,10 +1700,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		}).
 		WithForceCancelVerifier(forceCancels, deployed.Mode)
 	// An encrypted run is read with its own key, which its memo wraps under
-	// the engines' keys (docs/PAYLOAD_ENCRYPTION.md).
+	// the engines' keys (docs/PAYLOAD_ENCRYPTION.md): the keys the client's
+	// own converter opens an engine activity's arguments with, one cache.
 	var runKeys engine.RunKeySource
-	if keys := cfg.payload.engineKeys(); keys != nil {
-		runKeys = engine.NewRunKeys(temporalClient, keys)
+	if dialedKeys != nil {
+		runKeys = dialedKeys
 		reader.WithPayloadKeys(runKeys)
 	}
 
@@ -2059,7 +2066,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		if err != nil {
 			return err
 		}
-		censusScheduler := engine.NewTemporalScheduler(temporalClient, "").WithLogger(logger)
+		censusScheduler := engine.NewTemporalScheduler(temporalClient, "").WithLogger(logger).WithPayloadKeys(cfg.payload.engineKeys())
 		sources.Schedules = &telemetry.ScheduleCensusSource{
 			Read: func(ctx context.Context, maxDescribes int) ([]telemetry.ScheduleSample, error) {
 				census, err := censusScheduler.Census(ctx, maxDescribes)
@@ -2190,7 +2197,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 
 	// Schedules: every field lives in a Temporal Schedule on this cluster,
 	// and each fire starts on the engine's own run channel.
-	scheduler := engine.NewTemporalScheduler(temporalClient, q.run).WithLogger(logger)
+	scheduler := engine.NewTemporalScheduler(temporalClient, q.run).WithLogger(logger).WithPayloadKeys(cfg.payload.engineKeys())
 
 	// A nil *Reclaimer must reach the API as no reclaimer at all.
 	var artifactReclaim api.ArtifactReclaimer

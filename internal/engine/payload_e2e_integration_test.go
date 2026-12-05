@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
+	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
@@ -130,9 +132,16 @@ func (s *sealedE2E) startSealingOrker() {
 // startRun starts wf as a run, sealed under a tree key of its own or, for the
 // control, in plaintext, and waits for its end.
 func (s *sealedE2E) startRun(wf *orkstackv1.Orkflow, plan engine.RunPlan, sealed bool) (runID string, err error) {
+	s.t.Helper()
+	run := s.launchRun(wf, plan, sealed)
+	return run.GetID(), run.Get(s.ctx, nil)
+}
+
+// launchRun starts wf as startRun does and does not wait for its end.
+func (s *sealedE2E) launchRun(wf *orkstackv1.Orkflow, plan engine.RunPlan, sealed bool) client.WorkflowRun {
 	t := s.t
 	t.Helper()
-	runID = engine.NewRunID()
+	runID := engine.NewRunID()
 	wf.Namespace = "default"
 	input, err := structpbStruct(map[string]any{"who": engine.Canary})
 	must.OK(t, err)
@@ -152,7 +161,7 @@ func (s *sealedE2E) startRun(wf *orkstackv1.Orkflow, plan engine.RunPlan, sealed
 		engine.RunWorkflowType, payloadcrypt.Seal(scope, runID), payloadcrypt.Seal(scope, wf),
 		payloadcrypt.Seal(scope, &orkstackv1.Payload{Data: input}), payloadcrypt.Seal(scope, plan))
 	must.OKf(t, err, "start run %s", runID)
-	return runID, run.Get(s.ctx, nil)
+	return run
 }
 
 // reader is a replica's reader holding the engines' key.
@@ -416,5 +425,94 @@ func TestIntegration_ASealedSchedulesFires(t *testing.T) {
 	must.OKf(t, err, "describe the schedule")
 	if strings.Contains(fmt.Sprint(stored.Schedule.Action), engine.Canary) {
 		t.Error("the schedule's stored action holds its record in plaintext")
+	}
+}
+
+// awayDataKeys is a payload-key provider that has gone away: every ask for a
+// data key fails, and is counted.
+type awayDataKeys struct{ asked atomic.Int32 }
+
+func (a *awayDataKeys) DataKey(context.Context, string) (string, *payloadcrypt.Key, error) {
+	a.asked.Add(1)
+	return "", nil, errors.New("the payload-key provider does not answer")
+}
+
+// TestIntegration_ASealedRunOutlivesItsProvider: once a sealed run is
+// started, its provider is never asked again: with the provider gone for the
+// run's whole life, a run completes, is read back, a second is cancelled and
+// read back, both are archived and read from the archive, and the first
+// replays from its history (payload-encryption.md §11, the first bullet).
+func TestIntegration_ASealedRunOutlivesItsProvider(t *testing.T) {
+	s := startSealedE2E(t)
+	away, provider := &awayDataKeys{}, s.data
+	start := func(wf *orkstackv1.Orkflow) client.WorkflowRun {
+		s.data = provider
+		run := s.launchRun(wf, s.plan(), true)
+		// The provider goes away the moment the run is started.
+		s.data = away
+		return run
+	}
+
+	done := start(&orkstackv1.Orkflow{Name: "outlives", Version: "1", Tasks: []*orkstackv1.Task{
+		s.shell("first", `true`+sealedValues), s.shell("second", `true`+sealedValues, "first")}})
+	must.OKf(t, done.Get(s.ctx, nil), "a sealed run with its provider away")
+
+	long := start(&orkstackv1.Orkflow{Name: "outlives-cancel", Version: "1", Tasks: []*orkstackv1.Task{
+		s.shell("wait", `sleep 300`+sealedValues)}})
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		got, err := s.reader().GetRun(s.ctx, long.GetID())
+		if err == nil && taskRunNamed(got, "wait").GetStatus() == orkstackv1.Status_STATUS_RUNNING {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the run to cancel never ran its task: %v, %v", got, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	must.OKf(t, s.plain.CancelWorkflow(s.ctx, long.GetID(), ""), "cancel the sealed run")
+	_ = long.Get(s.ctx, nil)
+
+	archive, err := artifacts.NewRunArchive(s.cfg)
+	must.OKf(t, err, "open the run archive")
+	archiver := engine.NewHistoryArchiver(s.reader(), engine.NewRunArchiver(archive))
+	for runID, want := range map[string]orkstackv1.Status{done.GetID(): orkstackv1.Status_STATUS_SUCCEEDED, long.GetID(): orkstackv1.Status_STATUS_CANCELED} {
+		got, err := s.reader().GetRun(s.ctx, runID)
+		must.OKf(t, err, "read %s back", runID)
+		if got.GetStatus() != want || got.GetInput().GetData().AsMap()["who"] != engine.Canary {
+			t.Fatalf("%s read back %v with input %v, want %v", runID, got.GetStatus(), got.GetInput(), want)
+		}
+		for _, where := range s.quotes(runID) {
+			t.Errorf("%s: the cluster holds the run's data in plaintext at %s", runID, where)
+		}
+		must.OKf(t, archiver.ArchiveFromHistory(s.ctx, runID), "archive %s", runID)
+		body, err := archive.GetRun(s.ctx, runID)
+		must.OKf(t, err, "read %s's archive", runID)
+		archived, _, err := engine.UnmarshalRunArchive(body)
+		must.OKf(t, err, "decode %s's archive", runID)
+		if archived.GetStatus() != want || archived.GetInput().GetData().AsMap()["who"] != engine.Canary {
+			t.Fatalf("%s archived %v with input %v, want %v", runID, archived.GetStatus(), archived.GetInput(), want)
+		}
+	}
+
+	h := s.plain.GetWorkflowHistory(s.ctx, done.GetID(), "", false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	history := &historypb.History{}
+	for h.HasNext() {
+		e, err := h.Next()
+		must.OKf(t, err, "history of %s", done.GetID())
+		history.Events = append(history.Events, e)
+	}
+	dc := engine.NewDataConverter(s.keys).WithReaderKeys(s.runKeys.KeyFor)
+	replayer, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{
+		DataConverter: dc, FailureConverter: payloadcrypt.NewFailureConverter(dc, true),
+		Interceptors: append(engine.RunWorkerInterceptors(), engine.PayloadInterceptor(s.keys)),
+	})
+	must.OKf(t, err, "a replayer")
+	engine.RegisterWorkflows(replayer)
+	must.OKf(t, replayer.ReplayWorkflowHistoryWithOptions(nil, history, worker.ReplayWorkflowHistoryOptions{
+		OriginalExecution: replayExecution(done.GetID(), history)}), "replay the sealed run with its provider away")
+
+	if n := away.asked.Load(); n != 0 {
+		t.Fatalf("the provider was asked %d times after the runs started", n)
 	}
 }

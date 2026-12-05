@@ -142,6 +142,18 @@ ORKSTACK_API_PORT="$(free_port)"
 ORKSTACK_DEX_PORT="$(free_port)"
 ORKSTACK_TEMPORAL_UI_PORT="$(free_port)"
 ORKSTACK_REGISTRY_PORT="$(free_port)"
+# The brokers, where an event source's instance reads them: on Linux on the
+# Docker bridge's address (ORK_DEV_BRIDGE_ADDR, as examples/orders-nats.source.yaml
+# tells a reader to set), elsewhere on loopback, which Docker Desktop reaches
+# as host.docker.internal.
+export ORKSTACK_NATS_PORT ORKSTACK_MOTO_PORT ORK_DEV_BRIDGE_ADDR
+ORKSTACK_NATS_PORT="$(free_port)"
+ORKSTACK_MOTO_PORT="$(free_port)"
+if [ -z "${ORK_DEV_BRIDGE_ADDR:-}" ] && [ "$(uname -s)" = Linux ]; then
+	ORK_DEV_BRIDGE_ADDR="$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}')" ||
+		{ echo "quickstart-smoke: the Docker bridge has no gateway address" >&2; exit 77; }
+fi
+ORK_DEV_BRIDGE_ADDR="${ORK_DEV_BRIDGE_ADDR:-127.0.0.1}"
 export ORKSTACK_ORKER_ID="$TOKEN"
 export ORKSTACK_WORKDIR="$WORK/orker-work"
 REGISTRY="127.0.0.1:$ORKSTACK_REGISTRY_PORT"
@@ -430,6 +442,7 @@ PY
 			check_example "$name" "$S" "shipped=$S release=SKIPPED refund=SKIPPED report=$S notify=$S"
 			check_example "$name" FAILED "shipped=FAILED release=$S refund=$S report=$S notify=$S" -i shipping_api=https://httpbin.org/absent
 			;;
+		orders-nats) check_example "$name" "$S" "receive=$S" ;;
 		pinned-checkout) check_example "$name" "$S" "resolve=$S checkout=$S validate=$S merge=$S package=$S checksum=$S" ;;
 		poll-until-ready) check_example "$name" "$S" "wait-ready=$S fetch=$S summarize=$S" ;;
 		resume-after-failure)

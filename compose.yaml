@@ -113,6 +113,15 @@ services:
   nats:
     image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
     command: ["-js", "-sd", "/data", "-m", "8222"]
+    # The brokers are the one exception to loopback: an event source's
+    # instance runs on a network of its own and reaches them only where the
+    # host routes, as host.docker.internal (examples/orders-nats.source.yaml).
+    # Docker Desktop reaches loopback from containers; on Linux, set
+    # ORK_DEV_BRIDGE_ADDR=172.17.0.1 in .env, the Docker bridge's address,
+    # and name it host.docker.internal (CONTRIBUTING.md, "Linux hosts").
+    # Never 0.0.0.0.
+    ports:
+      - "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}:${ORKSTACK_NATS_PORT-4222}:4222"
     volumes:
       - nats-data:/data
     healthcheck:
@@ -123,6 +132,8 @@ services:
 
   moto:
     image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
+    ports:
+      - "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}:${ORKSTACK_MOTO_PORT-4566}:5000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/data.json')"]
       interval: 2s
@@ -450,6 +461,10 @@ services:
       # env:EXAMPLE_SECRET. It guards nothing; the floor admits that prefix
       # alone (docs/DEPLOY.md, "Secrets on a shared pool").
       EXAMPLE_SECRET: example-value-guards-nothing
+      # The keys examples/orders-sqs.source.yaml presents to Moto, which
+      # takes any.
+      EXAMPLE_AWS_ACCESS_KEY_ID: test
+      EXAMPLE_AWS_SECRET_ACCESS_KEY: test
       ORK_ORKER_SECRET_ALLOW: env:EXAMPLE_*
     # The work directory is under your home, never a shared /tmp: whoever owns
     # it could swap a task's directories for links to the host's, and the

@@ -68,13 +68,13 @@ func newOverlayHarness(t *testing.T) *overlayHarness {
 	h.env.SetStartWorkflowOptions(startOptionsForTest())
 	h.env.RegisterWorkflowWithOptions(RunWorkflow, workflow.RegisterOptions{Name: RunWorkflowType})
 	h.env.RegisterActivityWithOptions(func(ctx context.Context, run *orkstackv1.Run, seq int64, base SnapshotBase,
-		policy OverlayPolicy,
+		policy OverlayPolicy, _ string,
 	) (SnapshotWritten, error) {
 		clone, err := cloneLent(run)
 		if err != nil {
 			return SnapshotWritten{}, err
 		}
-		written, err := h.activities.WriteSnapshotOrOverlay(ctx, run, seq, base, policy)
+		written, err := h.activities.WriteSnapshotOrOverlay(ctx, run, seq, base, policy, "")
 		if err == nil {
 			h.mu.Lock()
 			h.writes = append(h.writes, overlayWrite{ActivityWriteSnapshotOrOverlay, seq, clone, base, written})
@@ -82,12 +82,12 @@ func newOverlayHarness(t *testing.T) *overlayHarness {
 		}
 		return written, err
 	}, activity.RegisterOptions{Name: ActivityWriteSnapshotOrOverlay})
-	h.env.RegisterActivityWithOptions(func(ctx context.Context, run *orkstackv1.Run, seq int64) (string, error) {
+	h.env.RegisterActivityWithOptions(func(ctx context.Context, run *orkstackv1.Run, seq int64, _ string) (string, error) {
 		clone, err := cloneLent(run)
 		if err != nil {
 			return "", err
 		}
-		uri, err := h.activities.WriteSnapshot(ctx, run, seq)
+		uri, err := h.activities.WriteSnapshot(ctx, run, seq, "")
 		if err == nil {
 			h.mu.Lock()
 			h.writes = append(h.writes, overlayWrite{ActivityWriteSnapshot, seq, clone, SnapshotBase{},
@@ -279,7 +279,7 @@ tasks:
 	write := func(step string, seq int64) {
 		t.Helper()
 		want := proto.Clone(s.snapshot()).(*orkstackv1.Run)
-		written, err := a.WriteSnapshotOrOverlay(context.Background(), s.snapshot(), seq, base, policy)
+		written, err := a.WriteSnapshotOrOverlay(context.Background(), s.snapshot(), seq, base, policy, "")
 		must.OKf(t, err, "%s", step)
 		got, err := materializeSnapshot(context.Background(), store, nil, written.URI)
 		if err != nil || !proto.Equal(got, want) {
@@ -618,7 +618,7 @@ func TestWriteSnapshotOrOverlay_FirstWriteOfARunIsFull(t *testing.T) {
 	}
 	a := NewSnapshotActivities(newMemSnapshotStore())
 	run := &orkstackv1.Run{Id: "ork-x", Namespace: "default"}
-	written, err := a.WriteSnapshotOrOverlay(context.Background(), run, 7, SnapshotBase{}, DefaultOverlayPolicy())
+	written, err := a.WriteSnapshotOrOverlay(context.Background(), run, 7, SnapshotBase{}, DefaultOverlayPolicy(), "")
 	if err != nil || !written.Full || written.SHA256 == "" {
 		t.Fatalf("a write with no base = %+v, %v; want a full snapshot with its digest", written, err)
 	}
@@ -648,13 +648,13 @@ func overlayFixture(t *testing.T, rows int) (*memSnapshotStore, *SnapshotActivit
 	for i := 0; i < rows; i++ {
 		run.TaskRuns = append(run.TaskRuns, &orkstackv1.TaskRun{TaskId: fmt.Sprintf("t%d", i), Status: orkstackv1.Status_STATUS_PENDING})
 	}
-	full, err := a.WriteSnapshotOrOverlay(context.Background(), run, 1, SnapshotBase{}, DefaultOverlayPolicy())
+	full, err := a.WriteSnapshotOrOverlay(context.Background(), run, 1, SnapshotBase{}, DefaultOverlayPolicy(), "")
 	if err != nil || !full.Full {
 		t.Fatalf("base: %+v, %v", full, err)
 	}
 	run.TaskRuns[3].Status = orkstackv1.Status_STATUS_SUCCEEDED
 	written, err := a.WriteSnapshotOrOverlay(context.Background(), run, 2,
-		SnapshotBase{URI: full.URI, SHA256: full.SHA256}, DefaultOverlayPolicy())
+		SnapshotBase{URI: full.URI, SHA256: full.SHA256}, DefaultOverlayPolicy(), "")
 	if err != nil || written.Full {
 		t.Fatalf("overlay: %+v, %v", written, err)
 	}
@@ -825,7 +825,7 @@ func TestWriteSnapshotOrOverlay_WritesFullWhenTheBaseChanged(t *testing.T) {
 	cold := NewSnapshotActivities(store)
 	ref := SnapshotBase{URI: full.URI, SHA256: full.SHA256, Overlays: 1}
 	run.TaskRuns[4].Status = orkstackv1.Status_STATUS_RUNNING
-	verified, err := cold.WriteSnapshotOrOverlay(context.Background(), run, 3, ref, DefaultOverlayPolicy())
+	verified, err := cold.WriteSnapshotOrOverlay(context.Background(), run, 3, ref, DefaultOverlayPolicy(), "")
 	if err != nil || verified.Full {
 		t.Fatalf("an unchanged base read on a miss = %+v, %v; want an overlay", verified, err)
 	}
@@ -834,7 +834,7 @@ func TestWriteSnapshotOrOverlay_WritesFullWhenTheBaseChanged(t *testing.T) {
 	must.OK(t, proto.Unmarshal(old, changed))
 	changed.Status = orkstackv1.Status_STATUS_FAILED
 	store.put(full.URI, mustMarshal(t, changed))
-	written, err := NewSnapshotActivities(store).WriteSnapshotOrOverlay(context.Background(), run, 4, ref, DefaultOverlayPolicy())
+	written, err := NewSnapshotActivities(store).WriteSnapshotOrOverlay(context.Background(), run, 4, ref, DefaultOverlayPolicy(), "")
 	if err != nil || !written.Full || !strings.HasSuffix(written.URI, "/4.pb") {
 		t.Fatalf("after the base changed: %+v, %v; want a full {4}.pb", written, err)
 	}
@@ -845,7 +845,7 @@ func TestWriteSnapshotOrOverlay_WritesFullWhenTheBaseChanged(t *testing.T) {
 	store.mu.Lock()
 	delete(store.objects, full.URI)
 	store.mu.Unlock()
-	gone, err := NewSnapshotActivities(store).WriteSnapshotOrOverlay(context.Background(), run, 5, ref, DefaultOverlayPolicy())
+	gone, err := NewSnapshotActivities(store).WriteSnapshotOrOverlay(context.Background(), run, 5, ref, DefaultOverlayPolicy(), "")
 	if err != nil || !gone.Full {
 		t.Fatalf("a base gone = %+v, %v; want a full snapshot", gone, err)
 	}

@@ -106,6 +106,19 @@ func DefaultTaskConcurrencyKey(owner, orkflow, taskID string) string {
 	return "ork:task:" + owner + "/" + orkflow + ":" + taskID
 }
 
+// RunConcurrencyStrategy is the strategy of plan's run-level limit, "" for
+// none: what a fire of an encrypted run is told in plaintext beside its
+// sealed start (ScheduledRunPreparation.run_concurrency_strategy).
+func RunConcurrencyStrategy(plan RunPlan) string {
+	if plan.Concurrency == nil {
+		return ""
+	}
+	if slot := plan.Concurrency.runSlot(); slot != nil {
+		return slot.Strategy
+	}
+	return ""
+}
+
 // runSlot is the plan's run-level slot, nil when it has none.
 func (p *ConcurrencyPlan) runSlot() *ConcurrencySlotPlan {
 	if p == nil || p.Run == nil || *p.Run < 0 || *p.Run >= len(p.Slots) {

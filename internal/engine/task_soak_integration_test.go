@@ -34,6 +34,7 @@ import (
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/testsupport/localcatalog"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
@@ -596,6 +597,9 @@ type soakSeams struct {
 	behavior func(chaosBehavior) chaosBehavior
 	// api changes what the API is served with.
 	api func(*api.Config)
+	// dial, when set, is engine.ClientOptions for the replica's client (a
+	// sealed soak's, with the engines' keys).
+	dial func(client.Options, *payloadcrypt.EngineKeys) client.Options
 }
 
 // startTaskSoakWith is startTaskSoak with seams' parts, made once the stack is.
@@ -618,15 +622,21 @@ func startTaskSoakWith(t *testing.T, ctx context.Context, shape taskSoakShape, n
 		e.stores = s.realStores()
 	}
 	metrics := newLatencyHandler()
+	var with soakSeams
+	if seams != nil {
+		with = seams(s)
+	}
 	identity := engine.EngineIdentity(fmt.Sprintf("%d@soak-replica-a@", os.Getpid()))
-	c, err := client.DialContext(ctx, engine.ClientOptions(client.Options{HostPort: s.address, Namespace: s.namespace, Identity: identity,
+	dial := engine.ClientOptions
+	if with.dial != nil {
+		dial = with.dial
+	}
+	c, err := client.DialContext(ctx, dial(client.Options{HostPort: s.address, Namespace: s.namespace, Identity: identity,
 		Logger: s.logs.logger("replica-a"), MetricsHandler: metrics.handler}, nil))
 	must.OKf(t, err, "dial the replica's client")
 	t.Cleanup(c.Close)
 	replica, fast := replicaOptions{client: c, identity: identity}, soakFastTask(shape.run) // one behavior: flat-long's quiet is the fleet's
-	var with soakSeams
 	if seams != nil {
-		with = seams(s)
 		replica.extra, fast = append(replica.extra, with.register), with.behavior(fast)
 	}
 	s.startReplica("replica-a", replica)
@@ -746,7 +756,18 @@ func soakTaskRun(t *testing.T, ctx context.Context, e *eachSoak, metrics *latenc
 		t.Fatalf("run %v with %d of %d tasks SUCCEEDED", run.GetStatus(), succeeded, n)
 	}
 
-	chain, histories := e.histories(runID)
+	chain, recorded := e.histories(runID)
+	if e.recorded != nil {
+		e.recorded(t, runID, chain, recorded)
+	}
+	histories, replay := recorded, replayRecorded
+	if e.openHistory != nil {
+		histories = make([]*historypb.History, len(recorded))
+		for i, h := range recorded {
+			histories[i] = e.openHistory(t, h)
+		}
+		replay = e.replay
+	}
 	first := histories[0].GetEvents()[0].GetWorkflowExecutionStartedEventAttributes()
 	var plan engine.RunPlan
 	must.OK(t, converter.GetDefaultDataConverter().FromPayload(first.GetInput().GetPayloads()[3], &plan))
@@ -777,7 +798,7 @@ func soakTaskRun(t *testing.T, ctx context.Context, e *eachSoak, metrics *latenc
 		g.closedFormView = analyzeClosedForm(t, h, n, dispatchedBefore, width)
 		dispatchedBefore += g.Dispatches
 		replayStart := time.Now()
-		must.OKf(t, replayRecorded(h, runID), "generation %d does not replay (deadlock detection on)", i)
+		must.OKf(t, replay(recorded[i], runID), "generation %d does not replay (deadlock detection on)", i)
 		g.ReplaySeconds = math.Round(time.Since(replayStart).Seconds()*1000) / 1000
 		rec.Generations = append(rec.Generations, g)
 		rec.PeakPending = max(rec.PeakPending, g.PeakPending)

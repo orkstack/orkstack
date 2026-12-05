@@ -35,6 +35,22 @@ written:
    through, is logged as a warning at every boot, and never lets an
    instance run.
 
+`make up` meets all three, runs its Orker as a source host and pushes the
+first-party source images (`uses: nats`, `uses: sqs`) to its registry, with a
+NATS server and an SQS endpoint (Moto) seeded beside them. The quickstart runs
+the same brokers, and its Orker hosts no event source.
+A source's container reads those brokers as `host.docker.internal`, which
+plain Docker Engine on Linux resolves only after a one-time host step
+([GETTING_STARTED.md](GETTING_STARTED.md); CONTRIBUTING.md, "Linux hosts").
+
+## Examples
+
+Each runs on the local stack as its header says:
+
+- [orders-nats](../examples/orders-nats.ork.yaml): one run per created order
+  on the stack's NATS JetStream stream `ORDERS`, started by
+  [its event source](../examples/orders-nats.source.yaml).
+
 ## The object
 
 A source lives in one namespace, under a name fixed at creation, and binds

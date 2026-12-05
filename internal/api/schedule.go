@@ -22,6 +22,9 @@ import (
 // implementation; a fake serves the unit tests, as IdempotencyClaimer's does.
 type ScheduleController interface {
 	Create(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool) (engine.ScheduleView, error)
+	// CreateSealed is Create for a schedule of an encrypting namespace, its
+	// record sealed under seal (engine.TemporalScheduler.CreateSealed).
+	CreateSealed(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool, seal engine.ScheduleSeal) (engine.ScheduleView, error)
 	Describe(ctx context.Context, namespace, name string) (engine.ScheduleView, error)
 	// List describes one namespace's schedules; keep (nil: every one) is
 	// decided on the list entry's id, name and Orkflow before any describe.
@@ -218,6 +221,9 @@ func scheduleConnectError(ctx context.Context, err error, namespace, name string
 			fmt.Errorf("schedule %q already exists in namespace %q", name, namespace))
 	case errors.Is(err, engine.ErrScheduleSpecRefused):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, engine.ErrScheduleWriteNotConfirmed):
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf(
+			"%w: schedule %q of namespace %q was not confirmed saved encrypted; save it again", err, name, namespace))
 	}
 	return connect.NewError(clusterErrorCode(ctx, err, connect.CodeInternal), err)
 }

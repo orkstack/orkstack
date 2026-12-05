@@ -332,11 +332,11 @@ func TestSnapshotOverlayHistory_PayloadsMatchWhatCurrentCodeSends(t *testing.T) 
 		return nil, fmt.Errorf("current code ran %q, which the recording never did", key)
 	}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
 	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, seq int64, base engine.SnapshotBase,
-		policy engine.OverlayPolicy,
+		policy engine.OverlayPolicy, _ string,
 	) (engine.SnapshotWritten, error) {
 		return next(call{engine.ActivityWriteSnapshotOrOverlay, seq, proto.Clone(run).(*orkstackv1.Run), base, policy}), nil
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshotOrOverlay})
-	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, seq int64) (string, error) {
+	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, seq int64, _ string) (string, error) {
 		return next(call{engine.ActivityWriteSnapshot, seq, proto.Clone(run).(*orkstackv1.Run), engine.SnapshotBase{},
 			engine.OverlayPolicy{}}).URI, nil
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})

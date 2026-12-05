@@ -15,6 +15,7 @@ import (
 	failurepb "go.temporal.io/api/failure/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/proto"
@@ -33,6 +34,10 @@ type sealedHistory struct {
 	runReadClient
 	key    *keyRunClient
 	events []*historypb.HistoryEvent
+}
+
+func (c *sealedHistory) DescribeWorkflowExecution(ctx context.Context, id, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	return c.key.DescribeWorkflowExecution(ctx, id, runID)
 }
 
 func (c *sealedHistory) GetWorkflowHistory(context.Context, string, string, bool, enumspb.HistoryEventFilterType) client.HistoryEventIterator {
@@ -448,6 +453,12 @@ func TestReader_ASealedStartCutShortIsKeyless(t *testing.T) {
 			if run.GetNamespace() != "payments" {
 				t.Errorf("run = %v, want its memo's namespace", run)
 			}
+			// Its key is one no read will have, and it says so.
+			if !run.GetPayloadEncrypted() || run.GetPayloadKeyState() != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_REFUSED ||
+				run.GetPayloadKeyDetail() != "RUN_START_UNREADABLE" {
+				t.Errorf("key state = %v %v %q, want an encrypted run whose start does not open",
+					run.GetPayloadEncrypted(), run.GetPayloadKeyState(), run.GetPayloadKeyDetail())
+			}
 		})
 	}
 }
@@ -696,5 +707,98 @@ func TestMergeRunSnapshot_KeepsThatARunIsEncrypted(t *testing.T) {
 	}
 	if mergeRunSnapshot(&orkstackv1.Run{Id: "ork-1"}, &orkstackv1.Run{Id: "ork-1"}).GetPayloadEncrypted() {
 		t.Fatal("the merge marked a run that is not encrypted")
+	}
+}
+
+// A run whose key this engine cannot have is shown as its listing, which
+// reads no payload, with its key not answering and the cause's code, and no
+// word of the cause.
+func TestReader_AKeyThatCannotBeHadShowsTheRunsListing(t *testing.T) {
+	r, _, _ := sealedReaderFixture(t, nil, nil)
+	now := time.Unix(1700000500, 0)
+	for _, tc := range []struct {
+		cause error
+		code  string
+	}{
+		{fmt.Errorf("%w: the cluster is down", ErrPayloadKeyUnavailable), "PAYLOAD_KEY_UNAVAILABLE"},
+		{fmt.Errorf("%w: %w", ErrPayloadKeyUnavailable, payloadcrypt.ErrEngineKeyMissing), "PAYLOAD_ENGINE_KEY_MISSING"},
+	} {
+		run, err := r.KeyUnavailableView(context.Background(), "ork-read", tc.cause, now)
+		must.OK(t, err)
+		if run.GetId() != "ork-read" || !run.GetPayloadEncrypted() ||
+			run.GetPayloadKeyState() != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_NOT_ANSWERING ||
+			run.GetPayloadKeyDetail() != tc.code || !run.GetPayloadKeySince().AsTime().Equal(now) {
+			t.Errorf("view = %v; want the listing, not answering, %s", run, tc.code)
+		}
+		if len(run.GetTaskRuns()) != 0 || run.GetInput() != nil {
+			t.Errorf("the view shows the run's payloads: %v", run)
+		}
+	}
+}
+
+// A superseded run closes canceled with its code and sentence in the close's
+// details. The interpreter writes them in plaintext (a run id and a rendered
+// concurrency key, ENC-D31); where a sealed run's are sealed, the reader opens
+// them with the run's key before it reads them, and names the supersede:
+// never an operator's RUN_CANCELED, nor details this release could not read.
+func TestReader_ASupersededSealedRunNamesItsSupersede(t *testing.T) {
+	const sentence = "run ork-newer replaced this run on key deploy"
+	var details *commonpb.Payloads
+	r, rk, h := sealedReaderFixture(t, nil, func(own *payloadcrypt.Scope) *failurepb.Failure {
+		for _, v := range []string{RunSupersededCode, sentence} {
+			p, err := NewDataConverter(nil).ToPayload(payloadcrypt.Seal(own, v))
+			must.OK(t, err)
+			if !payloadcrypt.IsSealed(p) {
+				t.Fatalf("detail %q is not sealed", v)
+			}
+			details = &commonpb.Payloads{Payloads: append(details.GetPayloads(), p)}
+		}
+		return nil
+	})
+	last := h.events[len(h.events)-1]
+	last.EventType = enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED
+	last.Attributes = &historypb.HistoryEvent_WorkflowExecutionCanceledEventAttributes{
+		WorkflowExecutionCanceledEventAttributes: &historypb.WorkflowExecutionCanceledEventAttributes{Details: details}}
+	r.WithPayloadKeys(rk)
+	run, err := r.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if run.GetStatus() != orkstackv1.Status_STATUS_CANCELED || run.GetError().GetCode() != RunSupersededCode ||
+		run.GetError().GetMessage() != sentence {
+		t.Fatalf("run = %v %v, want CANCELED %s %q", run.GetStatus(), run.GetError(), RunSupersededCode, sentence)
+	}
+}
+
+// A sealed run whose key this engine has says so: ADMITS, no detail, since
+// the moment this engine first had the key, which a second read, served from
+// the kept key, does not move. A snapshot, which says nothing of a key,
+// never unsays it.
+func TestReader_ASealedRunWhoseKeyIsHeldAdmits(t *testing.T) {
+	r, rk, _ := sealedReaderFixture(t, nil, nil)
+	r.WithPayloadKeys(rk)
+	first, err := r.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if first.GetPayloadKeyState() != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS ||
+		first.GetPayloadKeyDetail() != "" || first.GetPayloadKeySince() == nil {
+		t.Fatalf("run = %v; want its key admitting, since it was had", first)
+	}
+	again, err := r.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if !again.GetPayloadKeySince().AsTime().Equal(first.GetPayloadKeySince().AsTime()) {
+		t.Fatalf("since moved from %v to %v on a second read", first.GetPayloadKeySince().AsTime(), again.GetPayloadKeySince().AsTime())
+	}
+	merged := mergeRunSnapshot(first, &orkstackv1.Run{Id: "ork-read"})
+	if merged.GetPayloadKeyState() != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS ||
+		!merged.GetPayloadKeySince().AsTime().Equal(first.GetPayloadKeySince().AsTime()) {
+		t.Fatalf("the merge dropped the key's state: %v", merged)
+	}
+
+	plain, _, _ := sealedReaderFixture(t, payloadcrypt.Unsealed(), nil)
+	start := plain.client.(*sealedHistory).events[0].GetWorkflowExecutionStartedEventAttributes()
+	start.Input = nil
+	delete(start.Memo.Fields, payloadcrypt.MemoField)
+	run, err := plain.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if run.GetPayloadKeyState() != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED || run.GetPayloadKeySince() != nil {
+		t.Fatalf("a run that is not encrypted has a key state: %v", run)
 	}
 }

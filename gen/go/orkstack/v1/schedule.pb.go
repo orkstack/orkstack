@@ -1794,9 +1794,14 @@ type ScheduledRunPreparation struct {
 	// and run holds only the run's id and what its memo says. The whole
 	// preparation stays within the 256 KiB payload bound, or the fire is
 	// refused, by name.
-	SealedStart   *SealedRunStart `protobuf:"bytes,9,opt,name=sealed_start,json=sealedStart,proto3" json:"sealed_start,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SealedStart *SealedRunStart `protobuf:"bytes,9,opt,name=sealed_start,json=sealedStart,proto3" json:"sealed_start,omitempty"`
+	// run_concurrency_strategy is the fired run's run-level concurrency
+	// strategy, empty for none: what a fire of an encrypted run, whose plan
+	// travels sealed, decides its ending from when a limit kept its run from
+	// starting.
+	RunConcurrencyStrategy string `protobuf:"bytes,10,opt,name=run_concurrency_strategy,json=runConcurrencyStrategy,proto3" json:"run_concurrency_strategy,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ScheduledRunPreparation) Reset() {
@@ -1890,6 +1895,13 @@ func (x *ScheduledRunPreparation) GetSealedStart() *SealedRunStart {
 		return x.SealedStart
 	}
 	return nil
+}
+
+func (x *ScheduledRunPreparation) GetRunConcurrencyStrategy() string {
+	if x != nil {
+		return x.RunConcurrencyStrategy
+	}
+	return ""
 }
 
 // SealedRunStart is an encrypted run's start as its fire is handed it.
@@ -2090,7 +2102,7 @@ const file_orkstack_v1_schedule_proto_rawDesc = "" +
 	"\x0forkflow_version\x18\x05 \x01(\tR\x0eorkflowVersion\x12*\n" +
 	"\x05input\x18\x06 \x01(\v2\x14.orkstack.v1.PayloadR\x05input\x12 \n" +
 	"\vdescription\x18\a \x01(\tR\vdescription\x12-\n" +
-	"\x04spec\x18\b \x01(\v2\x19.orkstack.v1.ScheduleSpecR\x04spec\"\xd9\x03\n" +
+	"\x04spec\x18\b \x01(\v2\x19.orkstack.v1.ScheduleSpecR\x04spec\"\x93\x04\n" +
 	"\x17ScheduledRunPreparation\x12\"\n" +
 	"\x03run\x18\x01 \x01(\v2\x10.orkstack.v1.RunR\x03run\x12.\n" +
 	"\aorkflow\x18\x02 \x01(\v2\x14.orkstack.v1.OrkflowR\aorkflow\x12*\n" +
@@ -2100,7 +2112,9 @@ const file_orkstack_v1_schedule_proto_rawDesc = "" +
 	"\x0eorigin_indexed\x18\x06 \x01(\bR\roriginIndexed\x12O\n" +
 	"\x16fire_unavailable_retry\x18\a \x01(\v2\x19.google.protobuf.DurationR\x14fireUnavailableRetry\x12E\n" +
 	"\x11fire_record_retry\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0ffireRecordRetry\x12>\n" +
-	"\fsealed_start\x18\t \x01(\v2\x1b.orkstack.v1.SealedRunStartR\vsealedStart\"m\n" +
+	"\fsealed_start\x18\t \x01(\v2\x1b.orkstack.v1.SealedRunStartR\vsealedStart\x128\n" +
+	"\x18run_concurrency_strategy\x18\n" +
+	" \x01(\tR\x16runConcurrencyStrategy\"m\n" +
 	"\x0eSealedRunStart\x12\x1c\n" +
 	"\targuments\x18\x01 \x03(\fR\targuments\x12\x19\n" +
 	"\bkey_memo\x18\x02 \x01(\fR\akeyMemo\x12\"\n" +

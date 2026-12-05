@@ -102,6 +102,14 @@ func TestExport_RoundTripPlansNothing(t *testing.T) {
 		"summary": {"payments", identicalLive()},
 		"empty":   {"payments", Live{Namespace: &orkstackv1.Namespace{Name: "payments"}}},
 		"default": {"default", Live{}},
+		"identity": {"payments", Live{Namespace: &orkstackv1.Namespace{Name: "payments", Identity: &orkstackv1.NamespaceIdentity{
+			AttemptsExtra:         proto.Int32(3),
+			Audiences:             []string{"https://a.example"},
+			IdentitiesCurrentOnly: true,
+			Grants: map[string]*orkstackv1.Grant{"deploy": {
+				Provider: "aws", Principal: "arn:aws:iam::1:role/r", Orkflows: []string{"*"}, Origins: []string{"submit"}, CurrentOnly: true,
+			}},
+		}}}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

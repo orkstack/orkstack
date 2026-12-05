@@ -1029,3 +1029,11 @@ func fireRefused(err error) bool {
 	var app *temporal.ApplicationError
 	return errors.As(err, &app) && app.Type() == engine.ScheduleFireRefusedType
 }
+
+// CreateSealed is Create, the view marked sealed: the fake keeps the record
+// readable, as the engine reads a sealed one back with the engines' keys.
+func (f *fakeSchedules) CreateSealed(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool, _ engine.ScheduleSeal) (engine.ScheduleView, error) {
+	view, err := f.Create(ctx, rec, paused)
+	view.Sealed = err == nil
+	return view, err
+}

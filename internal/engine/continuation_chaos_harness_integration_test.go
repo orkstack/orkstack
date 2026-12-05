@@ -22,6 +22,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/interceptor"
 	sdklog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 
@@ -197,6 +198,20 @@ type chaosStack struct {
 	// Orker registers beside ExecuteTask: a real Orker's, so every Orker of
 	// the pool answers a fan-out over an artifact's lines.
 	indexLines func(context.Context, *orkstackv1.IndexEachLinesInput) (*orkstackv1.IndexEachLinesResult, error)
+	// runKeys, when set before readers are made, opens what a sealed run
+	// carries; orkerInterceptors, when set before an Orker starts, is what
+	// each Orker's worker runs (a sealed soak's: its results sealed).
+	runKeys           *engine.RunKeys
+	orkerInterceptors []interceptor.WorkerInterceptor
+	// openHistory, when set, is a sealed run's history with every payload
+	// opened, for the harness's checks to read; replay then replays a
+	// history as recorded.
+	openHistory func(*testing.T, *historypb.History) *historypb.History
+	replay      func(*historypb.History, string) error
+	// recorded, when set, is told every generation's history of a soak's run
+	// as the cluster holds it, while its executions still describe: before
+	// the soak retires the run.
+	recorded func(t *testing.T, runID string, chain []string, histories []*historypb.History)
 }
 
 func newChaosStack(t *testing.T, ctx context.Context, scenario string) *chaosStack {
@@ -493,6 +508,7 @@ func (s *chaosStack) startOrkerSized(name, q string, c client.Client, deployment
 		MaxConcurrentSessionExecutionSize:  4,
 		MaxConcurrentActivityExecutionSize: slots,
 		Identity:                           name,
+		Interceptors:                       s.orkerInterceptors,
 	}
 	if deployment.BuildID != "" {
 		options = deployment.Apply(options)
@@ -782,7 +798,11 @@ func (s *chaosStack) current(runID string) (string, enums.WorkflowExecutionStatu
 func (s *chaosStack) chain(runID string) []string {
 	s.t.Helper()
 	execution, _ := s.current(runID)
-	carry := carryOf(s.t, s.history(runID, execution))
+	last := s.history(runID, execution)
+	if s.openHistory != nil {
+		last = s.openHistory(s.t, last)
+	}
+	carry := carryOf(s.t, last)
 	var out []string
 	for _, seg := range carry.GetSegments() {
 		out = append(out, seg.GetExecutionId())

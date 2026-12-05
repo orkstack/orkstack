@@ -3,15 +3,20 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/testsuite"
+	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authn"
@@ -290,30 +295,249 @@ func TestClassifyStart_ALocalSealedStartFailureIsRefused(t *testing.T) {
 	}
 }
 
-// A schedule is not saved in a namespace whose runs are encrypted: its
-// action would hold their input in plaintext. One that selects no key saves
-// as before.
-func TestSchedules_AnEncryptingNamespaceSavesNone(t *testing.T) {
-	w := newSealedSubmitWorld(t)
-	// A controller that is never asked: the refusal comes before it.
-	w.svc.schedules = untouchedSchedules{}
+// A schedule of a namespace whose runs are encrypted is saved sealed, under a
+// key of its own for the id the cluster holds it under, wrapped under the
+// engines' key every engine process holds; one of a namespace that selects no
+// key is saved as before.
+func TestSchedules_AnEncryptingNamespaceSavesSealed(t *testing.T) {
 	spec := &orkstackv1.ScheduleSpec{Cron: []string{"0 * * * *"}}
-	_, err := w.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "sealed", Spec: spec}))
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) {
-		t.Fatalf("CreateSchedule = %v; want %s", err, reasonScheduleNotEncrypted)
+	create := func(w *sealedSubmitWorld) (*savedSchedules, error) {
+		saved := &savedSchedules{}
+		w.svc.schedules = saved
+		_, err := w.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
+			Name: "nightly", OrkflowName: "sealed", Spec: spec}))
+		return saved, err
 	}
-	_, err = w.svc.UpdateSchedule(context.Background(), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
-		Name: "nightly", Spec: spec}))
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) {
-		t.Fatalf("UpdateSchedule = %v; want %s", err, reasonScheduleNotEncrypted)
+	w := newSealedSubmitWorld(t)
+	saved, err := create(w)
+	must.OK(t, err)
+	if saved.plain != 0 || saved.seal == nil {
+		t.Fatalf("saves: %d plaintext, sealed %v; want one sealed", saved.plain, saved.seal != nil)
 	}
+	memo := saved.seal.Memo
+	if memo.Kind != payloadcrypt.KindSchedule || memo.EngineKeyID != w.first.ID() || memo.DataKeyID != w.store.written[0].ID {
+		t.Fatalf("schedule memo = %+v; want the schedule's key under the engines' key and the data key", memo)
+	}
+	if _, err := memo.Open(w.keys, engine.TemporalScheduleID("default", "nightly")); err != nil {
+		t.Fatalf("the schedule's key does not open for its own id: %v", err)
+	}
+	if _, err := memo.Open(w.keys, engine.TemporalScheduleID("default", "other")); err == nil {
+		t.Fatal("the schedule's key opens for another schedule's id")
+	}
+
+	w = newSealedSubmitWorld(t)
 	w.none = true
-	if err := w.svc.refuseUnsealedSchedule(context.Background(), "default"); err != nil {
-		t.Fatalf("a namespace that selects no key is refused: %v", err)
+	saved, err = create(w)
+	must.OK(t, err)
+	if saved.plain != 1 || saved.seal != nil {
+		t.Fatalf("saves: %d plaintext, sealed %v; want one plaintext", saved.plain, saved.seal != nil)
 	}
 }
 
-// untouchedSchedules is a schedule controller a test expects never to be
-// asked: every call panics.
-type untouchedSchedules struct{ ScheduleController }
+// savedSchedules records the schedules saved, plaintext or sealed, and is
+// asked nothing else.
+type savedSchedules struct {
+	ScheduleController
+	plain     int
+	seal      *engine.ScheduleSeal
+	onCreate  func()
+	described engine.ScheduleView
+	updates   int
+	deleted   []string
+}
+
+func (s *savedSchedules) Create(_ context.Context, rec *orkstackv1.ScheduleRecord, _ bool) (engine.ScheduleView, error) {
+	s.plain++
+	if s.onCreate != nil {
+		s.onCreate()
+	}
+	return engine.ScheduleView{Record: rec, Name: rec.GetName(), Namespace: rec.GetNamespace()}, nil
+}
+
+func (s *savedSchedules) CreateSealed(_ context.Context, rec *orkstackv1.ScheduleRecord, _ bool, seal engine.ScheduleSeal) (engine.ScheduleView, error) {
+	s.seal = &seal
+	return engine.ScheduleView{Record: rec, Name: rec.GetName(), Namespace: rec.GetNamespace(), Sealed: true}, nil
+}
+
+// The two ways a schedule saved in plaintext could still take input once its
+// namespace selects a key are closed: an update of one is refused, and a
+// create that read no key while a key was selected is undone and refused.
+func TestSchedules_NoPlaintextScheduleTakesInputOnceAKeyIsSelected(t *testing.T) {
+	spec := &orkstackv1.ScheduleSpec{Cron: []string{"0 * * * *"}}
+	for _, sealed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("update of a schedule sealed %v", sealed), func(t *testing.T) {
+			w := newSealedSubmitWorld(t)
+			saved := &savedSchedules{described: engine.ScheduleView{Name: "nightly", Namespace: "default", Sealed: sealed}}
+			w.svc.schedules = saved
+			_, err := w.svc.UpdateSchedule(context.Background(), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
+				Name: "nightly", Spec: spec}))
+			if sealed {
+				if saved.updates != 1 {
+					t.Fatalf("a sealed schedule's update was not made: %v", err)
+				}
+				return
+			}
+			if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) || saved.updates != 0 {
+				t.Fatalf("update of a plaintext schedule = %v (%d updates), want SCHEDULE_NOT_ENCRYPTED and none", err, saved.updates)
+			}
+		})
+	}
+	t.Run("create racing a key's selection", func(t *testing.T) {
+		w := newSealedSubmitWorld(t)
+		w.none = true
+		saved := &savedSchedules{onCreate: func() { w.none = false }}
+		w.svc.schedules = saved
+		_, err := w.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
+			Name: "nightly", OrkflowName: "sealed", Spec: spec}))
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) {
+			t.Fatalf("create = %v, want SCHEDULE_NOT_ENCRYPTED", err)
+		}
+		if saved.plain != 1 || !slices.Equal(saved.deleted, []string{"nightly"}) {
+			t.Fatalf("saved %d in plaintext, deleted %v; want the one removed", saved.plain, saved.deleted)
+		}
+	})
+	// A check after the create that cannot be made is no all-clear: the
+	// schedule saved in plaintext is removed and the create refused, to be
+	// made again.
+	t.Run("create whose check cannot be made", func(t *testing.T) {
+		w := newSealedSubmitWorld(t)
+		w.none = true
+		saved := &savedSchedules{onCreate: func() { w.policyErr = errors.New("the store did not answer") }}
+		w.svc.schedules = saved
+		_, err := w.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
+			Name: "nightly", OrkflowName: "sealed", Spec: spec}))
+		if connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), "nightly") {
+			t.Fatalf("create = %v, want Unavailable naming the schedule", err)
+		}
+		if saved.plain != 1 || !slices.Equal(saved.deleted, []string{"nightly"}) {
+			t.Fatalf("saved %d in plaintext, deleted %v; want the one removed", saved.plain, saved.deleted)
+		}
+	})
+}
+
+func (s *savedSchedules) Describe(context.Context, string, string) (engine.ScheduleView, error) {
+	return s.described, nil
+}
+
+func (s *savedSchedules) Update(context.Context, string, string, func(*orkstackv1.ScheduleRecord) error) (engine.ScheduleView, error) {
+	s.updates++
+	return s.described, nil
+}
+
+func (s *savedSchedules) Delete(_ context.Context, _, name string) error {
+	s.deleted = append(s.deleted, name)
+	return nil
+}
+
+// keyStateReader is a run reader whose GetRun answers as a test says, and
+// that shows a run whose key it cannot have as its listing.
+type keyStateReader struct {
+	engine.RunReader
+	run *orkstackv1.Run
+	err error
+}
+
+func (r keyStateReader) GetRun(context.Context, string) (*orkstackv1.Run, error) { return r.run, r.err }
+
+func (r keyStateReader) KeyUnavailableView(_ context.Context, runID string, _ error, now time.Time) (*orkstackv1.Run, error) {
+	return &orkstackv1.Run{Id: runID, Namespace: "default", PayloadEncrypted: true,
+		PayloadKeyState: orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_NOT_ANSWERING, PayloadKeyDetail: "PAYLOAD_KEY_UNAVAILABLE"}, nil
+}
+
+// GetRun says whether an encrypted run's key can be had, as its reader found
+// it: a run the reader opened admits it; one whose key this engine cannot have
+// is shown as its listing, not answering, never as nothing; a read that never
+// asked for the key (an archived run's) claims nothing; and a plaintext run
+// says nothing of a key.
+func TestGetRun_SaysWhetherAnEncryptedRunsKeyCanBeHad(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reader keyStateReader
+		want   orkstackv1.PayloadKeyState
+	}{
+		{"an encrypted run it opened", keyStateReader{run: &orkstackv1.Run{Id: "ork-1", Namespace: "default", PayloadEncrypted: true,
+			PayloadKeyState: orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS}},
+			orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS},
+		{"an encrypted run read without its key", keyStateReader{run: &orkstackv1.Run{Id: "ork-1", Namespace: "default", PayloadEncrypted: true}},
+			orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED},
+		{"a run whose key cannot be had", keyStateReader{err: fmt.Errorf("read: %w", engine.ErrPayloadKeyUnavailable)},
+			orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_NOT_ANSWERING},
+		{"a plaintext run", keyStateReader{run: &orkstackv1.Run{Id: "ork-1", Namespace: "default"}},
+			orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
+				Starter: &sealingStarter{}, Reader: tc.reader})
+			resp, err := svc.GetRun(context.Background(), connect.NewRequest(&orkstackv1.GetRunRequest{RunId: "ork-1"}))
+			must.OK(t, err)
+			if got := resp.Msg.GetRun().GetPayloadKeyState(); got != tc.want {
+				t.Fatalf("payload_key_state = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A fire of an encrypting namespace is handed its run's start already sealed:
+// four arguments sealed for the run's own id under its tree's key, the memo
+// field that carries it, and the engines' key id; never the definition,
+// input or plan in plaintext, and a run that names only its coordinates.
+func TestPrepareScheduledRun_AnEncryptedRunsStartIsHandedOnSealed(t *testing.T) {
+	w := newSealedSubmitWorld(t)
+	acts := NewScheduleActivities(w.svc, nil, firedNowMatcher{})
+	rec := &orkstackv1.ScheduleRecord{ScheduleId: "sch-4a1c0e2b7d3f8156", Name: "nightly", Namespace: "default",
+		OrkflowName: "sealed", Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 * * * *"}}}
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	prepare := func(ctx context.Context) (*orkstackv1.ScheduledRunPreparation, error) {
+		return acts.PrepareScheduledRun(ctx, rec, time.Now(), time.Now())
+	}
+	env.RegisterActivity(prepare)
+	val, err := env.ExecuteActivity(prepare)
+	must.OK(t, err)
+	var prep *orkstackv1.ScheduledRunPreparation
+	must.OK(t, val.Get(&prep))
+
+	start := prep.GetSealedStart()
+	if start == nil || len(start.GetArguments()) != 4 || prep.GetOrkflow() != nil || prep.GetInput() != nil || len(prep.GetPlan()) != 0 {
+		t.Fatalf("preparation = %v; want a sealed start and no plaintext definition, input or plan", prep)
+	}
+	if run := prep.GetRun(); run.GetInput() != nil || len(run.GetTaskRuns()) != 0 || !run.GetPayloadEncrypted() || run.GetOrkflowName() != "sealed" {
+		t.Fatalf("the preparation's run = %v; want only its coordinates", run)
+	}
+	if start.GetEngineKeyId() != w.first.ID() {
+		t.Fatalf("engine key id = %q, want %q", start.GetEngineKeyId(), w.first.ID())
+	}
+	field := &commonpb.Payload{}
+	must.OK(t, proto.Unmarshal(start.GetKeyMemo(), field))
+	var memo payloadcrypt.KeyMemo
+	must.OK(t, engine.DataConverter().FromPayload(field, &memo))
+	tree, err := memo.Open(w.keys, "")
+	must.OK(t, err)
+	scope := payloadcrypt.NewScope(tree, payloadcrypt.RunContext(prep.GetRun().GetId()))
+	for i, raw := range start.GetArguments() {
+		p := &commonpb.Payload{}
+		must.OK(t, proto.Unmarshal(raw, p))
+		if !payloadcrypt.IsSealed(p) {
+			t.Fatalf("argument %d is not sealed", i)
+		}
+		opened, err := scope.Open(p)
+		must.OK(t, err)
+		if i == 0 {
+			var id string
+			must.OK(t, engine.DataConverter().FromPayload(opened, &id))
+			if id != prep.GetRun().GetId() {
+				t.Fatalf("the sealed run id = %q, want %q", id, prep.GetRun().GetId())
+			}
+		}
+	}
+	if admissionObjects(t, w.recordsDir) == 0 {
+		t.Fatal("the fired run was not admitted")
+	}
+}
+
+// firedNowMatcher answers that the schedule matched at the window's start.
+type firedNowMatcher struct{}
+
+func (firedNowMatcher) MatchingTimes(_ context.Context, _, _ string, start, _ time.Time) ([]time.Time, error) {
+	return []time.Time{start}, nil
+}

@@ -1,6 +1,10 @@
 package engine
 
-import "time"
+import (
+	"time"
+
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+)
 
 // ForceCancelWorkflowType is the force cancel's workflow type.
 const ForceCancelWorkflowType = "ForceCancelWorkflow"
@@ -76,6 +80,7 @@ const (
 	FCCauseUnclassified       = "terminated_unclassified"
 	FCCauseEventSequence      = "event_sequence"
 	FCCauseEventUnpublished   = "event_unpublished"
+	FCCauseRunKeyUnavailable  = "run_key_unavailable"
 )
 
 // ForceCancelDecision is what the API decided, signed (fc.root-decision.v1)
@@ -294,12 +299,31 @@ type FCClassified struct {
 	Request string `json:"request,omitempty"`
 }
 
+// FCEventFacts are what a force cancel checks of a sealed run's ending. For
+// the force cancel's own ending they hold nothing its decision does not;
+// for an end the run announced itself (FCPublished.Ended) Type and Status
+// are that end's, the run's outcome, in the force cancel's history.
+type FCEventFacts struct {
+	RunID     string               `json:"run_id"`
+	Sequence  int64                `json:"sequence"`
+	Type      orkstackv1.EventType `json:"type"`
+	Status    orkstackv1.Status    `json:"status"`
+	RequestID string               `json:"request_id,omitempty"`
+}
+
 // FCPublished is what to publish, or why there is nothing to.
 type FCPublished struct {
-	// Event is the event's own bytes.
-	Event       []byte `json:"event,omitempty"`
-	SnapshotURI string `json:"snapshot_uri,omitempty"`
-	Cause       string `json:"cause,omitempty"`
+	// Event is the event's own bytes, for a run that is not sealed.
+	Event []byte `json:"event,omitempty"`
+	// Sealed is, for a sealed run, the event as a payload sealed for the
+	// run (proto bytes of a commonpb.Payload), which PublishEvent opens with
+	// the run's key; Facts are what the force cancel checks of it
+	// (FCEventFacts). The force cancel's own history never holds the event
+	// itself in plaintext.
+	Sealed      []byte        `json:"sealed,omitempty"`
+	Facts       *FCEventFacts `json:"facts,omitempty"`
+	SnapshotURI string        `json:"snapshot_uri,omitempty"`
+	Cause       string        `json:"cause,omitempty"`
 	// Ended: the run announced its own end before it was terminated, and
 	// reads as it said. Event is then that end, when its announcement never
 	// finished, under the run's own DedupeKey.

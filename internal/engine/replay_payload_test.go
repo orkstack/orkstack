@@ -83,7 +83,7 @@ func TestGoldenHistory_ActivityPayloadsMatchWhatCurrentCodeSends(t *testing.T) {
 		activity.RegisterOptions{Name: task.ActivityExecuteTask},
 	)
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 		},
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
@@ -183,7 +183,7 @@ func TestGoldenHistory_ReplayedSnapshotProjectsSchedulingAndLeavesStartUnset(t *
 		activity.RegisterOptions{Name: task.ActivityExecuteTask},
 	)
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			snapshots = append(snapshots, run)

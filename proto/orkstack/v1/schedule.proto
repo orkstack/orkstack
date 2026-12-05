@@ -451,6 +451,12 @@ message ScheduledRunPreparation {
   // preparation stays within the 256 KiB payload bound, or the fire is
   // refused, by name.
   SealedRunStart sealed_start = 9;
+
+  // run_concurrency_strategy is the fired run's run-level concurrency
+  // strategy, empty for none: what a fire of an encrypted run, whose plan
+  // travels sealed, decides its ending from when a limit kept its run from
+  // starting.
+  string run_concurrency_strategy = 10;
 }
 
 // SealedRunStart is an encrypted run's start as its fire is handed it.

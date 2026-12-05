@@ -104,6 +104,9 @@ IDENTITY_DIR="$REPO/.data/identity"
 # The value examples/secret-on-memory.ork.yaml reads as env:EXAMPLE_SECRET:
 # the Orker alone is started with it. It guards nothing.
 EXAMPLE_SECRET="${EXAMPLE_SECRET:-example-value-guards-nothing}"
+# The keys examples/orders-sqs.source.yaml presents to Moto, which takes any.
+EXAMPLE_AWS_ACCESS_KEY_ID="${EXAMPLE_AWS_ACCESS_KEY_ID:-test}"
+EXAMPLE_AWS_SECRET_ACCESS_KEY="${EXAMPLE_AWS_SECRET_ACCESS_KEY:-test}"
 DEV_ORKER_ID="dev-orker"
 # OIDC_ADDR is where Dex, the development identity provider, is published
 # (test/tools/dexrun, deploy/dex/config.yaml; its issuer is
@@ -480,17 +483,51 @@ wants_admin_addr() {
 	return 1
 }
 
-# write_run_config BACKEND WORKDIR HTTP_ADDR WS_ORIGINS CATALOG — renders
-# .run/orkstack.yaml from exactly the five values `up` computes (backend,
+# build_probe_image — the Orker's reach probe image (docs/DEPLOY.md, "Source
+# hosts"): deploy/Dockerfile's orker target around a static build of this
+# tree's Orker, labelled with the commit bin/orker reports, pushed to the local
+# registry and printed by digest. An Orker built from source has no release
+# image to probe with, and hosts no event source without one of its own
+# commit. bin/orker itself links the C library, which the distroless image
+# lacks, so the image gets a CGO_ENABLED=0 build of the same commit.
+build_probe_image() {
+	local registry="${ORK_LOCAL_REGISTRY:-localhost:5001}" arch commit built ctx ref pinned
+	commit="$("$REPO/bin/orker" --version | sed -n 's/^commit:[[:space:]]*//p')"
+	case "$commit" in
+	"" | unknown) die "bin/orker reports no commit, so no reach probe image can be shown to be its own" ;;
+	esac
+	# Called in a command substitution, where set -e does not reach: every
+	# step says when it fails.
+	arch="$(go env GOARCH)" && [ -n "$arch" ] || die "go env GOARCH named no architecture"
+	ctx="$(mktemp -d)" && [ -d "$ctx" ] || die "no temporary directory for the reach probe image"
+	trap 'rm -rf -- "$ctx"' RETURN
+	mkdir -p "$ctx/dist/bin/linux-$arch" && cp "$REPO/LICENSE" "$ctx/LICENSE" ||
+		die "the reach probe image's context was not written in $ctx"
+	(cd "$REPO" && CGO_ENABLED=0 GOOS=linux go build -o "$ctx/dist/bin/linux-$arch/orker" ./cmd/orker) ||
+		die "the reach probe's orker did not build"
+	built="$("$ctx/dist/bin/linux-$arch/orker" --version | sed -n 's/^commit:[[:space:]]*//p')"
+	[ "$built" = "$commit" ] || die "the reach probe's orker reports commit $built, bin/orker $commit"
+	ref="$registry/orkstack/orker-probe:dev"
+	docker build --quiet --provenance=false -f "$REPO/deploy/Dockerfile" --target orker \
+		--build-arg "BUILD=$commit" -t "$ref" "$ctx" >/dev/null || die "the reach probe image did not build"
+	docker push --quiet "$ref" >/dev/null || die "pushing $ref failed"
+	pinned="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+		grep -m1 "^$registry/orkstack/orker-probe@sha256:")" || die "$ref has no digest in $registry after its push"
+	printf '%s\n' "$pinned"
+}
+
+# write_run_config BACKEND WORKDIR HTTP_ADDR WS_ORIGINS CATALOG [PROBE_IMAGE] —
+# renders .run/orkstack.yaml from exactly the values `up` computes (backend,
 # workdir, http_addr, ws_allowed_origins — empty unless exported, which is the
-# engine's same-origin default — and the local activity catalog), plus
+# engine's same-origin default — the local activity catalog, and, with
+# identity on, the reach probe image that makes the Orker a source host), plus
 # telemetry.admin_addr when wants_admin_addr says so.
 # Both binaries are started against this one file with --config; the
 # ambient environment still wins over anything it sets
 # (config.Document.Apply's precedence — docs/DEPLOY.md §1), so a variable
 # exported by hand behaves exactly as it did before this file existed.
 write_run_config() {
-	local backend="$1" workdir="$2" http_addr="$3" ws_origins="$4" catalog="$5"
+	local backend="$1" workdir="$2" http_addr="$3" ws_origins="$4" catalog="$5" probe_image="${6:-}"
 	mkdir -p "$RUN_DIR"
 	# engine.ws_allowed_origins is a KindList leaf (internal/config/config.go):
 	# the file wants an actual YAML sequence, not the comma-joined string the
@@ -547,6 +584,16 @@ write_run_config() {
 		# It says so in its log at every boot. Never in a deployment's config.
 		echo "  services:"
 		echo "    allow_open_cluster: true"
+		if [ -n "$probe_image" ]; then
+			# A source host, for two instances at a time
+			# (docs/EVENT_SOURCES.md). A development host's firewall lets a
+			# service's network reach other containers, which is the host's
+			# doing; accepted here as in so many words, never in a deployment.
+			echo "    allow_container_reach: true"
+			echo "    probe_image: \"$probe_image\""
+			echo "  event_sources:"
+			echo "    max_instances: 2"
+		fi
 		# examples/secret-on-memory.ork.yaml reads env:EXAMPLE_SECRET, which
 		# the Orker is started with; the floor admits that prefix alone.
 		echo "  secret_allow:"
@@ -559,6 +606,15 @@ write_run_config() {
 		echo "  ws_allowed_origins: $ws_yaml_list"
 		if [ -n "$catalog" ]; then
 			printf '%s\n' "$catalog"
+		fi
+		if [ -n "$probe_image" ]; then
+			# Event sources run only on a release (docs/EVENT_SOURCES.md):
+			# every `make up` is the release `dev`, promoted once the Orker
+			# has registered, so a rebuilt binary keeps its runs' release.
+			echo "deployment:"
+			echo "  build_id: dev"
+			echo "event_sources:"
+			echo "  enabled: true"
 		fi
 		if [ -n "$IDENTITY" ]; then
 			echo "auth:"
@@ -740,15 +796,26 @@ cmd_up() {
 	fi
 	mkdir -p "$WORK_DIR"
 	check_workdir_mountable
-	write_run_config "$backend" "$WORK_DIR" "$ENGINE_ADDR" "$ws_origins" "$catalog"
+	# Event sources need callers authenticated, so only identity's stack
+	# hosts them.
+	local probe_image=""
+	if [ -n "$IDENTITY" ]; then
+		probe_image="$(build_probe_image)" || exit 1
+		say "  reach probe image $probe_image"
+	else
+		say "  IDENTITY=0: no event sources, which need callers authenticated"
+	fi
+	write_run_config "$backend" "$WORK_DIR" "$ENGINE_ADDR" "$ws_origins" "$catalog" "$probe_image"
 	if [ -n "$IDENTITY" ]; then
 		# The Orker asks the engine who its credential is at boot, so the
 		# engine comes first.
 		start ork "$REPO/bin/ork" --config "$RUN_DIR/orkstack.yaml"
 		wait_for "engine api" 60 "$REPO/bin/orkctl" --server "$ENGINE_URL" orkflow list
-		EXAMPLE_SECRET="$EXAMPLE_SECRET" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
+		EXAMPLE_SECRET="$EXAMPLE_SECRET" EXAMPLE_AWS_ACCESS_KEY_ID="$EXAMPLE_AWS_ACCESS_KEY_ID" \
+			EXAMPLE_AWS_SECRET_ACCESS_KEY="$EXAMPLE_AWS_SECRET_ACCESS_KEY" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
 	else
-		EXAMPLE_SECRET="$EXAMPLE_SECRET" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
+		EXAMPLE_SECRET="$EXAMPLE_SECRET" EXAMPLE_AWS_ACCESS_KEY_ID="$EXAMPLE_AWS_ACCESS_KEY_ID" \
+			EXAMPLE_AWS_SECRET_ACCESS_KEY="$EXAMPLE_AWS_SECRET_ACCESS_KEY" start orker "$REPO/bin/orker" --config "$RUN_DIR/orkstack.yaml"
 		start ork "$REPO/bin/ork" --config "$RUN_DIR/orkstack.yaml"
 		wait_for "engine api" 60 "$REPO/bin/orkctl" --server "$ENGINE_URL" orkflow list
 	fi
@@ -773,6 +840,20 @@ cmd_up() {
 				die "the default namespace was not given the task audience $TASK_AUDIENCE"
 		fi
 		say "  the default namespace's tasks may hold an identity for $TASK_AUDIENCE"
+		# The release every run of this stack is pinned to; its Orker has
+		# registered, so the promotion has something to carry it.
+		# Asked until the cluster knows the release; a refusal that lasts is
+		# shown as the engine gave it. Promoting it again changes nothing.
+		local promoted=""
+		for _ in $(seq 1 60); do
+			if "$REPO/bin/orkctl" --server "$ENGINE_URL" release promote dev --yes >"$RUN_DIR/promote.log" 2>&1; then
+				promoted=1
+				break
+			fi
+			sleep 1
+		done
+		[ -n "$promoted" ] || { cat "$RUN_DIR/promote.log" >&2; die "the release dev was not promoted"; }
+		say "  release dev is current; the Orker hosts event sources"
 	fi
 
 	say "== ui (dev server) =="

@@ -35,6 +35,7 @@ var plainSites = map[string]string{
 	"pause.go:(*runState).syncPauseIndex (memo)":                  "the pause's expiry memo field",
 	"compose.go:(*runState).startChild (memo)":                    "a child run's start memo",
 	"schedule_fire.go:ScheduleFireWorkflow (memo)":                "the fire's memo fields and its run's start memo",
+	"schedule_fire.go:startSealedRun (memo)":                      "a sealed fire's run start memo, from its preparation's plaintext Run, and its key field as the payload it was handed",
 	"schedule_fire.go:refuseFire (memo)":                          "a refused fire's reason memo field: fixed words",
 	"schedule_fire.go:completeNotStarted (memo)":                  "a fire's skip code, a closed vocabulary, and its message: fixed words",
 	"resume_holder.go:(*runState).resumeConcurrency (memo)":       "the slot records' removal, and the run's incarnation at its gates",
@@ -164,6 +165,7 @@ var crossSites = map[string]string{
 	"concurrency_task.go:(*runState).releaseTaskSlot SignalExternalWorkflow":  "PlainIn: the gate holds no run's key",
 	"pause_cascade.go:(*runState).goSend SignalChildWorkflow":                 "sealed for the child's own id (sealedForChild)",
 	"compose.go:(*runState).startChild ExecuteChildWorkflow":                  "sealed for the child's own id",
+	"schedule_fire.go:startSealedRun ExecuteChildWorkflow":                    "raw payloads sealed for the run by the preparing engine: the fire holds no key to seal or open them",
 	"schedule_fire.go:ScheduleFireWorkflow ExecuteChildWorkflow":              "PlainIn: never under the schedule's key",
 	"resume_holder.go:(*runState).resumeConcurrency SignalExternalWorkflow":   "plaintext: the gate is not sealed and reads ids and a sequence",
 	"concurrency_gate.go:(*gateRun).grant SignalExternalWorkflow":             "the gate is not sealed: it writes plaintext",
@@ -180,7 +182,7 @@ var crossSites = map[string]string{
 	"webhook_delivery.go:WebhookDeliveryWorkflow ExecuteActivity":             "a webhook delivery is not a sealed run",
 	"force_cancel_cascade_workflow.go:(*cascade).one ExecuteChildWorkflow":    "a force cancel of a run below is no run: a decision, ids and settings",
 	"force_cancel_workflow.go:(*forceCancel).release SignalExternalWorkflow":  "the gate holds no run's key: a run id and a sequence",
-	"force_cancel_workflow.go:(*forceCancel).publish ExecuteActivity":         "a force cancel is no run: the event says what its record does, or is the run's own ending announced again; a sealed run's is refused (errForceCancelSealed), and is said to be unpublished",
+	"force_cancel_workflow.go:(*forceCancel).publish ExecuteActivity":         "a force cancel is no run: the event says what its record does, or is the run's own ending announced again; a sealed run's is the build's answer as it came, sealed for the run (FCPublished.Sealed), a raw value nothing here opens",
 	"source_workflow.go:(*sourceRun).schedule ExecuteActivity":                "an instance's activity: ids, digests and numbers an Orker reads with no run key; a source's workflow is never sealed",
 }
 
@@ -449,10 +451,9 @@ func siteName(fn *ast.FuncDecl) string {
 // plainReads is every function of a reader that reads a payload with the
 // reader's own converter, which opens nothing, and why.
 var plainReads = map[string]string{
-	"reader.go:(*TemporalRunReader).searchKeyword":                  "a search attribute: plaintext by design",
-	"reader.go:(*TemporalRunReader).memoString":                     "a memo field: plaintext by design",
-	"force_cancel_activities.go:(*ForceCancelActivities).ownEnding": "never a sealed run's, which Publish refuses: what it answers is in the force cancel's own history",
-	"reader_payload.go:(*TemporalRunReader).runConverter":           "what the run's converter is made of",
+	"reader.go:(*TemporalRunReader).searchKeyword":        "a search attribute: plaintext by design",
+	"reader.go:(*TemporalRunReader).memoString":           "a memo field: plaintext by design",
+	"reader_payload.go:(*TemporalRunReader).runConverter": "what the run's converter is made of",
 }
 
 // TestPayloads_AReaderReadsARunsPayloadsWithItsOwnConverter: what a run's

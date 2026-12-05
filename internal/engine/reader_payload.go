@@ -15,6 +15,7 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/converter"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
@@ -39,6 +40,31 @@ func (r *TemporalRunReader) WithPayloadKeys(keys RunKeySource) *TemporalRunReade
 // payload that does not open, is its own.
 var errPayloadKeyUnavailable = errors.New("a key of the run could not be had")
 
+// ErrPayloadKeyUnavailable is errPayloadKeyUnavailable for a reader's
+// caller: a read of an encrypted run failed because this engine could not
+// have its key, which a later read, or another replica, may have.
+var ErrPayloadKeyUnavailable = errPayloadKeyUnavailable
+
+// KeyUnavailableView is what a run whose key this engine cannot have is
+// shown as, instead of nothing: its listing, which reads no payload, with
+// the key's state not answering and the cause's code. cause is the read's
+// error; it is named by its code, never quoted.
+func (r *TemporalRunReader) KeyUnavailableView(ctx context.Context, runID string, cause error, now time.Time) (*orkstackv1.Run, error) {
+	described, err := r.client.DescribeWorkflowExecution(ctx, runID, "")
+	if err != nil {
+		return nil, fmt.Errorf("engine: describe run %s: %w", runID, err)
+	}
+	run := r.listedRun(described.GetWorkflowExecutionInfo())
+	run.PayloadEncrypted = true
+	run.PayloadKeyState = orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_NOT_ANSWERING
+	run.PayloadKeyDetail = "PAYLOAD_KEY_UNAVAILABLE"
+	if errors.Is(cause, payloadcrypt.ErrEngineKeyMissing) {
+		run.PayloadKeyDetail = "PAYLOAD_ENGINE_KEY_MISSING"
+	}
+	run.PayloadKeySince = timestamppb.New(now)
+	return run, nil
+}
+
 // runKeyWait is how long one read waits for a run's key.
 const runKeyWait = 30 * time.Second
 
@@ -59,6 +85,9 @@ type runPayloads struct {
 	// keyless is set once the read has found the run keyless: nothing more
 	// of it is opened. A read is one goroutine's.
 	keyless error
+	// held is the run's key once its start held to it: the run's key state
+	// admits, since held.Since.
+	held *RunKeyHeld
 }
 
 // holdStart holds an execution's start, the one this read is of, to rule 6
@@ -91,7 +120,9 @@ func (p *runPayloads) holdStart(started *historypb.WorkflowExecutionStartedEvent
 	}
 	if p.keyless = err; err != nil {
 		logNotOpened("the start of an encrypted run does not open; its memo alone is shown", p.own, err)
+		return nil
 	}
+	p.held = &key
 	return nil
 }
 

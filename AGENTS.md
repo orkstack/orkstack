@@ -2312,9 +2312,11 @@ Every code change follows this order:
    `TestExamples_UseEveryDSLKey` (`internal/dsl`) holds every key of
    `docs/schemas/orkflow.v1.json`, at every depth, to an example that writes
    it, or to the reference doc whose YAML recipe an allow-list names for it
-   and the test checks. Only the Orkflow schema is held for now: no example
-   holds an event-source document. A change is not done while a key it adds
-   has neither.
+   and the test checks. Only the Orkflow schema is held for now. An
+   event-source example (`examples/*.source.yaml`) binds an example Orkflow
+   and is run as shipped, on a stack that hosts sources, by the test
+   `sourceExamplesProven` names (`cmd/orkctl`), which E13 requires of each.
+   A change is not done while a key it adds has neither.
 
    CHANGELOG.md is for the people who run or use OrkStack, and its entries
    name only changes that may affect them: behaviour, the DSL, the CLI, the

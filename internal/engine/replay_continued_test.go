@@ -198,7 +198,7 @@ func reexecute(t *testing.T, runID string, started time.Time, args []any, result
 	env.RegisterActivityWithOptions(func(context.Context, *orkstackv1.ArtifactRef, []string, string, int64) (int32, error) {
 		return count, nil
 	}, activity.RegisterOptions{Name: engine.ActivityCountEachItems})
-	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 		return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	env.RegisterActivityWithOptions(func(_ context.Context, event *orkstackv1.Event, _, _ string) error {

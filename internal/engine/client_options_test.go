@@ -54,6 +54,8 @@ func TestClientOptions_CarriesThePayloadConverters(t *testing.T) {
 var otherDials = map[string]string{
 	"startSealedE2E":    "ClientOptions, then a converter that also opens what its activities are given of a sealed run (cmd/ork's wiring, P20c)",
 	"startSealingOrker": "an Orker's client, which holds no engines' key",
+	"sealedSoak":        "ClientOptions with the engines' keys, then a converter that also opens a sealed run's task inputs, as startSealedE2E",
+	"startTaskSoakWith": "engine.ClientOptions, or a sealed soak's seam that calls it with the engines' keys (sealedSoak)",
 }
 
 // Every client a Go test of the engine, its API or its binary dials is dialed

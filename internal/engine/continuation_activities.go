@@ -363,7 +363,7 @@ func (a *SnapshotActivities) completeChain(ctx context.Context, run *orkstackv1.
 	bounded, cancel := context.WithTimeout(ctx, chainCompleteBound)
 	defer cancel()
 	if err := a.chains(bounded, run.GetNamespace(), run.GetId(), admissionSHA256); err != nil {
-		const msg = "the run's chain record was not written at its switch; the next switch and every mint write it"
+		const msg = "the run's chain record was not written; the next switch and every mint write it"
 		if activity.IsActivity(ctx) {
 			activity.GetLogger(ctx).Warn(msg, "run_id", run.GetId(), "err", err)
 		} else {

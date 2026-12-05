@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
 )
 
@@ -80,6 +81,8 @@ func TemporalScheduleID(namespace, name string) string {
 
 // ScheduleView is one schedule as the cluster described it for one call.
 type ScheduleView struct {
+	// Sealed says the schedule's record is encrypted under its own key.
+	Sealed                                              bool
 	Record                                              *orkstackv1.ScheduleRecord // nil when Unavailable is set
 	ID, Name, Namespace, OrkflowName                    string                     // from the memo, always set
 	Paused                                              bool
@@ -111,7 +114,29 @@ type TemporalScheduler struct {
 	converter converter.DataConverter // the engine's (DataConverter); decodes action args and memos
 	logger    *slog.Logger
 	census    scheduleCensusState
+	// keys are the engines' payload keys, which open an encrypted
+	// schedule's record from its action's memo; nil opens none.
+	keys *payloadcrypt.EngineKeys
 }
+
+// WithPayloadKeys opens encrypted schedules' records with keys.
+func (s *TemporalScheduler) WithPayloadKeys(keys *payloadcrypt.EngineKeys) *TemporalScheduler {
+	s.keys = keys
+	return s
+}
+
+// ScheduleSeal is how a schedule of an encrypting namespace is saved: its
+// key, derived for its id the cluster holds it under, and the memo field that
+// carries that key wrapped under an engines' key (payloadcrypt.NewSchedule).
+type ScheduleSeal struct {
+	Key  *payloadcrypt.Key
+	Memo payloadcrypt.KeyMemo
+}
+
+// ErrScheduleWriteNotConfirmed is a sealed save whose describe after it did
+// not show the key it wrote: the cluster's answer to the write proves
+// nothing on its own (SCHEDULE_WRITE_NOT_CONFIRMED).
+var ErrScheduleWriteNotConfirmed = errors.New("SCHEDULE_WRITE_NOT_CONFIRMED")
 
 // NewTemporalScheduler returns the scheduler over c, whose fires start on
 // runQueue (an empty one is task.DefaultQueue).
@@ -138,6 +163,21 @@ func (s *TemporalScheduler) WithLogger(logger *slog.Logger) *TemporalScheduler {
 // Create creates the schedule in one cluster call and describes it, so the
 // first read already carries real next fire times.
 func (s *TemporalScheduler) Create(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool) (ScheduleView, error) {
+	return s.create(ctx, rec, paused, nil)
+}
+
+// CreateSealed is Create for a schedule of an encrypting namespace: its
+// record, which holds its runs' input, is sealed under seal's key for the
+// schedule's own id, and its action's memo carries the key wrapped. A
+// describe after it confirms the key is the one written.
+func (s *TemporalScheduler) CreateSealed(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool, seal ScheduleSeal) (ScheduleView, error) {
+	if seal.Key == nil || seal.Memo.Kind != payloadcrypt.KindSchedule {
+		return ScheduleView{}, errors.New("engine: a sealed schedule needs its key and its memo field")
+	}
+	return s.create(ctx, rec, paused, &seal)
+}
+
+func (s *TemporalScheduler) create(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool, seal *ScheduleSeal) (ScheduleView, error) {
 	policies, err := policiesToTemporal(rec.GetSpec())
 	if err != nil {
 		return ScheduleView{}, err
@@ -145,7 +185,7 @@ func (s *TemporalScheduler) Create(ctx context.Context, rec *orkstackv1.Schedule
 	options := client.ScheduleOptions{
 		ID:             TemporalScheduleID(rec.GetNamespace(), rec.GetName()),
 		Spec:           specToTemporal(rec.GetSpec()),
-		Action:         s.action(rec),
+		Action:         s.sealedAction(rec, seal),
 		Overlap:        policies.Overlap,
 		CatchupWindow:  policies.CatchupWindow,
 		PauseOnFailure: policies.PauseOnFailure,
@@ -162,6 +202,16 @@ func (s *TemporalScheduler) Create(ctx context.Context, rec *orkstackv1.Schedule
 		return ScheduleView{}, createError(err)
 	}
 	view, err := s.Describe(ctx, rec.GetNamespace(), rec.GetName())
+	if err == nil && seal != nil && !view.Sealed {
+		// What the cluster holds was not confirmed encrypted: it is removed,
+		// so no schedule of an encrypting namespace stands unconfirmed and a
+		// save again is a create, never AlreadyExists.
+		notConfirmed := fmt.Errorf("create schedule %s/%s: %w", rec.GetNamespace(), rec.GetName(), ErrScheduleWriteNotConfirmed)
+		if delErr := s.Delete(context.WithoutCancel(ctx), rec.GetNamespace(), rec.GetName()); delErr != nil {
+			return ScheduleView{}, fmt.Errorf("%w; and it could not be removed: %w", notConfirmed, delErr)
+		}
+		return ScheduleView{}, notConfirmed
+	}
 	if err != nil {
 		// The schedule exists: answering with an error would tell the caller
 		// to retry into AlreadyExists. The row is returned from the record,
@@ -208,12 +258,24 @@ func handleError(op string, err error) error {
 // its one argument. No execution timeout and no retry policy: a fire is never
 // retried by the cluster, and the run has its own policy.
 func (s *TemporalScheduler) action(rec *orkstackv1.ScheduleRecord) *client.ScheduleWorkflowAction {
-	return &client.ScheduleWorkflowAction{
+	return s.sealedAction(rec, nil)
+}
+
+// sealedAction is action, its record sealed under seal for the schedule's id
+// and its memo carrying the key, when seal is set.
+func (s *TemporalScheduler) sealedAction(rec *orkstackv1.ScheduleRecord, seal *ScheduleSeal) *client.ScheduleWorkflowAction {
+	action := &client.ScheduleWorkflowAction{
 		ID:        ScheduleFireWorkflowIDPrefix + rec.GetScheduleId(),
 		Workflow:  ScheduleFireWorkflowType,
 		Args:      []any{rec},
 		TaskQueue: s.queue,
 	}
+	if seal != nil {
+		scope := payloadcrypt.NewScope(seal.Key, payloadcrypt.ScheduleContext(TemporalScheduleID(rec.GetNamespace(), rec.GetName())))
+		action.Args = []any{payloadcrypt.Seal(scope, rec)}
+		action.Memo = map[string]any{payloadcrypt.MemoField: seal.Memo}
+	}
+	return action
 }
 
 // specToTemporal is the client.ScheduleSpec of an authored spec. Overlap is a
@@ -309,7 +371,7 @@ func (s *TemporalScheduler) view(ctx context.Context, namespace, name string, de
 	if desc == nil {
 		return ScheduleView{}, fmt.Errorf("describe schedule %s/%s: empty description", namespace, name)
 	}
-	rec, err := s.decodeRecord(desc.Schedule.Action)
+	rec, sealed, err := s.decodeRecord(desc.Schedule.Action, TemporalScheduleID(namespace, name))
 	if err != nil {
 		return ScheduleView{}, fmt.Errorf("describe schedule %s/%s: %w", namespace, name, err)
 	}
@@ -321,6 +383,7 @@ func (s *TemporalScheduler) view(ctx context.Context, namespace, name string, de
 	s.checkDrift(rec, desc.Schedule.Policy)
 
 	view := ScheduleView{
+		Sealed:              sealed,
 		Record:              rec,
 		ID:                  rec.GetScheduleId(),
 		Name:                rec.GetName(),
@@ -358,27 +421,65 @@ func clusterTime(t time.Time) time.Time {
 }
 
 // decodeRecord reads the ScheduleRecord out of the action's first argument,
-// which a description carries still encoded.
-func (s *TemporalScheduler) decodeRecord(action client.ScheduleAction) (*orkstackv1.ScheduleRecord, error) {
+// which a description carries still encoded; sealed says it was sealed. A
+// sealed record is opened with the engines' keys from the action's memo, for
+// the schedule's own id (scheduleID, the cluster's); it never opens for
+// another schedule's.
+func (s *TemporalScheduler) decodeRecord(action client.ScheduleAction, scheduleID string) (*orkstackv1.ScheduleRecord, bool, error) {
 	wa, ok := action.(*client.ScheduleWorkflowAction)
 	if !ok || wa == nil {
-		return nil, fmt.Errorf("schedule action is %T, not a workflow action", action)
+		return nil, false, fmt.Errorf("schedule action is %T, not a workflow action", action)
 	}
 	if len(wa.Args) == 0 {
-		return nil, errors.New("schedule action carries no record")
+		return nil, false, errors.New("schedule action carries no record")
 	}
 	switch arg := wa.Args[0].(type) {
 	case *orkstackv1.ScheduleRecord:
-		return proto.Clone(arg).(*orkstackv1.ScheduleRecord), nil
+		return proto.Clone(arg).(*orkstackv1.ScheduleRecord), false, nil
 	case *commonpb.Payload:
-		rec := &orkstackv1.ScheduleRecord{}
-		if err := s.converter.FromPayload(arg, &rec); err != nil {
-			return nil, fmt.Errorf("decode schedule record: %w", err)
+		p := arg
+		sealed := payloadcrypt.IsSealed(p)
+		if sealed {
+			scope, err := s.scheduleScope(wa, scheduleID)
+			if err != nil {
+				return nil, true, err
+			}
+			if p, err = scope.Open(p); err != nil {
+				return nil, true, fmt.Errorf("open schedule record: %w", err)
+			}
 		}
-		return rec, nil
+		rec := &orkstackv1.ScheduleRecord{}
+		if err := s.converter.FromPayload(p, &rec); err != nil {
+			return nil, sealed, fmt.Errorf("decode schedule record: %w", err)
+		}
+		return rec, sealed, nil
 	default:
-		return nil, fmt.Errorf("schedule action argument is %T", arg)
+		return nil, false, fmt.Errorf("schedule action argument is %T", arg)
 	}
+}
+
+// scheduleScope is the key a sealed schedule's record is sealed under, from
+// its action's memo and the engines' keys.
+func (s *TemporalScheduler) scheduleScope(wa *client.ScheduleWorkflowAction, scheduleID string) (*payloadcrypt.Scope, error) {
+	field, ok := wa.Memo[payloadcrypt.MemoField]
+	if !ok {
+		return nil, fmt.Errorf("%w: an encrypted schedule's action holds no key", payloadcrypt.ErrKeyless)
+	}
+	p, ok := field.(*commonpb.Payload)
+	if !ok {
+		var err error
+		if p, err = s.converter.ToPayload(field); err != nil {
+			return nil, fmt.Errorf("read an encrypted schedule's key: %w", err)
+		}
+	}
+	st := payloadcrypt.RunKeyOf(&commonpb.Memo{Fields: map[string]*commonpb.Payload{payloadcrypt.MemoField: p}}, s.keys, "", scheduleID)
+	if st.Err() != nil {
+		return nil, st.Err()
+	}
+	if !st.Sealed() {
+		return nil, fmt.Errorf("%w: an encrypted schedule's key does not open", payloadcrypt.ErrKeyless)
+	}
+	return st.Scope(), nil
 }
 
 // checkDrift logs, at warn, a cluster policy that disagrees with the
@@ -520,9 +621,10 @@ func (s *TemporalScheduler) Update(
 	apply func(*orkstackv1.ScheduleRecord) error,
 ) (ScheduleView, error) {
 	handle := s.client.ScheduleClient().GetHandle(ctx, TemporalScheduleID(namespace, name))
+	wasSealed := false
 	err := handle.Update(ctx, client.ScheduleUpdateOptions{
 		DoUpdate: func(in client.ScheduleUpdateInput) (*client.ScheduleUpdate, error) {
-			current, err := s.decodeRecord(in.Description.Schedule.Action)
+			current, sealed, err := s.decodeRecord(in.Description.Schedule.Action, TemporalScheduleID(namespace, name))
 			if err != nil {
 				return nil, err
 			}
@@ -537,7 +639,28 @@ func (s *TemporalScheduler) Update(
 				next.GetNamespace() != current.GetNamespace() || next.GetOrkflowName() != current.GetOrkflowName() {
 				return nil, errScheduleIdentityChanged
 			}
-			return s.scheduleUpdate(next, in.Description.Schedule.State)
+			update, err := s.scheduleUpdate(next, in.Description.Schedule.State)
+			if err != nil || !sealed {
+				return update, err
+			}
+			// A sealed schedule stays sealed under its own key: the memo
+			// field it was saved with is carried over unchanged.
+			wa, ok := in.Description.Schedule.Action.(*client.ScheduleWorkflowAction)
+			if !ok {
+				return nil, fmt.Errorf("update schedule %s/%s: its action is %T, not a run's start", namespace, name, in.Description.Schedule.Action)
+			}
+			scope, err := s.scheduleScope(wa, TemporalScheduleID(namespace, name))
+			if err != nil {
+				return nil, err
+			}
+			action, ok := update.Schedule.Action.(*client.ScheduleWorkflowAction)
+			if !ok {
+				return nil, fmt.Errorf("update schedule %s/%s: its new action is %T, not a run's start", namespace, name, update.Schedule.Action)
+			}
+			action.Args = []any{payloadcrypt.Seal(scope, next)}
+			action.Memo = map[string]any{payloadcrypt.MemoField: wa.Memo[payloadcrypt.MemoField]}
+			wasSealed = true
+			return update, nil
 		},
 	})
 	if err != nil {
@@ -547,7 +670,11 @@ func (s *TemporalScheduler) Update(
 		}
 		return ScheduleView{}, handleError("update", err)
 	}
-	return s.Describe(ctx, namespace, name)
+	view, err := s.Describe(ctx, namespace, name)
+	if err == nil && wasSealed && !view.Sealed {
+		return ScheduleView{}, fmt.Errorf("update schedule %s/%s: %w", namespace, name, ErrScheduleWriteNotConfirmed)
+	}
+	return view, err
 }
 
 // scheduleUpdate is the full replacement schedule for one record.

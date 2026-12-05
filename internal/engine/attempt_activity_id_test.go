@@ -35,16 +35,24 @@ tasks:
 
 // TestRunWorkflow_AnAdmittedRunNamesEachAttempt: in a run whose plan names
 // its admission, a task's attempts run under ork/<task> and an item's
-// under ork/<task>/<item>, the ids the mint looks an attempt up by; every
-// other run's activities keep the SDK's own.
+// under ork/<task>/<item>, the ids the mint and a run key's release look an
+// attempt up by; every other run's activities keep the SDK's own. A sealed
+// tree that holds no identity is admitted too, through its payload key: its
+// Orker must be able to show it holds an attempt to have the run's key.
 func TestRunWorkflow_AnAdmittedRunNamesEachAttempt(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		admitted bool
+		admit    func(*engine.RunPlan)
 		want     []string
 	}{
-		{"admitted", true, []string{"ork/build", "ork/spread/0", "ork/spread/1"}},
-		{"not admitted", false, nil},
+		{"admitted", true, func(p *engine.RunPlan) {
+			p.Identity = &engine.IdentityPlan{AdmissionSHA256: strings.Repeat("a", 64), SpecVersion: 1}
+		}, []string{"ork/build", "ork/spread/0", "ork/spread/1"}},
+		{"sealed, holding no identity", true, func(p *engine.RunPlan) {
+			p.PayloadKey = &engine.PayloadKeyPlan{Format: 1, DataKeyID: "d", EngineKeyID: "e", AdmissionSHA256: strings.Repeat("b", 64)}
+		}, []string{"ork/build", "ork/spread/0", "ork/spread/1"}},
+		{"not admitted", false, func(*engine.RunPlan) {}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var suite testsuite.WorkflowTestSuite
@@ -61,9 +69,7 @@ func TestRunWorkflow_AnAdmittedRunNamesEachAttempt(t *testing.T) {
 				}
 			})
 			plan := defaultPlan()
-			if tc.admitted {
-				plan.Identity = &engine.IdentityPlan{AdmissionSHA256: strings.Repeat("a", 64), SpecVersion: 1}
-			}
+			tc.admit(&plan)
 			h.env.ExecuteWorkflow(engine.RunWorkflow, "ork-ids", compile(t, attemptIDDocument),
 				payload(t, map[string]any{"parts": []any{"x", "y"}}), plan, (*orkstackv1.RunContinuation)(nil))
 			if !h.env.IsWorkflowCompleted() || h.env.GetWorkflowError() != nil {

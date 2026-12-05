@@ -379,7 +379,14 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	for _, name := range doc.serviceNames() {
 		for _, port := range doc.Services[name].Ports {
 			parts := splitColon(port)
-			if len(parts) != 3 || parts[0] != "127.0.0.1" || !hostPort.MatchString(parts[1]) {
+			// The brokers alone may be published where an event source's
+			// instance reaches them: loopback unless ORK_DEV_BRIDGE_ADDR
+			// names the Docker bridge's address.
+			address := "127.0.0.1"
+			if name == "nats" || name == "moto" {
+				address = "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}"
+			}
+			if len(parts) != 3 || parts[0] != address || !hostPort.MatchString(parts[1]) {
 				t.Errorf("service %s publishes %q; a published port is 127.0.0.1:<port or ${ORKSTACK_*-default}>:<container port>", name, port)
 				continue
 			}
@@ -392,8 +399,10 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	// Exactly the Temporal UI, the API (which serves the web UI), the
 	// registry the host's daemon pulls the activities from, and Dex, where
 	// the browser signs in: the admin listeners, the object store and the
-	// Temporal frontend stay inside the network.
-	want := map[string][]string{"temporal": {"8233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"}}
+	// Temporal frontend stay inside the network. And the brokers, NATS and
+	// Moto, which an event source's instance reads.
+	want := map[string][]string{"temporal": {"8233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"},
+		"nats": {"4222"}, "moto": {"5000"}}
 	if len(published) != len(want) {
 		t.Errorf("published ports %v, want %v", published, want)
 	}

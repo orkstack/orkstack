@@ -335,10 +335,24 @@ func checkEngineStart(ctx context.Context, r StartReader, adm artifacts.Admissio
 // CompleteRootChain writes a root's chain record where it is absent, for
 // an engine that needs it outside a mint: the write a run makes when it
 // carries on into a new generation (docs/TASK_IDENTITY.md, "Which run a
-// token is for"). It is the mint's rule exactly: an execution with no
-// parent whose chain's first start names the admission sha256Hex. A record
-// already there that names this start is admitted.
+// token is for"). It is the mint's rule exactly (CheckStart): the
+// admission named sha256Hex must be this run's own, read from the store and
+// never taken from the run's history, which whoever starts an execution
+// writes; and the execution has no parent and its chain's first start names
+// that admission. A record already there that names this start is admitted.
 func CompleteRootChain(ctx context.Context, r StartReader, namespace, runID, sha256Hex string) StartAnswer {
+	namespace = artifacts.ResolveNamespace(namespace)
+	read, err := r.ReadAdmission(ctx, namespace, runID, sha256Hex)
+	if err != nil {
+		return unavailable("read run %s's admission: %v", runID, err)
+	}
+	switch read.Answer {
+	case artifacts.RecordFound:
+	case artifacts.RecordNone:
+		return notAdmitted("run %s has no admission named %s", runID, short(sha256Hex))
+	default:
+		return unavailable("run %s's admission is %s", runID, read.Answer)
+	}
 	facts, err := r.Describe(ctx, runID, "")
 	if errors.Is(err, ErrNoSuchExecution) {
 		return notAdmitted("run %s is not executing", runID)
@@ -349,7 +363,7 @@ func CompleteRootChain(ctx context.Context, r StartReader, namespace, runID, sha
 	if facts.FirstExecutionID == "" {
 		return unavailable("the cluster named no first execution of run %s", runID)
 	}
-	return checkEngineStart(ctx, r, artifacts.Admission{Namespace: artifacts.ResolveNamespace(namespace), RunID: runID}, sha256Hex, facts)
+	return CheckStart(ctx, r, read.Value, sha256Hex, facts)
 }
 
 // CheckBinding says whether a task's attempt was dispatched with the spec

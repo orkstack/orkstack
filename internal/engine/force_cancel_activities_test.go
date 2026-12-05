@@ -5,8 +5,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"encoding/json/v2"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +30,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -700,37 +701,106 @@ func TestForceCancelPublish_OnlyFromItsOwnCode(t *testing.T) {
 	}
 }
 
-// TestForceCancelPublish_ASealedRunsEndingIsNotAnnounced: what Publish answers
-// is written in the force cancel's own history, which is no run's and holds no
-// key. A sealed run's ending is refused, as an error that says so: nothing of
-// the run is read for it.
-func TestForceCancelPublish_ASealedRunsEndingIsNotAnnounced(t *testing.T) {
+// A sealed run's force-canceled ending is announced as any run's is
+// (AGENTS.md §7), and nothing of it is written in plaintext where the force
+// cancel's own history would hold it: the event comes back sealed for the run,
+// with the run's key from the engine's own key path, beside the few facts the
+// force cancel checks, which its own decision already holds. A run whose key
+// cannot be had is said to be, never announced without it.
+func TestForceCancelPublish_ASealedRunsEndingIsAnnouncedSealed(t *testing.T) {
 	keys, d := recordKeys(t), sampleDecision()
+	d.Namespace, d.RunID = "default", "ork-read"
 	msg, err := SignForceCancelDecision(keys, d)
 	must.OK(t, err)
-	_, own, memo, args := readerFixture(t)
-	sealed := args(own, "ork-r", &orkstackv1.Orkflow{Name: "pay", Namespace: "payments"})
-	plain, err := DataConverter().ToPayloads("ork-r", &orkstackv1.Orkflow{Name: "pay", Namespace: "payments"})
-	must.OK(t, err)
-	for name, start := range map[string]*historypb.WorkflowExecutionStartedEventAttributes{
-		"its start is sealed":        {Input: sealed, Memo: memo},
-		"its memo alone holds a key": {Input: plain, Memo: memo},
-		"its start alone is sealed":  {Input: sealed},
-	} {
-		t.Run(name, func(t *testing.T) {
-			a, _ := fcActivities(t, keys, d)
-			cluster := &fcCluster{status: enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED}
-			cluster.on(t, a, nil)
-			cluster.start = &historypb.HistoryEvent{Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{WorkflowExecutionStartedEventAttributes: start}}
-			a.self = func(context.Context) (forceCancelSelf, error) {
-				return forceCancelSelf{WorkflowID: d.WorkflowID(), Type: ForceCancelWorkflowType, StartedAt: time.Now(), TaskQueue: task.DefaultQueue}, nil
-			}
-			got, err := a.Publish(context.Background(), FCStep{Input: ForceCancelInput{Decision: msg, ScanEvents: 100, PageSize: 10}, ExecutionRunID: "exec-1"})
-			if !errors.Is(err, errForceCancelSealed) || !reflect.DeepEqual(got, FCPublished{}) {
-				t.Fatalf("= %+v, %v; want errForceCancelSealed", got, err)
-			}
-		})
+	publish := func(t *testing.T, source RunKeySource) (FCPublished, *sealedHistory, error) {
+		_, rk, h := sealedReaderFixture(t, nil, nil)
+		end := terminatedBy(t, keys, d)
+		end.EventId = 3
+		h.events = append(h.events, end)
+		if source == nil {
+			source = rk
+		}
+		r := newRunReader(describedAs{h, "exec-1"}, nil)
+		r.WithPayloadKeys(source).WithForceCancelVerifier(keys, func() string { return "enforce" })
+		a, _ := fcActivities(t, keys, d)
+		cluster := &fcCluster{runID: d.RunID, status: enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED, events: []*historypb.HistoryEvent{end}}
+		cluster.on(t, a, nil)
+		cluster.start = h.events[0]
+		a.reader, a.snapshots = r, newMemSnapshotStore()
+		a.self = func(context.Context) (forceCancelSelf, error) {
+			return forceCancelSelf{WorkflowID: d.WorkflowID(), Type: ForceCancelWorkflowType, StartedAt: time.Now(), TaskQueue: task.DefaultQueue}, nil
+		}
+		got, err := a.Publish(context.Background(), FCStep{Input: ForceCancelInput{Decision: msg, ScanEvents: 100, PageSize: 10}, ExecutionRunID: "exec-1"})
+		return got, h, err
 	}
+
+	got, _, err := publish(t, nil)
+	must.OK(t, err)
+	if len(got.Event) != 0 || len(got.Sealed) == 0 || got.Cause != "" || got.SnapshotURI == "" {
+		t.Fatalf("= %+v; want the ending sealed, no plaintext event, and its snapshot", got)
+	}
+	answer, err := json.Marshal(got)
+	must.OK(t, err)
+	if bytes.Contains(answer, []byte(Canary)) || bytes.Contains(answer, []byte("flow")) {
+		t.Fatalf("the answer the force cancel's history holds quotes the run: %s", answer)
+	}
+	var sealed commonpb.Payload
+	must.OK(t, proto.Unmarshal(got.Sealed, &sealed))
+	if !payloadcrypt.IsSealed(&sealed) {
+		t.Fatalf("the ending is not sealed: %v", &sealed)
+	}
+	// It opens with the run's key, through the engine's reader keys, as
+	// PublishEvent's argument does.
+	_, rk, _ := sealedReaderFixture(t, nil, nil)
+	var event *orkstackv1.Event
+	must.OK(t, NewDataConverter(nil).WithReaderKeys(rk.KeyFor).FromPayload(&sealed, &event))
+	facts, err := got.event()
+	must.OK(t, err)
+	if event.GetRunId() != d.RunID || event.GetType() != orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED ||
+		event.GetStatus() != orkstackv1.Status_STATUS_CANCELED || event.GetRequestId() != d.RequestID || event.GetSequence() < 2 ||
+		facts.GetSequence() != event.GetSequence() || facts.GetType() != event.GetType() || facts.GetStatus() != event.GetStatus() ||
+		facts.GetRequestId() != event.GetRequestId() || facts.GetRunId() != event.GetRunId() {
+		t.Fatalf("sealed %v, facts %v; want this request's ending, and facts that are its own", event, facts)
+	}
+
+	// A key that cannot be had is said, and nothing is announced.
+	got, _, err = publish(t, refusingKeys{payloadcrypt.ErrUnreadable})
+	if err != nil || got.Cause != FCCauseRunKeyUnavailable || len(got.Event) != 0 || len(got.Sealed) != 0 {
+		t.Fatalf("a key that never opens: %+v, %v; want %s and nothing announced", got, err, FCCauseRunKeyUnavailable)
+	}
+	// An engines' key this process lacks is this replica's, not the run's:
+	// it is asked again, and another replica that holds it publishes.
+	got, _, err = publish(t, refusingKeys{payloadcrypt.ErrEngineKeyMissing})
+	if err == nil || got.Cause != "" || len(got.Sealed) != 0 {
+		t.Fatalf("an engines' key this replica lacks: %+v, %v; want an error that is asked again", got, err)
+	}
+	got, _, err = publish(t, refusingKeys{errors.New("the cluster is down")})
+	if err == nil || !strings.Contains(err.Error(), "the cluster is down") || len(got.Sealed) != 0 {
+		t.Fatalf("a key outage: %+v, %v; want an error that is asked again", got, err)
+	}
+}
+
+// describedAs is a sealed history whose run is described as the execution
+// exec, the one a force cancel's record names.
+type describedAs struct {
+	*sealedHistory
+	exec string
+}
+
+func (c describedAs) DescribeWorkflowExecution(ctx context.Context, id, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	d, err := c.sealedHistory.DescribeWorkflowExecution(ctx, id, runID)
+	if err == nil {
+		d.GetWorkflowExecutionInfo().GetExecution().RunId = c.exec
+		d.GetWorkflowExecutionInfo().Status = enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED
+	}
+	return d, err
+}
+
+// refusingKeys is a key source that answers err for every run.
+type refusingKeys struct{ err error }
+
+func (k refusingKeys) RunKeyFor(context.Context, payloadcrypt.Context) (RunKeyHeld, error) {
+	return RunKeyHeld{}, k.err
 }
 
 // recordsUnreadable verifies decisions and cannot read the keys of a record: a

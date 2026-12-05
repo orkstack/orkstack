@@ -1232,9 +1232,11 @@ func (s *runState) itemsNotSucceeded(id string) []int32 {
 // attemptActivityID is the activity id a task's attempts run under in an
 // admitted run (identity.ActivityID's rule: ork/<task>, or ork/<task>/<item>
 // for an item of a fan-out), and "" in every other run, which the SDK then
-// numbers as it always has.
+// numbers as it always has. A sealed tree is admitted whether or not it
+// holds an identity: a run key's release looks the caller's attempt up by
+// these ids, as the mint does.
 func (s *runState) attemptActivityID(taskID string, item artifacts.Item) string {
-	if s.plan.Identity == nil {
+	if s.plan.AdmissionSHA256() == "" {
 		return ""
 	}
 	if !item.Set {

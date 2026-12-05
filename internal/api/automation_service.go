@@ -148,7 +148,12 @@ func (s *Service) readAutomationLive(ctx context.Context, ns string, schedules, 
 	stored, err := s.namespace(ctx, ns)
 	switch {
 	case err == nil:
-		live.Namespace = stored
+		// The identity policy is read as GetNamespace reads it, with its
+		// etag, so a plan compares the stored policy and an apply writes
+		// against the generation the plan read.
+		if live.Namespace, err = s.withIdentity(ctx, stored); err != nil {
+			return live, err
+		}
 	case connect.CodeOf(err) == connect.CodeNotFound:
 	default:
 		return live, err
@@ -281,14 +286,20 @@ func (s *Service) validNamespaceForPlan(ctx context.Context, spec, stored *orkst
 	}
 	if spec.GetIdentity() != nil {
 		var current *artifacts.PayloadKey
+		unchanged := false
 		if stored != nil {
 			if p, err := s.namespacePolicy(ctx, stored); err == nil {
 				current = p.PayloadKey
+				// A policy the update leaves as it is is not held to the
+				// deployment's bounds again, as UpdateNamespace does not.
+				unchanged = samePolicy(policyOf(spec.GetIdentity()), p)
 			}
 		}
-		if err := s.checkPlannedPolicy(ctx, spec, current); err != nil {
-			if rerr := refuse("settings.identity", err); rerr != nil {
-				return rerr
+		if !unchanged {
+			if err := s.checkPlannedPolicy(ctx, spec, current); err != nil {
+				if rerr := refuse("settings.identity", err); rerr != nil {
+					return rerr
+				}
 			}
 		}
 	}

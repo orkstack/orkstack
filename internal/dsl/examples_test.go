@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/automation"
 	"github.com/orkstack/orkstack/internal/dsl"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -58,6 +59,7 @@ var guideSections = []string{
 	"Reuse a block with declared outputs",
 	"When to write your own image",
 	"Declare what surrounds your Orkflows",
+	"Start a run per message",
 	"Plan before you run",
 	"Examples index",
 }
@@ -118,6 +120,62 @@ func orkflowFixtures(t *testing.T) []string {
 func examplesAndFixtures(t *testing.T) []string {
 	t.Helper()
 	return append(shippedOrkflows(t), orkflowFixtures(t)...)
+}
+
+// eventSourceExamples are the shipped event-source documents,
+// examples/*.source.yaml: each binds an example Orkflow beside it, and is
+// proven end to end by TestIntegration_OrdersEventSourceExample (cmd/orkctl).
+func eventSourceExamples(t *testing.T) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(examplesDir, "*.source.yaml"))
+	must.OK(t, err)
+	sort.Strings(paths)
+	return paths
+}
+
+// TestExamples_EventSourcesBindAnExample: each shipped event source parses as
+// `orkctl event-source create --file` reads it, binds an example Orkflow by its
+// name, and maps only inputs that Orkflow declares, so the Orkflow still runs
+// alone, from its defaults.
+func TestExamples_EventSourcesBindAnExample(t *testing.T) {
+	sources := eventSourceExamples(t)
+	if len(sources) == 0 {
+		t.Fatal("no examples/*.source.yaml: the shipped event source is gone")
+	}
+	flows := map[string]*orkstackv1.Orkflow{}
+	for _, path := range orkflowExamples(t) {
+		wf, err := dsl.CompileFile(path)
+		must.OKf(t, err, "%s", path)
+		flows[wf.GetName()] = wf
+	}
+	for _, path := range sources {
+		raw, err := os.ReadFile(path)
+		must.OK(t, err)
+		doc, err := automation.ParseEventSourceFile(raw)
+		must.OKf(t, err, "%s", path)
+		src := doc.Source
+		wf, ok := flows[src.GetOrkflowName()]
+		if !ok {
+			t.Errorf("%s binds the Orkflow %q, which no example declares", filepath.Base(path), src.GetOrkflowName())
+			continue
+		}
+		if want := src.GetOrkflowName() + ".source.yaml"; filepath.Base(path) != want {
+			t.Errorf("%s binds %s; an event source lies beside its Orkflow, as %s", filepath.Base(path), src.GetOrkflowName(), want)
+		}
+		inputs := wf.GetInputs().GetFields()
+		for input := range src.GetMap() {
+			if _, declared := inputs[input]; !declared {
+				t.Errorf("%s maps the input %q, which %s does not declare", filepath.Base(path), input, wf.GetName())
+			}
+		}
+		// Every input has a default, so the Orkflow runs with no inputs and
+		// the source's mapping only ever overrides one.
+		for input, spec := range inputs {
+			if _, ok := spec.GetStructValue().GetFields()["default"]; !ok {
+				t.Errorf("%s's input %q has no default: its example would not run with no inputs", wf.GetName(), input)
+			}
+		}
+	}
 }
 
 func automationExamples(t *testing.T) []string {
@@ -393,6 +451,9 @@ func TestExamples_AreIndexed(t *testing.T) {
 	}
 	for _, p := range automationExamples(t) {
 		want = append(want, "examples/automation/"+filepath.Base(p))
+	}
+	for _, p := range eventSourceExamples(t) {
+		want = append(want, "examples/"+filepath.Base(p))
 	}
 	for _, d := range imageDirs(t) {
 		want = append(want, "examples/"+filepath.Base(d)+"/")

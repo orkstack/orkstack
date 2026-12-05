@@ -444,6 +444,19 @@ func (s *Service) GetNamespace(
 	if err != nil {
 		return nil, err
 	}
+	ns, err = s.withIdentity(ctx, ns)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&orkstackv1.GetNamespaceResponse{Namespace: ns}), nil
+}
+
+// withIdentity is ns as a client reads it: a copy with its identity field
+// filled from the side records (its id, its identity policy and that
+// policy's etag), which the namespace document never holds. Every read a
+// client edits and sends back goes through it, so an update names the
+// policy's generation it read.
+func (s *Service) withIdentity(ctx context.Context, ns *orkstackv1.Namespace) (*orkstackv1.Namespace, error) {
 	// The namespace's immutable id, read and never made here. It is shown,
 	// never needed: a namespace whose id cannot be read now is answered
 	// without one, and the log says why.
@@ -462,7 +475,7 @@ func (s *Service) GetNamespace(
 	if proto.Size(ns.Identity) == 0 {
 		ns.Identity = nil
 	}
-	return connect.NewResponse(&orkstackv1.GetNamespaceResponse{Namespace: ns}), nil
+	return ns, nil
 }
 
 // ListNamespaces returns the registered namespaces, ordered by name, with the

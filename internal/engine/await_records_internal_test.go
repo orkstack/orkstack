@@ -270,7 +270,7 @@ func TestFail_WithNoCause(t *testing.T) {
 	}
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
-	env.RegisterActivityWithOptions(func(context.Context, *orkstackv1.Run) (string, error) { return "", nil }, activity.RegisterOptions{Name: ActivityWriteSnapshot})
+	env.RegisterActivityWithOptions(func(context.Context, *orkstackv1.Run, int64, string) (string, error) { return "", nil }, activity.RegisterOptions{Name: ActivityWriteSnapshot})
 	var err error
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		s := newRunState(ctx, "ork-1", &orkstackv1.Orkflow{}, nil, RunPlan{})

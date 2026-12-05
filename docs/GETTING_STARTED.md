@@ -68,6 +68,11 @@ If a port is taken, set `ORKSTACK_API_PORT` (which moves the UI with the API),
 running, and `docker compose logs -f ork orker` follows the engine's and the
 Orker's logs.
 
+The stack also runs NATS (4222, `ORKSTACK_NATS_PORT`) and an SQS endpoint,
+Moto (4566, `ORKSTACK_MOTO_PORT`), which the event-source examples read
+([EVENT_SOURCES.md](EVENT_SOURCES.md)). Its Orker hosts no event source: run
+those on `make up` (CONTRIBUTING.md).
+
 The Orker runs each task as a container on this machine's Docker, through the
 Docker socket the compose file mounts into it. Whoever controls that socket
 controls the machine, so read [SECURITY_MODEL.md](./SECURITY_MODEL.md) before

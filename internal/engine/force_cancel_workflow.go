@@ -6,11 +6,14 @@ import (
 	"slices"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -292,8 +295,7 @@ func (f *forceCancel) until(ctx workflow.Context, deadline time.Time, try func()
 var errAgain = errors.New("not yet")
 
 // refused is a step whose decision does not verify, or is not this
-// execution's (errForceCancelRefused), or a sealed run's ending
-// (sealedEndingRefused).
+// execution's (errForceCancelRefused).
 func refused(err error) bool { return categoryOf(err).appType() == forceCancelRefusedType }
 
 // later is at, or its patience from now if that is later: whatever was
@@ -647,13 +649,25 @@ func (f *forceCancel) publish(exec, request string) string {
 	} else {
 		key = "force-cancel:" + request
 	}
-	if len(built.Event) == 0 {
+	if len(built.Event) == 0 && len(built.Sealed) == 0 {
 		f.out.TerminalPublished = built.Ended // by the run itself
 		return built.Cause
 	}
+	// A sealed run's ending goes as it came, sealed for the run: the engine
+	// that publishes it opens it with the run's key, and this history never
+	// holds it in plaintext.
+	var announced any = event
+	if len(built.Sealed) != 0 {
+		sealed := &commonpb.Payload{}
+		if err := proto.Unmarshal(built.Sealed, sealed); err != nil || !payloadcrypt.IsSealed(sealed) {
+			f.log().Error("force cancel: a sealed run's ending is not a sealed payload", "run_id", f.decision.RunID, "error", err)
+			return FCCauseEventUnpublished
+		}
+		announced = converter.NewRawValue(sealed)
+	}
 	actx := workflow.WithActivityOptions(f.ctx, f.announceOptions())
 	if !f.after(func() error {
-		err := workflow.ExecuteActivity(actx, ActivityPublishEvent, event, built.SnapshotURI, key).Get(actx, nil)
+		err := workflow.ExecuteActivity(actx, ActivityPublishEvent, announced, built.SnapshotURI, key).Get(actx, nil)
 		if err != nil {
 			f.log().Warn("force cancel: the run's ending could not be published; it is tried again", "run_id", f.decision.RunID, "error", err)
 		}
@@ -676,7 +690,7 @@ func (f *forceCancel) publish(exec, request string) string {
 // ending from the run's close and its signed record.
 func (f *forceCancel) mine(built FCPublished, e *orkstackv1.Event, request string) bool {
 	switch built.Cause {
-	case "", FCCauseEventSequence, FCCauseUnverifiedRecord:
+	case "", FCCauseEventSequence, FCCauseUnverifiedRecord, FCCauseRunKeyUnavailable:
 	default:
 		return false
 	}
@@ -697,6 +711,16 @@ func (f *forceCancel) mine(built FCPublished, e *orkstackv1.Event, request strin
 
 // event is the event an answer carries, nil when it carries none.
 func (p FCPublished) event() (*orkstackv1.Event, error) {
+	if f := p.Facts; f != nil {
+		// A sealed run's: what the force cancel checks of it.
+		if len(p.Sealed) == 0 || len(p.Event) != 0 {
+			return nil, errors.New("force cancel: the ending's facts stand beside no sealed event")
+		}
+		return &orkstackv1.Event{RunId: f.RunID, Sequence: f.Sequence, Type: f.Type, Status: f.Status, RequestId: f.RequestID}, nil
+	}
+	if len(p.Sealed) != 0 {
+		return nil, errors.New("force cancel: a sealed ending without its facts")
+	}
 	if len(p.Event) == 0 {
 		return nil, nil
 	}
