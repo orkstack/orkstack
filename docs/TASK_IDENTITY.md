@@ -412,11 +412,8 @@ digest. An Orkflow one of whose composed Orkflows is not there cannot say
 what it asks for: it is saved with no consent, and a consent given to it is
 refused.
 
-An event source's message starts no run that holds an identity in this
-release: a source records no binding, and such a run is refused
-`IDENTITY_STARTER_NOT_RECORDED`.
-
-A run a schedule or a trigger starts holds an identity only while three
+A run a schedule, a trigger or an event source's message starts holds an
+identity only while three
 things hold, each checked at the run's start: the object records a verified
 binder with the binding that let it bind (recorded at the save that made
 it the binder; `IDENTITY_STARTER_NOT_RECORDED` otherwise); that binding
@@ -424,8 +421,15 @@ still grants the binder `run.submit` on the Orkflow, judged from the access
 document alone, so a group or a claim is never read again
 (`IDENTITY_STARTER_NOT_PERMITTED`); and the consent is to what the version
 the run resolves asks for (`IDENTITY_STARTER_NOT_CONSENTED`). A fire so
-refused fails; an invoke answers 403. A fact that could not be read is
-never a refusal: the fire tries again and an invoke answers 503.
+refused fails; an invoke answers 403; an event source is paused
+(`EVENT_SOURCE_PAUSED`, with that code as its `refusal_code`), and no
+message is rejected for it. A fact that could not be read is never a
+refusal: the fire tries again, an invoke answers 503 and the message waits.
+A resume of the source binds nobody and consents to nothing: it lifts the
+pause on trial, and a source paused for a stale consent is paused again the
+same way at its next message until `orkctl event-source update NAME
+--consent=DIGEST`. `orkctl event-source get` shows a source's
+binding as `Binding` (`binder_binding` in the API).
 
 `orkctl schedule get`, `orkctl trigger list` and `orkctl event-source get`
 show the consent, what the Orkflow asks for now (`asks_for`: the digest and
@@ -884,6 +888,30 @@ NAME [--instance N]` lists it, fifty records a page (`ListIssuedTokens` with
 
 ## An event source's instance
 
+A source whose spec declares an identity, a credential or a secret through
+a grant is admitted when it is saved: a create or an update that changes
+its spec, or a restart. A save is admitted under a new save id, which the
+source's document names (`admission_save`, written by the engine alone); a
+restart is admitted under the save it restarts, and asks nothing that save
+did not admit. Admission checks each audience against the namespace's
+identity policy, refusing one the deployment reserves
+(`IDENTITY_AUDIENCE_RESERVED`) before any other; each grant against its
+provider and the source and Orkflow it lists; the saver's
+`eventsource.write` (a save under `auth.mode: asserted` admits nothing);
+and the source hosts of the pool its instances wait in, warning when one
+does not serve task identity. It writes the save's admission record, after
+the spec and before the document; a refusal changes nothing. A restart
+whose save is missing or whose record cannot be used is refused
+`IDENTITY_NOT_ADMITTED`: save the source again. A save that binds a writer
+other than the one the source's save was admitted under (an update that
+changes what it submits, or `--rebind`) admits its spec again under a new
+save, naming the binder: a new service revision its instances move to one
+at a time, so its identities rest from then on on the binder's
+`eventsource.write`. An update that binds nobody, and a binding by the same
+writer, keep the save and its writer.
+When a source is deleted, its admission and issued records are removed with
+what else it kept, after its tombstone.
+
 An Orker that hosts an event source's instance asks the same mint for what
 the instance holds, naming the instance and its service spec's digest in
 place of a run's task. The engine answers in this order, and nothing the
@@ -906,14 +934,22 @@ request chooses pauses a source:
    its provider and principal and still listing the source and the Orkflow
    it binds, and the save's writer still holding `eventsource.write` through
    the binding that let them save. A revocation is relayed to the source's
-   workflow, whose hold-down decides any pause.
+   workflow, whose hold-down decides any pause: it asks the same check again
+   of every save the source runs, on reads sent after it began. Every save
+   allowed ends the revocation; one revoked pauses the source
+   (`EVENT_SOURCE_INSTANCE_FAILED`, refusal `revoked`); a check it cannot
+   read is asked again, and the source is paused the same way once the
+   revocation has stood an hour unanswered.
 6. The tokens are signed with the instance's claims (`ork_event_source`,
    `ork_event_source_id`, `ork_instance`, `ork_epoch`, `ork_service_digest`;
-   none of a run's, a task's or an Orkflow's), each living at most
+   none of a run's, a task's or an Orkflow's), each living what its
+   `ttl_seconds` asked, within `identity.token`'s bounds, and at most
    `identity.token.instance_max_ttl` (2 hours), and the record of what was
-   issued is written first. The answer names that ceiling and each grant's
-   provider, principal and audience, from the save's record: the Orker logs
-   in through those alone, never through what the spec says of a grant.
+   issued is written first. An audience the deployment reserves is refused
+   `IDENTITY_AUDIENCE_RESERVED`, as a task's is. The answer names that
+   ceiling and each grant's provider, principal and audience, from the
+   save's record: the Orker logs in through those alone, never through what
+   the spec says of a grant.
 
 Every answer that is not a refusal is `IDENTITY_UNAVAILABLE`, with which of
 a closed set in the `Ork-Held` header and never in the message: `not-held`,
@@ -921,10 +957,11 @@ a closed set in the `Ork-Held` header and never in the message: `not-held`,
 `revoke-pending`, `request-not-declared` and `record-missing`. The Orker asks
 again within `orker.identity.setup_budget` at an instance's start; only
 `SOURCE_HOST_NOT_PERMITTED` ends a start at once, and an instance is never
-stopped for `IDENTITY_REVOKED`. A source's save still refuses identities,
-credentials and grant secrets, so no instance is issued anything yet, and
-until a source's workflow names its newest save every instance's mint
-answers `record-missing`.
+stopped for `IDENTITY_REVOKED`. A source's newest save is the one its
+workflow applies, as the workflow's memo names it, so a save stored and not
+yet applied moves nothing until the workflow loads it, on its sync or within
+one `event_sources.reconcile` interval when that is lost; a mint whose
+source's memo names none yet answers `record-missing`.
 
 ## Which run a token is for
 

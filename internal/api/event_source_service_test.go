@@ -277,8 +277,8 @@ func TestEventSourceService_CreateRefusals(t *testing.T) {
 		{"no such Orkflow", func(s *orkstackv1.EventSource) { s.OrkflowName = "nope" }, "", connect.CodeNotFound, "nope"},
 		{"a mapping the Orkflow does not declare", func(s *orkstackv1.EventSource) { s.Map["other"] = &orkstackv1.MapRule{Pointer: "/x"} }, "", connect.CodeInvalidArgument, eventsources.ReasonMappingInvalid},
 		{"an Orkflow a source cannot start", func(s *orkstackv1.EventSource) { s.OrkflowName = "callback"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
-		{"an Orkflow that reads a secret through a grant", func(s *orkstackv1.EventSource) { s.OrkflowName = "granted"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
-		{"an Orkflow that composes one that holds an identity", func(s *orkstackv1.EventSource) { s.OrkflowName = "composes"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
+		{"an Orkflow that reads a secret through a grant, with no consent", func(s *orkstackv1.EventSource) { s.OrkflowName = "granted"; s.Map = nil }, "", connect.CodeFailedPrecondition, "IDENTITY_CONSENT_MISMATCH"},
+		{"an Orkflow that composes one that holds an identity, with no consent", func(s *orkstackv1.EventSource) { s.OrkflowName = "composes"; s.Map = nil }, "", connect.CodeFailedPrecondition, "IDENTITY_CONSENT_MISMATCH"},
 		{"an image that is no source", func(s *orkstackv1.EventSource) { s.Uses = "ghcr.io/acme/activity:1" }, "", connect.CodeFailedPrecondition, eventsources.ReasonServiceContractUnknown},
 		{"with: against the interface", func(s *orkstackv1.EventSource) { s.With, _ = structpb.NewStruct(map[string]any{}) }, "", connect.CodeInvalidArgument, eventsources.ReasonConfigInvalid},
 		{"delivery against the image's class", func(s *orkstackv1.EventSource) {
@@ -820,8 +820,7 @@ func TestEventSourceService_ImagePolicyBeforeAnyRegistryIsAsked(t *testing.T) {
 // TestEventSourceService_ConsentToTheDigestShown: a consent given leaves
 // the binder as it is, and a rebind keeps the consent; once the Orkflow a
 // source follows asks for an identity, the source shows what it asks for
-// and that its consent is stale. (A source cannot be saved for such an
-// Orkflow until a run a message starts may hold one.)
+// and that its consent is stale, until the digest it shows is consented to.
 func TestEventSourceService_ConsentToTheDigestShown(t *testing.T) {
 	f := newSourceFixture(t, nil)
 	ctx := context.Background()
@@ -856,6 +855,12 @@ func TestEventSourceService_ConsentToTheDigestShown(t *testing.T) {
 	shown := got.Msg.GetEventSource()
 	if !shown.GetConsentStale() || shown.GetAsksFor().GetDigest() == consent.Empty() || strings.Join(shown.GetAsksFor().GetAudiences(), ",") != "sts" {
 		t.Fatalf("after the pointer moved: stale = %v asks_for = %v", shown.GetConsentStale(), shown.GetAsksFor())
+	}
+	resp, err = f.client.UpdateEventSource(ctx, connect.NewRequest(&orkstackv1.UpdateEventSourceRequest{EventSource: shown,
+		Consent: shown.GetAsksFor().GetDigest()}))
+	must.OKf(t, err, "consent to what it asks for now")
+	if c := resp.Msg.GetEventSource(); c.GetConsentStale() || c.GetConsented().GetDigest() != shown.GetAsksFor().GetDigest() {
+		t.Fatalf("after consenting again: stale = %v consented = %v", c.GetConsentStale(), c.GetConsented())
 	}
 }
 
@@ -1102,4 +1107,53 @@ func TestEventSourceService_DeleteNeedsARelease(t *testing.T) {
 	must.OKf(t, os.WriteFile(path, []byte("garbage"), 0o600), "write")
 	_, err = f.client.DeleteEventSource(context.Background(), connect.NewRequest(&orkstackv1.DeleteEventSourceRequest{Name: "broken", Id: "evs-0123456789abcdef"}))
 	must.OKf(t, err, "Delete of a damaged document")
+}
+
+// TestEventSourceService_AClientsBinderBindingIsNeverStored: binder_binding
+// is the engine's, set only for a verified binder. A create, a judging-only
+// update and an update that binds, each sending one of its own, store none
+// and answer none: here the binder is asserted, so the engine sets none. A
+// verified binder's own binding, set by the engine on the same paths, is
+// TestIntegration_EventSourceRunHoldsItsOrkflowsIdentity's; both rest on the
+// one output-only class table, which this test holds.
+func TestEventSourceService_AClientsBinderBindingIsNeverStored(t *testing.T) {
+	f := newSourceFixture(t, nil)
+	ctx := context.Background()
+	forged := func() *orkstackv1.BindingRef {
+		return &orkstackv1.BindingRef{Name: "forged", Selector: "user:corp:mallory", Role: "admin", Scope: "deployment"}
+	}
+	store, err := artifacts.NewLocalEventSourceStore(f.storeDir)
+	must.OKf(t, err, "open the store")
+	check := func(what string, answered *orkstackv1.EventSource) {
+		t.Helper()
+		stored, err := store.Get(ctx, "default", "orders")
+		must.OKf(t, err, "read")
+		if answered.GetBinderBinding() != nil || stored.GetBinderBinding() != nil {
+			t.Fatalf("%s: answered %v, stored %v; want no binder_binding", what, answered.GetBinderBinding(), stored.GetBinderBinding())
+		}
+	}
+	src := orderSource("")
+	src.BinderBinding = forged()
+	check("a create", f.create(t, src))
+
+	for _, c := range []struct {
+		name   string
+		change func(*orkstackv1.EventSource)
+		rebind bool
+	}{
+		{"a judging-only update", func(s *orkstackv1.EventSource) { s.Rate++ }, false},
+		{"an update that changes what it submits", func(s *orkstackv1.EventSource) {
+			s.Map["region"] = &orkstackv1.MapRule{Pointer: "/region"}
+		}, false},
+		{"a --rebind", func(*orkstackv1.EventSource) {}, true},
+	} {
+		read, err := f.client.GetEventSource(ctx, connect.NewRequest(&orkstackv1.GetEventSourceRequest{Name: "orders"}))
+		must.OKf(t, err, "Get")
+		mine := read.Msg.GetEventSource()
+		c.change(mine)
+		mine.BinderBinding = forged()
+		saved, err := f.client.UpdateEventSource(ctx, connect.NewRequest(&orkstackv1.UpdateEventSourceRequest{EventSource: mine, Rebind: c.rebind}))
+		must.OKf(t, err, "%s", c.name)
+		check(c.name, saved.Msg.GetEventSource())
+	}
 }

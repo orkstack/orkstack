@@ -268,12 +268,6 @@ func (s *Service) checkedBinder(ctx context.Context, ns *orkstackv1.Namespace, m
 // it run.submit, and its consent to what the version asks for now.
 func (s *Service) judgeStarter(ctx context.Context, ns *orkstackv1.Namespace, origin *orkstackv1.RunOrigin, st starter, orkflow, version string) (*artifacts.AdmittedBinder, error) {
 	if !st.verified || st.binder == "" || st.binding == nil {
-		if origin.GetKind() == orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_EVENT_SOURCE {
-			// No save of a source records a binding yet, so no rebind helps.
-			return nil, connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, "IDENTITY_STARTER_NOT_RECORDED", fmt.Errorf(
-				"%s: event source %s records no binding that let it bind, so a run it starts of Orkflow %s holds no identity in this release",
-				reasonStarterNotRecorded, st.name, orkflow)))
-		}
 		return nil, connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, "IDENTITY_STARTER_NOT_RECORDED", fmt.Errorf(
 			"%s: %s %s has no verified binder recorded with the binding that let it bind; rebind it as a principal who may submit Orkflow %s: `orkctl %s update %s --rebind`",
 			reasonStarterNotRecorded, st.kind, st.name, orkflow, st.kind, st.name)))
@@ -314,9 +308,9 @@ func (s *Service) judgeStarter(ctx context.Context, ns *orkstackv1.Namespace, or
 // with it, and the consent its starter holds for it now must be to what the
 // run's version asks for now: a trigger's own when that binder still binds
 // it, or the newest entry of the schedule for this Orkflow by that binder,
-// whatever version it names. A consent changed or revoked since refuses; so
-// does a run whose admission recorded no binder. An event source records
-// none, as at a fire.
+// whatever version it names, or an event source's own while that binder
+// still binds it. A consent changed or revoked since refuses; so does a run
+// whose admission recorded no binder.
 func (s *Service) judgeResumedStarter(ctx context.Context, ns *orkstackv1.Namespace, origin *orkstackv1.RunOrigin, admitted *artifacts.AdmittedBinder, orkflow, version string) error {
 	var st starter
 	switch origin.GetKind() {
@@ -348,8 +342,19 @@ func (s *Service) judgeResumedStarter(ctx context.Context, ns *orkstackv1.Namesp
 			}
 		}
 	case orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_EVENT_SOURCE:
-		st = starter{kind: "event-source", name: origin.GetId()}
-		admitted = nil
+		st = starter{kind: "event-source", name: origin.GetDescription()}
+		if admitted != nil && s.eventSources != nil && st.name != "" {
+			src, err := s.eventSources.Get(ctx, ns.GetName(), st.name)
+			switch {
+			case errors.Is(err, eventsources.ErrNotFound):
+			case err != nil:
+				return connect.NewError(connect.CodeUnavailable, outage(fmt.Errorf("event source %s's record could not be read: %w", st.name, err)))
+			case src.GetId() == origin.GetId() && src.GetOrkflowName() == orkflow && src.GetBoundBy() == admitted.Principal && src.GetBoundByVerified():
+				// Only while that binder still binds the source does it hold a
+				// consent for the run.
+				st.consent = consentFromView(src.GetConsented())
+			}
+		}
 	default:
 		return unknownStart(origin)
 	}
@@ -414,8 +419,7 @@ func (s *Service) readStarter(ctx context.Context, ns string, msg *orkstackv1.Su
 // readSourceStarter reads the event source whose message starts the run. A
 // source of another id under the name, or one that binds another Orkflow or
 // version than the run submits, is not what its binder bound: a starter with
-// no binder. A source records no binding yet, so until it does checkedBinder
-// refuses every run it would give an identity.
+// no binder.
 func (s *Service) readSourceStarter(ctx context.Context, ns string, msg *orkstackv1.SubmitRunRequest, origin *orkstackv1.RunOrigin) (starter, error) {
 	st := starter{kind: "event-source", name: origin.GetDescription()}
 	if s.eventSources == nil || st.name == "" || origin.GetId() == "" {
@@ -433,6 +437,9 @@ func (s *Service) readSourceStarter(ctx context.Context, ns string, msg *orkstac
 		return st, nil
 	}
 	st.binder, st.verified, st.consent = src.GetBoundBy(), src.GetBoundByVerified(), consentFromView(src.GetConsented())
+	if b := src.GetBinderBinding(); b != nil {
+		st.binding = &artifacts.BinderBinding{Name: b.GetName(), Selector: b.GetSelector(), Role: b.GetRole(), Scope: b.GetScope()}
+	}
 	return st, nil
 }
 

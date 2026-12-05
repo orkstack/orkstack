@@ -153,6 +153,40 @@ test('the list shows the source, and its page shows its state and empty receipts
 	note(`the page reads ${await page.getByTestId('event-source-state').textContent()} and no receipts`);
 });
 
+test('the page says who bound the source, and the binding that let a verified binder bind', async ({ page }) => {
+	// This deployment accepts asserted callers, so the binder is asserted and
+	// no binding is recorded: the real answer, shown as it comes.
+	await page.goto(`${ENGINE}/admin/event-sources/${SOURCE}?ns=default`);
+	const fact = page.getByTestId('event-source-bound-by');
+	await expect(fact).toBeVisible();
+	await expect(fact.getByTestId('event-source-binder-binding')).toHaveCount(0);
+	note(`bound by, as recorded: ${(await fact.textContent())?.trim()}`);
+
+	// A verified binder's binding needs a deployment that enforces
+	// authentication and an access document that grants it, which this one is
+	// not; the engine's own answer is rewritten, as identity-ui.spec.ts
+	// rewrites one, to say what it says of such a source.
+	await page.route('**/orkstack.v1.EventSourceService/GetEventSource', async (route) => {
+		const response = await route.fetch();
+		expect(response.headers()['content-type'] ?? '').toContain('json');
+		const body = (await response.json()) as { eventSource?: Record<string, unknown> };
+		expect(body.eventSource, 'the engine\'s event source').toBeDefined();
+		Object.assign(body.eventSource!, {
+			boundBy: 'user:alice@example.test',
+			boundByVerified: true,
+			binderBinding: { name: 'payments-submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:default' }
+		});
+		await route.fulfill({ response, json: body });
+	});
+	await page.reload();
+	await expect(fact).toContainText('alice@example.test');
+	await expect(fact).toContainText('verified');
+	await expect(fact.getByTestId('event-source-binder-binding')).toHaveText(
+		'bound through binding payments-submit: role submitter at namespace:default, matching user:alice@example.test'
+	);
+	await shot(page, 'event-sources-binder-binding.png');
+});
+
 test('a source is paused with a reason and resumed', async ({ page }) => {
 	await openSource(page);
 	await page.getByTestId('event-source-pause').click();

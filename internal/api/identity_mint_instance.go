@@ -178,6 +178,15 @@ func (s *Service) relayRevoke(ctx context.Context, log *slog.Logger, sourceID, p
 	}
 }
 
+// newestSaveOf is the source's newest save as the memo the held check read
+// names it (its workflow's carry target); nil where it names none.
+func newestSaveOf(r held.Result) *identity.SourceSave {
+	if r.Newest == nil {
+		return nil
+	}
+	return &identity.SourceSave{Save: r.Newest.AdmissionSave, Digest: r.Newest.Digest}
+}
+
 // runsSave reports whether a slot of the memo, or its replacement, runs the
 // spec digest and admission save.
 func runsSave(now eventsource.Now, digest, save string) bool {

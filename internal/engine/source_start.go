@@ -282,16 +282,16 @@ func (s *SourceStarter) source(ctx context.Context, src *orkstackv1.EventSource)
 		return out, nil
 	}
 	e := eventsources.Effective(src, eventsources.Limits{})
-	if _, out.Pool, err = sourcePool(e.GetPool(), ns, s.DefaultQueue); err != nil {
+	if _, out.Pool, err = SourcePool(e.GetPool(), ns, s.DefaultQueue); err != nil {
 		return out, fmt.Errorf("engine: the pool of event source %s: %w", src.GetId(), err)
 	}
 	out.Instances = e.GetInstances()
 	return out, nil
 }
 
-// sourcePool is the channel and the name of the pool a source's instances
+// SourcePool is the channel and the name of the pool a source's instances
 // wait in: the default pool by another name is one pool.
-func sourcePool(pool string, ns *orkstackv1.Namespace, defaultQueue string) (queue, name string, err error) {
+func SourcePool(pool string, ns *orkstackv1.Namespace, defaultQueue string) (queue, name string, err error) {
 	if queue, err = task.QueueForSource(cmp.Or(pool, DefaultPoolFor(ns)), defaultQueue); err != nil {
 		return "", "", err
 	}

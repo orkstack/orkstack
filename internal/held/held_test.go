@@ -54,7 +54,8 @@ type world struct {
 func newWorld() *world {
 	w := &world{now: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC), fresh: true, reads: map[string]int{},
 		wf: Workflow{Open: true, Pending: []Pending{{ActivityID: ActivityID(3, 12), State: Started, Attempt: 2, LastWorker: orker}},
-			Memo: Memo{Slots: map[int32]Slot{3: {Current: SlotEpoch{Epoch: 12, Digest: digest, AdmissionSave: save}}}}},
+			Memo: Memo{Slots: map[int32]Slot{3: {Current: SlotEpoch{Epoch: 12, Digest: digest, AdmissionSave: save}}},
+				Newest: &Save{Digest: "newer", AdmissionSave: "save-2"}}},
 		doc:   Document{Found: true, ID: srcID, Pool: pool},
 		rec:   artifacts.ConfirmRecord{OrkerID: orker, ServiceDigest: digest, AdmissionSave: save},
 		row:   OrkerRow{Pools: []string{pool}, Fit: true, MaxInstances: 4},
@@ -282,6 +283,11 @@ func TestInstance_BothPurposes(t *testing.T) {
 				}
 				if got.Kind == Held && (got.Document.Pool != pool || got.Epoch.Digest != digest || got.Epoch.AdmissionSave != save) {
 					t.Fatalf("what it holds: %+v", got)
+				}
+				// A held answer names the source's newest save as the memo
+				// the check went by names it.
+				if got.Kind == Held && (got.Newest == nil || *got.Newest != (Save{Digest: "newer", AdmissionSave: "save-2"})) {
+					t.Fatalf("the newest save of a held answer: %+v", got.Newest)
 				}
 			})
 		}

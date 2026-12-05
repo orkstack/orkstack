@@ -577,12 +577,15 @@ to the committed code.
 ### `docker compose up` stops with "port is already allocated"
 
 **Cause.** The quickstart publishes the engine, and the UI it serves, on 8080,
-the Temporal UI on 8233 and its activity registry on 5002, on `127.0.0.1`. The
+the Temporal UI on 8233, its activity registry on 5002, and, for its Orker on
+the host's network, Temporal on 7233, the object store on 8333 and the Orker's
+admin listener on 9465, all on `127.0.0.1`. The
 development stack (`make up`) and many other tools use the same ports.
 
 **Fix.** Stop what holds the port, or set `ORKSTACK_API_PORT` (which moves the
-UI with the API), `ORKSTACK_TEMPORAL_UI_PORT` or `ORKSTACK_REGISTRY_PORT` in
-`.env` and run `docker compose up --build -d --wait` again.
+UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT`,
+`ORKSTACK_DEX_PORT`, `ORKSTACK_TEMPORAL_PORT` (7233), `ORKSTACK_S3_PORT` (8333)
+or `ORKSTACK_ORKER_ADMIN_PORT` (9465) in `.env` and run `docker compose up --build -d --wait` again.
 
 ### `orkctl orkflow create` cannot resolve `127.0.0.1:5002/orkstack/activity-…`
 

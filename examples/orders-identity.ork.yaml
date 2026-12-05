@@ -1,0 +1,51 @@
+# OrkStack orkflow DSL
+#
+# One run per order a broker delivers, from an event source whose instance
+# holds an identity of its own. The event source beside it,
+# examples/orders-identity.source.yaml, reads the JetStream stream ORDERS the
+# local stack seeds through the first-party NATS source image (`uses: nats`),
+# and declares an identity: each of its instances is issued a short-lived
+# token for the audience it names, mounted at
+# /orkstack/identity/bus/token, which it could present to a broker that
+# verifies OrkStack's issuer.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Start a run per message"
+#
+#   receive   prints the order the run was started for.
+#
+# Submitted with no inputs, it runs for the order A-0. Started by its source,
+# on `make up`, which hosts event sources and issues identities, it runs for
+# the order in the message:
+#
+#   orkctl orkflow create examples/orders-identity.ork.yaml
+#   orkctl event-source create orders-identity -f examples/orders-identity.source.yaml
+#   orkctl event-source tokens orders-identity
+#
+# The last lists the token its instance was issued. Then publish an order to
+# the stack's NATS, as examples/orders-nats.ork.yaml shows, and a run for it
+# starts.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/orders-identity.ork.yaml --assert-runs receive
+apiVersion: orkstack/v1
+kind: Orkflow
+name: orders-identity
+version: "0.1.0"
+description: "Start one run per created order, through an event source whose instance holds an identity."
+
+inputs:
+  # The order's id, which the event source maps from each message's /id.
+  order:
+    type: string
+    default: A-0
+
+tasks:
+  - id: receive
+    uses: shell
+    network: none
+    with:
+      op: exec
+      command:
+        - echo
+        - order
+        - "{{ .inputs.order }}"

@@ -13,7 +13,10 @@ import (
 // and the container (the Orker's rows of events/09 §2). internal/orker never
 // imports OpenTelemetry (AGENTS.md §11), so this is a plain interface that
 // internal/telemetry satisfies. Every method is best-effort: it never blocks
-// and never fails a delivery. A nil Metrics records nothing.
+// and never fails a delivery. A nil Metrics records nothing. Some methods are
+// called with the instance's own lock held, so an implementation never calls
+// back into the Instance, and nothing that holds an implementation's lock
+// calls the Instance either.
 type Metrics interface {
 	// Settled counts one delivery settled and, with it, how long it took.
 	Settled(MessageSettled)

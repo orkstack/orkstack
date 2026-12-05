@@ -14,6 +14,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
@@ -76,7 +77,9 @@ func (s *Service) RestartEventSource(ctx context.Context, req *connect.Request[o
 		next.InPlaceRevision = next.ServiceRevision
 	}
 	next.UpdatedAt, next.UpdatedBy = timestamppb.New(s.now().UTC()), who
-	if err := s.writeServiceSpec(ctx, store, next, checked.labels, true); err != nil {
+	admitWarning, err := s.writeServiceSpec(ctx, store, next, checked.ns, checked.labels, true,
+		sourceBuild{builtBy: artifacts.SourceBuiltByRestart, restarter: who, stored: stored})
+	if err != nil {
 		return nil, err
 	}
 	saved, err := store.Replace(ctx, next, stored.GetEtag())
@@ -84,7 +87,7 @@ func (s *Service) RestartEventSource(ctx context.Context, req *connect.Request[o
 		return nil, sourceStoreError(err, ns, req.Msg.GetName())
 	}
 	noteAudit(ctx, "id="+saved.GetId()+" sha256="+documentDigest(saved))
-	warnings := s.startSource(ctx, saved)
+	warnings := withWarning(admitWarning, s.startSource(ctx, saved))
 	if req.Msg.GetInPlace() && eventsources.Effective(saved, s.eventSourceSettings.Limits).GetDelivery() == orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_MOST_ONCE {
 		warnings = append(warnings, "this source is at-most-once: messages published while an instance is stopped in place are lost")
 	}

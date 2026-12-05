@@ -2,6 +2,7 @@ package eventsources
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -67,12 +68,46 @@ func TestSource_Validate(t *testing.T) {
 		{"literal too long", func(s *orkstackv1.EventSource) {
 			s.Match[0].Equals = structpb.NewStringValue(strings.Repeat("x", 257))
 		}, "match[0]"},
-		{"identities", func(s *orkstackv1.EventSource) {
-			s.Identities = []*orkstackv1.IdentityRef{{}}
+		// A source's identities, credentials and grant secrets are held to a
+		// task's rules (provider's shared copy).
+		{"an identity", func(s *orkstackv1.EventSource) {
+			s.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example"}}
+		}, ""},
+		{"an identity with no name", func(s *orkstackv1.EventSource) {
+			s.Identities = []*orkstackv1.IdentityRef{{Audience: "https://bus.example"}}
+		}, "identities[0].name"},
+		{"an identity twice", func(s *orkstackv1.EventSource) {
+			s.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "a"}, {Name: "bus", Audience: "b"}}
+		}, "identities[1].name"},
+		{"an identity's life too short", func(s *orkstackv1.EventSource) {
+			s.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "a", TtlSeconds: 60}}
+		}, "identities[0].ttl_seconds"},
+		{"nine identities", func(s *orkstackv1.EventSource) {
+			for i := range 9 {
+				s.Identities = append(s.Identities, &orkstackv1.IdentityRef{Name: fmt.Sprintf("i%d", i), Audience: "a"})
+			}
 		}, "identities"},
-		{"secret with a grant", func(s *orkstackv1.EventSource) {
+		{"a credential", func(s *orkstackv1.EventSource) {
+			s.Credentials = []*orkstackv1.CredentialRef{{Name: "db", Grant: "g"}}
+		}, ""},
+		{"a credential with no grant", func(s *orkstackv1.EventSource) {
+			s.Credentials = []*orkstackv1.CredentialRef{{Name: "db"}}
+		}, "credentials[0].grant"},
+		{"a credential's params with no path", func(s *orkstackv1.EventSource) {
+			s.Credentials = []*orkstackv1.CredentialRef{{Name: "db", Grant: "g", Params: map[string]string{"ttl": "1h"}}}
+		}, "credentials[0].params"},
+		{"a secret with a grant", func(s *orkstackv1.EventSource) {
 			s.Secrets = []*orkstackv1.SecretRef{{Name: "c", Source: "vault:x", Grant: "g"}}
-		}, "secrets[0]"},
+		}, ""},
+		{"a grant on the Orker's own source", func(s *orkstackv1.EventSource) {
+			s.Secrets = []*orkstackv1.SecretRef{{Name: "c", Source: "env:X", Grant: "g"}}
+		}, "secrets[0].grant"},
+		{"a provider's source with no grant", func(s *orkstackv1.EventSource) {
+			s.Secrets = []*orkstackv1.SecretRef{{Name: "c", Source: "vault:x"}}
+		}, "secrets[0].grant"},
+		{"a ciphertext that is not base64", func(s *orkstackv1.EventSource) {
+			s.Secrets = []*orkstackv1.SecretRef{{Name: "c", Source: "vault:x", Grant: "g", Ciphertext: "not base64!"}}
+		}, "secrets[0].ciphertext"},
 		{"secret with a bad name", func(s *orkstackv1.EventSource) {
 			s.Secrets = []*orkstackv1.SecretRef{{Name: "a b", Source: "env:X"}}
 		}, "secrets[0]"},

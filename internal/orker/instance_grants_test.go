@@ -23,6 +23,8 @@ type instanceGrantWorld struct {
 	p      *loginProvider
 	asked  []*orkstackv1.MintAttemptTokensRequest
 	answer func(n int, req *orkstackv1.MintAttemptTokensRequest) (*orkstackv1.MintAttemptTokensResponse, error)
+	// root is where the instance's identity and credentials go.
+	root string
 }
 
 func newInstanceGrantWorld(t *testing.T) *instanceGrantWorld {
@@ -31,7 +33,7 @@ func newInstanceGrantWorld(t *testing.T) *instanceGrantWorld {
 	d, _ := loginDispatcher(t, nil, p)
 	d.identityConfig.RetryMin = 100 * time.Millisecond
 	d.identityConfig.SetupBudget = 2 * time.Second
-	w := &instanceGrantWorld{d: d, p: p}
+	w := &instanceGrantWorld{d: d, p: p, root: t.TempDir()}
 	w.answer = func(_ int, req *orkstackv1.MintAttemptTokensRequest) (*orkstackv1.MintAttemptTokensResponse, error) {
 		return grantedAnswer(req, "db", "payments-app"), nil
 	}
@@ -65,7 +67,7 @@ func grantSpec(secrets ...eventsources.SpecSecret) *eventsources.ServiceSpec {
 }
 
 func (w *instanceGrantWorld) hold(spec *eventsources.ServiceSpec) (*instanceGrants, *instanceFailure) {
-	return w.d.holdInstanceGrants(context.Background(), instanceRef(), spec, slog.New(slog.DiscardHandler))
+	return w.d.holdInstanceGrants(context.Background(), instanceRef(), spec, w.root, slog.New(slog.DiscardHandler))
 }
 
 // TestInstanceGrants_ASpecWithNoGrantMintsNothing: an instance that reads

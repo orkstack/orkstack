@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -222,8 +223,15 @@ func TestQuickstartCompose_BuildsFromTheCheckoutAndPinsTheRest(t *testing.T) {
 	for _, name := range sourceTargets {
 		built[name] = true
 		svc := doc.service(t, name)
-		if b := svc.Build; b == nil || b.Context != "." || b.Dockerfile != sourceDockerfilePath || b.Target != name || len(b.Other) != 0 {
-			t.Errorf("service %s builds %+v, want context ., dockerfile %s, target %s and nothing else", name, b, sourceDockerfilePath, name)
+		// The Orker alone is told a commit: a reach probe image must carry its
+		// Orker's own, and one that says unknown matches none.
+		var other map[string]any
+		if name == "orker" {
+			other = map[string]any{"args": map[string]any{"COMMIT": "${ORKSTACK_COMMIT-quickstart}"}}
+		}
+		if b := svc.Build; b == nil || b.Context != "." || b.Dockerfile != sourceDockerfilePath || b.Target != name ||
+			(len(other) != 0 || len(b.Other) != 0) && !reflect.DeepEqual(b.Other, other) {
+			t.Errorf("service %s builds %+v, want context ., dockerfile %s, target %s and only %v", name, b, sourceDockerfilePath, name, other)
 		}
 		if !targets[name] {
 			t.Errorf("service %s builds the target %s, which %s does not have", name, name, sourceDockerfilePath)
@@ -244,6 +252,19 @@ func TestQuickstartCompose_BuildsFromTheCheckoutAndPinsTheRest(t *testing.T) {
 		}
 		readRepoFile(t, "images/"+service+"/Dockerfile")
 	}
+	// The first-party source images, from the module they share.
+	for _, name := range dist.SourceNames() {
+		service := dist.SourcePrefix + name
+		built[service] = true
+		svc := doc.service(t, service)
+		if b := svc.Build; b == nil || b.Context != "images/sources" || b.Dockerfile != "../"+service+"/Dockerfile" || b.Target != "" || len(b.Other) != 0 {
+			t.Errorf("service %s builds %+v, want the context images/sources, the Dockerfile ../%s/Dockerfile and nothing else", service, b, service)
+		}
+		if want := registryHost + "/orkstack/" + service + ":local"; svc.Image != want {
+			t.Errorf("service %s is built as %q, want %q", service, svc.Image, want)
+		}
+		readRepoFile(t, "images/"+service+"/Dockerfile")
+	}
 	// Every activity under images/ is one the stack builds: one added there
 	// and not here would be missing from the quickstart's catalog.
 	entries, err := os.ReadDir(filepath.Join(repoRoot(t), "images"))
@@ -258,7 +279,7 @@ func TestQuickstartCompose_BuildsFromTheCheckoutAndPinsTheRest(t *testing.T) {
 		switch {
 		case built[name]:
 		case svc.Build != nil:
-			t.Errorf("service %s builds %+v; only the platform and the first-party activities are built here", name, svc.Build)
+			t.Errorf("service %s builds %+v; only the platform and the first-party activities and source images are built here", name, svc.Build)
 		default:
 			if problem := imageProblem(svc.Image); problem != "" {
 				t.Errorf("service %s: image %q %s", name, svc.Image, problem)
@@ -374,7 +395,7 @@ func TestQuickstartCompose_InfraPinsMatchTheDevStack(t *testing.T) {
 func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	t.Parallel()
 	doc := loadCompose(t)
-	hostPort := regexp.MustCompile(`^([0-9]+|\$\{ORKSTACK_[A-Z_]+-[0-9]+\})$`)
+	hostPort := regexp.MustCompile(`^([0-9]+|\$\{ORKSTACK_[A-Z0-9_]+-[0-9]+\})$`)
 	published := map[string][]string{}
 	for _, name := range doc.serviceNames() {
 		for _, port := range doc.Services[name].Ports {
@@ -398,11 +419,12 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	}
 	// Exactly the Temporal UI, the API (which serves the web UI), the
 	// registry the host's daemon pulls the activities from, and Dex, where
-	// the browser signs in: the admin listeners, the object store and the
-	// Temporal frontend stay inside the network. And the brokers, NATS and
-	// Moto, which an event source's instance reads.
-	want := map[string][]string{"temporal": {"8233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"},
-		"nats": {"4222"}, "moto": {"5000"}}
+	// the browser signs in; the Temporal frontend and the object store, which
+	// the Orker reaches from the host's network; and the brokers, NATS and
+	// Moto, which an event source's instance reads. The admin listeners stay
+	// inside the network.
+	want := map[string][]string{"temporal": {"8233", "7233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"},
+		"seaweedfs": {"8333"}, "nats": {"4222"}, "moto": {"5000"}}
 	if len(published) != len(want) {
 		t.Errorf("published ports %v, want %v", published, want)
 	}
@@ -450,8 +472,10 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 	if volumes := doc.service(t, "orker").Volumes; len(volumes) == 0 || volumes[0] != socket {
 		t.Errorf("the orker's first volume is %v; want %s", volumes, socket)
 	}
-	if volumes := doc.service(t, "activities").Volumes; !slices.Equal(volumes, []string{socket}) {
-		t.Errorf("the activities step mounts %v; want the socket alone", volumes)
+	// The push step also writes the Orker's configuration, naming the probe
+	// image it pushed, into a volume the Orker reads.
+	if volumes := doc.service(t, "activities").Volumes; !slices.Equal(volumes, []string{socket, "orker-config:/orker-config"}) {
+		t.Errorf("the activities step mounts %v; want the socket and the Orker's configuration volume alone", volumes)
 	}
 	// No other service sees a host path at all, but the CLI's read-only
 	// checkout and Dex's configuration, read-only; the Orker sees the socket, its work directory and the host's
@@ -474,8 +498,9 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 			}
 		}
 	}
-	if v := doc.service(t, "orker").Volumes; len(v) != 4 || !slices.Contains(v, "orker-token:/orker:ro") {
-		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory, /dev/shm and its token's volume, read-only",
+	if v := doc.service(t, "orker").Volumes; len(v) != 5 || !slices.Contains(v, "orker-token:/orker:ro") ||
+		!slices.Contains(v, "orker-config:/orker-config:ro") {
+		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory, /dev/shm, and its token's and its configuration's volumes, read-only",
 			len(v), v)
 	}
 }
@@ -564,7 +589,13 @@ func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 	doc := loadCompose(t)
 	ork, orker := doc.service(t, "ork"), doc.service(t, "orker")
 	// Every setting that decides which Temporal and which store a process
-	// talks to is the same on both, absent included.
+	// talks to is the same on both, absent included. The Orker runs on the
+	// host's network, so it names the same services where they are
+	// published on 127.0.0.1.
+	sameService := map[string]string{
+		"ORK_S3_ENDPOINT":      "http://127.0.0.1:${ORKSTACK_S3_PORT-8333}",
+		"ORK_TEMPORAL_ADDRESS": "127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}",
+	}
 	for key := range ork.Environment {
 		if strings.HasPrefix(key, "ORK_S3_") || strings.HasPrefix(key, "ORK_TEMPORAL_") {
 			if _, ok := orker.Environment[key]; !ok {
@@ -574,8 +605,12 @@ func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 	}
 	for _, key := range sortedKeys(orker.Environment) {
 		if strings.HasPrefix(key, "ORK_S3_") || strings.HasPrefix(key, "ORK_TEMPORAL_") {
-			if ork.Environment[key] != orker.Environment[key] {
-				t.Errorf("%s is %q for the engine and %q for the orker", key, ork.Environment[key], orker.Environment[key])
+			want := ork.Environment[key]
+			if published, ok := sameService[key]; ok {
+				want = published
+			}
+			if orker.Environment[key] != want {
+				t.Errorf("%s is %q for the orker, want %q", key, orker.Environment[key], want)
 			}
 		}
 	}
@@ -599,8 +634,16 @@ func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 	if hc := doc.service(t, "seaweedfs").Healthcheck; hc == nil || !strings.Contains(strings.Join(hc.Test, " "), "localhost:8333") {
 		t.Errorf("the seaweedfs health check does not probe the S3 port 8333 the engine is told to use")
 	}
-	if len(doc.Services["seaweedfs"].Ports) != 0 {
-		t.Errorf("the object store publishes %v; it is reachable from the compose network only", doc.Services["seaweedfs"].Ports)
+	if ports := doc.Services["seaweedfs"].Ports; !slices.Equal(ports, []string{"127.0.0.1:${ORKSTACK_S3_PORT-8333}:8333"}) {
+		t.Errorf("the object store publishes %v, want its S3 port on loopback alone, where the Orker reaches it", ports)
+	}
+	if !slices.Contains(ork.Ports, "127.0.0.1:${ORKSTACK_API_PORT-8080}:8080") ||
+		orker.Environment["ORK_ORKER_ENGINE_URL"] != "http://127.0.0.1:${ORKSTACK_API_PORT-8080}" {
+		t.Errorf("the orker asks its engine at %q; want the API where ork publishes it, http://127.0.0.1:${ORKSTACK_API_PORT-8080}",
+			orker.Environment["ORK_ORKER_ENGINE_URL"])
+	}
+	if ports := doc.Services["temporal"].Ports; !slices.Contains(ports, "127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}:7233") {
+		t.Errorf("temporal publishes %v; the Orker reaches its frontend on 127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}", ports)
 	}
 }
 
@@ -833,12 +876,27 @@ func forbiddenSettings(svc composeService) []string {
 func TestQuickstartCompose_NoPrivilegedHostNetworkOrHostPID(t *testing.T) {
 	t.Parallel()
 	// The registry's forwarder shares the engine's network (service:ork),
-	// which is not the host's.
+	// which is not the host's. The Orker alone runs on the host's network
+	// and process namespace, as an Orker installed on the host does: a
+	// source host opens a service's files through its process and probes
+	// from a service's network. The containers it starts get neither.
 	doc := loadCompose(t)
+	hostOrker := map[string]bool{"network_mode: host": true, "pid: host": true}
 	for _, name := range doc.serviceNames() {
-		if found := forbiddenSettings(doc.Services[name]); len(found) != 0 {
+		var found []string
+		for _, setting := range forbiddenSettings(doc.Services[name]) {
+			if name == "orker" && hostOrker[setting] {
+				delete(hostOrker, setting)
+				continue
+			}
+			found = append(found, setting)
+		}
+		if len(found) != 0 {
 			t.Errorf("service %s carries %v, which AGENTS.md section 6 forbids", name, found)
 		}
+	}
+	if len(hostOrker) != 0 {
+		t.Errorf("the orker does not run with %v; a containerized Orker cannot host event sources", sorted(slices.Collect(maps.Keys(hostOrker))))
 	}
 	// The check is not vacuous.
 	bad := parseCompose(t, "bad", []byte(`
@@ -897,10 +955,14 @@ func TestQuickstartCompose_EveryLongRunningServiceHasAHealthcheck(t *testing.T) 
 		}
 	}
 	// What `up` builds and never starts (scale 0): the CLI, a command to run
-	// and not a service to wait for, and the activities, which are pushed.
+	// and not a service to wait for, and the activities and source images,
+	// which are pushed.
 	wantNotStarted := []string{"orkctl"}
 	for _, name := range dist.ActivityNames() {
 		wantNotStarted = append(wantNotStarted, dist.ActivityPrefix+name)
+	}
+	for _, name := range dist.SourceNames() {
+		wantNotStarted = append(wantNotStarted, dist.SourcePrefix+name)
 	}
 	if !slices.Equal(notStarted, sorted(wantNotStarted)) {
 		t.Errorf("services built and never started: %v, want %v", notStarted, sorted(wantNotStarted))
@@ -982,11 +1044,12 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 		// service's container has started.
 		"registry-forward": {"registry": healthy, "ork": started},
 		"dex-forward":      {"dex": healthy, "ork": started},
-		// The Orker joins engine-forward's network instead, so the forward
-		// listens before the Orker asks its engine anything.
-		"engine-forward": {"ork": healthy},
-		"orker":          {"temporal": healthy, "seaweedfs": healthy, "identity": done, "engine-forward": started},
-		"dex":            {"identity": done},
+		"engine-forward":   {"ork": healthy},
+		// The Orker asks its engine at boot, on the API's published port, and
+		// waits for the push step, which writes its configuration.
+		"orker": {"temporal": healthy, "seaweedfs": healthy, "identity": done, "ork": healthy,
+			"activities": done},
+		"dex": {"identity": done},
 		// The release step asks until the Orker has registered.
 		"release": {"engine-forward": started, "ork": healthy, "orker": healthy},
 		// orkctl depends on nothing but engine-forward's network, and the
@@ -1007,7 +1070,9 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 	}
 	// A restarted service has a new network namespace; a service in the
 	// old one would be cut off, so it restarts with the service it joins.
-	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "orker": "engine-forward"}
+	// The Orker restarts with the engine, as it would on a host: its first
+	// boot asks the engine.
+	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "orker": "ork"}
 	for joiner, service := range joins {
 		if !doc.service(t, joiner).DependsOn[service].Restart {
 			t.Errorf("%s does not restart with %s (depends_on: %s: restart: true)", joiner, service, service)
@@ -1147,48 +1212,6 @@ func smokeVariable(image string) string {
 	return "SMOKE_" + strings.ToUpper(strings.ReplaceAll(image, "-", "_")) + "_IMAGE"
 }
 
-// smokeOrkerForward is the one service the release smoke adds to compose.yaml:
-// the registry on the Orker's 127.0.0.1, because the Orker verifies a
-// signature with its own registry client and the smoke runs an Orkflow under
-// require_signed_by.
-const smokeOrkerForward = "registry-forward-orker"
-
-// checkSmokeOrkerForward holds that service to compose.yaml's own
-// registry-forward: the same command and pinned image (which the smoke reads
-// from compose.yaml), in the Orker's network namespace instead of the
-// engine's, and restarted with it.
-func checkSmokeOrkerForward(t *testing.T, doc composeFile, path string, node *yaml.Node) {
-	t.Helper()
-	if node == nil {
-		t.Errorf("%s does not forward the registry into the Orker's network namespace (%s), so the Orker could not verify a signature",
-			path, smokeOrkerForward)
-		return
-	}
-	var got composeService
-	must.OKf(t, node.Decode(&got), "%s: %s", path, smokeOrkerForward)
-	engine := doc.service(t, "registry-forward")
-	if got.Image != "${SMOKE_FORWARD_IMAGE:?}" {
-		t.Errorf("%s: %s runs %q, want ${SMOKE_FORWARD_IMAGE:?}, the forwarder compose.yaml pins", path, smokeOrkerForward, got.Image)
-	}
-	if !slices.Equal(got.Command, engine.Command) {
-		t.Errorf("%s: %s runs %v, want registry-forward's own %v", path, smokeOrkerForward, got.Command, engine.Command)
-	}
-	if mode, _ := got.Other["network_mode"].(string); mode != "service:orker" {
-		t.Errorf("%s: %s has network_mode %q, want service:orker", path, smokeOrkerForward, mode)
-	}
-	if delete(got.Other, "network_mode"); len(got.Other) != 0 || len(got.Ports) != 0 || len(got.Volumes) != 0 || len(got.Environment) != 0 {
-		t.Errorf("%s: %s carries more than an image, a command, a network mode and its dependencies: %+v", path, smokeOrkerForward, got)
-	}
-	if !got.DependsOn["orker"].Restart || got.DependsOn["registry"].Condition != "service_healthy" {
-		t.Errorf("%s: %s does not wait for a healthy registry and restart with orker", path, smokeOrkerForward)
-	}
-	pin := regexp.MustCompile(`alpine/socat:[^ @]+@sha256:[0-9a-f]{64}`).FindString(engine.Image)
-	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
-	if pin == "" || !strings.Contains(smoke, `SMOKE_FORWARD_IMAGE="$(grep -m1 -oE 'alpine/socat:[^ @]+@sha256:[0-9a-f]{64}' "$REPO/compose.yaml")"`) {
-		t.Errorf("scripts/quickstart-smoke.sh does not take SMOKE_FORWARD_IMAGE from compose.yaml's pinned forwarder (%q)", engine.Image)
-	}
-}
-
 // TestReleaseSmokeOverride_RunsOnlyTheReleasesImages: the release smoke's
 // override turns every service compose.yaml builds into the release image the
 // smoke pushed, so `up --no-build` runs the release's own bytes, the engine
@@ -1208,11 +1231,16 @@ func TestReleaseSmokeOverride_RunsOnlyTheReleasesImages(t *testing.T) {
 	named := map[string]bool{}
 	for i := 0; i+1 < len(services.Content); i += 2 {
 		name := services.Content[i].Value
-		if _, ok := doc.Services[name]; !ok && name != smokeOrkerForward {
+		if _, ok := doc.Services[name]; !ok {
 			t.Errorf("%s overrides %s, which compose.yaml does not declare", path, name)
 		}
 	}
-	checkSmokeOrkerForward(t, doc, path, mappingValue(services, smokeOrkerForward))
+	// The Orker verifies a signature with its own registry client, on the
+	// host's network, where the registry is published under the name the
+	// catalog uses: no forwarder of the smoke's own.
+	if !slices.Contains(doc.service(t, "registry").Ports, "127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}:5000") {
+		t.Errorf("the registry is not published on 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}, where the Orker verifies a signature")
+	}
 	for _, name := range doc.serviceNames() {
 		if doc.Services[name].Build == nil {
 			continue
@@ -1237,9 +1265,10 @@ func TestReleaseSmokeOverride_RunsOnlyTheReleasesImages(t *testing.T) {
 		}
 		named[name] = true
 	}
-	// Every image the quickstart runs is run as the release built it. A
-	// source image is published too and runs only where a source names it.
-	if got, want := sorted(slices.Collect(maps.Keys(named))), dist.RunImages(); !slices.Equal(got, want) {
+	// Every image a release publishes, which the quickstart builds and runs
+	// (the source images where a source names them), is run as the release
+	// built it.
+	if got, want := sorted(slices.Collect(maps.Keys(named))), dist.Images(); !slices.Equal(got, want) {
 		t.Errorf("%s runs %v, want every image the quickstart runs %v", path, got, want)
 	}
 	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
@@ -1259,9 +1288,15 @@ func TestReleaseSmokeOverride_RunsOnlyTheReleasesImages(t *testing.T) {
 			t.Errorf("the smoke's catalog does not say %q", want)
 		}
 	}
+	// It only names the release's own orker image as the reach probe image.
 	if command := mappingValue(mappingValue(services, "activities"), "command"); command == nil ||
-		len(command.Content) != 1 || command.Content[0].Value != "true" {
-		t.Errorf("%s leaves the activities step pushing what the checkout built", path)
+		len(command.Content) != 1 || strings.Contains(command.Content[0].Value, "docker") ||
+		!strings.Contains(command.Content[0].Value, "/orker-config/orker.yaml") {
+		t.Errorf("%s leaves the activities step pushing what the checkout built, or writes the Orker no configuration", path)
+	}
+	if pinned := mappingValue(mappingValue(mappingValue(services, "activities"), "environment"), "ORKER_PINNED"); pinned == nil ||
+		pinned.Value != "${"+smokeVariable("orker")+":?}" {
+		t.Errorf("%s does not name the release's orker image as the probe image", path)
 	}
 }
 

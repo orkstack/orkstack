@@ -94,6 +94,9 @@ type identityRefresher struct {
 	// onRevoked, when set, is told once that a best_effort identity was
 	// revoked and is no longer refreshed, for the task's log.
 	onRevoked func(reason string)
+	// reading, when set, is how a failed mint is read; a task's is
+	// mapMintAnswer, an event source's instance's its own.
+	reading func(err error) mintAnswer
 
 	// failures counts the refreshes that failed since the last that did not.
 	failures int
@@ -327,6 +330,9 @@ func (r *identityRefresher) logFailure(msg string, ans mintAnswer, next time.Dur
 // answerTo is the Orker's reading of a failed mint, heard where the engine
 // refused this Orker itself.
 func (r *identityRefresher) answerTo(err error) mintAnswer {
+	if r.reading != nil {
+		return r.reading(err)
+	}
 	ans := mapMintAnswer(err, r.orkerBuild)
 	if ans.Count != "" {
 		r.observer().EngineRefused(ans.Count)

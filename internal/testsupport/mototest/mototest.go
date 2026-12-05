@@ -15,11 +15,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,12 +74,31 @@ type Moto struct {
 	ID string
 	// Addr is its loopback address.
 	Addr string
+	// Published is where its port is also published on the host, when
+	// StartPublished asked for that: host:port.
+	Published string
 }
 
 // Start starts a Moto and waits, at most a minute, for it to answer.
 // proofID and owner, when owner is set, label the container as a proof's own,
 // so `proofrun clean` stops it once that owner is gone.
 func Start(ctx context.Context, root, proofID, owner string) (*Moto, error) {
+	return start(ctx, root, proofID, owner, "")
+}
+
+// StartPublished is Start with Moto's port also published on the host
+// address hostAddr, on a port Docker chooses (Published). A container on a
+// network of its own, such as an event source's instance, reaches Moto only
+// there: Docker isolates its networks from one another, the default bridge
+// included.
+func StartPublished(ctx context.Context, root, proofID, owner, hostAddr string) (*Moto, error) {
+	if hostAddr == "" {
+		return nil, errors.New("mototest: StartPublished needs a host address")
+	}
+	return start(ctx, root, proofID, owner, hostAddr)
+}
+
+func start(ctx context.Context, root, proofID, owner, hostAddr string) (*Moto, error) {
 	image, err := Image(root)
 	if err != nil {
 		return nil, err
@@ -90,7 +111,11 @@ func Start(ctx context.Context, root, proofID, owner string) (*Moto, error) {
 			return nil, fmt.Errorf("%w: pull %s: %v: %s", ErrAbsent, image, err, strings.TrimSpace(string(out)))
 		}
 	}
-	cmd := exec.CommandContext(ctx, "docker", RunArgs(image, proofID, owner)...)
+	args := RunArgs(image, proofID, owner)
+	if hostAddr != "" {
+		args = slices.Insert(args, 2, "-p", hostAddr+"::"+port)
+	}
+	cmd := exec.CommandContext(ctx, "docker", args...)
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -101,6 +126,9 @@ func Start(ctx context.Context, root, proofID, owner string) (*Moto, error) {
 	}
 	m := &Moto{ID: strings.TrimSpace(string(out))}
 	m.Addr, err = dockerport.Addr(ctx, m.ID, port)
+	if err == nil && hostAddr != "" {
+		m.Published, err = published(ctx, m.ID, hostAddr)
+	}
 	if err == nil {
 		err = m.wait(ctx)
 	}
@@ -123,6 +151,21 @@ func RunArgs(image, proofID, owner string) []string {
 		args = append(args, "--label", "orkstack.proof="+proofID, "--label", "orkstack.proof.owner="+owner)
 	}
 	return append(args, image)
+}
+
+// published is the host:port Docker published Moto's port on at hostAddr.
+func published(ctx context.Context, id, hostAddr string) (string, error) {
+	out, err := exec.CommandContext(ctx, "docker", "port", id, port+"/tcp").CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("mototest: docker port %s %s: %v: %s", id, port, err, strings.TrimSpace(string(out)))
+	}
+	for line := range strings.Lines(string(out)) {
+		host, p, err := net.SplitHostPort(strings.TrimSpace(line))
+		if err == nil && host == hostAddr {
+			return net.JoinHostPort(host, p), nil
+		}
+	}
+	return "", fmt.Errorf("mototest: %s publishes its port at %q, not on %s", id, strings.TrimSpace(string(out)), hostAddr)
 }
 
 // Stop stops the Moto; --rm removes it.

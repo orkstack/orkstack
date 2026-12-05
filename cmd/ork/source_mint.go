@@ -62,6 +62,16 @@ func (r sourceStillReads) AccessPolicy(ctx context.Context, after time.Time) (*a
 	return r.access.PolicyAt(ctx, after)
 }
 
+// sourceAdmitStore is a source's admission at save on this replica: the
+// reads SourceStillAllowed makes, and the record store's create-only write.
+type sourceAdmitStore struct{ sourceStillReads }
+
+var _ api.SourceAdmitStore = sourceAdmitStore{}
+
+func (r sourceAdmitStore) WriteSourceAdmission(ctx context.Context, a artifacts.SourceAdmission) (artifacts.SourceAdmission, bool, error) {
+	return r.records.WriteSourceAdmission(ctx, a)
+}
+
 // wireInstanceMint gives the minter what an event source's instance's mint
 // reads besides a task's: SourceStillAllowed over this replica's reads, the
 // source records, the declared providers and the instance's ceiling. Done
@@ -82,11 +92,4 @@ func wireInstanceMint(logger *slog.Logger, minter *identity.Minter, cfg config, 
 	minter.SourceRecords = reads.records
 	minter.Providers = cfg.providers.ByName
 	minter.InstanceMaxTTL = cfg.identity.instanceMaxTTL
-	if sourcesOn {
-		// D3: the source's workflow memo does not name its newest save yet,
-		// so a withdraw-now save cannot be told apart and every instance's
-		// mint waits (held=record-missing), fail-closed.
-		logger.Error("an event source's instance's identity mint waits on this release: the source's workflow does not name its newest save",
-			"held", identity.HeldRecordMissing)
-	}
 }

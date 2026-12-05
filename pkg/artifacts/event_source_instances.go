@@ -256,20 +256,26 @@ func (s *EventSourceInstanceStore) KeepsSpecs(ctx context.Context, sourceID stri
 }
 
 // Purge removes what was kept under a deleted source's id, at most batch
-// objects of it: its instances' logs, attempt and confirmation records, and
-// its specs last, so that the id has some for as long as anything of it is
-// left. left reports that a further purge has more to do. Its tombstone, and
-// the receipts and claims of its messages, stay.
-func (s *EventSourceInstanceStore) Purge(ctx context.Context, sourceID string, batch int) (left bool, err error) {
+// objects of it: its instances' logs, attempt and confirmation records, its
+// admission and issued-token records (metadata/identity/event-sources/
+// {namespace}/{id}/, docs/STORAGE.md), and its specs last, so that the id has
+// some for as long as anything of it is left. left reports that a further
+// purge has more to do. Its tombstone, and the receipts and claims of its
+// messages, stay.
+func (s *EventSourceInstanceStore) Purge(ctx context.Context, namespace, sourceID string, batch int) (left bool, err error) {
 	if !eventsources.ValidID(sourceID) {
 		return false, fmt.Errorf("artifacts: purge: %q is not an event source id", sourceID)
+	}
+	if err := validNamespaceName(namespace); err != nil {
+		return false, fmt.Errorf("artifacts: purge of event source %s: namespace: %w", sourceID, err)
 	}
 	if batch < 1 {
 		return false, fmt.Errorf("artifacts: purge of event source %s: a batch is at least one object", sourceID)
 	}
 	for _, prefix := range []string{
 		LogPrefix + "/" + sourceID + "/" + sourceSegment + "/", AttemptPrefix + "/" + sourceID + "/" + sourceSegment + "/",
-		EventSourceConfirmPrefix + "/" + sourceID + "/", EventSourceSpecPrefix + "/" + sourceID + "/",
+		EventSourceConfirmPrefix + "/" + sourceID + "/", IdentityPrefix + "/event-sources/" + namespace + "/" + sourceID + "/",
+		EventSourceSpecPrefix + "/" + sourceID + "/",
 	} {
 		for batch > 0 {
 			page, err := s.b.list(ctx, blobListInput{Prefix: prefix, MaxKeys: int32(min(batch, blobRemoveBatch))})

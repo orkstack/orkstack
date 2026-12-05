@@ -565,6 +565,78 @@ func (x *Binding) GetAttested() string {
 	return ""
 }
 
+// BindingRef names the binding of the access document that granted a
+// principal a permission, as it read when it was recorded: its name, the
+// subject entry that matched, its role and its scope. A record, never a
+// grant: what the binding grants now is read from the document.
+type BindingRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Selector      string                 `protobuf:"bytes,2,opt,name=selector,proto3" json:"selector,omitempty"`
+	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	Scope         string                 `protobuf:"bytes,4,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BindingRef) Reset() {
+	*x = BindingRef{}
+	mi := &file_orkstack_v1_access_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindingRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindingRef) ProtoMessage() {}
+
+func (x *BindingRef) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_access_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindingRef.ProtoReflect.Descriptor instead.
+func (*BindingRef) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BindingRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BindingRef) GetSelector() string {
+	if x != nil {
+		return x.Selector
+	}
+	return ""
+}
+
+func (x *BindingRef) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *BindingRef) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
 // ServiceAccountKey is one public key a service account signs its
 // request-bound assertions with.
 type ServiceAccountKey struct {
@@ -584,7 +656,7 @@ type ServiceAccountKey struct {
 
 func (x *ServiceAccountKey) Reset() {
 	*x = ServiceAccountKey{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[2]
+	mi := &file_orkstack_v1_access_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -596,7 +668,7 @@ func (x *ServiceAccountKey) String() string {
 func (*ServiceAccountKey) ProtoMessage() {}
 
 func (x *ServiceAccountKey) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[2]
+	mi := &file_orkstack_v1_access_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -609,7 +681,7 @@ func (x *ServiceAccountKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccountKey.ProtoReflect.Descriptor instead.
 func (*ServiceAccountKey) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{2}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ServiceAccountKey) GetKid() string {
@@ -650,7 +722,7 @@ type ServiceAccount struct {
 
 func (x *ServiceAccount) Reset() {
 	*x = ServiceAccount{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[3]
+	mi := &file_orkstack_v1_access_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +734,7 @@ func (x *ServiceAccount) String() string {
 func (*ServiceAccount) ProtoMessage() {}
 
 func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[3]
+	mi := &file_orkstack_v1_access_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +747,7 @@ func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccount.ProtoReflect.Descriptor instead.
 func (*ServiceAccount) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{3}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ServiceAccount) GetName() string {
@@ -738,7 +810,7 @@ type AccessDocument struct {
 
 func (x *AccessDocument) Reset() {
 	*x = AccessDocument{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[4]
+	mi := &file_orkstack_v1_access_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +822,7 @@ func (x *AccessDocument) String() string {
 func (*AccessDocument) ProtoMessage() {}
 
 func (x *AccessDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[4]
+	mi := &file_orkstack_v1_access_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -763,7 +835,7 @@ func (x *AccessDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDocument.ProtoReflect.Descriptor instead.
 func (*AccessDocument) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{4}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AccessDocument) GetSchemaVersion() int32 {
@@ -853,7 +925,7 @@ type Permission struct {
 
 func (x *Permission) Reset() {
 	*x = Permission{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[5]
+	mi := &file_orkstack_v1_access_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -865,7 +937,7 @@ func (x *Permission) String() string {
 func (*Permission) ProtoMessage() {}
 
 func (x *Permission) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[5]
+	mi := &file_orkstack_v1_access_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -878,7 +950,7 @@ func (x *Permission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Permission.ProtoReflect.Descriptor instead.
 func (*Permission) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{5}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Permission) GetName() string {
@@ -920,7 +992,7 @@ type ScopedPermissions struct {
 
 func (x *ScopedPermissions) Reset() {
 	*x = ScopedPermissions{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[6]
+	mi := &file_orkstack_v1_access_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1004,7 @@ func (x *ScopedPermissions) String() string {
 func (*ScopedPermissions) ProtoMessage() {}
 
 func (x *ScopedPermissions) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[6]
+	mi := &file_orkstack_v1_access_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1017,7 @@ func (x *ScopedPermissions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScopedPermissions.ProtoReflect.Descriptor instead.
 func (*ScopedPermissions) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{6}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ScopedPermissions) GetScope() string {
@@ -981,7 +1053,7 @@ type Signin struct {
 
 func (x *Signin) Reset() {
 	*x = Signin{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[7]
+	mi := &file_orkstack_v1_access_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -993,7 +1065,7 @@ func (x *Signin) String() string {
 func (*Signin) ProtoMessage() {}
 
 func (x *Signin) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[7]
+	mi := &file_orkstack_v1_access_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1006,7 +1078,7 @@ func (x *Signin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Signin.ProtoReflect.Descriptor instead.
 func (*Signin) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{7}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Signin) GetPublicId() string {
@@ -1074,7 +1146,7 @@ type SeenPrincipal struct {
 
 func (x *SeenPrincipal) Reset() {
 	*x = SeenPrincipal{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[8]
+	mi := &file_orkstack_v1_access_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1086,7 +1158,7 @@ func (x *SeenPrincipal) String() string {
 func (*SeenPrincipal) ProtoMessage() {}
 
 func (x *SeenPrincipal) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[8]
+	mi := &file_orkstack_v1_access_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1099,7 +1171,7 @@ func (x *SeenPrincipal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeenPrincipal.ProtoReflect.Descriptor instead.
 func (*SeenPrincipal) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{8}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SeenPrincipal) GetId() string {
@@ -1176,7 +1248,7 @@ type ExplainedBinding struct {
 
 func (x *ExplainedBinding) Reset() {
 	*x = ExplainedBinding{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[9]
+	mi := &file_orkstack_v1_access_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1188,7 +1260,7 @@ func (x *ExplainedBinding) String() string {
 func (*ExplainedBinding) ProtoMessage() {}
 
 func (x *ExplainedBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[9]
+	mi := &file_orkstack_v1_access_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1201,7 +1273,7 @@ func (x *ExplainedBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainedBinding.ProtoReflect.Descriptor instead.
 func (*ExplainedBinding) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{9}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExplainedBinding) GetBinding() string {
@@ -1267,7 +1339,7 @@ type AccessRevision struct {
 
 func (x *AccessRevision) Reset() {
 	*x = AccessRevision{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[10]
+	mi := &file_orkstack_v1_access_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1279,7 +1351,7 @@ func (x *AccessRevision) String() string {
 func (*AccessRevision) ProtoMessage() {}
 
 func (x *AccessRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[10]
+	mi := &file_orkstack_v1_access_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1292,7 +1364,7 @@ func (x *AccessRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessRevision.ProtoReflect.Descriptor instead.
 func (*AccessRevision) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{10}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AccessRevision) GetRevision() int64 {
@@ -1369,7 +1441,7 @@ type EngineSeen struct {
 
 func (x *EngineSeen) Reset() {
 	*x = EngineSeen{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[11]
+	mi := &file_orkstack_v1_access_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1381,7 +1453,7 @@ func (x *EngineSeen) String() string {
 func (*EngineSeen) ProtoMessage() {}
 
 func (x *EngineSeen) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[11]
+	mi := &file_orkstack_v1_access_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1394,7 +1466,7 @@ func (x *EngineSeen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EngineSeen.ProtoReflect.Descriptor instead.
 func (*EngineSeen) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{11}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *EngineSeen) GetId() string {
@@ -1497,7 +1569,7 @@ type AccessStatus struct {
 
 func (x *AccessStatus) Reset() {
 	*x = AccessStatus{}
-	mi := &file_orkstack_v1_access_proto_msgTypes[12]
+	mi := &file_orkstack_v1_access_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1581,7 @@ func (x *AccessStatus) String() string {
 func (*AccessStatus) ProtoMessage() {}
 
 func (x *AccessStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_orkstack_v1_access_proto_msgTypes[12]
+	mi := &file_orkstack_v1_access_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,7 +1594,7 @@ func (x *AccessStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStatus.ProtoReflect.Descriptor instead.
 func (*AccessStatus) Descriptor() ([]byte, []int) {
-	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{12}
+	return file_orkstack_v1_access_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AccessStatus) GetEngineMode() string {
@@ -1651,7 +1723,13 @@ const file_orkstack_v1_access_proto_rawDesc = "" +
 	"\rorker_ids_any\x18\b \x01(\bR\vorkerIdsAny\x12-\n" +
 	"\x12from_configuration\x18\t \x01(\bR\x11fromConfiguration\x12\x1a\n" +
 	"\battested\x18\n" +
-	" \x01(\tR\battested\"\x82\x01\n" +
+	" \x01(\tR\battested\"f\n" +
+	"\n" +
+	"BindingRef\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
+	"\bselector\x18\x02 \x01(\tR\bselector\x12\x12\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\x12\x14\n" +
+	"\x05scope\x18\x04 \x01(\tR\x05scope\"\x82\x01\n" +
 	"\x11ServiceAccountKey\x12\x10\n" +
 	"\x03kid\x18\x01 \x01(\tR\x03kid\x12$\n" +
 	"\x0epublic_key_pem\x18\x02 \x01(\tR\fpublicKeyPem\x125\n" +
@@ -1794,7 +1872,7 @@ func file_orkstack_v1_access_proto_rawDescGZIP() []byte {
 }
 
 var file_orkstack_v1_access_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_orkstack_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_orkstack_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_orkstack_v1_access_proto_goTypes = []any{
 	(ScopeKind)(0),                // 0: orkstack.v1.ScopeKind
 	(BindingPin)(0),               // 1: orkstack.v1.BindingPin
@@ -1803,45 +1881,46 @@ var file_orkstack_v1_access_proto_goTypes = []any{
 	(AccessObjectKind)(0),         // 4: orkstack.v1.AccessObjectKind
 	(*Role)(nil),                  // 5: orkstack.v1.Role
 	(*Binding)(nil),               // 6: orkstack.v1.Binding
-	(*ServiceAccountKey)(nil),     // 7: orkstack.v1.ServiceAccountKey
-	(*ServiceAccount)(nil),        // 8: orkstack.v1.ServiceAccount
-	(*AccessDocument)(nil),        // 9: orkstack.v1.AccessDocument
-	(*Permission)(nil),            // 10: orkstack.v1.Permission
-	(*ScopedPermissions)(nil),     // 11: orkstack.v1.ScopedPermissions
-	(*Signin)(nil),                // 12: orkstack.v1.Signin
-	(*SeenPrincipal)(nil),         // 13: orkstack.v1.SeenPrincipal
-	(*ExplainedBinding)(nil),      // 14: orkstack.v1.ExplainedBinding
-	(*AccessRevision)(nil),        // 15: orkstack.v1.AccessRevision
-	(*EngineSeen)(nil),            // 16: orkstack.v1.EngineSeen
-	(*AccessStatus)(nil),          // 17: orkstack.v1.AccessStatus
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 19: google.protobuf.Duration
+	(*BindingRef)(nil),            // 7: orkstack.v1.BindingRef
+	(*ServiceAccountKey)(nil),     // 8: orkstack.v1.ServiceAccountKey
+	(*ServiceAccount)(nil),        // 9: orkstack.v1.ServiceAccount
+	(*AccessDocument)(nil),        // 10: orkstack.v1.AccessDocument
+	(*Permission)(nil),            // 11: orkstack.v1.Permission
+	(*ScopedPermissions)(nil),     // 12: orkstack.v1.ScopedPermissions
+	(*Signin)(nil),                // 13: orkstack.v1.Signin
+	(*SeenPrincipal)(nil),         // 14: orkstack.v1.SeenPrincipal
+	(*ExplainedBinding)(nil),      // 15: orkstack.v1.ExplainedBinding
+	(*AccessRevision)(nil),        // 16: orkstack.v1.AccessRevision
+	(*EngineSeen)(nil),            // 17: orkstack.v1.EngineSeen
+	(*AccessStatus)(nil),          // 18: orkstack.v1.AccessStatus
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 20: google.protobuf.Duration
 }
 var file_orkstack_v1_access_proto_depIdxs = []int32{
 	1,  // 0: orkstack.v1.Binding.pin:type_name -> orkstack.v1.BindingPin
-	18, // 1: orkstack.v1.Binding.pinned_at:type_name -> google.protobuf.Timestamp
-	18, // 2: orkstack.v1.ServiceAccountKey.added_at:type_name -> google.protobuf.Timestamp
-	7,  // 3: orkstack.v1.ServiceAccount.keys:type_name -> orkstack.v1.ServiceAccountKey
+	19, // 1: orkstack.v1.Binding.pinned_at:type_name -> google.protobuf.Timestamp
+	19, // 2: orkstack.v1.ServiceAccountKey.added_at:type_name -> google.protobuf.Timestamp
+	8,  // 3: orkstack.v1.ServiceAccount.keys:type_name -> orkstack.v1.ServiceAccountKey
 	5,  // 4: orkstack.v1.AccessDocument.roles:type_name -> orkstack.v1.Role
 	6,  // 5: orkstack.v1.AccessDocument.bindings:type_name -> orkstack.v1.Binding
-	8,  // 6: orkstack.v1.AccessDocument.service_accounts:type_name -> orkstack.v1.ServiceAccount
+	9,  // 6: orkstack.v1.AccessDocument.service_accounts:type_name -> orkstack.v1.ServiceAccount
 	5,  // 7: orkstack.v1.AccessDocument.built_in_roles:type_name -> orkstack.v1.Role
 	6,  // 8: orkstack.v1.AccessDocument.configured_bindings:type_name -> orkstack.v1.Binding
 	0,  // 9: orkstack.v1.Permission.scope_kinds:type_name -> orkstack.v1.ScopeKind
-	18, // 10: orkstack.v1.Signin.created_at:type_name -> google.protobuf.Timestamp
-	18, // 11: orkstack.v1.Signin.expires_at:type_name -> google.protobuf.Timestamp
-	18, // 12: orkstack.v1.Signin.validated_until:type_name -> google.protobuf.Timestamp
-	18, // 13: orkstack.v1.Signin.idle_expires_at:type_name -> google.protobuf.Timestamp
-	18, // 14: orkstack.v1.SeenPrincipal.first_seen:type_name -> google.protobuf.Timestamp
-	18, // 15: orkstack.v1.SeenPrincipal.last_seen:type_name -> google.protobuf.Timestamp
+	19, // 10: orkstack.v1.Signin.created_at:type_name -> google.protobuf.Timestamp
+	19, // 11: orkstack.v1.Signin.expires_at:type_name -> google.protobuf.Timestamp
+	19, // 12: orkstack.v1.Signin.validated_until:type_name -> google.protobuf.Timestamp
+	19, // 13: orkstack.v1.Signin.idle_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 14: orkstack.v1.SeenPrincipal.first_seen:type_name -> google.protobuf.Timestamp
+	19, // 15: orkstack.v1.SeenPrincipal.last_seen:type_name -> google.protobuf.Timestamp
 	3,  // 16: orkstack.v1.ExplainedBinding.match:type_name -> orkstack.v1.BindingMatch
-	18, // 17: orkstack.v1.AccessRevision.written_at:type_name -> google.protobuf.Timestamp
-	18, // 18: orkstack.v1.EngineSeen.last_seen:type_name -> google.protobuf.Timestamp
-	18, // 19: orkstack.v1.AccessStatus.document_read_at:type_name -> google.protobuf.Timestamp
-	19, // 20: orkstack.v1.AccessStatus.document_age:type_name -> google.protobuf.Duration
-	16, // 21: orkstack.v1.AccessStatus.engines:type_name -> orkstack.v1.EngineSeen
-	18, // 22: orkstack.v1.AccessStatus.asserted_safe_from:type_name -> google.protobuf.Timestamp
-	18, // 23: orkstack.v1.AccessStatus.fleet_checked_at:type_name -> google.protobuf.Timestamp
+	19, // 17: orkstack.v1.AccessRevision.written_at:type_name -> google.protobuf.Timestamp
+	19, // 18: orkstack.v1.EngineSeen.last_seen:type_name -> google.protobuf.Timestamp
+	19, // 19: orkstack.v1.AccessStatus.document_read_at:type_name -> google.protobuf.Timestamp
+	20, // 20: orkstack.v1.AccessStatus.document_age:type_name -> google.protobuf.Duration
+	17, // 21: orkstack.v1.AccessStatus.engines:type_name -> orkstack.v1.EngineSeen
+	19, // 22: orkstack.v1.AccessStatus.asserted_safe_from:type_name -> google.protobuf.Timestamp
+	19, // 23: orkstack.v1.AccessStatus.fleet_checked_at:type_name -> google.protobuf.Timestamp
 	24, // [24:24] is the sub-list for method output_type
 	24, // [24:24] is the sub-list for method input_type
 	24, // [24:24] is the sub-list for extension type_name
@@ -1860,7 +1939,7 @@ func file_orkstack_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_access_proto_rawDesc), len(file_orkstack_v1_access_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

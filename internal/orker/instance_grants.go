@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -29,15 +30,21 @@ import (
 // provider, principal and audience, from the admission record it signs
 // from, and the ceiling every login is held to.
 
-// instanceGrants is what an instance holds through its grants: the secrets
-// read through them, which its workspace writes. Its logins are closed once
-// the secrets are read.
+// instanceGrants is what an instance holds through the engine: the secrets
+// read through its grants, which its workspace writes, and, for as long as the
+// instance runs, the identity tokens and credentials its source declares
+// (instance_holdings.go). Its logins are closed once the secrets are read,
+// unless a credential is kept through them.
 type instanceGrants struct {
 	secrets []secretValue
 	// masked are every value the logins handed over to be masked (a
 	// secret's other forms among them), which the instance's own mask takes
 	// with its workspace's secrets before its container starts.
 	masked []secretValue
+
+	// holdings is what outlives the setup (instance_holdings.go): none for a
+	// spec that declares no identity and no credential.
+	holdings
 }
 
 // value is the secret read through a grant under name; none for a nil
@@ -84,13 +91,21 @@ func mapInstanceMintAnswer(err error, atStart bool) instanceMintAnswer {
 	return instanceMintAnswer{reason: eventsources.ReasonIdentityUnavailable, message: fmt.Sprintf("the engine answered %s: %s", cerr.Code(), msg)}
 }
 
-// holdInstanceGrants logs an instance in through each grant its spec reads
-// a secret under, reads those secrets, and closes the logins: within the
-// setup budget, by the one retry rule. Nil holds nothing, for a spec that
-// reads no secret through a grant.
-func (d *OCIDispatcher) holdInstanceGrants(ctx context.Context, ref *orkstackv1.InstanceRef, spec *eventsources.ServiceSpec, logger *slog.Logger) (*instanceGrants, *instanceFailure) {
+// holdInstanceGrants logs an instance in through each grant its spec reads a
+// secret under or issues a credential through, reads those secrets, and
+// closes the logins unless a credential is kept through them: within the setup
+// budget, by the one retry rule. It also prepares the identities and
+// credentials the spec declares, which activate puts in place under root, the
+// instance's workspace, once that exists. Nil holds nothing, for a spec that
+// reads no secret through a grant and declares no identity or credential.
+func (d *OCIDispatcher) holdInstanceGrants(ctx context.Context, ref *orkstackv1.InstanceRef, spec *eventsources.ServiceSpec, root string, logger *slog.Logger) (_ *instanceGrants, failure *instanceFailure) {
 	var granted []eventsources.SpecSecret
 	var names []string
+	addGrant := func(name string) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
 	for _, s := range spec.Secrets {
 		if s.Grant == "" {
 			continue
@@ -99,19 +114,39 @@ func (d *OCIDispatcher) holdInstanceGrants(ctx context.Context, ref *orkstackv1.
 			return nil, instanceFail(eventsources.ReasonSecretNotPermitted, "a secret's name is a file's name, which %q cannot be", sourcehost.SafeWord(s.Name, 64))
 		}
 		granted = append(granted, s)
-		if !slices.Contains(names, s.Grant) {
-			names = append(names, s.Grant)
-		}
+		addGrant(s.Grant)
 	}
-	if len(granted) == 0 {
+	for _, c := range spec.Credentials {
+		if !singlePathElement(c.Name) {
+			return nil, instanceFail(eventsources.ReasonCredentialRefused, "a credential's name is a directory's name, which %q cannot be", sourcehost.SafeWord(c.Name, 64))
+		}
+		addGrant(c.Grant)
+	}
+	if len(granted) == 0 && len(spec.Credentials) == 0 && len(spec.Identities) == 0 {
 		return nil, nil
 	}
 	if d.identityMint == nil || d.identityConfig == nil {
 		return nil, &instanceFailure{Reason: eventsources.ReasonServiceHostUnfit, Cause: ReasonIdentityNotConfigured,
-			Detail: "it reads a secret through a grant, and this Orker reaches no engine (orker.engine.url)"}
+			Detail: "it holds an identity, a credential or a secret through a grant, and this Orker reaches no engine (orker.engine.url)"}
 	}
 	if len(names) > maxMintTokens {
 		return nil, instanceFail(eventsources.ReasonGrantNotPermitted, "it reads through %d grants; an instance may use at most %d", len(names), maxMintTokens)
+	}
+	if len(spec.Identities) > maxMintTokens {
+		return nil, instanceFail(eventsources.ReasonIdentityUnavailable, "it declares %d identities; an instance may hold at most %d", len(spec.Identities), maxMintTokens)
+	}
+	held := &instanceGrants{}
+	if len(spec.Identities) > 0 || len(spec.Credentials) > 0 {
+		held.prepare(d, ref, spec, root, logger)
+		defer func() {
+			if failure != nil {
+				held.close()
+			}
+		}()
+	}
+	if len(names) == 0 {
+		// Identities only: no login, so no grant for the engine to name.
+		return held, nil
 	}
 	deadline := time.Now().Add(d.identityConfig.SetupBudget)
 	first, f := d.firstInstanceMint(ctx, deadline, ref, names, logger)
@@ -151,30 +186,57 @@ func (d *OCIDispatcher) holdInstanceGrants(ctx context.Context, ref *orkstackv1.
 		}
 		reads = append(reads, read{secret: s, parsed: parsed})
 	}
+	var creds []provider.CredentialSpec
+	for _, c := range spec.Credentials {
+		what := fmt.Sprintf("credential %q", c.Name)
+		if strings.Contains(c.Path, "#") {
+			return nil, instanceFail(eventsources.ReasonCredentialRefused, "%s: its path may not hold a field (#)", what)
+		}
+		parsed, failure := d.admitReference(use, what, c.Grant, "", provider.Ref{Kind: provider.KindCredential, Locator: c.Path, Params: c.Params})
+		if failure != nil {
+			return nil, grantFailure(failure)
+		}
+		policy := provider.RefreshRequired
+		if orkstackv1.RefreshPolicy(orkstackv1.RefreshPolicy_value[c.Refresh]) == orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT {
+			policy = provider.RefreshBestEffort
+		}
+		creds = append(creds, provider.CredentialSpec{Name: c.Name, Grant: c.Grant, Ref: parsed, Policy: policy})
+	}
 	grants := make(map[string]provider.Grant, len(use.grants))
 	for name, g := range use.grants {
 		g.Token = tokens.source(name)
 		grants[name] = g
 	}
-	engine, err := provider.NewEngine(provider.EngineConfig{
+	var hooks provider.Hooks
+	cfg := provider.EngineConfig{
 		Attempt: provider.Attempt{Namespace: ref.GetNamespace(), RunID: ref.GetEventSourceId(), TaskID: ref.GetName(),
 			Attempt: int(ref.GetAttempt()), Instance: true},
 		InstanceMaxTTL: time.Duration(first.GetInstanceMaxTtlSeconds()) * time.Second,
-		Grants:         grants, Masker: masker, Clock: providerClock{},
+		Grants:         grants, Credentials: creds, Masker: masker, Clock: providerClock{},
 		Limiters: d.providerLimiters, RetryMin: d.identityConfig.RetryMin, CallTimeout: d.providerCallTimeout, MaskGrace: d.identityConfig.MaskGrace,
-		Hooks: provider.Hooks{Logger: logger},
-	})
+	}
+	if len(creds) > 0 {
+		cfg.Root = filepath.Join(root, instanceCredentialsDir)
+		hooks = held.engineHooks()
+	}
+	hooks.Logger = logger
+	cfg.Hooks = hooks
+	engine, err := provider.NewEngine(cfg)
 	if err != nil {
 		logger.Error("an instance's logins could not be prepared", "error", err)
 		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "its logins could not be prepared; the Orker's log says why")
 	}
-	defer engine.Close()
+	if len(creds) > 0 {
+		// Kept through the instance's life: its stop closes it.
+		held.keep(engine, masker, creds)
+	} else {
+		defer engine.Close()
+	}
 	budget, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	if err := engine.Open(budget); err != nil {
 		return nil, engineFailure(ctx, err)
 	}
-	held := &instanceGrants{}
 	for _, r := range reads {
 		masker.reading(r.secret.Unmasked)
 		v, err := engine.Secret(budget, r.secret.Name, r.secret.Grant, r.parsed)
@@ -294,6 +356,16 @@ type collectingMasker struct {
 	mu       sync.Mutex
 	unmasked bool
 	values   []secretValue
+	// into, once the instance's mask exists, takes every value from then on
+	// (a credential's files, a refreshed login's), and nothing is collected.
+	into identityMasker
+}
+
+// attach hands the instance's own mask what comes after setup.
+func (m *collectingMasker) attach(into identityMasker) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.into = into
 }
 
 func (m *collectingMasker) reading(unmasked bool) {
@@ -305,11 +377,20 @@ func (m *collectingMasker) reading(unmasked bool) {
 func (m *collectingMasker) Add(holder string, value []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.into != nil {
+		return m.into.Add(holder, value)
+	}
 	m.values = append(m.values, secretValue{name: holder, value: slices.Clone(value), unmasked: m.unmasked})
 	return true, nil
 }
 
-func (m *collectingMasker) Drop(string) {}
+func (m *collectingMasker) Drop(holder string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.into != nil {
+		m.into.Drop(holder)
+	}
+}
 
 func (m *collectingMasker) collected() []secretValue {
 	m.mu.Lock()

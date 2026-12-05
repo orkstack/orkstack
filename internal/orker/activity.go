@@ -234,8 +234,11 @@ type Activities struct {
 	// reachProbe, where a test sets it, runs one reach probe in place of resolving
 	// the image and running it on the runtime; nil in every Orker that is run.
 	reachProbe func(context.Context, ReachProbeConfig) ReachProbeRun
-	build      string
-	services   serviceHostState
+	// reachImageResolve, where a test sets it, resolves the reach probe's image
+	// in place of resolveReachImage; nil in every Orker that is run.
+	reachImageResolve func(context.Context) (image, refused string, err error)
+	build             string
+	services          serviceHostState
 	// hosting is what this Orker hosts event sources with, and answers opens a
 	// started container's answer filesystem where a test does it otherwise.
 	hosting *SourceHosting
