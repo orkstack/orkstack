@@ -75,7 +75,7 @@ services:
   # an upload to a bucket that does not exist. With no keys set this store checks
   # none, and with them auto-create would let an admin's upload make that bucket.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
     command: ["mini", "-dir=/data", "-bucket=orkstack-artifacts", "-s3.autoCreateBucket=false"]
     environment:
       AWS_ACCESS_KEY_ID: orkstack
@@ -122,7 +122,7 @@ services:
       retries: 30
 
   moto:
-    image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
+    image: motoserver/moto:5.2.6@sha256:344e076f31ad1f5ff1ec4492f741e7d42911d1c7a1ef9b1590f56c340b968513
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/data.json')"]
       interval: 2s
@@ -194,7 +194,7 @@ services:
   # Pushes the six activities to the registry, where they get the digests the
   # engine pins, and exits; the engine starts only once it has.
   activities:
-    image: docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
+    image: docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
     entrypoint: ["sh", "-ec"]
     command:
       - |
@@ -347,7 +347,7 @@ services:
   # the browser and the engine alike: dex-forward serves the same port on
   # the engine's own 127.0.0.1.
   dex:
-    image: ghcr.io/dexidp/dex:v2.45.1@sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
     user: "65532:65532"
     entrypoint: ["sh", "-ec"]
     command:
