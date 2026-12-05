@@ -1,10 +1,14 @@
 package engine_test
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -256,12 +260,37 @@ func TestRunWorkflow_ACarriedGenerationKeepsThePlansFairness(t *testing.T) {
 	budget := engine.DefaultContinuationBudget(1, 1<<40, time.Hour)
 	plan.Continuation = &budget
 
+	// A run carries on only at a moment with nothing in flight, a closing pin
+	// included. The first pin's close (ReleasePin and its session's
+	// completion) runs beside gap, which needs only a, so the test
+	// environment may finish it after every later task: the run then never
+	// has such a moment and ends in one history. gap waits for that close, so
+	// the moment after gap ends always comes, and the run carries on there.
+	firstClosed := make(chan struct{})
+	var closeOnce sync.Once
+	behavior := func(ctx context.Context, in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
+		if in.GetTaskId() == "gap" {
+			select { // a deadline, never a sleep
+			case <-firstClosed:
+			case <-time.After(10 * time.Second):
+				return nil, errors.New("the first pin never finished closing")
+			}
+		}
+		return itemBehavior(ctx, in)
+	}
 	var perGeneration []*dispatchCapture
-	g := runGenerations(t, "run-carried-fair", compile(t, carriedFairDocument), spreadInput(t, 4), plan, itemBehavior,
+	g := runGenerations(t, "run-carried-fair", compile(t, carriedFairDocument), spreadInput(t, 4), plan, behavior,
 		func(h *harness, _ int) {
 			own := &dispatchCapture{}
 			perGeneration = append(perGeneration, own)
 			enablePins(h, worker.Options{Interceptors: []interceptor.WorkerInterceptor{capture, own}})
+			// The first session to complete is the first pin's: the second
+			// opens only after spread, which follows gap.
+			h.onActivityCompleted(func(info *activity.Info, _ converter.EncodedValue, err error) {
+				if info.ActivityType.Name == sessionCompletionActivityName && err == nil {
+					closeOnce.Do(func() { close(firstClosed) })
+				}
+			})
 		})
 	if g.err != nil {
 		t.Fatalf("the run ended with %v", g.err)

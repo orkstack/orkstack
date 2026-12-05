@@ -35,6 +35,9 @@ type serviceStart struct {
 	openAnswer func(ctx context.Context, pid int, path string) (*servicehost.AnswerDir, error)
 	// granted are the secrets read through its grants, nil for none.
 	granted *instanceGrants
+	// onHeldEnds hears why what it holds cannot be kept: its loops run from
+	// just before the container starts.
+	onHeldEnds func(*instanceFailure)
 }
 
 // serviceContainer is a service's container as its Orker holds it: its files, its
@@ -51,6 +54,8 @@ type serviceContainer struct {
 	answer  *servicehost.AnswerDir
 	mask    *attemptMask
 	lines   []*logstream.LineWriter
+	// held is what it holds through its engine, ended before its files go.
+	held *instanceGrants
 
 	started time.Time
 	// imageRoot: its image declares the root user, or none.
@@ -75,7 +80,7 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 	if !ok {
 		return nil, instanceFail(eventsources.ReasonServiceHostUnfit, "this Orker's runtime hosts no service")
 	}
-	c := &serviceContainer{a: a, rt: rt, admission: admissionFrom(ctx), exited: make(chan struct{})}
+	c := &serviceContainer{a: a, rt: rt, admission: admissionFrom(ctx), exited: make(chan struct{}), held: s.granted}
 	defer func() {
 		if failure != nil {
 			if stuck := c.discard(ctx); stuck != nil {
@@ -98,6 +103,12 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 	}
 	// The mask keeps them from here.
 	c.ws.secrets = nil
+	// What it holds beside its secrets is put in place with the mask in hand,
+	// before its container exists, and mounted once it is.
+	if f := s.granted.activate(ctx, c.mask); f != nil {
+		return nil, f
+	}
+	c.ws.identity, c.ws.credentials = s.granted.dirs()
 	stalled := func(what string, err error) *instanceFailure {
 		return instanceFail(eventsources.ReasonServiceHostStalled, "%s: %v", what, err)
 	}
@@ -132,6 +143,8 @@ func (a *Activities) startService(ctx context.Context, s serviceStart) (_ *servi
 	}
 	out, errs := logstream.NewLineWriter(s.log.Line, ""), logstream.NewLineWriter(s.log.Line, logstream.StderrMarker)
 	c.lines = []*logstream.LineWriter{out, errs}
+	// Its tokens and credentials are kept from the moment it can read them.
+	s.granted.start(ctx, s.onHeldEnds)
 	if err := rt.Start(ctx, c.id, c.mask.writer(StreamStdout, out), c.mask.writer(StreamStderr, errs)); err != nil {
 		if errors.Is(err, ErrRuntimeStateUnknown) {
 			return nil, stalled("start its container", err)
@@ -331,7 +344,19 @@ func (c *serviceContainer) cleanup() {
 		errs = append(errs, c.rt.RemoveServiceNetwork(ctx, c.network))
 		cancel()
 	}
-	errs = append(errs, c.ws.remove())
+	if c.held.close() {
+		errs = append(errs, c.ws.remove())
+	} else {
+		// A loop that ignored its stop may write where the workspace is: it
+		// is removed once the loop has ended, or by the next boot.
+		held, ws := c.held, c.ws
+		go func() {
+			<-held.settled
+			if err := ws.remove(); err != nil {
+				log.Warn("a service's workspace could not be removed once what it held had ended", "error", err)
+			}
+		}()
+	}
 	if err := errors.Join(errs...); err != nil {
 		log.Warn("what a service had on this host was not all removed; the next boot removes it", "container", string(c.id), "error", err)
 	}

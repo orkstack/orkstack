@@ -347,6 +347,53 @@ func TestIssueInstance_ALifeIsItsEntrys(t *testing.T) {
 	}
 }
 
+// TestIssueInstance_ALifeAboveTheCeilingIsCapped: an entry that asks more
+// than identity.token.instance_max_ttl is issued for the ceiling.
+func TestIssueInstance_ALifeAboveTheCeilingIsCapped(t *testing.T) {
+	w := newInstanceWorld(t)
+	rec := stillRecord(w.digest)
+	rec.Save = "sv-03"
+	rec.Table = []artifacts.SourceAdmitted{{Name: "broker", Audience: "https://a.example", TTLSeconds: int64(4 * time.Hour / time.Second)}}
+	w.writeRecord(rec)
+	req := w.request()
+	req.Digest, req.Save, req.Newest = rec.ServiceSpecSHA256, "sv-03", &SourceSave{Save: "sv-03", Digest: rec.ServiceSpecSHA256}
+	req.Tokens = []TokenAsk{{Name: "broker", Audience: "https://a.example"}}
+	w.still.record = artifacts.RecordRead[artifacts.SourceAdmission]{Answer: artifacts.RecordFound, Value: rec}
+	w.still.policies[0].p.Audiences = []string{"https://a.example"}
+	if w.minter.InstanceMaxTTL >= 4*time.Hour || w.minter.TTL.Max < 4*time.Hour {
+		t.Fatalf("the world's ceiling %v and max %v do not test the cap", w.minter.InstanceMaxTTL, w.minter.TTL.Max)
+	}
+	issued, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issued.Tokens) != 1 || issued.Tokens[0].ExpiresIn != w.minter.InstanceMaxTTL {
+		t.Fatalf("issued = %+v, want one token living the ceiling %v", issued, w.minter.InstanceMaxTTL)
+	}
+}
+
+// TestIssueInstance_AReservedAudienceIsRefused: an instance is never issued a
+// token for an audience the deployment reserves, even one its save admitted
+// before the audience was reserved (the task mint's seam 7).
+func TestIssueInstance_AReservedAudienceIsRefused(t *testing.T) {
+	w := newInstanceWorld(t)
+	rec := stillRecord(w.digest)
+	rec.Save = "sv-03"
+	rec.Table = []artifacts.SourceAdmitted{{Name: "broker", Audience: "https://a.example", TTLSeconds: 900}}
+	w.writeRecord(rec)
+	req := w.request()
+	req.Digest, req.Save, req.Newest = rec.ServiceSpecSHA256, "sv-03", &SourceSave{Save: "sv-03", Digest: rec.ServiceSpecSHA256}
+	req.Tokens = []TokenAsk{{Name: "broker", Audience: "https://a.example"}}
+	w.still.record = artifacts.RecordRead[artifacts.SourceAdmission]{Answer: artifacts.RecordFound, Value: rec}
+	w.still.policies[0].p.Audiences = []string{"https://a.example"}
+	w.minter.ReservedAudiences = []string{"https://a.example"}
+	_, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
+	var m *MintError
+	if !errors.As(err, &m) || m.Reason != ReasonAudienceReserved {
+		t.Fatalf("err = %v, want %s", err, ReasonAudienceReserved)
+	}
+}
+
 // TestIssueInstance_EveryWaitNamesItsHeldValue: whatever cannot be read,
 // the answer is a wait that names a value of the closed set.
 func TestIssueInstance_EveryWaitNamesItsHeldValue(t *testing.T) {

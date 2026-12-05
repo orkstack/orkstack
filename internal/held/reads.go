@@ -42,6 +42,17 @@ type Workflow struct {
 type Memo struct {
 	Slots  map[int32]Slot `json:"slots,omitzero"`
 	Revoke *Revoke        `json:"revoke,omitzero"`
+	// Newest is the spec and save the workflow applies (its carry's
+	// target): the source's newest save, which an instance's mint holds a
+	// withdraw-now save to; nil where the memo names none yet.
+	Newest *Save `json:"newest,omitzero"`
+}
+
+// Save is a service spec's digest and the save whose admission record
+// admits it.
+type Save struct {
+	Digest        string `json:"digest"`
+	AdmissionSave string `json:"admissionSave,omitzero"`
 }
 
 // Slot is one index's slot: what its instance runs on, and what a roll's

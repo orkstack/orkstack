@@ -1,0 +1,42 @@
+# OrkStack event source
+#
+# Starts examples/orders-identity.ork.yaml once for each created order on the
+# local stack's NATS JetStream stream ORDERS, as examples/orders-nats.source.yaml
+# does, and holds an identity: each instance is issued a token naming this
+# source, for the audience below, and the Orker keeps it fresh at
+# /orkstack/identity/bus/token, read-only. Create the Orkflow first, then:
+#
+#   orkctl event-source create orders-identity -f examples/orders-identity.source.yaml
+#   orkctl event-source tokens orders-identity
+#
+# Reference: docs/EVENT_SOURCES.md, "Secrets and resources";
+# docs/TASK_IDENTITY.md, "An event source's instance".
+#
+# The source is admitted when it is saved: the audience must be one the
+# namespace allows, or the save is refused IDENTITY_NOT_PERMITTED and nothing
+# is created. `make up` allows dev.orkstack.invalid in the default namespace;
+# elsewhere:
+#
+#   orkctl namespace update default --audience dev.orkstack.invalid
+#
+# Its instance reads NATS as host.docker.internal, which on Linux needs the
+# one-time host step of examples/orders-nats.source.yaml.
+apiVersion: orkstack/v1
+kind: EventSource
+name: orders-identity
+orkflow: orders-identity
+uses: nats
+with:
+  url: nats://host.docker.internal:4222
+  stream: ORDERS
+  subject: orders.>
+identities:
+  - name: bus
+    audience: dev.orkstack.invalid
+format: json
+match:
+  - pointer: /kind
+    equals: created
+map:
+  order:
+    pointer: /id

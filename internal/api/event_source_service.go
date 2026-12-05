@@ -26,7 +26,6 @@ import (
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
-	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/quantity"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -159,8 +158,7 @@ func sourceError(err error) error {
 	switch e.Reason {
 	case eventsources.ReasonLimit:
 		code = connect.CodeResourceExhausted
-	case eventsources.ReasonImageUnsupported, eventsources.ReasonOrkflowUnsupported,
-		eventsources.ReasonIdentityUnsupported:
+	case eventsources.ReasonImageUnsupported, eventsources.ReasonOrkflowUnsupported:
 		code = connect.CodeFailedPrecondition
 	}
 	return connect.NewError(code, e)
@@ -268,21 +266,6 @@ func (s *Service) sourceOrkflow(ctx context.Context, namespace string, src *orks
 			return nil, nil, sourceError(&eventsources.Error{Reason: eventsources.ReasonOrkflowUnsupported, Field: "orkflow",
 				Message: fmt.Sprintf("task %q awaits a callback whose token nobody would receive from a run a message starts", t.GetId())})
 		}
-		if identity.TaskHoldsIdentity(t) {
-			return nil, nil, sourceError(&eventsources.Error{Reason: eventsources.ReasonOrkflowUnsupported, Field: "orkflow",
-				Message: fmt.Sprintf("task %q holds an identity, a credential or a secret through a grant, which a run a message starts cannot be given yet", t.GetId())})
-		}
-	}
-	// A composed Orkflow that holds one is refused the same way, here rather
-	// than at each message's start.
-	holds, err := s.treeAsksForIdentity(ctx, namespace, wf)
-	if err != nil {
-		return nil, nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf(
-			"what Orkflow %s@%s composes could not be read: %w", wf.GetName(), wf.GetVersion(), err))
-	}
-	if holds {
-		return nil, nil, sourceError(&eventsources.Error{Reason: eventsources.ReasonOrkflowUnsupported, Field: "orkflow",
-			Message: fmt.Sprintf("Orkflow %s@%s composes one that holds an identity, a credential or a secret through a grant, which a run a message starts cannot be given yet", wf.GetName(), wf.GetVersion())})
 	}
 	inputs := map[string]eventsources.Input{}
 	for name, decl := range wf.GetInputs().GetFields() {
@@ -449,6 +432,21 @@ func (s *Service) sourceQuotas(ctx context.Context, store eventsources.Store, sr
 	return nil
 }
 
+// sourceBinderBinding is the binding that grants a verified binder run.submit
+// on src's Orkflow, recorded with it so that a run a message starts is judged
+// by it (docs/TASK_IDENTITY.md, "Who started the run"); nil for an asserted
+// binder, and where no access document decides or none grants.
+func (s *Service) sourceBinderBinding(ctx context.Context, src *orkstackv1.EventSource, verified bool) (*orkstackv1.BindingRef, error) {
+	if !verified {
+		return nil, nil
+	}
+	b, err := s.binderBindingFor(ctx, src.GetNamespace(), src.GetOrkflowName())
+	if err != nil || b == nil {
+		return nil, err
+	}
+	return &orkstackv1.BindingRef{Name: b.Name, Selector: b.Selector, Role: b.Role, Scope: b.Scope}, nil
+}
+
 // recordedWriter is who a save records as its writer and, where it binds,
 // as the binder: an asserted caller stays asserted.
 func recordedWriter(ctx context.Context, header http.Header) (string, bool) {
@@ -502,8 +500,12 @@ func (s *Service) CreateEventSource(ctx context.Context, req *connect.Request[or
 	src.ServiceRevision, src.JudgingRevision = 1, 1
 	src.CreatedAt, src.UpdatedAt = now, now
 	src.CreatedBy, src.UpdatedBy, src.BoundBy, src.BoundByVerified = who, who, who, verified
+	if src.BinderBinding, err = s.sourceBinderBinding(ctx, src, verified); err != nil {
+		return nil, err
+	}
 	src.Consented = consented
-	if err := s.writeServiceSpec(ctx, store, src, checked.labels, true); err != nil {
+	admitWarning, err := s.writeServiceSpec(ctx, store, src, checked.ns, checked.labels, true, saveBuild)
+	if err != nil {
 		return nil, err
 	}
 	stored, err := store.Create(ctx, src)
@@ -521,7 +523,8 @@ func (s *Service) CreateEventSource(ctx context.Context, req *connect.Request[or
 		return nil, sourceStoreError(err, src.GetNamespace(), src.GetName())
 	}
 	noteAudit(ctx, "id="+stored.GetId()+" sha256="+documentDigest(stored))
-	return connect.NewResponse(&orkstackv1.CreateEventSourceResponse{EventSource: s.sourceView(ctx, nil, stored), SaveWarnings: s.startSource(ctx, stored)}), nil
+	return connect.NewResponse(&orkstackv1.CreateEventSourceResponse{EventSource: s.sourceView(ctx, nil, stored),
+		SaveWarnings: withWarning(admitWarning, s.startSource(ctx, stored))}), nil
 }
 
 // GetEventSource returns one source and its status.
@@ -654,6 +657,15 @@ func (s *Service) UpdateEventSource(ctx context.Context, req *connect.Request[or
 	next.Image = checked.image
 	next.UpdatedAt, next.UpdatedBy = now, who
 	changed := service || next.GetImage() != stored.GetImage()
+	if !changed {
+		// A save that binds another writer admits the spec again under a
+		// new save, a new service revision its instances move to one at a
+		// time, so no instance goes on holding what the first writer
+		// admitted.
+		if changed, err = s.bindReadmits(ctx, stored, next, req.Msg.GetRebind()); err != nil {
+			return nil, err
+		}
+	}
 	if changed {
 		next.ServiceRevision++
 		if req.Msg.GetInPlace() {
@@ -666,8 +678,12 @@ func (s *Service) UpdateEventSource(ctx context.Context, req *connect.Request[or
 	next.Consented = consented
 	if rebinds {
 		next.BoundBy, next.BoundByVerified = who, verified
+		if next.BinderBinding, err = s.sourceBinderBinding(ctx, next, verified); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.writeServiceSpec(ctx, store, next, checked.labels, changed); err != nil {
+	admitWarning, err := s.writeServiceSpec(ctx, store, next, checked.ns, checked.labels, changed, saveBuild)
+	if err != nil {
 		return nil, err
 	}
 	saved, err := store.Replace(ctx, next, etag)
@@ -675,7 +691,8 @@ func (s *Service) UpdateEventSource(ctx context.Context, req *connect.Request[or
 		return nil, sourceStoreError(err, next.GetNamespace(), next.GetName())
 	}
 	noteAudit(ctx, "id="+saved.GetId()+" sha256="+documentDigest(saved))
-	return connect.NewResponse(&orkstackv1.UpdateEventSourceResponse{EventSource: s.sourceView(ctx, nil, saved), SaveWarnings: s.startSource(ctx, saved)}), nil
+	return connect.NewResponse(&orkstackv1.UpdateEventSourceResponse{EventSource: s.sourceView(ctx, nil, saved),
+		SaveWarnings: withWarning(admitWarning, s.startSource(ctx, saved))}), nil
 }
 
 // PauseEventSource sets a source's pause with the operator's reason.
@@ -1260,29 +1277,47 @@ func (s *Service) documentStatus(src *orkstackv1.EventSource) *orkstackv1.EventS
 // removed with the source. A save that changes no service field keeps the
 // spec its revision has, whatever one built now would say: a bound that is a
 // judging field, or the deployment's, is in it, and restarts nothing.
-func (s *Service) writeServiceSpec(ctx context.Context, store eventsources.Store, src *orkstackv1.EventSource, img eventsources.Image, changed bool) error {
-	body, digest, err := serviceSpec(src, img, s.eventSourceSettings.Limits)
+//
+// A spec it writes is admitted before the document names it (admitSource):
+// a save's under a new save, a restart's under the save it derives from,
+// and its admission record is written first. It answers the admission's
+// warning, if any.
+func (s *Service) writeServiceSpec(ctx context.Context, store eventsources.Store, src *orkstackv1.EventSource, ns *orkstackv1.Namespace,
+	img eventsources.Image, changed bool, build sourceBuild) (string, error) {
+	spec, body, digest, err := serviceSpec(src, img, s.eventSourceSettings.Limits)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, fmt.Errorf("event source %q: its service spec: %w", src.GetName(), err))
+		return "", connect.NewError(connect.CodeInternal, fmt.Errorf("event source %q: its service spec: %w", src.GetName(), err))
 	}
 	if !changed && src.GetServiceDigest() != digest {
-		return nil
+		return "", nil
 	}
 	if err := store.PutSpec(ctx, src.GetId(), digest, body); err != nil {
 		s.logger.Error("event source: write its service spec", "namespace", src.GetNamespace(), "name", src.GetName(), "id", src.GetId(), "error", err)
-		return connect.NewError(connect.CodeUnavailable, errors.New("the source's service spec could not be stored; nothing was written; try again"))
+		return "", connect.NewError(connect.CodeUnavailable, errors.New("the source's service spec could not be stored; nothing was written; try again"))
 	}
 	src.ServiceDigest = digest
-	return nil
+	if !changed {
+		// The spec its revision has, written again: admitted when it was
+		// first written, under the save the document names.
+		return "", nil
+	}
+	return s.admitSource(ctx, src, ns, spec, digest, build)
 }
 
 // serviceSpec is a source's service spec: what its containers are started
 // with, and the digest that names it (eventsources.BuildServiceSpec). The
 // park is the default: event_sources.park arrives with the source workflow,
 // which then builds the spec with it here and there alike.
-func serviceSpec(src *orkstackv1.EventSource, img eventsources.Image, l eventsources.Limits) ([]byte, string, error) {
-	_, body, digest, err := eventsources.BuildServiceSpec(src, img, l, 0)
-	return body, digest, err
+func serviceSpec(src *orkstackv1.EventSource, img eventsources.Image, l eventsources.Limits) (eventsources.ServiceSpec, []byte, string, error) {
+	return eventsources.BuildServiceSpec(src, img, l, 0)
+}
+
+// withWarning is warnings with w first, when there is one.
+func withWarning(w string, warnings []string) []string {
+	if w == "" {
+		return warnings
+	}
+	return append([]string{w}, warnings...)
 }
 
 // documentDigest is the SHA-256 of a stored document, for its audit

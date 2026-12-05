@@ -84,6 +84,9 @@ func (r SourceReads) Describe(ctx context.Context, sourceID string) (held.Workfl
 	}
 	var carry struct {
 		Revoke *held.Revoke `json:"revoke"`
+		// Target is the spec the workflow applies: its digest and the save
+		// that admits it are the source's newest save.
+		Target *held.Save `json:"target"`
 	}
 	dc := r.Converter
 	if dc == nil {
@@ -99,5 +102,8 @@ func (r SourceReads) Describe(ctx context.Context, sourceID string) (held.Workfl
 		}
 	}
 	wf.Memo = held.Memo{Slots: now.Slots, Revoke: carry.Revoke}
+	if t := carry.Target; t != nil && t.Digest != "" {
+		wf.Memo.Newest = &held.Save{Digest: t.Digest, AdmissionSave: t.AdmissionSave}
+	}
 	return wf, nil
 }

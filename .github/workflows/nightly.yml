@@ -252,6 +252,21 @@ jobs:
       - name: registry mirror
         uses: ./.github/actions/registry-mirror
         timeout-minutes: 3
+      # This runner is a cloud VM whose metadata endpoints answer its
+      # containers, so a source host's reach probe would find them open and
+      # host no event source (docs/GETTING_STARTED.md, "On a cloud VM"). Block
+      # them for containers, as that section tells a reader to: Docker's
+      # DOCKER-USER chain filters what containers send, not the runner's own
+      # traffic. The probe's answer is then the one a laptop gives.
+      - name: block instance metadata from containers
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          for address in 169.254.169.254 169.254.170.2 169.254.170.23 168.63.129.16; do
+            sudo iptables -I DOCKER-USER -d "$address" -j REJECT
+          done
+          sudo iptables -S DOCKER-USER
       - name: every shipped example with no inputs, on a fresh quickstart
         # The Quickstart's own limit, for its cold build, and a few minutes more.
         timeout-minutes: 45

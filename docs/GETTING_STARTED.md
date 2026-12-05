@@ -62,16 +62,52 @@ listens on this machine's loopback only:
 | Temporal UI | http://localhost:8233 |
 | Dex, where you sign in | https://127.0.0.1:5556/dex |
 
+The Orker runs on this machine's network and process namespace, as an Orker
+installed on the host would: it hosts the examples' event sources, which a
+containerized Orker cannot (DEPLOY.md, "Source hosts"). It reaches the
+engine, Temporal (7233) and the object store (8333) where they are published
+on loopback, and its admin listener takes 127.0.0.1:9465. The containers it
+starts get neither namespace. On Docker Desktop for macOS the host's network
+is Docker's Linux VM, not the Mac: the Orker shares the VM's, where the
+stack's ports are published too. Docker Desktop runs such a container only
+with host networking turned on (Settings, Resources, Network).
+
 If a port is taken, set `ORKSTACK_API_PORT` (which moves the UI with the API),
-`ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT` (the registry, 5002) or
-`ORKSTACK_DEX_PORT` (Dex, 5556) in a `.env` file beside `compose.yaml`. `docker compose ps` shows what is
+`ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT` (the registry, 5002),
+`ORKSTACK_DEX_PORT` (Dex, 5556), `ORKSTACK_TEMPORAL_PORT`, `ORKSTACK_S3_PORT`
+or `ORKSTACK_ORKER_ADMIN_PORT` in a `.env` file beside `compose.yaml`. `docker compose ps` shows what is
 running, and `docker compose logs -f ork orker` follows the engine's and the
 Orker's logs.
 
 The stack also runs NATS (4222, `ORKSTACK_NATS_PORT`) and an SQS endpoint,
-Moto (4566, `ORKSTACK_MOTO_PORT`), which the event-source examples read
-([EVENT_SOURCES.md](EVENT_SOURCES.md)). Its Orker hosts no event source: run
-those on `make up` (CONTRIBUTING.md).
+Moto (4566, `ORKSTACK_MOTO_PORT`), for the event-source examples
+([EVENT_SOURCES.md](EVENT_SOURCES.md)). A source's container reads them as
+`host.docker.internal`. Docker Desktop needs nothing more. On Linux, publish
+them on the Docker bridge's address and give that address the name, once:
+
+```bash
+echo 'ORK_DEV_BRIDGE_ADDR=172.17.0.1' >> .env
+echo '172.17.0.1 host.docker.internal' | sudo tee -a /etc/hosts
+```
+
+Without that, an event source of the examples cannot reach its broker, and
+reads `UNREACHABLE`.
+
+### On a cloud VM
+
+A cloud VM's instance-metadata endpoint answers its containers, and an Orker
+hosts no event source where a service's container could reach one
+([DEPLOY.md](DEPLOY.md), "Source hosts"): the examples' sources stay
+`STARTING` (`SOURCE_HOST_UNAVAILABLE`), and the Orker's log says
+`its reach probe is not clean`. Block the addresses the probe asks for
+containers, once, before the stack starts. This filters only what containers
+send, not the VM's own traffic, and lasts until the firewall is reloaded:
+
+```bash
+for address in 169.254.169.254 169.254.170.2 169.254.170.23 168.63.129.16; do
+  sudo iptables -I DOCKER-USER -d "$address" -j REJECT
+done
+```
 
 The Orker runs each task as a container on this machine's Docker, through the
 Docker socket the compose file mounts into it. Whoever controls that socket
@@ -86,8 +122,8 @@ open cannot reach the API either, by DNS rebinding through a name of its own: th
 only `localhost`, an address and a few local names, and refuses any other
 `Host` ([DEPLOY.md](./DEPLOY.md), "The web UI"). Stop the stack with
 `docker compose down` when you are done with it. The object store's keys in the compose file
-(`orkstack` / `orkstack-secret`) are placeholders, and only the stack's own
-services can reach the store.
+(`orkstack` / `orkstack-secret`) are placeholders, and only this machine
+can reach the store.
 
 ## 3. Get orkctl
 

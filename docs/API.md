@@ -935,6 +935,20 @@ Binding grants a role to subjects at a scope.
 | `from_configuration` | `bool` | from_configuration is true for a binding that comes from configuration (auth.admins, auth.orkers), not from the document; it is shown, never written. Output only: a write that sets it is refused. |
 | `attested` | `string` | attested is the attestor (`kubernetes` or `spiffe`) an auth.orkers entry requires of its subject's credential (`attested:`), empty for every other binding. Output only: a write that sets it is refused. |
 
+### BindingRef
+
+BindingRef names the binding of the access document that granted a
+principal a permission, as it read when it was recorded: its name, the
+subject entry that matched, its role and its scope. A record, never a
+grant: what the binding grants now is read from the document.
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` |  |
+| `selector` | `string` |  |
+| `role` | `string` |  |
+| `scope` | `string` |  |
+
 ### Budget
 
 Budget bounds how much of the fleet one namespace may RESERVE over a
@@ -1944,11 +1958,12 @@ Orkflow it binds are fixed when it is created.
 | `updated_by` | `string` |  |
 | `bound_by` | `string` | bound_by is output only: the binder, the principal who created the source, last changed what it submits (orkflow_version, input, map, artifacts), or rebound it. |
 | `bound_by_verified` | `bool` | bound_by_verified is output only: whether the binder was a verified principal rather than an asserted one. |
+| `binder_binding` | [`BindingRef`](#bindingref) | binder_binding is output only: the binding that granted the binder run.submit on the Orkflow when it bound the source, set whenever bound_by is by a verified binder who holds one. A run a message starts holds an identity only while that binding still grants it. |
 | `consent_stale` | `bool` | consent_stale is output only: what the Orkflow asks for now differs from what was consented to. |
 | `asks_for` | [`AsksFor`](#asksfor) | asks_for is output only: what the Orkflow asks for now, as a consent digest. |
 | `consented` | [`ConsentView`](#consentview) | consented is output only: the consent recorded with the binder. |
 | `secrets` | repeated [`SecretRef`](#secretref) | secrets are files the instance's container receives, as a task's. |
-| `identities` | repeated [`IdentityRef`](#identityref) | identities and credentials are as a task's; refused on a source, which holds none yet. |
+| `identities` | repeated [`IdentityRef`](#identityref) | identities and credentials are as a task's, admitted when the source is saved. |
 | `credentials` | repeated [`CredentialRef`](#credentialref) |  |
 | `env` | map&lt;`string`, `string`&gt; | env is environment for the container; configuration, never a secret. |
 | `service_revision` | `int64` | service_revision is output only: it rises when what the source's containers are or hold changes (uses, with, env, secrets, identities, credentials, resources, pool, concurrency, delivery), so its containers are replaced. |
@@ -1959,6 +1974,7 @@ Orkflow it binds are fixed when it is created.
 | `in_place_revision` | `int64` | in_place_revision is output only: the service revision a change or a restart asked to be applied in place, 0 for none. |
 | `service_digest` | `string` | service_digest is output only: the SHA-256 of the service spec of service_revision, which its instances are started with. |
 | `restart_revision` | `int64` | restart_revision is output only: the service revision the last restart raised, 0 for none. |
+| `admission_save` | `string` | admission_save is output only: the id of the save that admitted what service_digest's spec declares an identity covers, which its instances are issued under; empty for a spec that declares nothing. Set by the engine at each save and restart, never from a request. |
 
 ### EventSourceDeclaration
 

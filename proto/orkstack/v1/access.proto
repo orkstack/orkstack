@@ -98,6 +98,17 @@ message Binding {
   string attested = 10;
 }
 
+// BindingRef names the binding of the access document that granted a
+// principal a permission, as it read when it was recorded: its name, the
+// subject entry that matched, its role and its scope. A record, never a
+// grant: what the binding grants now is read from the document.
+message BindingRef {
+  string name = 1;
+  string selector = 2;
+  string role = 3;
+  string scope = 4;
+}
+
 // ServiceAccountKey is one public key a service account signs its
 // request-bound assertions with.
 message ServiceAccountKey {

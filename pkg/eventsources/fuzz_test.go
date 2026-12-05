@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 )
 
 // FuzzJSONStream holds the streaming reader to a tree-building reference:
@@ -313,6 +315,53 @@ func FuzzReadProfileLabels(f *testing.F) {
 			if !slices.Contains(hosted, p) {
 				t.Fatalf("%s version %d is not hosted", profile, p)
 			}
+		}
+	})
+}
+
+// FuzzReadServiceSpec: stored spec bytes never panic the reader, a spec it
+// reads re-encodes to bytes it reads back the same, and every identity or
+// credential it reads carries a resolved refresh policy.
+func FuzzReadServiceSpec(f *testing.F) {
+	_, built, _, err := BuildServiceSpec(specSource(), specImage, Limits{}, 0)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(built)
+	src := specSource()
+	src.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example", TtlSeconds: 900}}
+	src.Credentials = []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs-read", Path: "p", Params: map[string]string{"k": "v"}}}
+	if _, withGrants, _, err := BuildServiceSpec(src, specImage, Limits{}, 0); err == nil {
+		f.Add(withGrants)
+	}
+	f.Add([]byte(`{"format":1}`))
+	f.Add([]byte(`{`))
+	f.Fuzz(func(t *testing.T, body []byte) {
+		spec, err := ReadServiceSpec(body)
+		if err != nil {
+			return
+		}
+		for _, id := range spec.Identities {
+			if !resolvedRefresh(id.Refresh) {
+				t.Fatalf("read an identity with refresh %q", id.Refresh)
+			}
+		}
+		for _, c := range spec.Credentials {
+			if !resolvedRefresh(c.Refresh) {
+				t.Fatalf("read a credential with refresh %q", c.Refresh)
+			}
+		}
+		raw, _, err := EncodeServiceSpec(spec)
+		if err != nil {
+			t.Fatalf("a read spec does not encode: %v", err)
+		}
+		again, err := ReadServiceSpec(raw)
+		if err != nil {
+			t.Fatalf("a read spec's own bytes are refused: %v", err)
+		}
+		raw2, _, _ := EncodeServiceSpec(again)
+		if string(raw) != string(raw2) {
+			t.Fatalf("re-encoding moved the bytes:\n%s\n%s", raw, raw2)
 		}
 	})
 }

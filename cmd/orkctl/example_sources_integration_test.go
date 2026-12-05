@@ -26,7 +26,9 @@ import (
 // runs it as shipped. TestIntegration_ExamplesRunWithNoInputs (E13) runs each
 // one's Orkflow with no inputs, and refuses a source this map does not name.
 var sourceExamplesProven = map[string]string{
-	"orders-nats.source.yaml": "TestIntegration_OrdersEventSourceExample",
+	"orders-identity.source.yaml": "TestIntegration_OrdersIdentitySourceExample",
+	"orders-nats.source.yaml":     "TestIntegration_OrdersEventSourceExample",
+	"orders-sqs.source.yaml":      "TestIntegration_ExampleOrdersSQSStartsOneRun",
 }
 
 // eventSourceExampleFiles are the shipped event-source documents.
@@ -41,8 +43,10 @@ func eventSourceExampleFiles(t *testing.T, root string) []string {
 
 // exampleSourceStack starts the stack with `uses: <uses>` resolving to this
 // tree's source-<uses> image, by digest, and creates the shipped Orkflow
-// examples/<orkflow>.ork.yaml from its file.
-func exampleSourceStack(ctx context.Context, t *testing.T, name, uses, orkflow string) *eventSourceStack {
+// examples/<orkflow>.ork.yaml from its file. orkers, when given, are the
+// stack's Orkers and its source hosts, for an example whose secrets or
+// identities name what they hold.
+func exampleSourceStack(ctx context.Context, t *testing.T, name, uses, orkflow string, orkers ...sourcestack.OrkerSpec) *eventSourceStack {
 	t.Helper()
 	requireServiceHost(t)
 	image, err := sourcestack.PinnedInRegistry(ctx, localcatalog.Registry(), sourceImage(t, uses))
@@ -51,6 +55,7 @@ func exampleSourceStack(ctx context.Context, t *testing.T, name, uses, orkflow s
 	}
 	s := newEventSourceStack(t, name, sourceStackSpec{
 		engineEnv: []string{"ORK_SOURCE_CATALOG=sources:\n  " + uses + ": " + image + "\n"},
+		orkers:    orkers,
 	})
 	s.MustCLI("orkflow", "create", filepath.Join(repoRoot(t), "examples", orkflow+".ork.yaml"))
 	return s

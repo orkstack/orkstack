@@ -27,7 +27,7 @@ type SourceRecords interface {
 	Tombstoned(ctx context.Context, sourceID string) (bool, error)
 	Tombstone(ctx context.Context, sourceID, namespace, name string, at time.Time) error
 	KeepsSpecs(ctx context.Context, sourceID string) (bool, error)
-	Purge(ctx context.Context, sourceID string, batch int) (left bool, err error)
+	Purge(ctx context.Context, namespace, sourceID string, batch int) (left bool, err error)
 }
 
 // SourceObserver is told what a source's workflow's tasks found that an
@@ -131,12 +131,12 @@ func (w *SourceWorker) load(ctx context.Context, ask SourceLoadAsk) (eventsource
 		return eventsource.Load{}, fmt.Errorf("its namespace: %w", err)
 	}
 	e := eventsources.Effective(src, eventsources.Limits{})
-	queue, pool, err := sourcePool(e.GetPool(), ns, w.DefaultQueue)
+	queue, pool, err := SourcePool(e.GetPool(), ns, w.DefaultQueue)
 	if err != nil {
 		return eventsource.Load{}, fmt.Errorf("its pool: %w", err)
 	}
 	l := eventsource.Load{Outcome: eventsource.LoadFound, Paused: src.GetPause() != nil, Held: ns.GetHold() != nil, Pool: pool, Instances: e.GetInstances(),
-		Target: eventsource.Spec{Revision: src.GetServiceRevision(), Digest: src.GetServiceDigest(), Queue: queue,
+		Target: eventsource.Spec{Revision: src.GetServiceRevision(), Digest: src.GetServiceDigest(), AdmissionSave: src.GetAdmissionSave(), Queue: queue,
 			CPU: src.GetResources().GetCpu(), Memory: src.GetResources().GetMemory()},
 		ResumeSeq: src.GetResumeSeq(), TrialCode: src.GetTrialCode(), InPlace: src.GetInPlaceRevision() == src.GetServiceRevision()}
 	if src.GetRestartRevision() > ask.Revision {
@@ -152,7 +152,7 @@ func (w *SourceWorker) PurgeEventSource(ctx context.Context, ref SourceRef, batc
 	err := w.Records.Tombstone(ctx, ref.ID, ref.Namespace, ref.Name, w.Now())
 	left := false
 	if err == nil {
-		left, err = w.Records.Purge(ctx, ref.ID, batch)
+		left, err = w.Records.Purge(ctx, ref.Namespace, ref.ID, batch)
 	}
 	if err != nil {
 		w.Logger.WarnContext(ctx, "what a deleted event source kept could not be removed; it is tried again", "event_source_id", ref.ID, "error", err)

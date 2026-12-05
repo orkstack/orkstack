@@ -380,7 +380,7 @@ func (w *passWalk) differs(ctx context.Context, src *orkstackv1.EventSource, car
 	if doc.GetPool() != "" || e.now.Source.Pool == "" {
 		return false, nil
 	}
-	_, pool, err := sourcePool("", ns, w.Starter.DefaultQueue)
+	_, pool, err := SourcePool("", ns, w.Starter.DefaultQueue)
 	if err != nil {
 		return false, err
 	}

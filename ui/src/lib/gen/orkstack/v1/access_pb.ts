@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/access.proto.
  */
 export const file_orkstack_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChhvcmtzdGFjay92MS9hY2Nlc3MucHJvdG8SC29ya3N0YWNrLnYxIlAKBFJvbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRITCgtwZXJtaXNzaW9ucxgDIAMoCRIQCghidWlsdF9pbhgEIAEoCCLyAQoHQmluZGluZxIMCgRuYW1lGAEgASgJEgwKBHJvbGUYAiABKAkSDQoFc2NvcGUYAyABKAkSEAoIc3ViamVjdHMYBCADKAkSEAoIc2NvcGVfaWQYBSABKAkSJAoDcGluGAYgASgOMhcub3Jrc3RhY2sudjEuQmluZGluZ1BpbhItCglwaW5uZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDW9ya2VyX2lkc19hbnkYCCABKAgSGgoSZnJvbV9jb25maWd1cmF0aW9uGAkgASgIEhAKCGF0dGVzdGVkGAogASgJImYKEVNlcnZpY2VBY2NvdW50S2V5EgsKA2tpZBgBIAEoCRIWCg5wdWJsaWNfa2V5X3BlbRgCIAEoCRIsCghhZGRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAicwoOU2VydmljZUFjY291bnQSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIsCgRrZXlzGAMgAygLMh4ub3Jrc3RhY2sudjEuU2VydmljZUFjY291bnRLZXkSEAoIb3JrZXJfaWQYBCABKAki1QIKDkFjY2Vzc0RvY3VtZW50EhYKDnNjaGVtYV92ZXJzaW9uGAEgASgFEhAKCHJldmlzaW9uGAIgASgDEiAKBXJvbGVzGAMgAygLMhEub3Jrc3RhY2sudjEuUm9sZRImCghiaW5kaW5ncxgEIAMoCzIULm9ya3N0YWNrLnYxLkJpbmRpbmcSNQoQc2VydmljZV9hY2NvdW50cxgFIAMoCzIbLm9ya3N0YWNrLnYxLlNlcnZpY2VBY2NvdW50EhAKCGRpc2FibGVkGAYgAygJEgwKBGV0YWcYByABKAkSKQoOYnVpbHRfaW5fcm9sZXMYCCADKAsyES5vcmtzdGFjay52MS5Sb2xlEjEKE2NvbmZpZ3VyZWRfYmluZGluZ3MYCSADKAsyFC5vcmtzdGFjay52MS5CaW5kaW5nEhoKEndyaXR0ZW5fYXJvdW5kX2FwaRgKIAEoCCJvCgpQZXJtaXNzaW9uEgwKBG5hbWUYASABKAkSKwoLc2NvcGVfa2luZHMYAiADKA4yFi5vcmtzdGFjay52MS5TY29wZUtpbmQSDgoGYWxsb3dzGAMgASgJEhYKDmJ1aWx0X2luX3JvbGVzGAQgAygJIjcKEVNjb3BlZFBlcm1pc3Npb25zEg0KBXNjb3BlGAEgASgJEhMKC3Blcm1pc3Npb25zGAIgAygJIvsBCgZTaWduaW4SEQoJcHVibGljX2lkGAEgASgJEhQKDHByaW5jaXBhbF9pZBgCIAEoCRIuCgpjcmVhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg92YWxpZGF0ZWRfdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2lkbGVfZXhwaXJlc19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi1QEKDVNlZW5QcmluY2lwYWwSCgoCaWQYASABKAkSDwoHZGlzcGxheRgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSDgoGZ3JvdXBzGAQgAygJEi4KCmZpcnN0X3NlZW4YBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi0KCWxhc3Rfc2VlbhgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZGlzYWJsZWQYByABKAgSFgoOYWN0aXZlX3NpZ25pbnMYCCABKAUilQEKEEV4cGxhaW5lZEJpbmRpbmcSDwoHYmluZGluZxgBIAEoCRIoCgVtYXRjaBgCIAEoDjIZLm9ya3N0YWNrLnYxLkJpbmRpbmdNYXRjaBIPCgdzdWJqZWN0GAMgASgJEgwKBHJvbGUYBCABKAkSDQoFc2NvcGUYBSABKAkSGAoQY2xhaW1zX3JlbGllZF9vbhgGIAMoCSK8AQoOQWNjZXNzUmV2aXNpb24SEAoIcmV2aXNpb24YASABKAMSDgoGc2hhMjU2GAIgASgJEhcKD3ByZXZpb3VzX3NoYTI1NhgDIAEoCRIuCgp3cml0dGVuX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgp3cml0dGVuX2J5GAUgASgJEhsKE3dyaXR0ZW5fYnlfdmVyaWZpZWQYBiABKAgSDgoGY2hhbmdlGAcgASgJIpYBCgpFbmdpbmVTZWVuEgoKAmlkGAEgASgJEhAKCGJ1aWxkX2lkGAIgASgJEgwKBG1vZGUYAyABKAkSLQoJbGFzdF9zZWVuGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9zZXR0aW5nc19kaWZmZXIYBSADKAkSFAoMYmVsb3dfcmVjb3JkGAYgASgIIqQECgxBY2Nlc3NTdGF0dXMSEwoLZW5naW5lX21vZGUYASABKAkSFQoNcmVjb3JkZWRfbW9kZRgCIAEoCRIbChNtb2RlX3JlY29yZF9taXNzaW5nGAMgASgIEjQKEGRvY3VtZW50X3JlYWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KDGRvY3VtZW50X2FnZRgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIWCg5kb2N1bWVudF9zdGFsZRgGIAEoCBIoCgdlbmdpbmVzGAcgAygLMhcub3Jrc3RhY2sudjEuRW5naW5lU2VlbhIlCh1vcmtlcnNfcmVhY2hpbmdfY29udHJvbF9wbGFuZRgIIAMoCRIYChBvcmtlcnNfdW5jaGVja2VkGAkgAygJEjYKEmFzc2VydGVkX3NhZmVfZnJvbRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHQoVYWNrbm93bGVkZ2VkX3JldmlzaW9uGAsgASgDEhgKEG1vZGVfcmVjb3JkX2V0YWcYDCABKAkSNAoQZmxlZXRfY2hlY2tlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGwoTbW9kZV9yZWNvcmRfcHJvYmxlbRgOIAEoCRIdChVvcmtlcl9hdHRlc3RhdGlvbl9sYWcYDyADKAkqiQEKCVNjb3BlS2luZBIaChZTQ09QRV9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVU0NPUEVfS0lORF9ERVBMT1lNRU5UEAESGAoUU0NPUEVfS0lORF9OQU1FU1BBQ0UQAhIWChJTQ09QRV9LSU5EX09SS0ZMT1cQAxITCg9TQ09QRV9LSU5EX1BPT0wQBCqHAQoKQmluZGluZ1BpbhIbChdCSU5ESU5HX1BJTl9VTlNQRUNJRklFRBAAEhQKEEJJTkRJTkdfUElOX05PTkUQARIWChJCSU5ESU5HX1BJTl9QSU5ORUQQAhIXChNCSU5ESU5HX1BJTl9CWV9OQU1FEAMSFQoRQklORElOR19QSU5fU1RBTEUQBCpqCg5BY2Nlc3NEZWNpc2lvbhIfChtBQ0NFU1NfREVDSVNJT05fVU5TUEVDSUZJRUQQABIbChdBQ0NFU1NfREVDSVNJT05fQUxMT1dFRBABEhoKFkFDQ0VTU19ERUNJU0lPTl9ERU5JRUQQAir+AgoMQmluZGluZ01hdGNoEh0KGUJJTkRJTkdfTUFUQ0hfVU5TUEVDSUZJRUQQABIZChVCSU5ESU5HX01BVENIX0dSQU5URUQQARIhCh1CSU5ESU5HX01BVENIX1NVQkpFQ1RfRElGRkVSUxACEh8KG0JJTkRJTkdfTUFUQ0hfU0NPUEVfRElGRkVSUxADEicKI0JJTkRJTkdfTUFUQ0hfUk9MRV9MQUNLU19QRVJNSVNTSU9OEAQSIgoeQklORElOR19NQVRDSF9QSU5ORURfRUxTRVdIRVJFEAUSKQolQklORElOR19NQVRDSF9TSEFSRURfT1JLRVJfQ1JFREVOVElBTBAGEiQKIEJJTkRJTkdfTUFUQ0hfT1JLRVJfTk9UX0FUVEVTVEVEEAcSKwonQklORElOR19NQVRDSF9PUktFUl9VTkFUVEVTVEVEX09CU0VSVkVEEAgSJQohQklORElOR19NQVRDSF9BVFRFU1RBVElPTl9VTktOT1dOEAkqxgEKEEFjY2Vzc09iamVjdEtpbmQSIgoeQUNDRVNTX09CSkVDVF9LSU5EX1VOU1BFQ0lGSUVEEAASGwoXQUNDRVNTX09CSkVDVF9LSU5EX1JPTEUQARIeChpBQ0NFU1NfT0JKRUNUX0tJTkRfQklORElORxACEiYKIkFDQ0VTU19PQkpFQ1RfS0lORF9TRVJWSUNFX0FDQ09VTlQQAxIpCiVBQ0NFU1NfT0JKRUNUX0tJTkRfRElTQUJMRURfUFJJTkNJUEFMEARCpwEKD2NvbS5vcmtzdGFjay52MUILQWNjZXNzUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChhvcmtzdGFjay92MS9hY2Nlc3MucHJvdG8SC29ya3N0YWNrLnYxIlAKBFJvbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRITCgtwZXJtaXNzaW9ucxgDIAMoCRIQCghidWlsdF9pbhgEIAEoCCLyAQoHQmluZGluZxIMCgRuYW1lGAEgASgJEgwKBHJvbGUYAiABKAkSDQoFc2NvcGUYAyABKAkSEAoIc3ViamVjdHMYBCADKAkSEAoIc2NvcGVfaWQYBSABKAkSJAoDcGluGAYgASgOMhcub3Jrc3RhY2sudjEuQmluZGluZ1BpbhItCglwaW5uZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDW9ya2VyX2lkc19hbnkYCCABKAgSGgoSZnJvbV9jb25maWd1cmF0aW9uGAkgASgIEhAKCGF0dGVzdGVkGAogASgJIkkKCkJpbmRpbmdSZWYSDAoEbmFtZRgBIAEoCRIQCghzZWxlY3RvchgCIAEoCRIMCgRyb2xlGAMgASgJEg0KBXNjb3BlGAQgASgJImYKEVNlcnZpY2VBY2NvdW50S2V5EgsKA2tpZBgBIAEoCRIWCg5wdWJsaWNfa2V5X3BlbRgCIAEoCRIsCghhZGRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAicwoOU2VydmljZUFjY291bnQSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIsCgRrZXlzGAMgAygLMh4ub3Jrc3RhY2sudjEuU2VydmljZUFjY291bnRLZXkSEAoIb3JrZXJfaWQYBCABKAki1QIKDkFjY2Vzc0RvY3VtZW50EhYKDnNjaGVtYV92ZXJzaW9uGAEgASgFEhAKCHJldmlzaW9uGAIgASgDEiAKBXJvbGVzGAMgAygLMhEub3Jrc3RhY2sudjEuUm9sZRImCghiaW5kaW5ncxgEIAMoCzIULm9ya3N0YWNrLnYxLkJpbmRpbmcSNQoQc2VydmljZV9hY2NvdW50cxgFIAMoCzIbLm9ya3N0YWNrLnYxLlNlcnZpY2VBY2NvdW50EhAKCGRpc2FibGVkGAYgAygJEgwKBGV0YWcYByABKAkSKQoOYnVpbHRfaW5fcm9sZXMYCCADKAsyES5vcmtzdGFjay52MS5Sb2xlEjEKE2NvbmZpZ3VyZWRfYmluZGluZ3MYCSADKAsyFC5vcmtzdGFjay52MS5CaW5kaW5nEhoKEndyaXR0ZW5fYXJvdW5kX2FwaRgKIAEoCCJvCgpQZXJtaXNzaW9uEgwKBG5hbWUYASABKAkSKwoLc2NvcGVfa2luZHMYAiADKA4yFi5vcmtzdGFjay52MS5TY29wZUtpbmQSDgoGYWxsb3dzGAMgASgJEhYKDmJ1aWx0X2luX3JvbGVzGAQgAygJIjcKEVNjb3BlZFBlcm1pc3Npb25zEg0KBXNjb3BlGAEgASgJEhMKC3Blcm1pc3Npb25zGAIgAygJIvsBCgZTaWduaW4SEQoJcHVibGljX2lkGAEgASgJEhQKDHByaW5jaXBhbF9pZBgCIAEoCRIuCgpjcmVhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg92YWxpZGF0ZWRfdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2lkbGVfZXhwaXJlc19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi1QEKDVNlZW5QcmluY2lwYWwSCgoCaWQYASABKAkSDwoHZGlzcGxheRgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSDgoGZ3JvdXBzGAQgAygJEi4KCmZpcnN0X3NlZW4YBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi0KCWxhc3Rfc2VlbhgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZGlzYWJsZWQYByABKAgSFgoOYWN0aXZlX3NpZ25pbnMYCCABKAUilQEKEEV4cGxhaW5lZEJpbmRpbmcSDwoHYmluZGluZxgBIAEoCRIoCgVtYXRjaBgCIAEoDjIZLm9ya3N0YWNrLnYxLkJpbmRpbmdNYXRjaBIPCgdzdWJqZWN0GAMgASgJEgwKBHJvbGUYBCABKAkSDQoFc2NvcGUYBSABKAkSGAoQY2xhaW1zX3JlbGllZF9vbhgGIAMoCSK8AQoOQWNjZXNzUmV2aXNpb24SEAoIcmV2aXNpb24YASABKAMSDgoGc2hhMjU2GAIgASgJEhcKD3ByZXZpb3VzX3NoYTI1NhgDIAEoCRIuCgp3cml0dGVuX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgp3cml0dGVuX2J5GAUgASgJEhsKE3dyaXR0ZW5fYnlfdmVyaWZpZWQYBiABKAgSDgoGY2hhbmdlGAcgASgJIpYBCgpFbmdpbmVTZWVuEgoKAmlkGAEgASgJEhAKCGJ1aWxkX2lkGAIgASgJEgwKBG1vZGUYAyABKAkSLQoJbGFzdF9zZWVuGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9zZXR0aW5nc19kaWZmZXIYBSADKAkSFAoMYmVsb3dfcmVjb3JkGAYgASgIIqQECgxBY2Nlc3NTdGF0dXMSEwoLZW5naW5lX21vZGUYASABKAkSFQoNcmVjb3JkZWRfbW9kZRgCIAEoCRIbChNtb2RlX3JlY29yZF9taXNzaW5nGAMgASgIEjQKEGRvY3VtZW50X3JlYWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KDGRvY3VtZW50X2FnZRgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIWCg5kb2N1bWVudF9zdGFsZRgGIAEoCBIoCgdlbmdpbmVzGAcgAygLMhcub3Jrc3RhY2sudjEuRW5naW5lU2VlbhIlCh1vcmtlcnNfcmVhY2hpbmdfY29udHJvbF9wbGFuZRgIIAMoCRIYChBvcmtlcnNfdW5jaGVja2VkGAkgAygJEjYKEmFzc2VydGVkX3NhZmVfZnJvbRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHQoVYWNrbm93bGVkZ2VkX3JldmlzaW9uGAsgASgDEhgKEG1vZGVfcmVjb3JkX2V0YWcYDCABKAkSNAoQZmxlZXRfY2hlY2tlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGwoTbW9kZV9yZWNvcmRfcHJvYmxlbRgOIAEoCRIdChVvcmtlcl9hdHRlc3RhdGlvbl9sYWcYDyADKAkqiQEKCVNjb3BlS2luZBIaChZTQ09QRV9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVU0NPUEVfS0lORF9ERVBMT1lNRU5UEAESGAoUU0NPUEVfS0lORF9OQU1FU1BBQ0UQAhIWChJTQ09QRV9LSU5EX09SS0ZMT1cQAxITCg9TQ09QRV9LSU5EX1BPT0wQBCqHAQoKQmluZGluZ1BpbhIbChdCSU5ESU5HX1BJTl9VTlNQRUNJRklFRBAAEhQKEEJJTkRJTkdfUElOX05PTkUQARIWChJCSU5ESU5HX1BJTl9QSU5ORUQQAhIXChNCSU5ESU5HX1BJTl9CWV9OQU1FEAMSFQoRQklORElOR19QSU5fU1RBTEUQBCpqCg5BY2Nlc3NEZWNpc2lvbhIfChtBQ0NFU1NfREVDSVNJT05fVU5TUEVDSUZJRUQQABIbChdBQ0NFU1NfREVDSVNJT05fQUxMT1dFRBABEhoKFkFDQ0VTU19ERUNJU0lPTl9ERU5JRUQQAir+AgoMQmluZGluZ01hdGNoEh0KGUJJTkRJTkdfTUFUQ0hfVU5TUEVDSUZJRUQQABIZChVCSU5ESU5HX01BVENIX0dSQU5URUQQARIhCh1CSU5ESU5HX01BVENIX1NVQkpFQ1RfRElGRkVSUxACEh8KG0JJTkRJTkdfTUFUQ0hfU0NPUEVfRElGRkVSUxADEicKI0JJTkRJTkdfTUFUQ0hfUk9MRV9MQUNLU19QRVJNSVNTSU9OEAQSIgoeQklORElOR19NQVRDSF9QSU5ORURfRUxTRVdIRVJFEAUSKQolQklORElOR19NQVRDSF9TSEFSRURfT1JLRVJfQ1JFREVOVElBTBAGEiQKIEJJTkRJTkdfTUFUQ0hfT1JLRVJfTk9UX0FUVEVTVEVEEAcSKwonQklORElOR19NQVRDSF9PUktFUl9VTkFUVEVTVEVEX09CU0VSVkVEEAgSJQohQklORElOR19NQVRDSF9BVFRFU1RBVElPTl9VTktOT1dOEAkqxgEKEEFjY2Vzc09iamVjdEtpbmQSIgoeQUNDRVNTX09CSkVDVF9LSU5EX1VOU1BFQ0lGSUVEEAASGwoXQUNDRVNTX09CSkVDVF9LSU5EX1JPTEUQARIeChpBQ0NFU1NfT0JKRUNUX0tJTkRfQklORElORxACEiYKIkFDQ0VTU19PQkpFQ1RfS0lORF9TRVJWSUNFX0FDQ09VTlQQAxIpCiVBQ0NFU1NfT0JKRUNUX0tJTkRfRElTQUJMRURfUFJJTkNJUEFMEARCpwEKD2NvbS5vcmtzdGFjay52MUILQWNjZXNzUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * Role is a named set of permissions. A custom role lists permissions by
@@ -159,6 +159,43 @@ export const BindingSchema: GenMessage<Binding> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_access, 1);
 
 /**
+ * BindingRef names the binding of the access document that granted a
+ * principal a permission, as it read when it was recorded: its name, the
+ * subject entry that matched, its role and its scope. A record, never a
+ * grant: what the binding grants now is read from the document.
+ *
+ * @generated from message orkstack.v1.BindingRef
+ */
+export type BindingRef = Message<"orkstack.v1.BindingRef"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string selector = 2;
+   */
+  selector: string;
+
+  /**
+   * @generated from field: string role = 3;
+   */
+  role: string;
+
+  /**
+   * @generated from field: string scope = 4;
+   */
+  scope: string;
+};
+
+/**
+ * Describes the message orkstack.v1.BindingRef.
+ * Use `create(BindingRefSchema)` to create a new message.
+ */
+export const BindingRefSchema: GenMessage<BindingRef> = /*@__PURE__*/
+  messageDesc(file_orkstack_v1_access, 2);
+
+/**
  * ServiceAccountKey is one public key a service account signs its
  * request-bound assertions with.
  *
@@ -195,7 +232,7 @@ export type ServiceAccountKey = Message<"orkstack.v1.ServiceAccountKey"> & {
  * Use `create(ServiceAccountKeySchema)` to create a new message.
  */
 export const ServiceAccountKeySchema: GenMessage<ServiceAccountKey> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 2);
+  messageDesc(file_orkstack_v1_access, 3);
 
 /**
  * ServiceAccount is a principal that authenticates with a key pair. It
@@ -236,7 +273,7 @@ export type ServiceAccount = Message<"orkstack.v1.ServiceAccount"> & {
  * Use `create(ServiceAccountSchema)` to create a new message.
  */
 export const ServiceAccountSchema: GenMessage<ServiceAccount> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 3);
+  messageDesc(file_orkstack_v1_access, 4);
 
 /**
  * AccessDocument is the stored access document.
@@ -320,7 +357,7 @@ export type AccessDocument = Message<"orkstack.v1.AccessDocument"> & {
  * Use `create(AccessDocumentSchema)` to create a new message.
  */
 export const AccessDocumentSchema: GenMessage<AccessDocument> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 4);
+  messageDesc(file_orkstack_v1_access, 5);
 
 /**
  * Permission is one entry of the closed catalogue.
@@ -362,7 +399,7 @@ export type Permission = Message<"orkstack.v1.Permission"> & {
  * Use `create(PermissionSchema)` to create a new message.
  */
 export const PermissionSchema: GenMessage<Permission> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 5);
+  messageDesc(file_orkstack_v1_access, 6);
 
 /**
  * ScopedPermissions are the permissions a principal holds at one scope.
@@ -386,7 +423,7 @@ export type ScopedPermissions = Message<"orkstack.v1.ScopedPermissions"> & {
  * Use `create(ScopedPermissionsSchema)` to create a new message.
  */
 export const ScopedPermissionsSchema: GenMessage<ScopedPermissions> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 6);
+  messageDesc(file_orkstack_v1_access, 7);
 
 /**
  * Signin is what is shown of a sign-in: never its cookie, refresh token or
@@ -437,7 +474,7 @@ export type Signin = Message<"orkstack.v1.Signin"> & {
  * Use `create(SigninSchema)` to create a new message.
  */
 export const SigninSchema: GenMessage<Signin> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 7);
+  messageDesc(file_orkstack_v1_access, 8);
 
 /**
  * SeenPrincipal is a principal this deployment has seen sign in, derived on
@@ -501,7 +538,7 @@ export type SeenPrincipal = Message<"orkstack.v1.SeenPrincipal"> & {
  * Use `create(SeenPrincipalSchema)` to create a new message.
  */
 export const SeenPrincipalSchema: GenMessage<SeenPrincipal> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 8);
+  messageDesc(file_orkstack_v1_access, 9);
 
 /**
  * ExplainedBinding is one binding's part in a decision.
@@ -550,7 +587,7 @@ export type ExplainedBinding = Message<"orkstack.v1.ExplainedBinding"> & {
  * Use `create(ExplainedBindingSchema)` to create a new message.
  */
 export const ExplainedBindingSchema: GenMessage<ExplainedBinding> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 9);
+  messageDesc(file_orkstack_v1_access, 10);
 
 /**
  * AccessRevision is one immutable revision of the access document. A
@@ -608,7 +645,7 @@ export type AccessRevision = Message<"orkstack.v1.AccessRevision"> & {
  * Use `create(AccessRevisionSchema)` to create a new message.
  */
 export const AccessRevisionSchema: GenMessage<AccessRevision> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 10);
+  messageDesc(file_orkstack_v1_access, 11);
 
 /**
  * EngineSeen is one engine of this deployment, polling or not, as the
@@ -667,7 +704,7 @@ export type EngineSeen = Message<"orkstack.v1.EngineSeen"> & {
  * Use `create(EngineSeenSchema)` to create a new message.
  */
 export const EngineSeenSchema: GenMessage<EngineSeen> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 11);
+  messageDesc(file_orkstack_v1_access, 12);
 
 /**
  * AccessStatus is what the Access page's banners and `auth lower` read: the
@@ -803,7 +840,7 @@ export type AccessStatus = Message<"orkstack.v1.AccessStatus"> & {
  * Use `create(AccessStatusSchema)` to create a new message.
  */
 export const AccessStatusSchema: GenMessage<AccessStatus> = /*@__PURE__*/
-  messageDesc(file_orkstack_v1_access, 12);
+  messageDesc(file_orkstack_v1_access, 13);
 
 /**
  * ScopeKind is the kind of scope a permission can be held at and a binding

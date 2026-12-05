@@ -711,6 +711,24 @@ write_run_config() {
 			echo "    algorithm: ES256"
 			echo "    activation_delay: 0s"
 			echo "    verify_published: false"
+			# Moto, the stack's stand-in for AWS, as the provider aws, and
+			# payload encryption on with one key allowed: the one the
+			# encrypted example's namespace selects
+			# (examples/automation/encrypted.ork.yaml). No namespace selects a
+			# key until that document is applied, so every other run stays in
+			# plaintext.
+			echo "providers:"
+			echo "  aws:"
+			echo "    type: aws"
+			echo "    region: us-east-1"
+			echo "    sts_endpoint: http://127.0.0.1:4566"
+			echo "    endpoint: http://127.0.0.1:4566"
+			echo "payload_encryption:"
+			echo "  enabled: true"
+			echo "  engine_key_files:"
+			echo "    - $IDENTITY_DIR/engine-payload.key"
+			echo "  allowed_keys:"
+			echo "    - \"aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev\""
 		fi
 		if wants_admin_addr; then
 			echo "telemetry:"
@@ -922,6 +940,10 @@ setup_identity() {
 	mkdir -p "$IDENTITY_DIR"
 	if [ ! -s "$IDENTITY_DIR/signin.key" ]; then
 		(umask 077 && head -c 32 /dev/urandom >"$IDENTITY_DIR/signin.key")
+	fi
+	# The engine's payload key, which keeps each run's key: the same, made once.
+	if [ ! -s "$IDENTITY_DIR/engine-payload.key" ]; then
+		(umask 077 && head -c 32 /dev/urandom >"$IDENTITY_DIR/engine-payload.key")
 	fi
 	start_dex
 	if [ -n "$SPIRE" ]; then

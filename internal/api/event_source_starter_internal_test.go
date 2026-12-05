@@ -15,7 +15,8 @@ import (
 )
 
 // TestReadStarter_AnEventSource: a run an event source's message starts is
-// judged by the binder and the consent that source records, read under the
+// judged by the binder, the binding that let it bind and the consent that
+// source records, read under the
 // name and the id its origin carries, and by no other object's. What cannot
 // be read is unavailable; what is not this source's is a starter with no
 // binder, which is refused.
@@ -56,7 +57,8 @@ func TestReadStarter_AnEventSource(t *testing.T) {
 			}
 			if !c.absent {
 				if _, err := store.Create(ctx, &orkstackv1.EventSource{Namespace: "default", Name: "orders", Id: id, OrkflowName: "deploy",
-					OrkflowVersion: c.version, BoundBy: "alice", BoundByVerified: true, Consented: &orkstackv1.ConsentView{Digest: "d1"}}); err != nil {
+					OrkflowVersion: c.version, BoundBy: "alice", BoundByVerified: true, Consented: &orkstackv1.ConsentView{Digest: "d1"},
+					BinderBinding: &orkstackv1.BindingRef{Name: "deployers", Selector: "user:corp:alice", Role: "submitter", Scope: "namespace:default"}}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -74,8 +76,9 @@ func TestReadStarter_AnEventSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if st.binding != nil {
-				t.Fatalf("a binding, %+v, that no source records", st.binding)
+			wantBinding := c.binder != ""
+			if (st.binding != nil) != wantBinding || (wantBinding && *st.binding != (artifacts.BinderBinding{Name: "deployers", Selector: "user:corp:alice", Role: "submitter", Scope: "namespace:default"})) {
+				t.Fatalf("binding %+v; want the source's own only where its binder is", st.binding)
 			}
 			if st.kind != "event-source" || st.name != "orders" || st.binder != c.binder || st.verified != (c.binder != "") {
 				t.Fatalf("%+v; want event-source orders with binder %q", st, c.binder)

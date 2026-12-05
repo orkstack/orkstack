@@ -21,6 +21,13 @@ in the engine and hold for every run today.
   `identity.issuer` (the engine logs in to a namespace's key provider as an
   identity it issues).
 
+The local stack (`make up`) turns it on, with Moto's KMS as the provider
+`aws` (Moto checks no role, so it shows the mechanism and protects nothing);
+[examples/encrypted-run.ork.yaml](../examples/encrypted-run.ork.yaml)
+runs an encrypted run there, in the namespace
+[examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)
+declares.
+
 A namespace selects its key in its identity policy
 (`Namespace.identity.payload_encryption`: a `provider` of type `aws` or
 `vault`, the `principal` the engine acts as there, and the `key`). Only a key

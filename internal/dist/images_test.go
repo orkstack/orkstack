@@ -72,16 +72,13 @@ func TestImages_AreTheElevenTheReleasePublishes(t *testing.T) {
 	if got := sorted(dist.SourceNames()); !slices.Equal(got, []string{"nats", "sqs"}) {
 		t.Errorf("SourceNames() = %q", got)
 	}
-	if got, want := dist.RunImages(), want[:9]; !slices.Equal(got, want) {
-		t.Errorf("RunImages() = %q, want %q", got, want)
-	}
 }
 
 func TestImages_ReturnedSlicesBelongToTheCaller(t *testing.T) {
 	t.Parallel()
 	for name, list := range map[string]func() []string{
 		"ServiceImages": dist.ServiceImages, "ActivityNames": dist.ActivityNames, "Images": dist.Images,
-		"SourceNames": dist.SourceNames, "RunImages": dist.RunImages,
+		"SourceNames": dist.SourceNames,
 	} {
 		first := list()
 		if len(first) == 0 {

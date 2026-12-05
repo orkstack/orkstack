@@ -113,11 +113,6 @@ if [ -n "$VERSION" ]; then
 	[ -s "$REPO/deploy/cosign-signing-config.json" ] || need "deploy/cosign-signing-config.json is missing"
 	command -v openssl >/dev/null || need "openssl is not installed (it checks the checksum signature as the docs do)"
 	command -v jq >/dev/null || need "jq is not installed (it reads the checksum signature out of its bundle, as publish does)"
-	# deploy/release-smoke.yaml forwards the registry into the Orker's network
-	# namespace with compose.yaml's own pinned forwarder.
-	export SMOKE_FORWARD_IMAGE
-	SMOKE_FORWARD_IMAGE="$(grep -m1 -oE 'alpine/socat:[^ @]+@sha256:[0-9a-f]{64}' "$REPO/compose.yaml")"
-	[ -n "$SMOKE_FORWARD_IMAGE" ] || need "compose.yaml names no pinned socat image"
 fi
 # The image that clears the Orker's root-owned work directory: the pinned
 # docker CLI compose.yaml already runs.
@@ -142,6 +137,12 @@ ORKSTACK_API_PORT="$(free_port)"
 ORKSTACK_DEX_PORT="$(free_port)"
 ORKSTACK_TEMPORAL_UI_PORT="$(free_port)"
 ORKSTACK_REGISTRY_PORT="$(free_port)"
+# The Orker runs on the host's network, so the cluster, the store and its own
+# admin listener are on host ports too.
+export ORKSTACK_TEMPORAL_PORT ORKSTACK_S3_PORT ORKSTACK_ORKER_ADMIN_PORT
+ORKSTACK_TEMPORAL_PORT="$(free_port)"
+ORKSTACK_S3_PORT="$(free_port)"
+ORKSTACK_ORKER_ADMIN_PORT="$(free_port)"
 # The brokers, where an event source's instance reads them: on Linux on the
 # Docker bridge's address (ORK_DEV_BRIDGE_ADDR, as examples/orders-nats.source.yaml
 # tells a reader to set), elsewhere on loopback, which Docker Desktop reaches
@@ -432,6 +433,13 @@ PY
 			check_example "$name" "$S" "readme=HIT tmpl=HIT prepare=HIT manifest=HIT"
 			;;
 		decide-and-route) check_example "$name" "$S" "decide=$S direct=$S canary=SKIPPED hold=SKIPPED notify-owner=SKIPPED report=$S" ;;
+		encrypted-run)
+			# Run in plaintext here, by name: the quickstart declares no KMS and
+			# no key, so nothing selects one. Its encryption is proven on
+			# `make up IDENTITY=1`, which runs Moto, and by
+			# TestIntegration_AnEncryptedRunThroughTheRealEngine.
+			check_example "$name" "$S" "card=$S receipt=$S"
+			;;
 		each-fan-out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
 		each-lines) check_example "$name" "$S" "rows=$S per-row=$S per-batch=$S report=$S" ;;
 		hand-off-artifacts) check_example "$name" "$S" "build=$S checksum=$S verify=$S" ;;
@@ -442,7 +450,9 @@ PY
 			check_example "$name" "$S" "shipped=$S release=SKIPPED refund=SKIPPED report=$S notify=$S"
 			check_example "$name" FAILED "shipped=FAILED release=$S refund=$S report=$S notify=$S" -i shipping_api=https://httpbin.org/absent
 			;;
+		orders-identity) check_example "$name" "$S" "receive=$S" ;;
 		orders-nats) check_example "$name" "$S" "receive=$S" ;;
+		orders-sqs) check_example "$name" "$S" "echo=$S" ;;
 		pinned-checkout) check_example "$name" "$S" "resolve=$S checkout=$S validate=$S merge=$S package=$S checksum=$S" ;;
 		poll-until-ready) check_example "$name" "$S" "wait-ready=$S fetch=$S summarize=$S" ;;
 		resume-after-failure)
@@ -467,6 +477,39 @@ PY
 		*) fail "$name has no stated result here: add it, so a new example runs with no inputs too" ;;
 		esac
 	done
+
+	say "== the event source"
+	# examples/orders-nats.source.yaml as its header says: created as shipped,
+	# then one created order published to the stack's NATS, which starts one
+	# run of orders-nats for that order. The source reads NATS where the smoke
+	# published it: the bridge address on Linux, which needs no hosts entry on
+	# a runner, or host.docker.internal on loopback, and the smoke's own port.
+	broker="$ORK_DEV_BRIDGE_ADDR"
+	[ "$broker" != 127.0.0.1 ] || broker=host.docker.internal
+	orkctl event-source create orders -f examples/orders-nats.source.yaml \
+		--with "url=nats://$broker:$ORKSTACK_NATS_PORT" >"$WORK/source.log" 2>&1 ||
+		{ cat "$WORK/source.log" >&2; fail "create the event source orders"; }
+	dc run --rm -T --no-deps --entrypoint nats seed -s nats://nats:4222 \
+		pub orders.created '{"kind":"created","id":"A-1"}' >"$WORK/publish.log" 2>&1 ||
+		{ cat "$WORK/publish.log" >&2; fail "publish an order to NATS"; }
+	sourced=""
+	for _ in $(seq 1 90); do
+		orkctl -j event-source receipts orders >"$WORK/receipts.json" 2>"$WORK/receipts.err" || true
+		sourced="$(python3 -c 'import json, sys
+receipts = json.load(open(sys.argv[1])).get("receipts", [])
+print(next((r.get("runId", "") for r in receipts if r.get("outcome", "").endswith("ACCEPTED")), ""))' "$WORK/receipts.json" 2>/dev/null || true)"
+		[ -z "$sourced" ] || break
+		sleep 2
+	done
+	[ -n "$sourced" ] || { cat "$WORK/receipts.json" "$WORK/receipts.err" >&2; orkctl event-source get orders >&2 || true; fail "the order was not accepted"; }
+	orkctl run watch "$sourced" >"$WORK/sourced.log" 2>&1 || { cat "$WORK/sourced.log" >&2; fail "the run $sourced the order started"; }
+	orkctl -j run get "$sourced" >"$WORK/sourced.json" || fail "run get $sourced"
+	python3 -c 'import json, sys
+run = json.load(open(sys.argv[1])); run = run.get("run", run)
+ok = run.get("status", "").removeprefix("STATUS_") == "SUCCEEDED" and run.get("input", {}).get("data", {}).get("order") == "A-1"
+sys.exit(0 if ok else 1)' "$WORK/sourced.json" || { cat "$WORK/sourced.json" >&2; fail "the run $sourced did not succeed for the order A-1"; }
+	say "  orders: one order accepted, $sourced SUCCEEDED for A-1"
+	orkctl event-source delete orders >"$WORK/source.log" 2>&1 || { cat "$WORK/source.log" >&2; fail "delete the event source orders"; }
 
 	say "== the automation document"
 	automation=(examples/poll-until-ready.ork.yaml examples/approval-gate.ork.yaml)

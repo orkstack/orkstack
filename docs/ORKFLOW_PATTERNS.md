@@ -530,8 +530,12 @@ holds the broker connection: no task waits for a message.
 - The Orkflow runs on its own as well, from its defaults, so it is tested
   like any other.
 
-Example: [orders-nats](../examples/orders-nats.ork.yaml), with [its event
-source](../examples/orders-nats.source.yaml).
+Examples: [orders-nats](../examples/orders-nats.ork.yaml), with [its event
+source](../examples/orders-nats.source.yaml);
+[orders-sqs](../examples/orders-sqs.ork.yaml), with [its event
+source](../examples/orders-sqs.source.yaml); and
+[orders-identity](../examples/orders-identity.ork.yaml), whose
+[source](../examples/orders-identity.source.yaml) holds an identity.
 
 ## Plan before you run
 
@@ -564,6 +568,7 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/concurrency-limit.ork.yaml`](../examples/concurrency-limit.ork.yaml) | one deploy per environment at a time | "One at a time" |
 | [`examples/config-from-git.ork.yaml`](../examples/config-from-git.ork.yaml) | one commit rendered per service, cached | "Pin moving inputs: resolve, then use the commit", "Batch transforms into one prepare task", "Cache only what you assert is reusable", "jq, a template, or your own image" |
 | [`examples/decide-and-route.ork.yaml`](../examples/decide-and-route.ork.yaml) | decide, branch three ways, re-join | "Decide in a task, branch on its value", "Branch and re-join", "Plan before you run" |
+| [`examples/encrypted-run.ork.yaml`](../examples/encrypted-run.ork.yaml) | a run the cluster holds only encrypted, in a namespace that selects a payload key | "Pass values as data, never as code" |
 | [`examples/each-fan-out.ork.yaml`](../examples/each-fan-out.ork.yaml) | a fan-out over a computed list | "Batch transforms into one prepare task" |
 | [`examples/each-lines.ork.yaml`](../examples/each-lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
 | [`examples/hand-off-artifacts.ork.yaml`](../examples/hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
@@ -571,7 +576,9 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/inputs-and-escaping.ork.yaml`](../examples/inputs-and-escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
 | [`examples/notify-block.ork.yaml`](../examples/notify-block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
 | [`examples/order-saga.ork.yaml`](../examples/order-saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
+| [`examples/orders-identity.ork.yaml`](../examples/orders-identity.ork.yaml) | one run per created order, started by [`examples/orders-identity.source.yaml`](../examples/orders-identity.source.yaml), whose instance holds an identity | "Start a run per message" |
 | [`examples/orders-nats.ork.yaml`](../examples/orders-nats.ork.yaml) | one run per created order on a NATS stream, started by [`examples/orders-nats.source.yaml`](../examples/orders-nats.source.yaml) | "Start a run per message" |
+| [`examples/orders-sqs.ork.yaml`](../examples/orders-sqs.ork.yaml) | one run per created order sent to SQS, started by [`examples/orders-sqs.source.yaml`](../examples/orders-sqs.source.yaml) | "Start a run per message" |
 | [`examples/pinned-checkout.ork.yaml`](../examples/pinned-checkout.ork.yaml) | a git checkout in a pin | "Share a working tree: pins", "Pin moving inputs: resolve, then use the commit" |
 | [`examples/poll-until-ready.ork.yaml`](../examples/poll-until-ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
 | [`examples/resume-after-failure.ork.yaml`](../examples/resume-after-failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |
@@ -579,6 +586,7 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/run-timeout.ork.yaml`](../examples/run-timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
 | [`examples/secret-on-memory.ork.yaml`](../examples/secret-on-memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
 | [`examples/automation/examples.ork.yaml`](../examples/automation/examples.ork.yaml) | settings, a schedule and a trigger | "Declare what surrounds your Orkflows", "Repeat without loops" |
+| [`examples/automation/encrypted.ork.yaml`](../examples/automation/encrypted.ork.yaml) | a namespace that selects a payload key | "Declare what surrounds your Orkflows" |
 | [`examples/custom-image/`](../examples/custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | "When to write your own image" |
 | [`examples/custom-image-shell/`](../examples/custom-image-shell/) | the same activity in POSIX shell | "When to write your own image" |
 | [`examples/attested-orker/`](../examples/attested-orker/) | an Orker SPIRE attests on `make up`: an operator's recipe, not an authoring pattern | — |

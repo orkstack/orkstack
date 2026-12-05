@@ -76,9 +76,10 @@ type OrkerSpec struct {
 	// Engine is the engine its proxy forwards to; "" means the first.
 	Engine string
 	Env    []string
-	// Unfit starts it without waiting for it to be fit to host: StartOrker
-	// waits only for its inventory row, for a case that proves an unfit host.
-	Unfit bool
+	// NoWait starts it without waiting for it to be fit to host: StartOrker
+	// waits only for its inventory row, for a case that proves an unfit host
+	// or acts while its first reach probe is still running.
+	NoWait bool
 	// Pool is the pool it serves: "" is main; SparePool is the other pool
 	// the stack's Orker credential is granted.
 	Pool string
@@ -190,7 +191,7 @@ type Orker struct {
 	Engine *faultproxy.Proxy
 	Store  *faultproxy.Proxy
 	Admin  string
-	unfit  bool
+	noWait bool
 	// writes refused: RefuseWrites, through the store's HTTP proxy.
 	refuseWrites atomic.Bool
 	storeHTTP    string
@@ -527,7 +528,7 @@ func (s *Stack) addOrker(o OrkerSpec) {
 		}
 		env = append(env, "ORK_ORKER_POOL="+o.Pool, "ORK_ORKER_QUEUE="+queue)
 	}
-	host := &Orker{Name: o.Name, ID: id, token: token, Engine: engineProxy, Store: storeProxy, unfit: o.Unfit,
+	host := &Orker{Name: o.Name, ID: id, token: token, Engine: engineProxy, Store: storeProxy, noWait: o.NoWait,
 		env: append(env, o.Env...)}
 	host.storeHTTP = s.serveStore(host)
 	s.orkers[o.Name] = host
@@ -570,7 +571,7 @@ func (s *Stack) StartOrker(name string) {
 	if o.Admin, err = p.log.Addr(s.ctx, name, listenaddr.Admin, p.done, bootwait.Deadline); err != nil {
 		s.t.Fatalf("%v", err)
 	}
-	if o.unfit {
+	if o.noWait {
 		s.AwaitOrker(name, "in the inventory", func(r *orkstackv1.Orker) bool { return r.GetOrkerId() == o.ID })
 	} else {
 		s.awaitOrkerFor(name, "fit to host event sources", fitWait, func(r *orkstackv1.Orker) bool {

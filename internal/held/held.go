@@ -172,6 +172,9 @@ type Result struct {
 	Confirmed bool
 	// Document is, on Held, the source's document as this call read it.
 	Document Document
+	// Newest is, on Held, the source's newest save as the memo the check
+	// went by names it; nil where it names none.
+	Newest *Save
 }
 
 func notHeldBecause(which string) Result { return Result{Kind: NotHeld, Which: which} }
@@ -284,7 +287,7 @@ func Instance(ctx context.Context, r *Reader, purpose Purpose, ref Ref, caller C
 		return notHeldBecause("the Orker is no fit source host of the source's pool")
 	}
 
-	result := Result{Kind: Held, Epoch: epoch, Confirmed: confirmed, Document: doc}
+	result := Result{Kind: Held, Epoch: epoch, Confirmed: confirmed, Document: doc, Newest: wf.Memo.Newest}
 	if purpose == PurposeConfirm || purpose == PurposeMint {
 		revoke := wf.Memo.Revoke
 		result.RevokePending = revoke != nil && revoke.Save == epoch.AdmissionSave

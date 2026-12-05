@@ -79,6 +79,7 @@ keeps polling until its retries run out.
 | [concurrency-limit](concurrency-limit.ork.yaml) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | `shell` | nothing |
 | [config-from-git](config-from-git.ork.yaml) | resolve a branch to a commit, render one config per service, cached while the commit holds | `git`, `file`, `shell`, `json`, `template` | internet access to `github.com` |
 | [decide-and-route](decide-and-route.ork.yaml) | decide in a json task, branch three ways, re-join | `json`, `shell` | nothing |
+| [encrypted-run](encrypted-run.ork.yaml) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key, at Moto's KMS: the local stack's Vault speaks plain http, which a payload key provider is refused; the run ends `SUCCEEDED`, and `run get` shows its key state `ADMITS` | `shell` | `make up` with `IDENTITY=1` (the default), and the `encrypted` namespace |
 | [each-fan-out](each-fan-out.ork.yaml) | a fan-out over a list a json task computes | `json`, `shell` | nothing |
 | [each-lines](each-lines.ork.yaml) | a fan-out over the lines of an artifact, one item per line and one per batch of three; the run ends `SUCCEEDED` | `shell` | nothing |
 | [hand-off-artifacts](hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `shell`, `checksum-block` | `checksum-block` created first |
@@ -86,7 +87,9 @@ keeps polling until its retries run out.
 | [inputs-and-escaping](inputs-and-escaping.ork.yaml) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | `shell`, `json`, `file` | nothing |
 | [notify-block](notify-block.ork.yaml) | a reusable block: one JSON notification, its status as the declared output | `json`, `http` | internet access to `httpbin.org` |
 | [order-saga](order-saga.ork.yaml) | a saga over an HTTP API: compensate, report either way | `json`, `http`, `notify-block` | `notify-block` created first; internet access to `httpbin.org` |
+| [orders-identity](orders-identity.ork.yaml) | one run per created order, started by [an event source whose instance holds an identity](orders-identity.source.yaml) | `shell`, an event source, task identity | nothing |
 | [orders-nats](orders-nats.ork.yaml) | one run per created order on the local stack's NATS stream, started by [its event source](orders-nats.source.yaml) | `shell`, an event source | nothing |
+| [orders-sqs](orders-sqs.ork.yaml) | one run per created order sent to the local stack's SQS (Moto), started by [its event source](orders-sqs.source.yaml) | `json`, an event source | nothing |
 | [pinned-checkout](pinned-checkout.ork.yaml) | a git checkout into a pin, validated and packaged in place | `git`, `shell`, `json`, `file` | internet access to `github.com` |
 | [poll-until-ready](poll-until-ready.ork.yaml) | polling through a retry policy, with no loop | `shell`, `http`, `json` | internet access to `httpbin.org` |
 | [resume-after-failure](resume-after-failure.ork.yaml) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | `shell` | nothing |
@@ -94,6 +97,7 @@ keeps polling until its retries run out.
 | [run-timeout](run-timeout.ork.yaml) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | `shell` | nothing |
 | [secret-on-memory](secret-on-memory.ork.yaml) | a secret the Orker writes to a file on memory, its value masked in the log | `shell` | the local stack's `EXAMPLE_SECRET` |
 | [automation/examples.ork.yaml](automation/examples.ork.yaml) | the namespace's settings, a schedule and a trigger, declared | an automation document | the recipe below |
+| [automation/encrypted.ork.yaml](automation/encrypted.ork.yaml) | a namespace whose runs are encrypted: it selects the local stack's payload key | an automation document | `make up` with `IDENTITY=1` (the default) |
 | [custom-image/](custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | the recipe, your own images, `json`, `file` | Docker, to build it; the recipe below |
 | [custom-image-shell/](custom-image-shell/) | the same activity in POSIX shell | — | Docker, to build it |
 | [attested-orker/](attested-orker/) | an Orker SPIRE attests, and the attestation ladder from observe to enforce and back | — | `make up`, which runs SPIRE; the recipe in its README |

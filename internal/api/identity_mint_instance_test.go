@@ -304,3 +304,42 @@ func TestMintInstance_TheCeilingComesFirst(t *testing.T) {
 		t.Fatalf("past the ceiling: %v, %d reads made", err, w.reads-before)
 	}
 }
+
+// TestMintInstance_TheNewestSaveIsTheMemos: with the engine's own newest-save
+// answer (newestSaveOf), not a test's, an instance's mint holds the save to
+// the one the source's workflow applies, as its memo names it: named, the
+// instance is issued its tokens; not named, the mint waits
+// (held=record-missing).
+func TestMintInstance_TheNewestSaveIsTheMemos(t *testing.T) {
+	named := newInstanceMintWorld(t)
+	named.service.newestSave = newestSaveOf
+	named.wf.Memo.Newest = &held.Save{Digest: named.digest, AdmissionSave: "save-1"}
+	if resp, err := named.mint(asHost(hostOrker), named.request()); err != nil || len(resp.Msg.GetTokens()) != 2 {
+		t.Fatalf("a newest save the memo names: %v, %v; want the two tokens", resp, err)
+	}
+
+	unnamed := newInstanceMintWorld(t)
+	unnamed.service.newestSave = newestSaveOf
+	unnamed.wf.Memo.Newest = nil
+	_, err := unnamed.mint(asHost(hostOrker), unnamed.request())
+	var cerr *connect.Error
+	if !errors.As(err, &cerr) || cerr.Code() != connect.CodeUnavailable || cerr.Meta().Get(heldHeader) != identity.HeldRecordMissing {
+		t.Fatalf("a memo that names no newest save: %v; want UNAVAILABLE held=%s", err, identity.HeldRecordMissing)
+	}
+}
+
+// TestMintInstance_TheMemoNotTheStoreSaysTheNewestSave: a save stored and
+// not yet applied by the source's workflow does not move what an instance's
+// mint holds a save to; until the workflow loads it (its sync, or the pass's
+// within one reconcile interval) the memo's target is the newest save, and an
+// attempt of that save is issued its tokens.
+func TestMintInstance_TheMemoNotTheStoreSaysTheNewestSave(t *testing.T) {
+	w := newInstanceMintWorld(t)
+	w.service.newestSave = newestSaveOf
+	w.wf.Memo.Newest = &held.Save{Digest: w.digest, AdmissionSave: "save-1"}
+	stored := w.doc.Source.(*orkstackv1.EventSource)
+	stored.ServiceDigest, stored.ServiceRevision = strings.Repeat("e", 64), stored.GetServiceRevision()+1
+	if resp, err := w.mint(asHost(hostOrker), w.request()); err != nil || len(resp.Msg.GetTokens()) != 2 {
+		t.Fatalf("a newer save stored, the memo's applied: %v, %v; want the attempt's tokens", resp, err)
+	}
+}
