@@ -6,6 +6,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/dist"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
@@ -101,5 +102,25 @@ func TestBuiltinCatalogTag_IsTheCompiledInTag(t *testing.T) {
 	version := mustVersion(t, "v"+tag+".0")
 	if err := dist.CheckCatalog(version, dsl.BuiltinActivityCatalog()); err != nil {
 		t.Errorf("a %s release is refused by its own catalog: %v", version, err)
+	}
+}
+
+// TestCheckSourceCatalog: the built-in source images are tagged as the
+// activity catalog is, and a release refuses a table that drifted.
+func TestCheckSourceCatalog(t *testing.T) {
+	activities := dsl.BuiltinActivityCatalog()
+	tag, err := dist.CatalogTag(activities)
+	must.OK(t, err)
+	version := dist.Version{Major: 0, Minor: 3, Patch: 0}
+	if err := dist.CheckSourceCatalog(version, activities, dsl.Catalog(eventsources.BuiltinSourceImages())); err != nil {
+		t.Fatalf("the shipped tables disagree: %v", err)
+	}
+	if eventsources.BuiltinSourceTag != tag {
+		t.Fatalf("BuiltinSourceTag = %s, the activity catalog's tag = %s", eventsources.BuiltinSourceTag, tag)
+	}
+	drifted := dsl.Catalog{"nats": "ghcr.io/orkstack/source-nats:9.9"}
+	err = dist.CheckSourceCatalog(version, activities, drifted)
+	if err == nil || !strings.Contains(err.Error(), dist.SourceCatalogFile) || !strings.Contains(err.Error(), ":9.9") {
+		t.Fatalf("a drifted source table: %v, want a refusal naming %s and :9.9", err, dist.SourceCatalogFile)
 	}
 }

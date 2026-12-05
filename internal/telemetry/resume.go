@@ -27,9 +27,6 @@ const (
 	ResumeReadBackAttemptsMetric = "ork.run.resume.readback.attempts"
 	ResumeOutcomeMetric          = "ork.run.resume.outcome"
 	ResumeActiveDurationMetric   = "ork.run.resume.active.duration"
-	ResumeReadingBackMetric      = "ork.run.resume.reading_back"
-	ResumeUnconfirmedMetric      = "ork.run.resume.unconfirmed"
-	ResumeStalledMetric          = "ork.run.resume.stalled"
 
 	// AttrResumeFromState is how the ending a resume set aside came about:
 	// failed, or canceled_force for a force cancel.
@@ -105,8 +102,6 @@ type resumeInstruments struct {
 	resumes, resumed, outcome                  metric.Int64Counter
 	tasks, ordinal, attempts                   metric.Int64Histogram
 	headroom, confirm, since, readBack, active metric.Float64Histogram
-	readingBack                                metric.Float64Gauge
-	unconfirmed, stalled                       metric.Int64Gauge
 }
 
 func newResumeInstruments(meter metric.Meter) (*resumeInstruments, error) {
@@ -154,15 +149,6 @@ func newResumeInstruments(meter metric.Meter) (*resumeInstruments, error) {
 	r.active, err = meter.Float64Histogram(ResumeActiveDurationMetric,
 		metric.WithDescription("Seconds from a resume to the run's ending, by status."), metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(resumeActive...))
-	keep(err)
-	r.readingBack, err = meter.Float64Gauge(ResumeReadingBackMetric,
-		metric.WithDescription("How long the oldest resumed run still reading its kept results back has done so; 0 when none is."), metric.WithUnit("s"))
-	keep(err)
-	r.unconfirmed, err = meter.Int64Gauge(ResumeUnconfirmedMetric,
-		metric.WithDescription("Resumes recorded whose outcome is not confirmed."), metric.WithUnit("{run}"))
-	keep(err)
-	r.stalled, err = meter.Int64Gauge(ResumeStalledMetric,
-		metric.WithDescription("Resumed runs that have made no progress."), metric.WithUnit("{run}"))
 	keep(err)
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
@@ -284,29 +270,6 @@ func (o *EngineObserver) RecordResumeEnding(ctx context.Context, e ResumeEnding)
 	}
 }
 
-// ResumeSweepPass is what one pass of the sweep found of resumed runs.
-type ResumeSweepPass struct {
-	// OldestReadingBack is how long the oldest run still reading its kept
-	// results back has done so; 0 when none is.
-	OldestReadingBack time.Duration
-	// Unconfirmed is the resumes recorded whose outcome is not confirmed.
-	Unconfirmed int64
-	// Stalled is the resumed runs that have made no progress.
-	Stalled int64
-}
-
-// RecordResumeSweep records a pass on the default sink. Every gauge is
-// recorded on every pass, so none keeps a stale value.
-func (o *EngineObserver) RecordResumeSweep(ctx context.Context, pass ResumeSweepPass) {
-	inst := o.defaultInstruments()
-	if inst == nil {
-		return
-	}
-	inst.resume.readingBack.Record(ctx, pass.OldestReadingBack.Seconds())
-	inst.resume.unconfirmed.Record(ctx, pass.Unconfirmed)
-	inst.resume.stalled.Record(ctx, pass.Stalled)
-}
-
 // recordResume records a resumed run's own events: RUN_RESUMED, and
 // RUN_RESULTS_KEPT with how long the read-back took.
 func (o *EngineObserver) recordResume(ctx context.Context, event *orkstackv1.Event, run *orkstackv1.Run, inst *EngineInstruments) {
@@ -324,6 +287,65 @@ func (o *EngineObserver) recordResume(ctx context.Context, event *orkstackv1.Eve
 		inst.resume.readBack.Record(ctx, event.GetResultsKept().GetReadBackSeconds(),
 			metric.WithAttributes(append(attrs, attribute.String(AttrOutcome, "kept"))...))
 	}
+}
+
+// recordResumeEndingOf records how a resumed run ended, from its terminal
+// event and the run that event is of: its newest resume says which resume it
+// was, when it began and which of the run's rows it ran again. A run never
+// resumed records nothing.
+func (o *EngineObserver) recordResumeEndingOf(ctx context.Context, event *orkstackv1.Event, run *orkstackv1.Run) {
+	resumes := run.GetResumes()
+	if len(resumes) == 0 {
+		return
+	}
+	last := resumes[len(resumes)-1]
+	active := time.Duration(-1)
+	if at, ended := last.GetAt(), event.GetTimestamp(); at != nil && ended != nil {
+		if d := ended.AsTime().Sub(at.AsTime()); d >= 0 {
+			active = d
+		}
+	}
+	o.RecordResumeEnding(ctx, ResumeEnding{
+		Namespace:           run.GetNamespace(),
+		Outcome:             resumeEndingOutcome(run),
+		Nth:                 int(last.GetResumeCount()),
+		BeforeAnythingReran: !rowsRanAgain(run.GetTaskRuns(), last.GetScope()),
+		Active:              active,
+	})
+}
+
+// resumeEndingOutcome is a resumed run's ending as resumeEndings names it: a
+// force cancel is "terminated".
+func resumeEndingOutcome(run *orkstackv1.Run) string {
+	if run.GetError().GetCode() == runForceCanceled {
+		return "terminated"
+	}
+	switch run.GetStatus() {
+	case orkstackv1.Status_STATUS_SUCCEEDED:
+		return "succeeded"
+	case orkstackv1.Status_STATUS_FAILED:
+		return "failed"
+	case orkstackv1.Status_STATUS_CANCELED:
+		return "canceled"
+	default:
+		return ""
+	}
+}
+
+// rowsRanAgain reports whether a row the resume under scope ran again
+// started: the test the engine's list of a run's resumes makes for
+// RunResumeEnded.before_anything_reran (internal/engine, ranAgain).
+func rowsRanAgain(rows []*orkstackv1.TaskRun, scope uint64) bool {
+	if scope == 0 {
+		// Every resume has a scope; a row's unset epoch is 0 and names none.
+		return false
+	}
+	for _, row := range rows {
+		if (uint64(row.GetResultEpoch()) == scope && row.GetStartedAt() != nil) || rowsRanAgain(row.GetItems(), scope) {
+			return true
+		}
+	}
+	return false
 }
 
 // runForceCanceled is the ending of a force-canceled run.

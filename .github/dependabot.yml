@@ -41,7 +41,22 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
-  # The first-party activity images: each Dockerfile is in a directory of its
+  # images/sources is the module the first-party source images build from
+  # (images/source-*/Dockerfile): their broker clients, scanned by `make vuln`
+  # with the main module's. Their Dockerfiles are the docker entry's below.
+  - package-ecosystem: gomod
+    directory: /images/sources
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      sources:
+        patterns: ["*"]
+    rebase-strategy: disabled
+    commit-message:
+      prefix: "chore(deps)"
+
+  # The first-party activity and source images: each Dockerfile is in a directory of its
   # own (images/activity-*/), which Dependabot reads only when named, so the
   # entry names them by glob. Their alpine base is pinned again elsewhere,
   # moved by hand in the same pull request, and tests hold every copy to these

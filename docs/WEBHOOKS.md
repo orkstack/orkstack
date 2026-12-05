@@ -60,8 +60,7 @@ only the events below, and a subscription receives only the ones it names
 - An empty `events` selects the run's lifecycle: `RUN_STARTED`, the three
   endings and `RUN_RESUMED`, and no other event. Task events, `RUN_QUEUED`,
   `RUN_PAUSED`, `RUN_UNPAUSED` and `RUN_RESULTS_KEPT` are opt-in, by name.
-- No build resumes runs yet, so `RUN_RESUMED` and `RUN_RESULTS_KEPT` are never
-  sent. Once one does, a run that failed and is resumed delivers `RUN_FAILED`, then `RUN_RESUMED`,
+- A run that failed and is resumed delivers `RUN_FAILED`, then `RUN_RESUMED`,
   then its next ending, all with rising sequences. The highest sequence is the
   run's current state.
 - `TASK_LOG` is refused: a log line is not a transition (`ParseEvent`).
@@ -302,6 +301,43 @@ reason `WEBHOOK_DESTINATION_BLOCKED` ([REASONS.md](REASONS.md), "Webhooks").
   Empty admits public addresses only. A subscription already registered for a
   private address is refused at its next delivery until its network is listed.
 
+### A run whose data is encrypted
+
+A run whose payloads are encrypted ([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md))
+keeps its input, its output and its origin sealed in the cluster, and a
+delivery's body would send them to the receiver in plaintext. So such a run is
+delivered only to a subscription that says it accepts that:
+`acknowledge_plaintext_runs` on `RegisterWebhook` or `UpdateWebhook`
+(`orkctl webhook create|update --acknowledge-plaintext-runs`), shown as the
+subscription's `plaintext_runs_acknowledged`. To every other subscription
+nothing is sent, started or recorded for it, and the engine counts each one
+withheld on `ork.webhook.deliveries_withheld` (reason
+`plaintext_not_acknowledged`; [DEPLOY.md](DEPLOY.md), § 7). A run that is not
+encrypted is delivered as before, whatever the subscription says. The run's
+own events stay readable through the API (`orkctl run watch`) to whoever may
+read the run.
+
+The acknowledgment is given for one URL and one scope, and the registry keeps
+the SHA-256 of the URL and the scope it was given for: it counts only while
+both still match. So it does not move with the subscription:
+
+- an `UpdateWebhook` that changes the URL or the scope of a subscription that
+  has it must set `acknowledge_plaintext_runs`, to true (given again, for the
+  new URL and scope) or false (withdrawn), or it is refused with
+  `invalid_argument` and changes nothing;
+- an update that changes neither, and leaves the field out, keeps it;
+- an automation document says it as `acknowledge_plaintext_runs`
+  ([AUTOMATION.md](AUTOMATION.md), "webhooks"), always: left out it is
+  `false`, and an apply that moves the URL or scope with `true` gives it again
+  for the new ones.
+
+Every write that gives or withdraws it, or is refused for not saying it, names
+it in its audit record, with the URL's digest and the scope. It is not
+authorised again later: a subscription is a standing read, by the permissions
+of whoever last wrote it, so when a person loses `run.read`, list the
+subscriptions they wrote, as the audit trail names them, and rewrite or delete
+them.
+
 ### Attempts and retries
 
 - A delivery is one `POST` to one subscription for one event. Every queued
@@ -510,6 +546,9 @@ synchronously:
 
 - to the subscription as it is now. If the subscription has been deleted,
   nothing is sent, and the call is refused with `FailedPrecondition`;
+- never for a run whose data is encrypted to a subscription that has not
+  accepted it in plaintext ("A run whose data is encrypted", above): nothing
+  is sent, and the call is refused with `FailedPrecondition`;
 - signed with its current secret;
 - with the run as it reads now, and with the original's event, transition
   timestamp and sequence. `pauseTransition`, `resumeCount` and `resultsKept`
@@ -527,9 +566,9 @@ Every `orkctl webhook` subcommand takes `--json`, `-n`, `--server` and
 
 | Command | Flags |
 | --- | --- |
-| `orkctl webhook create URL` | `--event E` (repeatable), `--secret S`, `-n NS`, `--orkflow NAME`, `--task ID`, `--name NAME` |
+| `orkctl webhook create URL` | `--event E` (repeatable), `--secret S`, `-n NS`, `--orkflow NAME`, `--task ID`, `--name NAME`, `--acknowledge-plaintext-runs` |
 | `orkctl webhook list` | `--filter F` (repeatable) |
-| `orkctl webhook update ID` | `--name NAME`, `--url URL`, `--event E` (repeatable) or `--clear-events`, `-n NS` or `--deployment-wide`, `--orkflow NAME`, `--task ID` |
+| `orkctl webhook update ID` | `--name NAME`, `--url URL`, `--event E` (repeatable) or `--clear-events`, `-n NS` or `--deployment-wide`, `--orkflow NAME`, `--task ID`, `--acknowledge-plaintext-runs[=false]` |
 | `orkctl webhook delete ID` | none beyond the inherited flags |
 | `orkctl webhook deliveries` | `--filter F` (repeatable), `--limit N`, `--page-token T` |
 | `orkctl webhook delivery ID` | none beyond the inherited flags |

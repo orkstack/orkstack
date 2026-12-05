@@ -48,7 +48,7 @@
 apiVersion: orkstack/v1
 kind: Orkflow
 name: config-from-git
-version: "0.2.0"
+version: "0.2.1"
 description: "Resolve a branch to a commit, clone it once, and render one config file per service; cached while the commit holds."
 
 inputs:
@@ -115,6 +115,9 @@ tasks:
     cache:
       enabled: true
       ttl_seconds: 86400
+      # Untarring one commit's file gives the same bytes whichever Orkflow
+      # asks: share the memo across the namespace.
+      scope: namespace
     with:
       op: untar
       src: '{{ artifact "clone/src.tar.gz" }}'

@@ -125,11 +125,18 @@ func (s *Service) fillPayloadKeyState(ns *orkstackv1.Namespace) {
 	pe.CurrentKeyId, pe.CurrentKeySince = st.GetCurrentKeyId(), st.GetCurrentKeySince()
 }
 
-// PayloadKeyStore keeps the namespaces' wrapped data keys, create-only, and
-// reads one back (artifacts.RecordStore).
+// PayloadKeyStore keeps the namespaces' wrapped data keys (artifacts.RecordStore):
+// written once, read back, listed, and rewritten by compare-and-swap by a
+// rewrap alone; and each namespace's rotate-after stamp.
 type PayloadKeyStore interface {
 	WritePayloadKey(ctx context.Context, r artifacts.PayloadKeyRecord) error
 	ReadPayloadKey(ctx context.Context, namespace, id string) (artifacts.PayloadKeyRecord, bool, error)
+	ListPayloadKeys(ctx context.Context, namespace string) ([]artifacts.PayloadKeyRecord, error)
+	CountPayloadKeys(ctx context.Context, namespace string) (int, error)
+	ReadPayloadKeyVersion(ctx context.Context, namespace, id string) (artifacts.PayloadKeyRecord, string, bool, error)
+	RewritePayloadKey(ctx context.Context, next artifacts.PayloadKeyRecord, version string) error
+	ReadPayloadKeyRotateAfter(ctx context.Context, namespace string) (time.Time, bool, error)
+	RotatePayloadKeyAfter(ctx context.Context, namespace string, at time.Time) (time.Time, error)
 }
 
 // newPayloadDataKeys is the data keys of an engine with payload encryption
@@ -141,12 +148,21 @@ func (s *Service) newPayloadDataKeys(store PayloadKeyStore, rotate time.Duration
 	}
 	allowed := func(k artifacts.PayloadKey) bool { return s.allowedPayloadKeys.Allows(k.Provider, k.Principal, k.Key) }
 	return &PayloadDataKeys{Policy: s.payloadKeyPolicy, Provider: s.providers.ByName, Allowed: allowed, Token: s.keyUserToken,
-		Store: store, Rotate: rotate, By: s.engineBuild, Now: time.Now}
+		Store: store, Rotate: rotate, By: s.engineBuild, Now: time.Now, Log: s.logger,
+		PolicyRead: func(ctx context.Context, namespace string) (*artifacts.PayloadKey, string, error) {
+			return s.payloadKeyPolicyOf(ctx, namespace, false)
+		}}
 }
 
 // payloadKeyPolicy is a namespace's payload key and its id, made if it has
 // none: a run of it is about to be admitted.
 func (s *Service) payloadKeyPolicy(ctx context.Context, namespace string) (*artifacts.PayloadKey, string, error) {
+	return s.payloadKeyPolicyOf(ctx, namespace, true)
+}
+
+// payloadKeyPolicyOf is payloadKeyPolicy, and with ensure false a read that
+// makes no namespace id: the id is then the one stored, or empty.
+func (s *Service) payloadKeyPolicyOf(ctx context.Context, namespace string, ensure bool) (*artifacts.PayloadKey, string, error) {
 	ns, err := s.namespace(ctx, namespace)
 	if err != nil {
 		return nil, "", err
@@ -160,7 +176,7 @@ func (s *Service) payloadKeyPolicy(ctx context.Context, namespace string) (*arti
 	if policy.PayloadKey == nil {
 		return nil, "", nil
 	}
-	id, err := s.namespaceID(ctx, ns.GetName(), true)
+	id, err := s.namespaceID(ctx, ns.GetName(), ensure)
 	if err != nil {
 		return nil, "", err
 	}

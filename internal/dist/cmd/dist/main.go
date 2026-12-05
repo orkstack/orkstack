@@ -28,6 +28,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/dist"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 func main() {
@@ -202,6 +203,9 @@ func (e runEnv) check(args []string) int {
 		return code
 	}
 	if err := dist.CheckCatalog(version, dsl.BuiltinActivityCatalog()); err != nil {
+		return e.failure(err)
+	}
+	if err := dist.CheckSourceCatalog(version, dsl.BuiltinActivityCatalog(), dsl.Catalog(eventsources.BuiltinSourceImages())); err != nil {
 		return e.failure(err)
 	}
 	changelog, err := os.ReadFile(filepath.Join(*root, dist.ChangelogFile))

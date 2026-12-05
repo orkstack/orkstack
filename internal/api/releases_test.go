@@ -36,6 +36,13 @@ type stubReleases struct {
 	runningIdentity    int64
 	runningIdentityOK  bool
 	runningIdentityErr error
+	// encrypted, runningEncrypted and their errors are the same for the runs
+	// whose payloads are encrypted.
+	encrypted           map[string]int64
+	encryptedErr        error
+	runningEncrypted    int64
+	runningEncryptedOK  bool
+	runningEncryptedErr error
 	// sources is each release's open event sources; sourcesErr fails the
 	// count.
 	sources    map[string]int64
@@ -106,6 +113,22 @@ func (s *stubReleases) RunningIdentityRuns(context.Context) (int64, bool, error)
 	return s.runningIdentity, s.runningIdentityOK, s.runningIdentityErr
 }
 
+func (s *stubReleases) ReleaseEncryptedRuns(_ context.Context, build string) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.encryptedErr != nil {
+		return 0, false, s.encryptedErr
+	}
+	n, ok := s.encrypted[build]
+	return n, ok, nil
+}
+
+func (s *stubReleases) RunningEncryptedRuns(context.Context) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runningEncrypted, s.runningEncryptedOK, s.runningEncryptedErr
+}
+
 func (s *stubReleases) ReleaseResumableRuns(_ context.Context, build string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -166,6 +189,8 @@ func rolloutReleases() *stubReleases {
 		awaitOK: true,
 		// The cluster indexes the runs that use task identity; none is open.
 		runningIdentityOK: true,
+		// Likewise the runs with encrypted payloads.
+		runningEncryptedOK: true,
 	}
 }
 

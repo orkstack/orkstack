@@ -191,6 +191,9 @@ type config struct {
 	// it look like their document is wrong.
 	activityCatalog dsl.Catalog
 	catalogErr      error
+	// sourceCatalog is where a first-party source name resolves, from
+	// ORK_SOURCE_CATALOG; a malformed one is catalogErr too.
+	sourceCatalog dsl.Catalog
 	// webhookNetworks are the networks besides public addresses webhooks may
 	// call (webhooks.allowed_networks). webhookNetworksErr is a malformed
 	// entry, reported at boot.
@@ -319,6 +322,9 @@ func loadConfig() config {
 		}
 	}
 	cfg.activityCatalog, cfg.catalogErr = dsl.ParseCatalog([]byte(env("ORK_ACTIVITY_CATALOG", "")))
+	if cfg.catalogErr == nil {
+		cfg.sourceCatalog, cfg.catalogErr = dsl.ParseSourceCatalog([]byte(env("ORK_SOURCE_CATALOG", "")))
+	}
 	cfg.webhookNetworks, cfg.webhookNetworksErr = webhooks.ParseNetworks(strings.FieldsFunc(
 		env("ORK_WEBHOOK_ALLOWED_NETWORKS", ""), func(r rune) bool { return r == ',' || r == ' ' }))
 	if cfg.webhookNetworksErr != nil {
@@ -1471,6 +1477,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			OnNotQueued: func(ctx context.Context, namespace, reason string) {
 				webhookMetrics.Load().NotQueued(ctx, namespace, reason)
 			},
+			OnWithheld: func(ctx context.Context, namespace, reason string) {
+				webhookMetrics.Load().Withheld(ctx, namespace, reason)
+			},
 		},
 	)
 	webhookActivities := engine.NewWebhookDeliveryActivities(deliveryBodies, webhookRegistry, webhookDispatcher,
@@ -1677,6 +1686,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		WithPausedIndex(index.Paused).
 		WithQueuedIndex(index.Limits()).
 		WithResultsRecordedIndex(index.ResultsRecorded).
+		WithPayloadEngineKeyIndex(index.PayloadEngineKey).
+		// An engine with payload encryption off did not register the attribute;
+		// whether another has is asked of the cluster when a count is wanted.
+		WithPayloadEngineKeyProbe(func(ctx context.Context) (bool, error) {
+			return task.PayloadEngineKeyPresent(ctx, temporalClient, cfg.temporalNamespace)
+		}).
 		WithForceCancelVerifier(forceCancels, deployed.Mode)
 	// An encrypted run is read with its own key, which its memo wraps under
 	// the engines' keys (docs/PAYLOAD_ENCRYPTION.md).
@@ -2278,8 +2293,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		ConcurrencyReader: engine.NewTemporalConcurrencyReader(temporalClient, 0),
 		ConcurrencyResetter: engine.NewTemporalConcurrencyResetter(temporalClient, cfg.temporalNamespace, clusterIdentity, task.DefaultQueue,
 			engine.ConcurrencyResetSettings{Tunables: cfg.gateTunables, FreezeMargin: cfg.concurrency.FreezeMargin}, resetMetrics, logger),
-		Catalog:  cfg.activityCatalog,
-		Resolver: resolver,
+		Catalog:       cfg.activityCatalog,
+		SourceCatalog: cfg.sourceCatalog,
+		Resolver:      resolver,
 		// The image policy store and the signature verifier, over the same
 		// resolver: one registry client, one credential file.
 		ImagePolicies:            imagePolicies,
@@ -2404,6 +2420,16 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		// budget's admission check, reused for ORK_USAGE_CACHE_TTL.
 		UsageCacheTTL:  api.UsageCacheTTLFromEnv(),
 		TelemetrySinks: tcfg.Sinks.Names(),
+
+		// ListPayloadKeys counts the runs sealed under each engine key from
+		// the cluster's index, and asks only where it has the attribute.
+		PayloadKeyRuns: func(ctx context.Context, engineKeyID string) (int64, bool, error) {
+			if !index.PayloadEngineKey {
+				return 0, false, nil
+			}
+			n, err := reader.RunsUnderPayloadEngineKey(ctx, engineKeyID)
+			return n, true, err
+		},
 	})
 	// The schedule fire's one activity IS the submit preparation, so it needs
 	// the service; it is registered before the run worker starts, which is
@@ -2480,6 +2506,18 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	logger.Info("temporal workers started",
 		"task_queue", q.run, "event_queue", q.events, "presence_queue", task.EnginesQueue,
 		"orker_queue", q.orker, "pool", cfg.pool)
+	// Each walk's sources are told to the service, which derives their
+	// states for the gauges as it derives a status.
+	sourcePass.Sources = func(ctx context.Context, sources []engine.PassSource) {
+		states, err := svc.GaugeStates(ctx, sources)
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				logger.Warn("the event sources' states could not be derived in time; their gauges keep the last walk's", "error", err)
+			}
+			return
+		}
+		eventSourceMetrics.States(ctx, states)
+	}
 	// What a signal to a source's workflow missed is made good here.
 	go sourcePass.Run(ctx)
 	// The versioning line is separate and always printed, because "which

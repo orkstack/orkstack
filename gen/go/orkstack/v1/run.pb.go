@@ -5726,7 +5726,10 @@ type RunResume struct {
 	// force-cancelled run.
 	ForceCanceledBy *ResumeForceCanceledBy `protobuf:"bytes,12,opt,name=force_canceled_by,json=forceCanceledBy,proto3" json:"force_canceled_by,omitempty"`
 	// scope numbers this resume's records (docs/STORAGE.md).
-	Scope         uint64 `protobuf:"varint,13,opt,name=scope,proto3" json:"scope,omitempty"`
+	Scope uint64 `protobuf:"varint,13,opt,name=scope,proto3" json:"scope,omitempty"`
+	// resume_count is which resume of the run this is, 1-based: it equals the
+	// resume_count its RUN_RESUMED event's RunResumed reports.
+	ResumeCount   int32 `protobuf:"varint,14,opt,name=resume_count,json=resumeCount,proto3" json:"resume_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5848,6 +5851,13 @@ func (x *RunResume) GetForceCanceledBy() *ResumeForceCanceledBy {
 func (x *RunResume) GetScope() uint64 {
 	if x != nil {
 		return x.Scope
+	}
+	return 0
+}
+
+func (x *RunResume) GetResumeCount() int32 {
+	if x != nil {
+		return x.ResumeCount
 	}
 	return 0
 }
@@ -7088,7 +7098,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x12paused_by_verified\x18\n" +
 	" \x01(\bR\x10pausedByVerified\x12*\n" +
 	"\x11ended_by_verified\x18\v \x01(\bR\x0fendedByVerifiedJ\x04\b\x04\x10\x05R\n" +
-	"changed_by\"\xc6\x04\n" +
+	"changed_by\"\xe9\x04\n" +
 	"\tRunResume\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x121\n" +
 	"\x06action\x18\x02 \x01(\x0e2\x19.orkstack.v1.ResumeActionR\x06action\x12 \n" +
@@ -7105,7 +7115,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\n" +
 	"from_state\x18\v \x01(\x0e2\x1c.orkstack.v1.ResumeFromStateR\tfromState\x12N\n" +
 	"\x11force_canceled_by\x18\f \x01(\v2\".orkstack.v1.ResumeForceCanceledByR\x0fforceCanceledBy\x12\x14\n" +
-	"\x05scope\x18\r \x01(\x04R\x05scope\"\x89\x01\n" +
+	"\x05scope\x18\r \x01(\x04R\x05scope\x12!\n" +
+	"\fresume_count\x18\x0e \x01(\x05R\vresumeCount\"\x89\x01\n" +
 	"\x0eRunResumeEnded\x12+\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x13.orkstack.v1.StatusR\x06status\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x122\n" +

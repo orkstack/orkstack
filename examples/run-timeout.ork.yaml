@@ -1,0 +1,72 @@
+# OrkStack orkflow DSL
+#
+# Bound a whole run's time with `timeout:`. The clock starts when the run
+# starts; at its deadline every task still running is stopped, the run fails
+# RUN_TIMED_OUT, and failure handlers still run before the run's hard end.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Bound a run's time"
+#
+#   work   sleeps `work_seconds` (3 by default) and prints the run's
+#          deadline, which `.run.deadline` holds only because the Orkflow
+#          declares `timeout:`.
+#   tidy   a failure handler (`join: all_done`): it runs once work has
+#          ended, however it ended, the run timing out included.
+#
+# With no inputs the run succeeds well inside its two minutes. To watch it
+# time out instead, ask for more work than the run allows:
+#   orkctl run submit run-timeout -i work_seconds=300 -w
+# work is then FAILED TASK_STOPPED_BY_RUN_TIMEOUT, tidy SUCCEEDED, and the run
+# FAILED RUN_TIMED_OUT.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/run-timeout.ork.yaml --assert-runs work --assert-runs tidy
+apiVersion: orkstack/v1
+kind: Orkflow
+name: run-timeout
+version: "0.1.0"
+description: "Bound the whole run to two minutes: work that overruns is stopped, and a failure handler still tidies up."
+
+timeout: 2m
+
+inputs:
+  work_seconds:
+    type: number
+    default: 3
+
+tasks:
+  # 1. The work. Its own timeout_seconds would bound one attempt; the run's
+  #    timeout bounds everything, retries and waits included.
+  - id: work
+    uses: shell
+    network: none
+    # What one attempt may use, within the Orker's caps.
+    resources:
+      cpu: "0.5"
+      memory: 64Mi
+    # When the run's timeout stops it: SIGTERM, then SIGKILL ten seconds on.
+    cancellation_grace_period_seconds: 10
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - "{{ .inputs.work_seconds }}"
+        - "{{ with .run.deadline }}{{ . }}{{ end }}"
+      script: |
+        set -eu
+        printf 'working for %ss; the run must end by %s\n' "$1" "$2"
+        sleep "$1"
+        echo "done in time"
+
+  # 2. The handler. It runs after work whether work succeeded, failed or was
+  #    stopped by the run's timeout.
+  - id: tidy
+    uses: shell
+    network: none
+    join: all_done
+    needs:
+      - work
+    with:
+      op: exec
+      command:
+        - echo
+        - "tidied up"

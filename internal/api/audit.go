@@ -24,6 +24,7 @@ import (
 	"github.com/orkstack/orkstack/internal/listfilter"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/webhooks"
 )
 
 // The control-plane audit trail records one immutable object per call of a
@@ -575,14 +576,15 @@ var auditedProcedures = map[string]auditExtractor{
 			Action: "webhook.register",
 			Target: auditNoTarget,
 			Detail: webhookAuditDetail(in.GetUrl(), names, in.GetNamespace(), in.GetOrkflowName(), in.GetTaskId()) +
-				auditNameSuffix(in.GetName()),
+				auditNameSuffix(in.GetName()) +
+				plaintextAckAudit(in.GetAcknowledgePlaintextRuns(), in.GetAcknowledgePlaintextRuns(), false, in.GetUrl(), in.GetNamespace(), in.GetOrkflowName(), in.GetTaskId()),
 		}
 		if out, ok := resp.(*orkstackv1.RegisterWebhookResponse); ok && out != nil && out.GetWebhook().GetId() != "" {
 			entry.Target = out.GetWebhook().GetId()
 		}
 		return entry
 	},
-	orkstackv1connect.WebhookServiceUpdateWebhookProcedure: func(req, _ proto.Message) auditEntry {
+	orkstackv1connect.WebhookServiceUpdateWebhookProcedure: func(req, resp proto.Message) auditEntry {
 		in, _ := req.(*orkstackv1.UpdateWebhookRequest)
 		// Deployment-wide, as webhook.register is. The request carries no
 		// secret, and none could reach this detail.
@@ -608,7 +610,8 @@ var auditedProcedures = map[string]auditExtractor{
 			Action: "webhook.update",
 			Target: in.GetId(),
 			Detail: fmt.Sprintf("name=%s url=%s events=%s scope=%s/%s/%s", in.GetName(), shown, events,
-				part(in.GetNamespace()), part(in.GetOrkflowName()), part(in.GetTaskId())),
+				part(in.GetNamespace()), part(in.GetOrkflowName()), part(in.GetTaskId())) +
+				plaintextAckAudit(in.GetAcknowledgePlaintextRuns(), (in.AcknowledgePlaintextRuns != nil), resp == nil, in.GetUrl(), in.GetNamespace(), in.GetOrkflowName(), in.GetTaskId()),
 		}
 	},
 	orkstackv1connect.WebhookServiceDeleteWebhookProcedure: func(req, _ proto.Message) auditEntry {
@@ -854,6 +857,33 @@ var auditedProcedures = map[string]auditExtractor{
 				in.GetTemporalRestoredAt().AsTime().UTC().Format(time.RFC3339), in.GetDryRun(), deleted),
 		}
 	},
+	// A namespace's payload keys: a rotation, and each rewrap with what it
+	// moved and what it left. A refused call records the namespace as any
+	// refused write does. Never a key: the response holds none.
+	orkstackv1connect.IdentityServiceRotatePayloadKeyProcedure: func(req, resp proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.RotatePayloadKeyRequest)
+		entry := auditEntry{Action: "payload.key.rotate", Namespace: artifacts.ResolveNamespace(in.GetNamespace()), Target: artifacts.ResolveNamespace(in.GetNamespace())}
+		if out, ok := resp.(*orkstackv1.RotatePayloadKeyResponse); ok && out != nil {
+			entry.Detail = "rotate_after=" + out.GetRotateAfter().AsTime().UTC().Format(time.RFC3339Nano)
+		}
+		return entry
+	},
+	orkstackv1connect.IdentityServiceRewrapPayloadKeysProcedure: func(req, resp proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.RewrapPayloadKeysRequest)
+		entry := auditEntry{Action: "payload.key.rewrap", Namespace: artifacts.ResolveNamespace(in.GetNamespace()), Target: artifacts.ResolveNamespace(in.GetNamespace())}
+		if out, ok := resp.(*orkstackv1.RewrapPayloadKeysResponse); ok && out != nil {
+			entry.Detail = fmt.Sprintf("rewrapped=%d current=%d remaining=%d", out.GetRewrapped(), out.GetCurrent(), len(out.GetRemaining()))
+		}
+		return entry
+	},
+	orkstackv1connect.IdentityServiceRewrapScheduleKeysProcedure: func(req, resp proto.Message) auditEntry {
+		in, _ := req.(*orkstackv1.RewrapScheduleKeysRequest)
+		entry := auditEntry{Action: "payload.key.rewrap_schedules", Namespace: artifacts.ResolveNamespace(in.GetNamespace()), Target: artifacts.ResolveNamespace(in.GetNamespace())}
+		if out, ok := resp.(*orkstackv1.RewrapScheduleKeysResponse); ok && out != nil {
+			entry.Detail = fmt.Sprintf("rewrapped=%d current=%d remaining=%d", out.GetRewrapped(), out.GetCurrent(), len(out.GetRemaining()))
+		}
+		return entry
+	},
 	orkstackv1connect.IdentityServiceRetireSigningKeyProcedure: func(req, _ proto.Message) auditEntry {
 		in, _ := req.(*orkstackv1.RetireSigningKeyRequest)
 		// Deployment-wide: the key id is a public thumbprint.
@@ -946,6 +976,40 @@ func auditNameSuffix(name string) string {
 		return ""
 	}
 	return " name=" + name
+}
+
+// plaintextAckAudit is what a webhook write said of the acknowledgment of
+// plaintext, for its audit detail, which already names the scope:
+// acknowledged, with the digest of the URL (redacted) it is given for, or
+// withdrawn; for a write that failed, what was requested. An
+// update that failed without saying it, which may be the refusal of one
+// that would have moved it, is recorded "not said", with the digest of where
+// to. A write that said nothing and was not refused adds nothing.
+func plaintextAckAudit(value, set, failed bool, rawURL, namespace, orkflow, task string) string {
+	// The digest names where, by the URL as the detail shows it, with any
+	// password redacted: a digest of the URL itself would let a reader of the
+	// audit test guesses of a password the detail hides.
+	shown := rawURL
+	if parsed, err := url.Parse(rawURL); err == nil {
+		shown = parsed.Redacted()
+	}
+	ack := webhooks.AcknowledgmentOf(webhooks.Webhook{URL: shown, Namespace: namespace, OrkflowName: orkflow, TaskID: task})
+	verb := map[bool]string{true: "acknowledged", false: "withdrawn"}[value]
+	if failed {
+		// Asked for, and the write did not happen.
+		verb = map[bool]string{true: "acknowledgment_requested", false: "withdrawal_requested"}[value]
+	}
+	switch {
+	case set && value:
+		return fmt.Sprintf(" plaintext_runs=%s url_sha256=%s", verb, ack.URLSHA256)
+	case set:
+		return " plaintext_runs=" + verb
+	case failed:
+		// Perhaps refused for not saying it: where it would have moved it.
+		return fmt.Sprintf(" plaintext_runs=not_said url_sha256=%s", ack.URLSHA256)
+	default:
+		return ""
+	}
 }
 
 // webhookAuditDetail renders a registration's detail from the fields that are

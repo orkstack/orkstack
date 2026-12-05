@@ -9,6 +9,41 @@
 /cmd/ork/ork
 /cmd/orker/orker
 /cmd/orkctl/orkctl
+# The same for each test tool: `go build ./test/tools/X` at the module root
+# writes ./X, which a smoke that commits the work tree would otherwise
+# carry (TestGitignore_IgnoresEveryCommandsBinary).
+/archive-legacy-run
+/archive-sized-run
+/audit-seed
+/bucket-ensure
+/cosign-sign
+/deaf-poller
+/devtoken
+/dexrun
+/spirerun
+/generations
+/proofrun
+/queue-routing
+/reclaim-run
+/seaweedscope
+/sourcestack
+/temporal-authz
+/test/tools/archive-legacy-run/archive-legacy-run
+/test/tools/archive-sized-run/archive-sized-run
+/test/tools/audit-seed/audit-seed
+/test/tools/bucket-ensure/bucket-ensure
+/test/tools/cosign-sign/cosign-sign
+/test/tools/deaf-poller/deaf-poller
+/test/tools/devtoken/devtoken
+/test/tools/dexrun/dexrun
+/test/tools/spirerun/spirerun
+/test/tools/generations/generations
+/test/tools/proofrun/proofrun
+/test/tools/queue-routing/queue-routing
+/test/tools/reclaim-run/reclaim-run
+/test/tools/seaweedscope/seaweedscope
+/test/tools/sourcestack/sourcestack
+/test/tools/temporal-authz/temporal-authz
 
 # Go
 *.test

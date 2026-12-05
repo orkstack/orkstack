@@ -661,3 +661,40 @@ func (s *countingSnapshots) ReadContinuationRange(context.Context, string, int64
 	s.reads++
 	return nil, errors.New("not stored")
 }
+
+// A sealed run read with no snapshot of its own, as the archive sweep reads a
+// run that ended from outside, says it is encrypted: a reader opens its input
+// and origin with its key, and whatever builds a webhook's body from the run
+// must know that body would be the run's data in plaintext. (control: the
+// same run, unsealed, does not.)
+func TestReader_ASealedRunSaysItIsEncrypted(t *testing.T) {
+	r, rk, _ := sealedReaderFixture(t, nil, nil)
+	r.WithPayloadKeys(rk)
+	run, err := r.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if !run.GetPayloadEncrypted() || run.GetOrkflowName() != "flow" {
+		t.Fatalf("run = %v; want it opened and saying it is encrypted", run)
+	}
+
+	plain, _, _ := sealedReaderFixture(t, payloadcrypt.Unsealed(), nil)
+	start := plain.client.(*sealedHistory).events[0].GetWorkflowExecutionStartedEventAttributes()
+	start.Input = nil
+	delete(start.Memo.Fields, payloadcrypt.MemoField)
+	run, err = plain.GetRun(context.Background(), "ork-read")
+	must.OK(t, err)
+	if run.GetPayloadEncrypted() {
+		t.Fatalf("an unsealed run says it is encrypted: %v", run)
+	}
+}
+
+// A snapshot that does not say a run is encrypted never unsays what its start
+// did.
+func TestMergeRunSnapshot_KeepsThatARunIsEncrypted(t *testing.T) {
+	merged := mergeRunSnapshot(&orkstackv1.Run{Id: "ork-1", PayloadEncrypted: true}, &orkstackv1.Run{Id: "ork-1"})
+	if !merged.GetPayloadEncrypted() {
+		t.Fatal("the merge dropped the start's mark")
+	}
+	if mergeRunSnapshot(&orkstackv1.Run{Id: "ork-1"}, &orkstackv1.Run{Id: "ork-1"}).GetPayloadEncrypted() {
+		t.Fatal("the merge marked a run that is not encrypted")
+	}
+}

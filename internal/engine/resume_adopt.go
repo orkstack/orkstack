@@ -248,6 +248,7 @@ func (h *resumeHolder) entry() *orkstackv1.RunResume {
 		Reason: rec.GetReason(), SupersededReason: rec.GetSupersededReason(),
 		ResumedAfterSequence: rec.GetBaseTerminalSequence(), Sequence: int64(b.GetSeqBase()),
 		FromState: from, Scope: b.GetScope(), ForceCanceledBy: rec.GetForceCanceledBy(),
+		ResumeCount: b.GetResumesBefore() + 1,
 	}
 }
 

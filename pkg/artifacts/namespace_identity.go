@@ -149,7 +149,7 @@ func (s *IncarnationStore) NamespacePolicy(ctx context.Context, namespace string
 		return NamespacePolicy{}, false, err
 	}
 	rec, _, found, err := s.get(ctx, ref)
-	if err != nil || !found || !rec.BoundTo.Equal(createdAt) || len(rec.Policy) == 0 {
+	if err != nil || !found || !holdsPolicyOf(ref, rec, createdAt) || len(rec.Policy) == 0 {
 		return NamespacePolicy{}, false, err
 	}
 	p, err := decodePolicy(rec.Policy)
@@ -174,7 +174,7 @@ func (s *IncarnationStore) SetNamespacePolicy(ctx context.Context, namespace str
 		if err != nil {
 			return NamespacePolicy{}, err
 		}
-		if !found || !rec.BoundTo.Equal(createdAt) {
+		if !found || !holdsPolicyOf(ref, rec, createdAt) {
 			if err := s.ensurePolicyRecord(ctx, ref, createdAt); err != nil {
 				return NamespacePolicy{}, err
 			}
@@ -226,6 +226,17 @@ func (s *IncarnationStore) SetNamespacePolicy(ctx context.Context, namespace str
 	return NamespacePolicy{}, fmt.Errorf("artifacts: %s: %w", ref, ErrIncarnationContended)
 }
 
+// holdsPolicyOf reports whether rec holds the policy of the namespace
+// incarnation created at createdAt. `default` has one incarnation for as
+// long as the deployment lives: it is never deleted, its id is a constant,
+// and its document is synthesized until an update stores one with a
+// created_at of that moment. Its record is therefore always its policy's,
+// whatever created_at it was bound to, so storing its document never parts
+// it from its policy.
+func holdsPolicyOf(ref incarnationRef, rec incarnationRecord, createdAt time.Time) bool {
+	return ref.name == DefaultNamespace || rec.BoundTo.Equal(createdAt)
+}
+
 // ensurePolicyRecord makes the record a policy is written into: the
 // incarnation's id record, or for `default`, whose id is a constant and is
 // never minted, a record holding that constant.
@@ -261,7 +272,7 @@ func (s *IncarnationStore) ClearNamespacePolicy(ctx context.Context, namespace s
 		if err != nil {
 			return err
 		}
-		if !found || !rec.BoundTo.Equal(createdAt) || len(rec.Policy) == 0 {
+		if !found || !holdsPolicyOf(ref, rec, createdAt) || len(rec.Policy) == 0 {
 			return nil
 		}
 		// The cleared policy keeps its generation, one higher, so a writer

@@ -51,6 +51,18 @@ const (
 	// IdentityServiceListProvidersProcedure is the fully-qualified name of the IdentityService's
 	// ListProviders RPC.
 	IdentityServiceListProvidersProcedure = "/orkstack.v1.IdentityService/ListProviders"
+	// IdentityServiceListPayloadKeysProcedure is the fully-qualified name of the IdentityService's
+	// ListPayloadKeys RPC.
+	IdentityServiceListPayloadKeysProcedure = "/orkstack.v1.IdentityService/ListPayloadKeys"
+	// IdentityServiceRotatePayloadKeyProcedure is the fully-qualified name of the IdentityService's
+	// RotatePayloadKey RPC.
+	IdentityServiceRotatePayloadKeyProcedure = "/orkstack.v1.IdentityService/RotatePayloadKey"
+	// IdentityServiceRewrapPayloadKeysProcedure is the fully-qualified name of the IdentityService's
+	// RewrapPayloadKeys RPC.
+	IdentityServiceRewrapPayloadKeysProcedure = "/orkstack.v1.IdentityService/RewrapPayloadKeys"
+	// IdentityServiceRewrapScheduleKeysProcedure is the fully-qualified name of the IdentityService's
+	// RewrapScheduleKeys RPC.
+	IdentityServiceRewrapScheduleKeysProcedure = "/orkstack.v1.IdentityService/RewrapScheduleKeys"
 )
 
 // IdentityServiceClient is a client for the orkstack.v1.IdentityService service.
@@ -85,6 +97,34 @@ type IdentityServiceClient interface {
 	// each declared provider with every Orker that declares it, and the Orkers
 	// that did not answer. Needs identity.read at the deployment.
 	ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error)
+	// ListPayloadKeys lists the data keys stored for a namespace (docs/PAYLOAD_ENCRYPTION.md):
+	// each one's id, when it was made, which provider key wraps it now and
+	// whether that is the key the namespace selects, never a key's bytes; and,
+	// for each key of the engines, how many runs are sealed under it. It is
+	// not paged: a namespace holds at most 10000 stored data keys, and
+	// RotatePayloadKey refuses at 9000, so an answer is a few megabytes at
+	// most. Needs payload.keys.manage on the namespace.
+	ListPayloadKeys(context.Context, *connect.Request[v1.ListPayloadKeysRequest]) (*connect.Response[v1.ListPayloadKeysResponse], error)
+	// RotatePayloadKey makes the namespace's next run use a new data key. Every
+	// engine stops serving the data key it holds for the namespace within 30
+	// seconds, and the next run it admits makes and stores a new one. A run
+	// already sealed keeps the key it has. Rotating again moves the instant
+	// later, never earlier. Needs payload.keys.manage on the namespace.
+	RotatePayloadKey(context.Context, *connect.Request[v1.RotatePayloadKeyRequest]) (*connect.Response[v1.RotatePayloadKeyResponse], error)
+	// RewrapPayloadKeys wraps every stored data key of the namespace under the
+	// key the namespace selects now, so that the key it used before can leave
+	// payload_encryption.allowed_keys. It opens each key as the namespace's own
+	// identity at the key that wraps it, so that key must still be allowed:
+	// rewrap before it is removed. A key already under the selected key is
+	// left as it is. It answers how many it re-wrapped, how many were already
+	// current and each that remains under another key, with why. It is safe to
+	// repeat. Needs payload.keys.manage on the namespace.
+	RewrapPayloadKeys(context.Context, *connect.Request[v1.RewrapPayloadKeysRequest]) (*connect.Response[v1.RewrapPayloadKeysResponse], error)
+	// RewrapScheduleKeys wraps the key each schedule of the namespace holds
+	// under the key the namespace selects now. No schedule holds a key yet, so
+	// it is refused FAILED_PRECONDITION. Needs payload.keys.manage on the
+	// namespace.
+	RewrapScheduleKeys(context.Context, *connect.Request[v1.RewrapScheduleKeysRequest]) (*connect.Response[v1.RewrapScheduleKeysResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the orkstack.v1.IdentityService service. By
@@ -134,17 +174,45 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("ListProviders")),
 			connect.WithClientOptions(opts...),
 		),
+		listPayloadKeys: connect.NewClient[v1.ListPayloadKeysRequest, v1.ListPayloadKeysResponse](
+			httpClient,
+			baseURL+IdentityServiceListPayloadKeysProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListPayloadKeys")),
+			connect.WithClientOptions(opts...),
+		),
+		rotatePayloadKey: connect.NewClient[v1.RotatePayloadKeyRequest, v1.RotatePayloadKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceRotatePayloadKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotatePayloadKey")),
+			connect.WithClientOptions(opts...),
+		),
+		rewrapPayloadKeys: connect.NewClient[v1.RewrapPayloadKeysRequest, v1.RewrapPayloadKeysResponse](
+			httpClient,
+			baseURL+IdentityServiceRewrapPayloadKeysProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RewrapPayloadKeys")),
+			connect.WithClientOptions(opts...),
+		),
+		rewrapScheduleKeys: connect.NewClient[v1.RewrapScheduleKeysRequest, v1.RewrapScheduleKeysResponse](
+			httpClient,
+			baseURL+IdentityServiceRewrapScheduleKeysProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RewrapScheduleKeys")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // identityServiceClient implements IdentityServiceClient.
 type identityServiceClient struct {
-	getIssuer         *connect.Client[v1.GetIssuerRequest, v1.GetIssuerResponse]
-	listSigningKeys   *connect.Client[v1.ListSigningKeysRequest, v1.ListSigningKeysResponse]
-	retireSigningKey  *connect.Client[v1.RetireSigningKeyRequest, v1.RetireSigningKeyResponse]
-	mintAttemptTokens *connect.Client[v1.MintAttemptTokensRequest, v1.MintAttemptTokensResponse]
-	listIssuedTokens  *connect.Client[v1.ListIssuedTokensRequest, v1.ListIssuedTokensResponse]
-	listProviders     *connect.Client[v1.ListProvidersRequest, v1.ListProvidersResponse]
+	getIssuer          *connect.Client[v1.GetIssuerRequest, v1.GetIssuerResponse]
+	listSigningKeys    *connect.Client[v1.ListSigningKeysRequest, v1.ListSigningKeysResponse]
+	retireSigningKey   *connect.Client[v1.RetireSigningKeyRequest, v1.RetireSigningKeyResponse]
+	mintAttemptTokens  *connect.Client[v1.MintAttemptTokensRequest, v1.MintAttemptTokensResponse]
+	listIssuedTokens   *connect.Client[v1.ListIssuedTokensRequest, v1.ListIssuedTokensResponse]
+	listProviders      *connect.Client[v1.ListProvidersRequest, v1.ListProvidersResponse]
+	listPayloadKeys    *connect.Client[v1.ListPayloadKeysRequest, v1.ListPayloadKeysResponse]
+	rotatePayloadKey   *connect.Client[v1.RotatePayloadKeyRequest, v1.RotatePayloadKeyResponse]
+	rewrapPayloadKeys  *connect.Client[v1.RewrapPayloadKeysRequest, v1.RewrapPayloadKeysResponse]
+	rewrapScheduleKeys *connect.Client[v1.RewrapScheduleKeysRequest, v1.RewrapScheduleKeysResponse]
 }
 
 // GetIssuer calls orkstack.v1.IdentityService.GetIssuer.
@@ -175,6 +243,26 @@ func (c *identityServiceClient) ListIssuedTokens(ctx context.Context, req *conne
 // ListProviders calls orkstack.v1.IdentityService.ListProviders.
 func (c *identityServiceClient) ListProviders(ctx context.Context, req *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error) {
 	return c.listProviders.CallUnary(ctx, req)
+}
+
+// ListPayloadKeys calls orkstack.v1.IdentityService.ListPayloadKeys.
+func (c *identityServiceClient) ListPayloadKeys(ctx context.Context, req *connect.Request[v1.ListPayloadKeysRequest]) (*connect.Response[v1.ListPayloadKeysResponse], error) {
+	return c.listPayloadKeys.CallUnary(ctx, req)
+}
+
+// RotatePayloadKey calls orkstack.v1.IdentityService.RotatePayloadKey.
+func (c *identityServiceClient) RotatePayloadKey(ctx context.Context, req *connect.Request[v1.RotatePayloadKeyRequest]) (*connect.Response[v1.RotatePayloadKeyResponse], error) {
+	return c.rotatePayloadKey.CallUnary(ctx, req)
+}
+
+// RewrapPayloadKeys calls orkstack.v1.IdentityService.RewrapPayloadKeys.
+func (c *identityServiceClient) RewrapPayloadKeys(ctx context.Context, req *connect.Request[v1.RewrapPayloadKeysRequest]) (*connect.Response[v1.RewrapPayloadKeysResponse], error) {
+	return c.rewrapPayloadKeys.CallUnary(ctx, req)
+}
+
+// RewrapScheduleKeys calls orkstack.v1.IdentityService.RewrapScheduleKeys.
+func (c *identityServiceClient) RewrapScheduleKeys(ctx context.Context, req *connect.Request[v1.RewrapScheduleKeysRequest]) (*connect.Response[v1.RewrapScheduleKeysResponse], error) {
+	return c.rewrapScheduleKeys.CallUnary(ctx, req)
 }
 
 // IdentityServiceHandler is an implementation of the orkstack.v1.IdentityService service.
@@ -209,6 +297,34 @@ type IdentityServiceHandler interface {
 	// each declared provider with every Orker that declares it, and the Orkers
 	// that did not answer. Needs identity.read at the deployment.
 	ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error)
+	// ListPayloadKeys lists the data keys stored for a namespace (docs/PAYLOAD_ENCRYPTION.md):
+	// each one's id, when it was made, which provider key wraps it now and
+	// whether that is the key the namespace selects, never a key's bytes; and,
+	// for each key of the engines, how many runs are sealed under it. It is
+	// not paged: a namespace holds at most 10000 stored data keys, and
+	// RotatePayloadKey refuses at 9000, so an answer is a few megabytes at
+	// most. Needs payload.keys.manage on the namespace.
+	ListPayloadKeys(context.Context, *connect.Request[v1.ListPayloadKeysRequest]) (*connect.Response[v1.ListPayloadKeysResponse], error)
+	// RotatePayloadKey makes the namespace's next run use a new data key. Every
+	// engine stops serving the data key it holds for the namespace within 30
+	// seconds, and the next run it admits makes and stores a new one. A run
+	// already sealed keeps the key it has. Rotating again moves the instant
+	// later, never earlier. Needs payload.keys.manage on the namespace.
+	RotatePayloadKey(context.Context, *connect.Request[v1.RotatePayloadKeyRequest]) (*connect.Response[v1.RotatePayloadKeyResponse], error)
+	// RewrapPayloadKeys wraps every stored data key of the namespace under the
+	// key the namespace selects now, so that the key it used before can leave
+	// payload_encryption.allowed_keys. It opens each key as the namespace's own
+	// identity at the key that wraps it, so that key must still be allowed:
+	// rewrap before it is removed. A key already under the selected key is
+	// left as it is. It answers how many it re-wrapped, how many were already
+	// current and each that remains under another key, with why. It is safe to
+	// repeat. Needs payload.keys.manage on the namespace.
+	RewrapPayloadKeys(context.Context, *connect.Request[v1.RewrapPayloadKeysRequest]) (*connect.Response[v1.RewrapPayloadKeysResponse], error)
+	// RewrapScheduleKeys wraps the key each schedule of the namespace holds
+	// under the key the namespace selects now. No schedule holds a key yet, so
+	// it is refused FAILED_PRECONDITION. Needs payload.keys.manage on the
+	// namespace.
+	RewrapScheduleKeys(context.Context, *connect.Request[v1.RewrapScheduleKeysRequest]) (*connect.Response[v1.RewrapScheduleKeysResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -254,6 +370,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("ListProviders")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceListPayloadKeysHandler := connect.NewUnaryHandler(
+		IdentityServiceListPayloadKeysProcedure,
+		svc.ListPayloadKeys,
+		connect.WithSchema(identityServiceMethods.ByName("ListPayloadKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotatePayloadKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceRotatePayloadKeyProcedure,
+		svc.RotatePayloadKey,
+		connect.WithSchema(identityServiceMethods.ByName("RotatePayloadKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRewrapPayloadKeysHandler := connect.NewUnaryHandler(
+		IdentityServiceRewrapPayloadKeysProcedure,
+		svc.RewrapPayloadKeys,
+		connect.WithSchema(identityServiceMethods.ByName("RewrapPayloadKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRewrapScheduleKeysHandler := connect.NewUnaryHandler(
+		IdentityServiceRewrapScheduleKeysProcedure,
+		svc.RewrapScheduleKeys,
+		connect.WithSchema(identityServiceMethods.ByName("RewrapScheduleKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/orkstack.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetIssuerProcedure:
@@ -268,6 +408,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceListIssuedTokensHandler.ServeHTTP(w, r)
 		case IdentityServiceListProvidersProcedure:
 			identityServiceListProvidersHandler.ServeHTTP(w, r)
+		case IdentityServiceListPayloadKeysProcedure:
+			identityServiceListPayloadKeysHandler.ServeHTTP(w, r)
+		case IdentityServiceRotatePayloadKeyProcedure:
+			identityServiceRotatePayloadKeyHandler.ServeHTTP(w, r)
+		case IdentityServiceRewrapPayloadKeysProcedure:
+			identityServiceRewrapPayloadKeysHandler.ServeHTTP(w, r)
+		case IdentityServiceRewrapScheduleKeysProcedure:
+			identityServiceRewrapScheduleKeysHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -299,4 +447,20 @@ func (UnimplementedIdentityServiceHandler) ListIssuedTokens(context.Context, *co
 
 func (UnimplementedIdentityServiceHandler) ListProviders(context.Context, *connect.Request[v1.ListProvidersRequest]) (*connect.Response[v1.ListProvidersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.ListProviders is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListPayloadKeys(context.Context, *connect.Request[v1.ListPayloadKeysRequest]) (*connect.Response[v1.ListPayloadKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.ListPayloadKeys is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotatePayloadKey(context.Context, *connect.Request[v1.RotatePayloadKeyRequest]) (*connect.Response[v1.RotatePayloadKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.RotatePayloadKey is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RewrapPayloadKeys(context.Context, *connect.Request[v1.RewrapPayloadKeysRequest]) (*connect.Response[v1.RewrapPayloadKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.RewrapPayloadKeys is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RewrapScheduleKeys(context.Context, *connect.Request[v1.RewrapScheduleKeysRequest]) (*connect.Response[v1.RewrapScheduleKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("orkstack.v1.IdentityService.RewrapScheduleKeys is not implemented"))
 }

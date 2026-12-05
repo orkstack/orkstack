@@ -30,7 +30,11 @@ spaces, with `*` as the one wildcard, which never crosses `/`. Empty allows
 none. Clearing the key is always allowed. Once a key is selected, every new
 run of the namespace is started encrypted ("When a run is accepted"), and a
 schedule's fire of the namespace is refused until a fire can start its run
-encrypted; runs already accepted keep running as they started.
+encrypted; runs already accepted keep running as they started. A schedule
+cannot be created or updated in such a namespace (`SCHEDULE_NOT_ENCRYPTED`):
+its action would hold its runs' input in plaintext. Nor can a namespace that
+holds schedules select a key: the refusal names them (up to ten), and they
+are deleted first.
 
 An engine reaches a namespace's key as the namespace's key user: it signs
 itself a ten-minute token with its issuer, subject
@@ -52,7 +56,11 @@ for `payload_encryption.rotate_every`; it stores the wrapped form under
 A provider that fails is asked again no sooner than a delay that doubles from
 5 s to 60 s, or 5 min after three refusals in 30 s. The namespace's
 `payload_encryption` then shows whether its key admits new runs, the
-provider's code, and since when.
+provider's code, and since when. The namespace's page shows the same in its
+**Payload key** panel, with the current data key and its age and the webhook
+subscriptions sent none of its runs ([WEBHOOKS.md](./WEBHOOKS.md)); an admin
+selects or clears the key there, in an update that changes nothing else of
+the namespace, and the panel shows a refusal in the server's words.
 
 With it on, an engine's own activity whose error carries no run's key has
 that error withheld from the cluster's history: its type and reason code stay,
@@ -156,12 +164,14 @@ Encryption adds at most 512 bytes to one payload. Every size bound
 (the 256 KiB payload bound, the 128 KiB chunk bound, the 4096-byte inline
 `values.json`) is measured before encryption.
 
-**What leaves OrkStack stays plaintext.** A webhook delivery of an
-encrypted run holds the run, with its input, its output and its origin, in
-plaintext, signed with the webhook's secret: a namespace that encrypts its
-runs and subscribes a webhook sends those runs' data to the receiver by its
-own choice. Object storage is not covered either: artifacts, logs,
-snapshots and the run archive are stored as they always were.
+**Webhooks send an encrypted run only where that was accepted.** A webhook
+delivery holds the run, with its input, its output and its origin, in
+plaintext, so an encrypted run is delivered only to a subscription that
+acknowledged that, for its URL and scope (`--acknowledge-plaintext-runs`);
+every other one withheld is counted
+([WEBHOOKS.md](WEBHOOKS.md), "A run whose data is encrypted"). **Object
+storage is not covered:** artifacts, logs, snapshots and the run archive are
+stored as they always were.
 
 A secret in `values.json` still fails the attempt
 (`VALUES_CONTAIN_SECRET`): encryption covers the cluster, and that value
@@ -193,11 +203,85 @@ because something of it does not open. This holds for every run today
 An evidence bundle of such a run names each gap, as for any gap
 ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md)).
 
+## Administering a namespace's payload keys
+
+`orkctl admin payload-keys` lists, rotates and re-wraps a namespace's data
+keys. Each command needs `payload.keys.manage` on the namespace
+([ACCESS.md](./ACCESS.md)), and each that changes anything is in the audit
+trail (`payload.key.rotate`, `payload.key.rewrap`).
+
+```text
+orkctl admin payload-keys list NAMESPACE
+orkctl admin payload-keys rotate NAMESPACE
+orkctl admin payload-keys rewrap NAMESPACE
+orkctl admin payload-keys rewrap-schedules NAMESPACE
+```
+
+**List.** `list` shows each data key the namespace has stored: its id, when it
+was made, the provider, principal and key that wrap it now, whether that is the
+key the namespace selects, which engine made it and when it was last re-wrapped.
+It never shows a key's bytes. Beneath it, for each key of the engines
+(`payload_encryption.engine_key_files`), it counts the open runs sealed under
+it, from the cluster's index. A count the cluster cannot give says why (it does
+not index runs by their payload key, or it did not answer) and is never a zero.
+The schedules' count reads "no schedule holds a key yet". `list` also shows when
+the namespace was last rotated.
+
+**Rotate.** `rotate` makes the namespace's next run use a new data key. It
+records a time for the namespace in the bucket (`rotate-after.json`,
+[STORAGE.md](./STORAGE.md)); every engine drops the data key it holds for the
+namespace if it made it before that time, and the next run it admits makes and
+stores a new one. The engine that took the call does so at once; the others read
+the time again at most every 10 seconds, so **a rotation takes effect on every
+engine within 10 seconds** (the bound is a constant, never more than 30). A
+run that is already sealed keeps its key. Rotating again moves the time later,
+never earlier. During a store outage an engine keeps the last time it read (and logs the
+failure), so a rotation reaches it only once the store answers; with none read
+yet it treats the namespace as not rotated. A time that was answered and is not
+one fails closed: new runs of the namespace are refused until it is mended.
+A namespace that holds 9000 stored data keys or more is not rotated until its
+keys are re-wrapped and the old ones pruned: a list holds at most 10000.
+Only the data key changes: the namespace's key at its provider is changed by
+selecting another one in its identity policy, after which `rewrap` moves the
+data keys under it.
+
+**Rewrap.** `rewrap` wraps every stored data key of the namespace under the key
+the namespace selects now, so the key it used before can leave
+`payload_encryption.allowed_keys`. A data key keeps its id, so no run needs
+anything: a run's key is wrapped by the data key, which does not change. To
+move off a key:
+
+1. select the new key for the namespace, with both keys allowed;
+2. run `rewrap` until `remaining` is empty;
+3. only then remove the old key from `payload_encryption.allowed_keys`.
+
+**Rewrap before you remove the old key from `allowed_keys`.** A rewrap opens
+each data key as the namespace's own identity at the key that wraps it, so that
+key must still be allowed: a data key under a key that is no longer listed is
+reported `KeyNotAllowed` and stays where it is. A data key already under the
+selected key is counted as current and left alone, so a rewrap is safe to repeat.
+One that cannot move is listed with a reason: `KeyNotAllowed`; the provider's own
+refusal code; `UNAVAILABLE` when the provider or the store did not answer;
+`CAS_CONFLICT` when another change to the record won twice; `RecordMismatch`
+for a record made for another namespace of the same name; `ProviderNotDeclared`.
+The others still move. An answer lists at most 1000 of the keys that remain and
+counts them all (`remaining_total`); `orkctl` prints "and N more" past that. Each new wrap is opened again and compared with the
+data key before it is written, and one that does not match is reported
+`IncompleteAnswer` and not written. The plaintext key is held in memory only
+for the wrap. A rewrap that stops partway (its target left `allowed_keys`, the
+store stopped answering) says how many it moved before it stopped, and is safe
+to repeat. `orkctl admin payload-keys rewrap` prints its report and then exits
+non-zero while any key remains under another key, in `--json` too, so a script
+does not go on to remove the old key.
+
+**Rewrap schedules.** `rewrap-schedules` is not available yet: no schedule holds
+a key until schedules are sealed, so it is refused with "no schedule holds a key
+yet".
+
 ## What is still to come
 
 Before payload encryption is ready to turn on: a schedule's fire that
-starts its run encrypted; signals sealed by the API; whether a live run's key
-can be had, shown on the run; the cluster codec endpoint; the namespace page's key panel; a webhook subscription's
-acknowledgement that it receives encrypted runs' data in plaintext; and the
+starts its run encrypted, and the re-wrap of schedules' keys (`orkctl admin payload-keys rewrap-schedules`); signals sealed by the API; whether a live run's key
+can be had, shown on the run; the cluster codec endpoint; and the
 task ceiling measured with encryption on, which a deployment that encrypts
 runs above the reduced-ceiling size will be told it runs unmeasured until.

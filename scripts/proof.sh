@@ -393,8 +393,8 @@ need() { # <what> <command...>
 	fi
 }
 MANIFEST_ACCEPT='Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
-manifest() { # <activity> -> 0 when REGISTRY holds it under IMAGE_TAG
-	curl -sf -o /dev/null -H "$MANIFEST_ACCEPT" "http://$REGISTRY/v2/orkstack/activity-$1/manifests/$IMAGE_TAG"
+manifest() { # <repository> -> 0 when REGISTRY holds it under IMAGE_TAG
+	curl -sf -o /dev/null -H "$MANIFEST_ACCEPT" "http://$REGISTRY/v2/orkstack/$1/manifests/$IMAGE_TAG"
 }
 if runs temporal || runs images || runs activity-fixture; then
 	need "curl on PATH" command -v curl
@@ -413,8 +413,10 @@ if runs images; then
 	need "make on PATH" command -v make
 	need "docker buildx (make -C images push)" docker buildx version
 elif runs temporal || runs activity-fixture; then
-	for activity in $(make -s -C "$REPO/images" print-activities); do
-		need "activity-$activity:$IMAGE_TAG in $REGISTRY (ORK_TEST_IMAGE_TAG was set from outside)" manifest "$activity"
+	images="$(make -s -C "$REPO/images" print-images)" && [ -n "$images" ] ||
+		need "the first-party image list (make -C images print-images)" false
+	for image in $images; do
+		need "$image:$IMAGE_TAG in $REGISTRY (ORK_TEST_IMAGE_TAG was set from outside)" manifest "$image"
 	done
 fi
 if runs integration; then
@@ -599,13 +601,13 @@ on_exit() {
 	# was stopped first (fail-fast, a signal), in which case this does.
 	docker ps -q --filter "label=orkstack.proof=$PROOF_ID" --filter label=orkstack.e2e=browser-server 2>/dev/null |
 		xargs -r docker stop -t 5 >/dev/null 2>&1
-	# The daemon's copies of this proof's own activity-image tags. They are
+	# The daemon's copies of this proof's own first-party image tags. They are
 	# this proof's alone (pr-<hash of its directory>), and the registry keeps
 	# the pushed images, so a re-run against the tag still resolves them.
 	if [ -n "$IMAGES_BUILT" ]; then
 		local a
-		for a in $(make -s -C "$REPO/images" print-activities 2>/dev/null); do
-			docker image rm "$REGISTRY/orkstack/activity-$a:$IMAGE_TAG" >/dev/null 2>&1
+		for a in $(make -s -C "$REPO/images" print-images 2>/dev/null); do
+			docker image rm "$REGISTRY/orkstack/$a:$IMAGE_TAG" >/dev/null 2>&1
 		done
 	fi
 	# Anything still running in this proof's own process group: ours by
@@ -883,14 +885,21 @@ start_temporal() {
 record_images() {
 	local a digest
 	: >"$DIR/images.tsv"
-	for a in $(make -s -C images print-activities); do
-		digest="$(curl -sfI -H "$MANIFEST_ACCEPT" "http://$REGISTRY/v2/orkstack/activity-$a/manifests/$IMAGE_TAG" |
+	local images
+	if ! images="$(make -s -C images print-images)" || [ -z "$images" ]; then
+		say "make -C images print-images named no image"
+		return 1
+	fi
+	for a in $images; do
+		digest="$(curl -sfI -H "$MANIFEST_ACCEPT" "http://$REGISTRY/v2/orkstack/$a/manifests/$IMAGE_TAG" |
 			tr -d '\r' | awk -F': ' 'tolower($1)=="docker-content-digest" {print $2}')"
 		if [ -z "$digest" ]; then
-			say "activity-$a:$IMAGE_TAG has no digest in $REGISTRY"
+			say "$a:$IMAGE_TAG has no digest in $REGISTRY"
 			return 1
 		fi
-		printf '%s\t%s\t%s\n' "$a" "$REGISTRY/orkstack/activity-$a:$IMAGE_TAG" "$digest" | tee -a "$DIR/images.tsv"
+		# images.tsv names an activity by its catalog name, as push-layout does,
+		# and a source image by its repository.
+		printf '%s\t%s\t%s\n' "${a#activity-}" "$REGISTRY/orkstack/$a:$IMAGE_TAG" "$digest" | tee -a "$DIR/images.tsv"
 	done
 }
 push_images() {

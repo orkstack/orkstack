@@ -34,7 +34,7 @@ func (s *IncarnationStore) NamespacePolicyHead(ctx context.Context, namespace st
 		return PolicyRevision{}, false, err
 	}
 	rec, _, found, err := s.get(ctx, ref)
-	if err != nil || !found || !rec.BoundTo.Equal(createdAt) || len(rec.Policy) == 0 {
+	if err != nil || !found || !holdsPolicyOf(ref, rec, createdAt) || len(rec.Policy) == 0 {
 		return PolicyRevision{}, false, err
 	}
 	p, err := decodePolicy(rec.Policy)

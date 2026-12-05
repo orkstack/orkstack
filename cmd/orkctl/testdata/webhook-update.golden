@@ -1,7 +1,8 @@
 Updated webhook wh-0000000000000001
-NAME    etl-loader
-URL     https://example.test/b
-EVENTS  RUN_FAILED
-SCOPE   payments/*/*
+NAME            etl-loader
+URL             https://example.test/b
+EVENTS          RUN_FAILED
+SCOPE           payments/*/*
+ENCRYPTED RUNS  not sent
 
 The signing secret is unchanged.

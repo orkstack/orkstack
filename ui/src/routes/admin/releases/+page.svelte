@@ -32,16 +32,19 @@
 		canRollBack,
 		hasHolds,
 		holdsSummary,
+		encryptedRunsNote,
 		identityRunsNote,
 		noCurrentSentence,
 		promoteResult,
 		rampResult,
+		refusedForEncryptedRuns,
 		refusedForIdentityRuns,
 		releaseCommand,
 		releaseRowCommands,
 		roleLabel,
 		runsLabel,
 		stateLabel,
+		unversionedEncryptedLine,
 		unversionedIdentityLine,
 		validRampPercent,
 		versioningOffSentence
@@ -67,6 +70,7 @@
 
 	const resp = $derived(data.releases);
 	const identityLine = $derived(resp ? unversionedIdentityLine(resp) : '');
+	const encryptedLine = $derived(resp ? unversionedEncryptedLine(resp) : '');
 	const current = $derived(resp?.releases.find((r) => r.role === ReleaseRole.CURRENT));
 	// Filters select release ROWS (ListFilter); every other field of the answer
 	// is the deployment's. So "no release is current" is only said of an
@@ -345,7 +349,7 @@
 							</div>
 						</td>
 					</tr>
-					{#if (release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT) || hasHolds(release) || release.runsUnavailableReason || identityRunsNote(release)}
+					{#if (release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT) || hasHolds(release) || release.runsUnavailableReason || identityRunsNote(release) || encryptedRunsNote(release)}
 						<tr>
 							<td colspan="8" class="pt-0 pb-3">
 								{#if release.blockers.length > 0 && release.role !== ReleaseRole.CURRENT}
@@ -372,6 +376,9 @@
 								{/if}
 								{#if identityRunsNote(release)}
 									<p class="mt-1 text-xs text-ink-muted" data-testid="release-identity-runs-{build}">{identityRunsNote(release)}</p>
+								{/if}
+								{#if encryptedRunsNote(release)}
+									<p class="mt-1 text-xs text-ink-muted" data-testid="release-encrypted-runs-{build}">{encryptedRunsNote(release)}</p>
 								{/if}
 								{#if hasHolds(release)}
 									<button
@@ -480,6 +487,9 @@
 {#if identityLine && !data.releasesError}
 	<p class="mt-3 max-w-prose text-sm text-ink-secondary" data-testid="releases-unversioned-identity-runs">{identityLine}</p>
 {/if}
+{#if encryptedLine && !data.releasesError}
+	<p class="mt-3 max-w-prose text-sm text-ink-secondary" data-testid="releases-unversioned-encrypted-runs">{encryptedLine}</p>
+{/if}
 
 {#if dialog}
 	<ConfirmDialog
@@ -545,6 +555,13 @@
 					<div class="mt-3 text-xs text-ink-muted" data-testid="release-dialog-abandon">
 						<p class="mb-1">Those runs stop until an engine with task identity returns, or are ended from the cluster (docs/UPGRADING.md). To go ahead anyway:</p>
 						<CliEquivalent command={releaseCommand(dialog.kind, dialog.build, undefined, true)} testid="release-dialog-abandon-cli" />
+					</div>
+				{/if}
+				{#if (dialog.kind === 'promote' || dialog.kind === 'rollback') && refusedForEncryptedRuns(dialogError)}
+					<!-- The override stays a command a person types: it strands the runs it lets through. -->
+					<div class="mt-3 text-xs text-ink-muted" data-testid="release-dialog-abandon-encrypted">
+						<p class="mb-1">Those runs stop until an engine with payload encryption and their key returns, or are ended from the cluster (docs/UPGRADING.md). To go ahead anyway:</p>
+						<CliEquivalent command={releaseCommand(dialog.kind, dialog.build, undefined, false, true)} testid="release-dialog-abandon-encrypted-cli" />
 					</div>
 				{/if}
 			{/if}

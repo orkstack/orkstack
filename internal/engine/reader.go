@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -301,6 +302,20 @@ type TemporalRunReader struct {
 	// resultsRecordedIndexed reports that boot found OrkflowResultsRecorded
 	// usable, so the runs that use task identity can be counted.
 	resultsRecordedIndexed bool
+	// payloadEngineKeyIndexed reports that boot found
+	// OrkflowPayloadEngineKey usable, so the runs whose payloads are
+	// encrypted can be counted.
+	payloadEngineKeyIndexed bool
+	// payloadEngineKeyProbe asks the cluster whether it has that attribute at
+	// all, for an engine that did not register it (payload encryption off):
+	// without it, no run can carry it.
+	payloadEngineKeyProbe func(ctx context.Context) (bool, error)
+	// payloadProbeMu guards the probe's cached answer: present or absent,
+	// good until payloadProbeUntil. An error is never cached.
+	payloadProbeMu    sync.Mutex
+	payloadProbed     bool
+	payloadProbePres  bool
+	payloadProbeUntil time.Time
 	// originIndexed reports that this cluster has the OrkflowOriginKind and
 	// OrkflowOriginId search attributes (task.EnsureRunOriginSearchAttributes),
 	// so an origin filter is a predicate the cluster applies. It is a separate
@@ -577,6 +592,24 @@ func (r *TemporalRunReader) WithQueuedIndex(indexed bool) *TemporalRunReader {
 // open runs that use task identity are not counted and say so.
 func (r *TemporalRunReader) WithResultsRecordedIndex(indexed bool) *TemporalRunReader {
 	r.resultsRecordedIndexed = indexed
+	return r
+}
+
+// WithPayloadEngineKeyIndex records whether the cluster indexes the id of the
+// engines' payload key an encrypted run was started under
+// (OrkflowPayloadEngineKey); off, the open runs whose payloads are encrypted
+// are not counted and say so.
+func (r *TemporalRunReader) WithPayloadEngineKeyIndex(indexed bool) *TemporalRunReader {
+	r.payloadEngineKeyIndexed = indexed
+	return r
+}
+
+// WithPayloadEngineKeyProbe sets how an engine that did not find the payload
+// key attribute at boot (payload encryption off) asks the cluster, when a
+// count is wanted, whether another engine has registered it since: absent,
+// no run can carry it and the count is 0; present, the count is taken.
+func (r *TemporalRunReader) WithPayloadEngineKeyProbe(probe func(ctx context.Context) (bool, error)) *TemporalRunReader {
+	r.payloadEngineKeyProbe = probe
 	return r
 }
 
@@ -1926,6 +1959,10 @@ func startedRun(
 		Id:        runID,
 		Status:    orkstackv1.Status_STATUS_PENDING,
 		CreatedAt: cloneTime(historyEvent.GetEventTime()),
+		// Read from the start itself, whether or not it opens: whatever builds
+		// a body from this run (a webhook's, which leaves OrkStack) must know
+		// that the input and origin below are a sealed run's in plaintext.
+		PayloadEncrypted: sealedStart(attrs),
 	}
 	if carry != nil {
 		run.Status = orkstackv1.Status_STATUS_RUNNING
@@ -2539,6 +2576,8 @@ func mergeRunSnapshot(base, next *orkstackv1.Run) *orkstackv1.Run {
 	if next.GetOrigin() == nil {
 		next.Origin = base.GetOrigin()
 	}
+	// A run whose start was sealed stays encrypted whatever a snapshot says.
+	next.PayloadEncrypted = next.GetPayloadEncrypted() || base.GetPayloadEncrypted()
 	return next
 }
 

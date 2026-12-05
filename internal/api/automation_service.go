@@ -286,7 +286,7 @@ func (s *Service) validNamespaceForPlan(ctx context.Context, spec, stored *orkst
 				current = p.PayloadKey
 			}
 		}
-		if err := s.checkPlannedPolicy(spec, current); err != nil {
+		if err := s.checkPlannedPolicy(ctx, spec, current); err != nil {
 			if rerr := refuse("settings.identity", err); rerr != nil {
 				return rerr
 			}

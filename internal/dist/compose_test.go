@@ -186,6 +186,11 @@ func imageProblem(image string) string {
 // deploy/source/Dockerfile's target of its own name.
 var sourceTargets = []string{"ork", "orker", "orkctl"}
 
+// quickstartToolServices are the quickstart's one-shot steps built from the
+// source Dockerfile's quickstart-tools target: development helpers no release
+// publishes, so the release smoke builds them from its checkout.
+var quickstartToolServices = []string{"identity", "release"}
+
 // activityImage is the name the stack builds a first-party activity as, and
 // pushes and pins it by: an image of its own registry, on the host port that
 // moves with ORKSTACK_REGISTRY_PORT.
@@ -208,6 +213,12 @@ func TestQuickstartCompose_BuildsFromTheCheckoutAndPinsTheRest(t *testing.T) {
 		targets[s.name] = true
 	}
 	built := map[string]bool{}
+	for _, name := range quickstartToolServices {
+		built[name] = true
+		if b := doc.service(t, name).Build; b == nil || b.Context != "." || b.Dockerfile != sourceDockerfilePath || b.Target != "quickstart-tools" || len(b.Other) != 0 {
+			t.Errorf("service %s builds %+v, want context ., dockerfile %s, target quickstart-tools and nothing else", name, b, sourceDockerfilePath)
+		}
+	}
 	for _, name := range sourceTargets {
 		built[name] = true
 		svc := doc.service(t, name)
@@ -330,11 +341,15 @@ func TestQuickstartCompose_InfraPinsMatchTheDevStack(t *testing.T) {
 	t.Parallel()
 	quickstart := loadCompose(t)
 	dev := parseCompose(t, devComposePath, readRepoFile(t, devComposePath))
-	for _, name := range []string{"temporal", "seaweedfs", "registry"} {
+	for _, name := range []string{"temporal", "seaweedfs", "registry", "nats", "moto", "vault"} {
 		got, want := quickstart.service(t, name).Image, dev.service(t, name).Image
 		if got != want {
 			t.Errorf("service %s runs %q, but deploy/docker-compose.yml, whose pin the proof tests, runs %q", name, got, want)
 		}
+	}
+	// The seed step runs the nats-box `make up` seeds with, by one pin.
+	if got, want := quickstart.service(t, "seed").Image, pinFile(t, "deploy/nats-box-image.txt"); got != want {
+		t.Errorf("the seed step runs %q, but deploy/nats-box-image.txt pins %q", got, want)
 	}
 	// The push runs the docker CLI the Orker's image carries, by one pin.
 	for _, stages := range [][]dfStage{dockerfileStages(t), sourceStages(t)} {
@@ -374,11 +389,11 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 			t.Errorf("service %s declares expose; nothing but the published ports is reachable", name)
 		}
 	}
-	// Exactly the Temporal UI, the API (which serves the web UI) and the
-	// registry the host's daemon pulls the activities from: the admin
-	// listeners, the object store and the Temporal frontend stay inside the
-	// network.
-	want := map[string][]string{"temporal": {"8233"}, "ork": {"8080"}, "registry": {"5000"}}
+	// Exactly the Temporal UI, the API (which serves the web UI), the
+	// registry the host's daemon pulls the activities from, and Dex, where
+	// the browser signs in: the admin listeners, the object store and the
+	// Temporal frontend stay inside the network.
+	want := map[string][]string{"temporal": {"8233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"}}
 	if len(published) != len(want) {
 		t.Errorf("published ports %v, want %v", published, want)
 	}
@@ -430,7 +445,7 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 		t.Errorf("the activities step mounts %v; want the socket alone", volumes)
 	}
 	// No other service sees a host path at all, but the CLI's read-only
-	// checkout; the Orker sees the socket, its work directory and the host's
+	// checkout and Dex's configuration, read-only; the Orker sees the socket, its work directory and the host's
 	// /dev/shm, where tasks' secrets lie (orker.secrets.dir), and nothing
 	// else.
 	for _, name := range doc.serviceNames() {
@@ -443,13 +458,47 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 			case name == "orker":
 			case name == "activities" && volume == socket:
 			case name == "orkctl" && volume == "./:/work:ro":
+			case name == "dex" && volume == "./deploy/dex/config.yaml:/etc/dex/config.yaml:ro":
+			case name == "seed" && volume == "./scripts/dev-seed.sh:/seed/dev-seed.sh:ro":
 			default:
 				t.Errorf("service %s mounts the host path %q", name, volume)
 			}
 		}
 	}
-	if n := len(doc.service(t, "orker").Volumes); n != 3 {
-		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory and /dev/shm", n, doc.service(t, "orker").Volumes)
+	if v := doc.service(t, "orker").Volumes; len(v) != 4 || !slices.Contains(v, "orker-token:/orker:ro") {
+		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory, /dev/shm and its token's volume, read-only",
+			len(v), v)
+	}
+}
+
+// TestQuickstartCompose_EachCredentialVolumeOnlyItsReaders: the identity
+// step writes one volume per reader, so the Orker never reaches the engine's
+// signing keys or the admin's token, and orkctl never reaches a key.
+func TestQuickstartCompose_EachCredentialVolumeOnlyItsReaders(t *testing.T) {
+	t.Parallel()
+	doc := loadCompose(t)
+	want := map[string][]string{
+		"identity":    {"identity identity:/identity", "ork identity:/identity:ro"},
+		"admin-token": {"identity admin-token:/admin", "orkctl admin-token:/admin:ro", "release admin-token:/admin:ro"},
+		"orker-token": {"identity orker-token:/orker", "orker orker-token:/orker:ro"},
+		"dex-tls":     {"dex dex-tls:/etc/dex/tls:ro", "identity dex-tls:/dex", "ork dex-tls:/dex:ro"},
+	}
+	got := map[string][]string{}
+	for _, name := range doc.serviceNames() {
+		for _, volume := range doc.Services[name].Volumes {
+			source, _, _ := strings.Cut(volume, ":")
+			if _, ok := want[source]; ok {
+				got[source] = append(got[source], name+" "+volume)
+			}
+		}
+	}
+	for volume, mounts := range want {
+		if g := sorted(got[volume]); !slices.Equal(g, mounts) {
+			t.Errorf("volume %s is mounted as %v, want %v", volume, g, mounts)
+		}
+	}
+	if file := doc.service(t, "orker").Environment["ORK_ORKER_ENGINE_AUTH_TOKEN_FILE"]; file != "/orker/orker.token" {
+		t.Errorf("the Orker reads its token from %q, want /orker/orker.token", file)
 	}
 }
 
@@ -847,10 +896,11 @@ func TestQuickstartCompose_EveryLongRunningServiceHasAHealthcheck(t *testing.T) 
 	if !slices.Equal(notStarted, sorted(wantNotStarted)) {
 		t.Errorf("services built and never started: %v, want %v", notStarted, sorted(wantNotStarted))
 	}
-	// Without a health check: those, the push, which exits once it has
-	// pushed (the engine waits for it to succeed), and the forwarder, a bare
-	// socat that `up --wait` sees running.
-	wantWithout := append([]string{"activities", "registry-forward"}, wantNotStarted...)
+	// Without a health check: those; the one-shot steps, which exit once
+	// done (the push and the identity step, which the engine waits for);
+	// and the forwarders, bare socats that `up --wait` sees running.
+	wantWithout := append([]string{"activities", "identity", "seed", "registry-forward", "dex-forward", "engine-forward"},
+		wantNotStarted...)
 	if !slices.Equal(withoutOne, sorted(wantWithout)) {
 		t.Errorf("services without a health check: %v, want %v", withoutOne, sorted(wantWithout))
 	}
@@ -915,13 +965,24 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 	const healthy, started, done = "service_healthy", "service_started", "service_completed_successfully"
 	want := map[string]map[string]string{
 		"activities": {"registry": healthy},
-		"ork":        {"temporal": healthy, "seaweedfs": healthy, "activities": done},
-		// The forwarder joins the engine's network, which exists once the
-		// engine's container has started.
+		"ork": {"temporal": healthy, "seaweedfs": healthy, "activities": done, "identity": done, "dex": healthy,
+			"seed": done},
+		// The seed step writes into the brokers and Vault once they answer.
+		"seed": {"nats": healthy, "moto": healthy, "vault": healthy},
+		// A forwarder joins its service's network, which exists once that
+		// service's container has started.
 		"registry-forward": {"registry": healthy, "ork": started},
-		"orker":            {"temporal": healthy, "seaweedfs": healthy},
-		// orkctl depends on nothing: `docker compose run` would start what
-		// it depends on, the activities step included, on every command.
+		"dex-forward":      {"dex": healthy, "ork": started},
+		// The Orker joins engine-forward's network instead, so the forward
+		// listens before the Orker asks its engine anything.
+		"engine-forward": {"ork": healthy},
+		"orker":          {"temporal": healthy, "seaweedfs": healthy, "identity": done, "engine-forward": started},
+		"dex":            {"identity": done},
+		// The release step asks until the Orker has registered.
+		"release": {"engine-forward": started, "ork": healthy, "orker": healthy},
+		// orkctl depends on nothing but engine-forward's network, and the
+		// alias runs it with --no-deps: `docker compose run` would otherwise
+		// start what it depends on, the one-shot steps included, every time.
 	}
 	for _, name := range doc.serviceNames() {
 		got := map[string]string{}
@@ -935,15 +996,18 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 			t.Errorf("service %s depends on %v, want %v", name, got, wants)
 		}
 	}
-	// A restarted engine has a new network namespace; the forwarder in the
-	// old one would serve nothing, so it restarts with the engine.
-	if !doc.service(t, "registry-forward").DependsOn["ork"].Restart {
-		t.Error("registry-forward does not restart with ork (depends_on: ork: restart: true)")
+	// A restarted service has a new network namespace; a service in the
+	// old one would be cut off, so it restarts with the service it joins.
+	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "orker": "engine-forward"}
+	for joiner, service := range joins {
+		if !doc.service(t, joiner).DependsOn[service].Restart {
+			t.Errorf("%s does not restart with %s (depends_on: %s: restart: true)", joiner, service, service)
+		}
 	}
 	for name, svc := range doc.Services {
 		for dependency, condition := range svc.DependsOn {
-			if condition.Restart && (name != "registry-forward" || dependency != "ork") {
-				t.Errorf("service %s restarts with %s; only the forwarder shares a service's network", name, dependency)
+			if condition.Restart && joins[name] != dependency {
+				t.Errorf("service %s restarts with %s; only a service that joins another's network does", name, dependency)
 			}
 		}
 	}
@@ -975,12 +1039,15 @@ func TestQuickstartCompose_OrkctlIsBuiltNotStartedReadOnly(t *testing.T) {
 	doc := loadCompose(t)
 	cli := doc.service(t, "orkctl")
 	// `up` builds it, so an update rebuilds it with the rest, and starts no
-	// container of it: `docker compose run --rm orkctl` does.
+	// container of it: `docker compose run --rm --no-deps orkctl` does.
 	if cli.Scale == nil || *cli.Scale != 0 {
 		t.Errorf("scale %v, want 0: `up` must not start a command-line tool", cli.Scale)
 	}
-	if !slices.Equal(cli.Volumes, []string{"./:/work:ro"}) {
-		t.Errorf("volumes %v, want only the checkout, read-only, at /work", cli.Volumes)
+	if !slices.Equal(cli.Volumes, []string{"./:/work:ro", "admin-token:/admin:ro"}) {
+		t.Errorf("volumes %v, want only the checkout at /work and the admin's token, both read-only", cli.Volumes)
+	}
+	if file := cli.Environment["ORK_TOKEN_FILE"]; file != "/admin/admin.token" {
+		t.Errorf("ORK_TOKEN_FILE is %q, want the admin's token, /admin/admin.token", file)
 	}
 	if len(cli.Ports) != 0 {
 		t.Errorf("orkctl publishes %v", cli.Ports)
@@ -993,8 +1060,13 @@ func TestQuickstartCompose_OrkctlIsBuiltNotStartedReadOnly(t *testing.T) {
 	if cli.WorkingDir != "/work" {
 		t.Errorf("working_dir is %q, want /work, where the checkout is mounted", cli.WorkingDir)
 	}
-	if server := cli.Environment["ORK_SERVER"]; server != "http://ork:8080" {
-		t.Errorf("ORK_SERVER is %q, want http://ork:8080 (the engine service)", server)
+	// orkctl presents its token only to https or loopback http, so it runs in
+	// engine-forward's network, where the engine's API is on 127.0.0.1.
+	if server := cli.Environment["ORK_SERVER"]; server != "http://127.0.0.1:8080" {
+		t.Errorf("ORK_SERVER is %q, want http://127.0.0.1:8080 (the engine, through engine-forward)", server)
+	}
+	if mode := cli.Other["network_mode"]; mode != "service:engine-forward" {
+		t.Errorf("orkctl runs in network %v, want service:engine-forward", mode)
 	}
 }
 
@@ -1025,9 +1097,16 @@ func TestQuickstartCompose_EveryOrkSettingIsARealOne(t *testing.T) {
 	if _, ok := config.Lookup("ORK_SERVER"); ok {
 		t.Error("ORK_SERVER is now a daemon setting; update the orkctl service of this test")
 	}
+	// orkctl, in its own service and in the release step, reads ORK_SERVER
+	// and ORK_TOKEN_FILE.
+	cliReads := map[string]bool{"ORK_SERVER": true, "ORK_TOKEN_FILE": true}
+	// The seed step runs scripts/dev-seed.sh, which reads its ORK_DEV_ settings.
+	seedScript := string(readRepoFile(t, "scripts/dev-seed.sh"))
 	for _, name := range doc.serviceNames() {
 		for key := range doc.Services[name].Environment {
-			if strings.HasPrefix(key, "ORK_") && name != "ork" && name != "orker" && !(name == "orkctl" && key == "ORK_SERVER") {
+			seedReads := name == "seed" && strings.HasPrefix(key, "ORK_DEV_") && strings.Contains(seedScript, "${"+key)
+			if strings.HasPrefix(key, "ORK_") && name != "ork" && name != "orker" && !seedReads &&
+				!((name == "orkctl" || name == "release") && cliReads[key]) {
 				t.Errorf("service %s sets %s, which no process of it reads", name, key)
 			}
 		}
@@ -1130,6 +1209,14 @@ func TestReleaseSmokeOverride_RunsOnlyTheReleasesImages(t *testing.T) {
 			continue
 		}
 		override := mappingValue(services, name)
+		if slices.Contains(quickstartToolServices, name) {
+			// No release publishes these; the smoke builds them before its
+			// `up --no-build`, and the override leaves them alone.
+			if override != nil {
+				t.Errorf("%s overrides %s, a quickstart helper no release publishes", path, name)
+			}
+			continue
+		}
 		if build := mappingValue(override, "build"); build == nil || build.Tag != "!reset" {
 			t.Errorf("%s does not reset %s's build (build: !reset null), so the smoke would run what the checkout builds", path, name)
 		}
@@ -1141,14 +1228,17 @@ func TestReleaseSmokeOverride_RunsOnlyTheReleasesImages(t *testing.T) {
 		}
 		named[name] = true
 	}
-	// Every image the release publishes is run, and the smoke exports exactly
-	// those variables.
-	if got, want := sorted(slices.Collect(maps.Keys(named))), dist.Images(); !slices.Equal(got, want) {
-		t.Errorf("%s runs %v, want every image a release publishes %v", path, got, want)
+	// Every image the quickstart runs is run as the release built it. A
+	// source image is published too and runs only where a source names it.
+	if got, want := sorted(slices.Collect(maps.Keys(named))), dist.RunImages(); !slices.Equal(got, want) {
+		t.Errorf("%s runs %v, want every image the quickstart runs %v", path, got, want)
 	}
 	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
 	if !strings.Contains(smoke, `variable="SMOKE_$(tr 'a-z-' 'A-Z_' <<<"$name")_IMAGE"`) {
 		t.Error("scripts/quickstart-smoke.sh does not export SMOKE_<NAME>_IMAGE for each image, as the override reads them")
+	}
+	if want := "dc build " + strings.Join(quickstartToolServices, " "); !strings.Contains(smoke, want) {
+		t.Errorf("scripts/quickstart-smoke.sh does not build the quickstart's helpers before `up --no-build` (%q)", want)
 	}
 	// The engine pins the release's activities, and the push has nothing to do.
 	catalog := mappingValue(mappingValue(mappingValue(services, "ork"), "environment"), "ORK_ACTIVITY_CATALOG")
@@ -1202,4 +1292,19 @@ func TestDevStack_SetsTheStoresKey(t *testing.T) {
 			}
 		}
 	}
+}
+
+// pinFile is the one image reference a pin file holds, its comments aside.
+func pinFile(t *testing.T, path string) string {
+	t.Helper()
+	var refs []string
+	for _, line := range strings.Split(string(readRepoFile(t, path)), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			refs = append(refs, line)
+		}
+	}
+	if len(refs) != 1 {
+		t.Fatalf("%s holds %d image references, want 1", path, len(refs))
+	}
+	return refs[0]
 }

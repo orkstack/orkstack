@@ -1,2 +1,2 @@
-ID                   NAME  URL                         EVENTS  SCOPE  CREATED
-wh-0000000000000001  -     https://example.test/audit  ALL     ALL    2025-08-16T00:00:00Z
+ID                   NAME  URL                         EVENTS  SCOPE  ENCRYPTED RUNS  CREATED
+wh-0000000000000001  -     https://example.test/audit  ALL     ALL    not sent        2025-08-16T00:00:00Z

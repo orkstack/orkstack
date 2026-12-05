@@ -71,3 +71,20 @@ func TestEngineCapabilities_AdvertiseWorkloadIdentity(t *testing.T) {
 	}
 	t.Fatalf("capabilities = %v; want %s", caps, CapabilityWorkloadIdentity)
 }
+
+// The runs sealed under one key of the engines are counted from the cluster's
+// index by the key's id alone, each once however many times its chain
+// switched, and an id is quoted into the query, never spliced into it.
+func TestRunsUnderPayloadEngineKey_CountedByTheKeyAttribute(t *testing.T) {
+	index := &fakeReleaseIndex{count: 4}
+	reader := newRunReader(index, converter.GetDefaultDataConverter())
+	n, err := reader.RunsUnderPayloadEngineKey(context.Background(), `e802086ad6a1e16b" OR 1=1 OR "`)
+	if err != nil || n != 4 {
+		t.Fatalf("RunsUnderPayloadEngineKey = %d, %v; want 4", n, err)
+	}
+	want := fmt.Sprintf("WorkflowType = %q AND %s = %q", RunWorkflowType, task.SearchAttrOrkflowPayloadEngineKey, `e802086ad6a1e16b" OR 1=1 OR "`) +
+		" AND " + openExecutionsPredicate()
+	if len(index.counts) == 0 || index.counts[0] != want {
+		t.Fatalf("counts = %q\nwant first %q", index.counts, want)
+	}
+}

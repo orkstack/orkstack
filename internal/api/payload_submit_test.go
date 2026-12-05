@@ -289,3 +289,31 @@ func TestClassifyStart_ALocalSealedStartFailureIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A schedule is not saved in a namespace whose runs are encrypted: its
+// action would hold their input in plaintext. One that selects no key saves
+// as before.
+func TestSchedules_AnEncryptingNamespaceSavesNone(t *testing.T) {
+	w := newSealedSubmitWorld(t)
+	// A controller that is never asked: the refusal comes before it.
+	w.svc.schedules = untouchedSchedules{}
+	spec := &orkstackv1.ScheduleSpec{Cron: []string{"0 * * * *"}}
+	_, err := w.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
+		Name: "nightly", OrkflowName: "sealed", Spec: spec}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) {
+		t.Fatalf("CreateSchedule = %v; want %s", err, reasonScheduleNotEncrypted)
+	}
+	_, err = w.svc.UpdateSchedule(context.Background(), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
+		Name: "nightly", Spec: spec}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonScheduleNotEncrypted) {
+		t.Fatalf("UpdateSchedule = %v; want %s", err, reasonScheduleNotEncrypted)
+	}
+	w.none = true
+	if err := w.svc.refuseUnsealedSchedule(context.Background(), "default"); err != nil {
+		t.Fatalf("a namespace that selects no key is refused: %v", err)
+	}
+}
+
+// untouchedSchedules is a schedule controller a test expects never to be
+// asked: every call panics.
+type untouchedSchedules struct{ ScheduleController }

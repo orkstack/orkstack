@@ -1,0 +1,30 @@
+# The interface of images/source-nats (docs/EVENT_SOURCE_IMAGES.md,
+# "Labels and the interface"). `go run ./internal/schemas/cmd/genschemas`
+# packs it into the Dockerfile's org.orkstack.service.interface label: edit
+# this file, never that line.
+apiVersion: orkstack/v1
+kind: ServiceInterface
+profile: event-source
+with:
+  url:
+    type: string
+    required: true
+  stream:
+    type: string
+    required: true
+  consumer:
+    type: string
+  subject:
+    type: string
+  max_deliver:
+    type: number
+    default: 5
+  ack_wait_seconds:
+    type: number
+    default: 60
+event_source:
+  delivery: at-least-once
+  max_concurrency: 16
+  ordering: false
+  dead_letter: true
+  extends_leases: true

@@ -937,6 +937,10 @@
     "automation.webhook": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge_plaintext_runs": {
+          "description": "boolean — absent means `false`: runs whose data is encrypted are not sent to it",
+          "type": "boolean"
+        },
         "events": {
           "description": "list of event names — absent means the run's lifecycle: start, endings and resumption",
           "items": {

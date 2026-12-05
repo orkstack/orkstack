@@ -97,7 +97,7 @@ func (s *Service) listSourceIssued(ctx context.Context, msg *orkstackv1.ListIssu
 	src, err := s.eventSources.Get(ctx, ns, msg.GetEventSource())
 	switch {
 	case errors.Is(err, eventsources.ErrNotFound):
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("namespace %q has no event source %q", ns, msg.GetEventSource()))
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("event source %q not found in namespace %q", msg.GetEventSource(), ns))
 	case err != nil:
 		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("event source %q could not be read: %w", msg.GetEventSource(), err))
 	}

@@ -1103,6 +1103,274 @@ tests:
   - eval_time: 1955m
     alertname: OrkStackResumeForceCanceledAgain
     exp_alerts: []
+- name: 'OrkStackResumeUnconfirmed: one unconfirmed'
+  interval: 1m
+  input_series:
+  - series: ork_run_resumes_total{outcome="unconfirmed",ork_deployment="d"}
+    values: 0x10 1x20
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: OrkStackResumeUnconfirmed
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'A request to resume a run was answered `RESUME_UNCONFIRMED` in the last 15 minutes: the resume may have been made, and the engine could not confirm that the run went on. Namespaces exported to this sink only.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumeunconfirmed
+        summary: A resume was made whose outcome could not be confirmed.
+- name: 'OrkStackResumeUnconfirmed: confirmed'
+  interval: 1m
+  input_series:
+  - series: ork_run_resumes_total{outcome="resumed",ork_deployment="d"}
+    values: 0x10 1x20
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: OrkStackResumeUnconfirmed
+    exp_alerts: []
+- name: 'OrkStackResumeUnconfirmed: refused'
+  interval: 1m
+  input_series:
+  - series: ork_run_resumes_total{outcome="refused",ork_deployment="d"}
+    values: 0x10 1x20
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: OrkStackResumeUnconfirmed
+    exp_alerts: []
+- name: 'OrkStackResumeUnconfirmed: over 15 minutes ago'
+  interval: 1m
+  input_series:
+  - series: ork_run_resumes_total{outcome="unconfirmed",ork_deployment="d"}
+    values: 0x10 1x40
+  alert_rule_test:
+  - eval_time: 40m
+    alertname: OrkStackResumeUnconfirmed
+    exp_alerts: []
+- name: 'OrkStackResumeFailedBeforeRerun: appears'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A resumed run failed in the last hour before any task it was to run again had started. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumefailedbeforererun
+        summary: A resumed run failed before any of its tasks ran again.
+- name: 'OrkStackResumeFailedBeforeRerun: steady for 2 days'
+  interval: 10m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x300
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",ork_deployment="d"}
+    values: 5x300
+  alert_rule_test:
+  - eval_time: 48h
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts: []
+- name: 'OrkStackResumeFailedBeforeRerun: 10m gap, same value'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",ork_deployment="d"}
+    values: 1x400 _x2 1x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts: []
+- name: 'OrkStackResumeFailedBeforeRerun: growth during a 20m gap'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",ork_deployment="d"}
+    values: 1x400 _x4 2x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A resumed run failed in the last hour before any task it was to run again had started. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumefailedbeforererun
+        summary: A resumed run failed before any of its tasks ran again.
+- name: 'OrkStackResumeFailedBeforeRerun: same Orker under a new instance'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",instance="a",ork_deployment="d"}
+    values: 1x400
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",instance="b",ork_deployment="d"}
+    values: _x390 1x10
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A resumed run failed in the last hour before any task it was to run again had started. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumefailedbeforererun
+        summary: A resumed run failed before any of its tasks ran again.
+- name: 'OrkStackResumeFailedBeforeRerun: a new Prometheus meets a counter already above 0'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x20
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="true",ork_deployment="d"}
+    values: 7x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts: []
+- name: 'OrkStackResumeFailedBeforeRerun: a resumed run that failed after a task ran again'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="failed",before_anything_reran="false",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts: []
+- name: 'OrkStackResumeFailedBeforeRerun: a resumed run canceled before anything ran again'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_outcome_total{outcome="canceled",before_anything_reran="true",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeFailedBeforeRerun
+    exp_alerts: []
+- name: 'OrkStackResumeContainerAfterBound: appears'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A request to resume a run was refused in the last hour because an Orker still reported a container of it past the time it had to stop. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumecontainerafterbound
+        summary: A resume was refused because an Orker still runs a container of the run.
+- name: 'OrkStackResumeContainerAfterBound: steady for 2 days'
+  interval: 10m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x300
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",ork_deployment="d"}
+    values: 5x300
+  alert_rule_test:
+  - eval_time: 48h
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts: []
+- name: 'OrkStackResumeContainerAfterBound: 10m gap, same value'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",ork_deployment="d"}
+    values: 1x400 _x2 1x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts: []
+- name: 'OrkStackResumeContainerAfterBound: growth during a 20m gap'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",ork_deployment="d"}
+    values: 1x400 _x4 2x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A request to resume a run was refused in the last hour because an Orker still reported a container of it past the time it had to stop. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumecontainerafterbound
+        summary: A resume was refused because an Orker still runs a container of the run.
+- name: 'OrkStackResumeContainerAfterBound: same Orker under a new instance'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",instance="a",ork_deployment="d"}
+    values: 1x400
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",instance="b",ork_deployment="d"}
+    values: _x390 1x10
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts:
+    - exp_labels:
+        component: runs
+        ork_deployment: d
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: A request to resume a run was refused in the last hour because an Orker still reported a container of it past the time it had to stop. Namespaces exported to this sink only.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackresumecontainerafterbound
+        summary: A resume was refused because an Orker still runs a container of the run.
+- name: 'OrkStackResumeContainerAfterBound: a new Prometheus meets a counter already above 0'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x20
+  - series: ork_run_resume_anomalies_total{kind="container_after_bound",ork_deployment="d"}
+    values: 7x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts: []
+- name: 'OrkStackResumeContainerAfterBound: another anomaly'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_run_resume_anomalies_total{kind="reset_run_mismatch",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackResumeContainerAfterBound
+    exp_alerts: []
 - name: 'OrkStackAdmissionRefusing: held'
   interval: 1m
   input_series:

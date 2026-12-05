@@ -126,6 +126,30 @@ type SPIRE struct {
 // files are in t.TempDir().
 func Start(ctx context.Context, t testing.TB, o Options) (*SPIRE, error) {
 	t.Helper()
+	var s *SPIRE
+	t.Cleanup(func() {
+		if s == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.Stop(ctx); err != nil {
+			t.Errorf("%v", err)
+		}
+	})
+	// The cleanup reads only what started set: Launch returns nil when it
+	// fails, and what did start is stopped all the same.
+	got, err := Launch(ctx, o, t.TempDir(), func(started *SPIRE) { s = started })
+	return got, err
+}
+
+// Launch starts the three with their configuration and the helper's files
+// under dir, and waits at most a minute for the helper's first SVID and
+// bundle. started is called once the SPIRE exists, before its first
+// container, so a caller can stop what did start when Launch fails. Nothing
+// stops them but Stop: the development stack (test/tools/spirerun) keeps
+// them as long as it runs.
+func Launch(ctx context.Context, o Options, dir string, started func(*SPIRE)) (*SPIRE, error) {
 	if o.SVIDTTL != 0 && o.SVIDTTL < time.Second {
 		return nil, fmt.Errorf("spiretest: an SVID TTL of %s is under SPIRE's one-second grain", o.SVIDTTL)
 	}
@@ -151,7 +175,6 @@ func Start(ctx context.Context, t testing.TB, o Options) (*SPIRE, error) {
 	o = o.withDefaults()
 	s := &SPIRE{TrustDomain: o.TrustDomain, Issuer: o.Issuer, Audience: o.Audience,
 		SPIFFEID: "spiffe://" + o.TrustDomain + o.WorkloadPath}
-	dir := t.TempDir()
 	conf, sockets, out := filepath.Join(dir, "conf"), filepath.Join(dir, "sockets"), filepath.Join(dir, "out")
 	for _, d := range []string{dir, conf, sockets, out} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -162,6 +185,13 @@ func Start(ctx context.Context, t testing.TB, o Options) (*SPIRE, error) {
 		}
 	}
 	s.SVIDPath, s.BundlePath = filepath.Join(out, SVIDFile), filepath.Join(out, BundleFile)
+	// A dir used before holds the last SPIRE's files, which the first wait
+	// below would take for this one's, and its agent's socket.
+	for _, f := range []string{s.SVIDPath, s.BundlePath, filepath.Join(sockets, "agent.sock")} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("spiretest: %w", err)
+		}
+	}
 	files := map[string]string{"server.conf": serverConf(o), "agent.conf": agentConf(o), "helper.conf": helperConf(o)}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(conf, name), []byte(body), 0o644); err != nil {
@@ -172,13 +202,9 @@ func Start(ctx context.Context, t testing.TB, o Options) (*SPIRE, error) {
 	if o.Owner != "" {
 		labels = append(labels, "--label", "orkstack.proof="+o.ProofID, "--label", "orkstack.proof.owner="+o.Owner)
 	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.Stop(ctx); err != nil {
-			t.Errorf("%v", err)
-		}
-	})
+	if started != nil {
+		started(s)
+	}
 	began := time.Now()
 	id, err := run(ctx, append(append([]string{"--tmpfs", "/tmp:rw,mode=1777", "-v", conf + ":/conf:ro"}, labels...),
 		images["server"], "-config", "/conf/server.conf"))

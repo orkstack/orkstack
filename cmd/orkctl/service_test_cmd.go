@@ -9,13 +9,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
@@ -46,6 +49,7 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 	var publish, profile, withFile, principal, tokenFile, locator string
 	var keep, allowNetwork bool
 	var startup time.Duration
+	var secrets []string
 	cmd := &cobra.Command{
 		Use:   "test <image>",
 		Short: "Check a service image against the Orker Service Contract",
@@ -58,6 +62,9 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 			"--publish-exec runs a command that publishes one message to the image's\n" +
 			"broker; it is given ORK_SERVICE_ROOT, the container's root as this host\n" +
 			"sees it. Without it the message checks are skipped, never passed.\n\n" +
+			"--with-file, --secret and --allow-network give the image what a source\n" +
+			"would: its with: settings, its own secrets and a network, so a source\n" +
+			"image can be tested against its real broker.\n\n" +
 			"Requires a working container runtime on Linux. Exits non-zero if any check\n" +
 			"fails.",
 		Args: cobra.ExactArgs(1),
@@ -69,9 +76,17 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 			var err error
 			switch profile {
 			case eventsources.ProfileEventSource:
-				s := &serviceSuite{image: args[0], publish: publish, keep: keep, startup: startup}
+				named, perr := parseSecretFlags(secrets)
+				if perr != nil {
+					return perr
+				}
+				s := &serviceSuite{image: args[0], publish: publish, keep: keep, startup: startup,
+					withFile: withFile, secrets: named, allowNetwork: allowNetwork}
 				report, err = s.run(cmd.Context())
 			case eventsources.ProfileProvider:
+				if len(secrets) > 0 {
+					return fmt.Errorf("--secret is the event-source profile's: a provider image is given its token")
+				}
 				s := &providerSuite{image: args[0], withFile: withFile, principal: principal, tokenFile: tokenFile, locator: locator,
 					allowNetwork: allowNetwork, keep: keep}
 				report, err = s.run(cmd.Context())
@@ -99,8 +114,9 @@ func newServiceTestCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&keep, "keep", false, "keep the workspace for inspection (never a secret)")
 	cmd.Flags().DurationVar(&startup, "startup", 60*time.Second, "how long the image may take to write its first status")
 	cmd.Flags().StringVar(&profile, "profile", eventsources.ProfileEventSource, "the service profile the image implements: event-source or provider")
-	cmd.Flags().StringVar(&withFile, "with-file", "", "provider: a YAML file of the image's with: settings")
-	cmd.Flags().BoolVar(&allowNetwork, "allow-network", false, "provider: give each operation a network of its own (default: none)")
+	cmd.Flags().StringVar(&withFile, "with-file", "", "a YAML file of the image's with: settings")
+	cmd.Flags().BoolVar(&allowNetwork, "allow-network", false, "give the container a network (a provider: each operation one of its own; default: none)")
+	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "event-source: NAME=FILE, a secret the container reads at /orkstack/input/secrets/NAME (repeatable)")
 	cmd.Flags().StringVar(&principal, "principal", "service-test", "provider: the subject of the test's token")
 	cmd.Flags().StringVar(&tokenFile, "token-file", "", "provider: a token to give the image instead of one signed for the test")
 	cmd.Flags().StringVar(&locator, "locator", "", "provider: the secret's source, or the credential's path, to ask for")
@@ -136,6 +152,13 @@ type serviceSuite struct {
 	publish string
 	keep    bool
 	startup time.Duration
+
+	// withFile, secrets and allowNetwork give the image a source's with:,
+	// its own secrets (name to file) and a network.
+	withFile     string
+	secrets      map[string]string
+	allowNetwork bool
+	config       []byte
 
 	runtime *orker.DockerRuntime
 	pinned  string
@@ -175,6 +198,9 @@ func (s *serviceSuite) run(ctx context.Context) (*serviceTestReport, error) {
 	img, labelErr := eventsources.ReadServiceLabels(resolution.ServiceLabels)
 	if !s.add("labels and interface", labelErr) {
 		return s.report(), nil
+	}
+	if s.config, err = readWithFile(s.withFile); err != nil {
+		return nil, err
 	}
 	s.runtime = orker.NewDockerRuntime()
 	if _, err := s.runtime.Pull(ctx, s.pinned); err != nil {
@@ -261,8 +287,21 @@ func (s *serviceSuite) start(ctx context.Context, name string) (*serviceRun, err
 	if err := os.WriteFile(filepath.Join(input, "service.json"), raw, 0o644); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(input, "config.json"), []byte("{}"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(input, "config.json"), s.config, 0o644); err != nil {
 		return nil, err
+	}
+	for name, path := range s.secrets {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("--secret %s: %w", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(input, "secrets", name), raw, 0o400); err != nil {
+			return nil, err
+		}
+	}
+	network := orker.NetworkNone
+	if s.allowNetwork {
+		network = orker.NetworkDefault
 	}
 	if r.ask, err = servicehost.OpenAskDir(askDir); err != nil {
 		return nil, err
@@ -272,7 +311,7 @@ func (s *serviceSuite) start(ctx context.Context, name string) (*serviceRun, err
 	}
 	l := s.spec.Limits
 	spec := orker.ContainerSpec{
-		Image: s.pinned, WorkDir: "/", Network: orker.NetworkNone, RunAsOrker: true,
+		Image: s.pinned, WorkDir: "/", Network: network, RunAsOrker: true,
 		CPUs: "1", Memory: "256Mi", PidsLimit: 256, TmpfsPath: "/tmp", TmpfsBytes: 64 << 20,
 		ServiceTmpfs: &orker.ServiceTmpfs{Path: servicehost.PathAnswer, Bytes: int64(s.spec.Concurrency)*(2*l.MaxBodyBytes+256<<10) + 1<<20,
 			Inodes: 16*int(s.spec.Concurrency) + 64, UID: os.Getuid(), GID: os.Getgid()},
@@ -560,6 +599,13 @@ func (r *serviceRun) cleanup(ctx context.Context) {
 	}
 	if !r.s.keep {
 		_ = os.RemoveAll(r.root)
+		return
+	}
+	// A kept workspace is for inspection and never holds a secret.
+	if len(r.s.secrets) > 0 {
+		if err := os.RemoveAll(filepath.Join(r.root, "input", "secrets")); err != nil {
+			fmt.Fprintf(os.Stderr, "orkctl: the kept workspace %s still holds secrets: %v\n", r.root, err)
+		}
 	}
 }
 
@@ -633,4 +679,66 @@ type noReceipts struct{}
 
 func (noReceipts) Record(context.Context, sourcehost.HandedMessage, int64, sourcehost.Receipt) error {
 	return nil
+}
+
+// secretName is a --secret name: one plain file name under
+// /orkstack/input/secrets.
+var secretName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// parseSecretFlags reads each --secret NAME=FILE.
+func parseSecretFlags(flags []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, f := range flags {
+		name, path, ok := strings.Cut(f, "=")
+		switch {
+		case !ok || path == "":
+			return nil, fmt.Errorf("--secret is NAME=FILE, not %q", f)
+		case !secretName.MatchString(name):
+			return nil, fmt.Errorf("--secret %s: a name matches %s", name, secretName)
+		case out[name] != "":
+			return nil, fmt.Errorf("--secret %s is given twice", name)
+		}
+		out[name] = path
+	}
+	return out, nil
+}
+
+// readWithFile reads --with-file through the strict mapping, as a source's
+// with: is read (AGENTS.md §3.1), into config.json's bytes; no file is {}.
+func readWithFile(path string) ([]byte, error) {
+	if path == "" {
+		return []byte("{}"), nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("--with-file: %w", err)
+	}
+	out, err := withDocument(raw)
+	if err != nil {
+		return nil, fmt.Errorf("--with-file %s: %w", path, err)
+	}
+	return out, nil
+}
+
+// withDocument is --with-file's bytes as config.json: one YAML mapping read
+// through the strict mapping, or {} for an empty document.
+func withDocument(raw []byte) ([]byte, error) {
+	if line, found := dsl.SecondDocumentLine(raw); found {
+		return nil, fmt.Errorf("line %d: a second YAML document begins here; the file holds one mapping", line)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Content) == 0 {
+		return []byte("{}"), nil
+	}
+	if doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("the file is a mapping of the image's with: keys")
+	}
+	v, err := dsl.AuthoredJSON(doc.Content[0], "with")
+	if err != nil {
+		return nil, err
+	}
+	return stablejson.Marshal(v)
 }

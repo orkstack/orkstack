@@ -2,7 +2,7 @@
 # Docker as the only prerequisite (docs/GETTING_STARTED.md).
 #
 #   docker compose up --build -d --wait          build and start, or update
-#   docker compose run --rm orkctl <command>     orkctl, from the image it built
+#   docker compose run --rm --no-deps orkctl <command>     orkctl, from the image it built
 #   docker compose down                          stop (object store data kept)
 #
 # ork, orker and orkctl are built from deploy/source/Dockerfile, and the six
@@ -44,6 +44,12 @@ x-store: &store
 x-source: &source
   context: .
   dockerfile: deploy/source/Dockerfile
+
+# One release of ork and orker (docs/DEPLOY.md, "Releases"): the release
+# service makes it current, so the engine sends it new runs.
+x-release: &release
+  ORK_DEPLOYMENT_NAME: quickstart
+  ORK_BUILD_ID: ${ORKSTACK_BUILD_ID-quickstart}
 
 services:
   temporal:
@@ -99,6 +105,65 @@ services:
       timeout: 5s
       retries: 30
 
+  # The brokers and the provider the examples read, as `make up` runs them
+  # (deploy/docker-compose.yml, by the same pins), each on the stack's own
+  # network only: NATS with JetStream, Moto (SQS and KMS, in memory) and a
+  # Vault development server (in memory, unsealed, a root token every
+  # reader of this file knows; never a deployment's Vault).
+  nats:
+    image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  moto:
+    image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/data.json')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  vault:
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: orkstack-dev-root
+      SKIP_SETCAP: "true"
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Gives them what the examples read, as `make up` does (scripts/dev-seed.sh:
+  # the stream ORDERS, the queue orders and its dead-letter queue, a KMS key,
+  # Vault's transit key and an example secret), and changes nothing that is
+  # there already. Moto and Vault forget it at a restart; the next `up` puts
+  # it back. It runs in the pinned nats-box, which has nats and curl.
+  seed:
+    image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+    entrypoint: ["sh", "/seed/dev-seed.sh"]
+    environment:
+      ORK_DEV_NATS_URL: nats://nats:4222
+      ORK_DEV_MOTO_URL: http://moto:5000
+      ORK_DEV_VAULT_URL: http://vault:8200
+      ORK_DEV_VAULT_TOKEN: orkstack-dev-root
+    volumes:
+      - ./scripts/dev-seed.sh:/seed/dev-seed.sh:ro
+    depends_on:
+      nats:
+        condition: service_healthy
+      moto:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+
   # The first-party activities, built from images/ by `up` and never started
   # (scale 0): the activities step below pushes them.
   activity-shell:
@@ -147,11 +212,69 @@ services:
       <<: *source
       target: ork
     environment:
-      <<: *store
+      <<: [*store, *release]
       ORK_HTTP_ADDR: 0.0.0.0:8080
       # The admin listener answers the health check inside the container and
       # is never published.
       ORK_ADMIN_ADDR: 127.0.0.1:9464
+      # The engine authenticates every request (docs/AUTHENTICATION.md), as
+      # `make up` does: the identity service's tokens for orkctl and the
+      # Orker, and Dex for people in the browser. Every file named here is
+      # one the identity service made.
+      ORK_AUTH_MODE: enforce
+      ORK_AUTH_PUBLIC_URL: http://localhost:${ORKSTACK_API_PORT-8080}
+      ORK_AUTH_ADMINS: claims:dev:sub=dev-admin,group:people:dev-admins
+      ORK_AUTH_ORKERS: |
+        orkers:
+          - subject: claims:dev:sub=${ORKSTACK_ORKER_ID-quickstart}
+            pool: main
+      ORK_AUTH_ISSUERS: |
+        issuers:
+          dev:
+            issuer: orkstack-dev
+            kind: service
+            dedicated: true
+            audiences:
+              - orkstack
+            algorithms:
+              - ES256
+            max_lifetime: 720h
+            orker_id_claim: orker_id
+            jwks_file: /identity/dev-issuer.jwks.json
+          people:
+            issuer: https://127.0.0.1:${ORKSTACK_DEX_PORT-5556}/dex
+            kind: user
+            audiences:
+              - orkstack-web
+              - orkctl
+            algorithms:
+              - RS256
+            username_claim: email
+            require_verified_email: true
+            groups_claim: groups
+            max_lifetime: 2h
+            ca_file: /dex/ca.pem
+            login:
+              client_id: orkstack-web
+              client_secret:
+                source: file:/dex/web-client.secret
+              cli_client_id: orkctl
+              device_flow: true
+              scopes:
+                - openid
+                - email
+                - groups
+                - offline_access
+      ORK_AUTH_SIGNIN_KEY_FILES: /identity/signin.key
+      # The engine's signing key, which enforce needs. The task identity
+      # issuer is a name nothing resolves, so the engine serves its discovery
+      # itself.
+      ORK_IDENTITY_ISSUER: https://orkstack-dev.invalid
+      ORK_IDENTITY_SERVE_DISCOVERY: "true"
+      ORK_IDENTITY_SIGNING_KEY_FILES: /identity/engine-signing.key
+      ORK_IDENTITY_SIGNING_ALGORITHM: ES256
+      ORK_IDENTITY_SIGNING_ACTIVATION_DELAY: 0s
+      ORK_IDENTITY_SIGNING_VERIFY_PUBLISHED: "false"
       ORK_ACTIVITY_CATALOG: |
         activities:
           shell: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-shell:local
@@ -160,15 +283,24 @@ services:
           json: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-json:local
           git: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-git:local
           template: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-template:local
+    volumes:
+      - identity:/identity:ro
+      - dex-tls:/dex:ro
     # The web UI and the API, on one port.
     ports:
       - "127.0.0.1:${ORKSTACK_API_PORT-8080}:8080"
     depends_on:
+      identity:
+        condition: service_completed_successfully
+      dex:
+        condition: service_healthy
       temporal:
         condition: service_healthy
       seaweedfs:
         condition: service_healthy
       activities:
+        condition: service_completed_successfully
+      seed:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "/usr/local/bin/ork", "--healthcheck"]
@@ -190,12 +322,121 @@ services:
         condition: service_started
         restart: true
 
+  # Makes, once, the keys and certificates the stack authenticates with, and
+  # signs the admin's and the Orker's tokens afresh at every `up`
+  # (test/tools/devtoken quickstart). It prints the admin token:
+  # `docker compose logs identity`.
+  identity:
+    build:
+      <<: *source
+      target: quickstart-tools
+    entrypoint: ["devtoken", "quickstart"]
+    command: ["-dir", "/identity", "-admin-dir", "/admin", "-orker-dir", "/orker", "-dex-dir", "/dex",
+              "-orker-id", "${ORKSTACK_ORKER_ID-quickstart}", "-uid", "65532"]
+    # A volume per reader: the keys are the engine's alone, the admin's token
+    # orkctl's and the release step's, the Orker's token the Orker's.
+    volumes:
+      - identity:/identity
+      - admin-token:/admin
+      - orker-token:/orker
+      - dex-tls:/dex
+
+  # Dex, where people sign in to the web UI (dev@example.test, password
+  # "password"; deploy/dex/config.yaml's users), the image `make up` runs
+  # (deploy/dex-image.txt). Its issuer is https://127.0.0.1:<port>/dex for
+  # the browser and the engine alike: dex-forward serves the same port on
+  # the engine's own 127.0.0.1.
+  dex:
+    image: ghcr.io/dexidp/dex:v2.45.1@sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462
+    user: "65532:65532"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - DEX_WEB_SECRET="$$(cat /etc/dex/tls/web-client.secret)" exec /usr/local/bin/docker-entrypoint dex serve /etc/dex/config.yaml
+    environment:
+      DEX_ISSUER: https://127.0.0.1:${ORKSTACK_DEX_PORT-5556}/dex
+      DEX_WEB_REDIRECT: http://localhost:${ORKSTACK_API_PORT-8080}/v1/auth/callback/people
+    volumes:
+      - ./deploy/dex/config.yaml:/etc/dex/config.yaml:ro
+      - dex-tls:/etc/dex/tls:ro
+    ports:
+      - "127.0.0.1:${ORKSTACK_DEX_PORT-5556}:5554"
+    depends_on:
+      identity:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:5554/dex/.well-known/openid-configuration"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Dex's port on the engine's own 127.0.0.1, as registry-forward serves the
+  # registry's.
+  dex-forward:
+    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    network_mode: service:ork
+    command: ["TCP4-LISTEN:${ORKSTACK_DEX_PORT-5556},bind=127.0.0.1,fork,reuseaddr", "TCP:dex:5554"]
+    depends_on:
+      dex:
+        condition: service_healthy
+      ork:
+        condition: service_started
+        restart: true
+
+  # The engine's API on the Orker's own 127.0.0.1: an Orker reaches its
+  # engine over https or loopback http only (orker.engine.url), and asks it
+  # at boot. The Orker joins this forwarder's network, so the forward is
+  # listening before the Orker starts.
+  engine-forward:
+    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    command: ["TCP4-LISTEN:8080,bind=127.0.0.1,fork,reuseaddr", "TCP:ork:8080"]
+    depends_on:
+      ork:
+        condition: service_healthy
+
+  # Makes this build of ork and orker the current release, which takes new
+  # runs; until then they wait (docs/DEPLOY.md, "...and the first versioned
+  # release needs one call on the cluster"). Promoting the current release
+  # again changes nothing. It asks until the Orker has registered, then stays
+  # up, healthy, so `up --wait` returns only once new runs can start (a
+  # one-shot nothing waits on fails `--wait` when it exits).
+  release:
+    build:
+      <<: *source
+      target: quickstart-tools
+    entrypoint: ["sh", "-ec"]
+    command:
+      - for try in $$(seq 1 60); do orkctl release promote "${ORKSTACK_BUILD_ID-quickstart}" --yes && touch /tmp/promoted && exec sleep infinity; sleep 2; done; exit 1
+    init: true
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/promoted"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+    # orkctl presents a token only to https or loopback http: the engine's
+    # API on engine-forward's 127.0.0.1.
+    network_mode: service:engine-forward
+    environment:
+      ORK_SERVER: http://127.0.0.1:8080
+      ORK_TOKEN_FILE: /admin/admin.token
+    volumes:
+      - admin-token:/admin:ro
+    depends_on:
+      engine-forward:
+        condition: service_started
+      ork:
+        condition: service_healthy
+      orker:
+        condition: service_healthy
+
   orker:
     build:
       <<: *source
       target: orker
     environment:
-      <<: *store
+      <<: [*store, *release]
+      ORK_ORKER_ENGINE_URL: http://127.0.0.1:8080
+      ORK_ORKER_ENGINE_AUTH_METHOD: token_file
+      ORK_ORKER_ENGINE_AUTH_TOKEN_FILE: /orker/orker.token
       ORK_ADMIN_ADDR: 127.0.0.1:9465
       ORK_ORKER_ID: ${ORKSTACK_ORKER_ID-quickstart}
       ORK_ORKER_WORKDIR: ${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}
@@ -205,6 +446,11 @@ services:
       # A minute's stop grace, so `docker compose down` lets a running task
       # finish briefly and never waits a day (docs/DEPLOY.md, "Stop timeouts").
       ORK_ORKER_STOP_GRACE: 60s
+      # The value examples/secret-on-memory.ork.yaml reads as
+      # env:EXAMPLE_SECRET. It guards nothing; the floor admits that prefix
+      # alone (docs/DEPLOY.md, "Secrets on a shared pool").
+      EXAMPLE_SECRET: example-value-guards-nothing
+      ORK_ORKER_SECRET_ALLOW: env:EXAMPLE_*
     # The work directory is under your home, never a shared /tmp: whoever owns
     # it could swap a task's directories for links to the host's, and the
     # daemon would mount them. It is mounted at the same path, because the
@@ -217,12 +463,20 @@ services:
       - ${ORKSTACK_DOCKER_SOCKET-/var/run/docker.sock}:/var/run/docker.sock
       - ${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}:${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}
       - /dev/shm:/dev/shm
+      - orker-token:/orker:ro
     init: true
     # The Orker's 60 s stop grace plus the stop's tail (a task's 30 s
     # cancellation grace, a hand-back's report, the longest open poll), so a
     # stop hands back what still runs before the Orker itself is killed.
     stop_grace_period: 15m
+    # engine-forward's network: the engine's API on its 127.0.0.1.
+    network_mode: service:engine-forward
     depends_on:
+      engine-forward:
+        condition: service_started
+        restart: true
+      identity:
+        condition: service_completed_successfully
       temporal:
         condition: service_healthy
       seaweedfs:
@@ -233,22 +487,34 @@ services:
       timeout: 5s
       retries: 30
 
-  # orkctl without installing it: `docker compose run --rm orkctl orkflow create
-  # examples/each-fan-out.ork.yaml`. `up` builds it and starts nothing
-  # (scale 0); it sees this checkout, read-only. It depends on nothing, so a
-  # `run` starts no other service (and never repeats the activities step):
-  # the stack is `up`'s to start.
+  # orkctl without installing it: `docker compose run --rm --no-deps orkctl
+  # orkflow create examples/each-fan-out.ork.yaml`. `up` builds it and starts
+  # nothing (scale 0); it sees this checkout, read-only. It depends on nothing
+  # but the network it joins, and `--no-deps` keeps a `run` from starting
+  # anything (and from repeating the activities and identity steps): the
+  # stack is `up`'s to start.
   orkctl:
     build:
       <<: *source
       target: orkctl
     scale: 0
+    # orkctl presents a token only to https or loopback http: the engine's
+    # API on engine-forward's 127.0.0.1.
+    network_mode: service:engine-forward
     environment:
-      ORK_SERVER: http://ork:8080
+      ORK_SERVER: http://127.0.0.1:8080
+      # The identity service's admin token (`docker compose logs identity`).
+      ORK_TOKEN_FILE: /admin/admin.token
     volumes:
       - ./:/work:ro
+      - admin-token:/admin:ro
     working_dir: /work
 
 volumes:
   seaweedfs-data:
+  nats-data:
   registry-data:
+  identity:
+  admin-token:
+  orker-token:
+  dex-tls:

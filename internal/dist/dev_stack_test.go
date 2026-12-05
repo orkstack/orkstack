@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -57,6 +58,71 @@ func TestDevCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	}
 	if published == 0 {
 		t.Error("the development stack publishes no port; the rule above checked nothing")
+	}
+}
+
+// TestDevStack_OrkerAcceptsTheOpenCluster: the development Temporal asks for
+// no credential, so the stack's Orker accepts that in so many words, or it
+// would host no event source. Only the development stack and the quickstart
+// accept it; a deployment's own configuration never should (DEPLOY.md).
+func TestDevStack_OrkerAcceptsTheOpenCluster(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+	if code, out := s.up(); code != 0 {
+		t.Fatalf("scripts/stack.sh up exited %d; want 0:\n%s", code, out)
+	}
+	doc, err := config.Load(filepath.Join(s.root, ".run", "orkstack.yaml"), config.BinaryOrker)
+	must.OK(t, err)
+	got := ""
+	unset := func(string) (string, bool) { return "", false }
+	if _, err := doc.Apply(unset, func(name, value string) error {
+		if name == "ORK_ORKER_SERVICES_ALLOW_OPEN_CLUSTER" {
+			got = value
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "true" {
+		t.Errorf("the stack's Orker is given ORK_ORKER_SERVICES_ALLOW_OPEN_CLUSTER=%q; want true", got)
+	}
+}
+
+// devBridgePath is the overlay scripts/stack.sh adds on a Linux host whose
+// Docker bridge gateway is its own (D5).
+const devBridgePath = "deploy/docker-compose.bridge.yml"
+
+// TestDevCompose_BridgePublishesOnlyTheBrokers: the one exception to loopback.
+// A source image's container reaches the example brokers as
+// host.docker.internal, the Docker bridge's gateway, so NATS's client port
+// and Moto, by name, are also published on that gateway, and nothing else:
+// never 0.0.0.0, never another service, never another port.
+func TestDevCompose_BridgePublishesOnlyTheBrokers(t *testing.T) {
+	t.Parallel()
+	doc := parseCompose(t, devBridgePath, readRepoFile(t, devBridgePath))
+	want := map[string]string{
+		"nats": "${ORK_DEV_BRIDGE_ADDR:-172.17.0.1}:4222:4222",
+		"moto": "${ORK_DEV_BRIDGE_ADDR:-172.17.0.1}:4566:5000",
+	}
+	if got := doc.serviceNames(); !slices.Equal(got, []string{"moto", "nats"}) {
+		t.Errorf("%s names services %v; it may name only nats and moto", devBridgePath, got)
+	}
+	for _, name := range doc.serviceNames() {
+		s := doc.Services[name]
+		if len(s.Ports) != 1 || s.Ports[0] != want[name] {
+			t.Errorf("%s: %s publishes %q; want only %q", devBridgePath, name, s.Ports, want[name])
+		}
+		s.Ports = nil
+		if len(s.Other) == 0 {
+			s.Other = nil
+		}
+		if !reflect.DeepEqual(s, composeService{}) {
+			t.Errorf("%s: %s sets more than its port; the overlay changes nothing else", devBridgePath, name)
+		}
+	}
+	stack := string(readRepoFile(t, "scripts/stack.sh"))
+	if !strings.Contains(stack, `COMPOSE+=(-f "$REPO/`+devBridgePath+`")`) {
+		t.Errorf("scripts/stack.sh never adds %s", devBridgePath)
 	}
 }
 
@@ -148,8 +214,32 @@ func TestDevStack_IdentityEnforces(t *testing.T) {
 	}
 	orkerEnv := read(config.BinaryOrker)
 	settings := orker.EngineSettingsFromEnv(func(k string) string { return orkerEnv[k] })
-	if err := settings.Validate(); err != nil || settings.Method != orker.EngineAuthTokenFile || orkerEnv["ORK_ORKER_ID"] != "dev-orker" {
+	// By default SPIRE attests the Orker: its credential is the JWT-SVID the
+	// helper keeps, its id the SVID's path under the spire issuer's prefix,
+	// and pool main is attested, at observe (examples/attested-orker/).
+	if err := settings.Validate(); err != nil || settings.Method != orker.EngineAuthTokenFile || settings.Attestor != "spiffe" ||
+		settings.TokenFile != filepath.Join(s.root, ".data", "identity", "spire", "out", "svid.jwt") ||
+		orkerEnv["ORK_ORKER_ID"] != "spire/main/orker-0" {
 		t.Fatalf("the Orker's engine settings = %+v (%v), id %q", settings, err, orkerEnv["ORK_ORKER_ID"])
+	}
+	issuerSet, err := authn.ParseIssuers([]byte(ork["ORK_AUTH_ISSUERS"]))
+	must.OK(t, err)
+	spire, ok := issuerSet.ByName("spire")
+	if !ok || spire.Attests != authn.AttestsSPIFFE || spire.SPIFFEIDPrefix != "spiffe://orkstack.test/orker/" ||
+		spire.JWKSFile != filepath.Join(s.root, ".data", "identity", "spire", "out", "bundle.json") {
+		t.Fatalf("the spire issuer = %+v", spire)
+	}
+	if !strings.Contains(ork["ORK_AUTH_ORKERS"], "claims:spire:sub=spiffe://orkstack.test/orker/main/*") ||
+		!strings.Contains(ork["ORK_AUTH_ORKERS"], "attested: spiffe") || ork["ORK_AUTH_ORKER_ATTESTATION"] != "observe" {
+		t.Fatalf("pool main is not attested at observe: orkers %q, attestation %q", ork["ORK_AUTH_ORKERS"], ork["ORK_AUTH_ORKER_ATTESTATION"])
+	}
+	spireCalls, err := os.ReadFile(filepath.Join(s.logs, "spirerun"))
+	must.OK(t, err)
+	if !strings.Contains(string(spireCalls), "start ") || !strings.Contains(string(spireCalls), "-workload /orker/main/orker-0") {
+		t.Fatalf("spirerun was called with %q", spireCalls)
+	}
+	if cid, err := os.ReadFile(filepath.Join(s.root, ".run", "spire.cid")); err != nil || string(cid) != "aa01\nbb02\ncc03\n" {
+		t.Fatalf("the SPIRE containers recorded for make down: %q %v", cid, err)
 	}
 	// The Orker signs to the store with a key of its own, the engine with the
 	// store's administrator's.
@@ -343,6 +433,70 @@ func TestDevStack_DownKeepsTheRecordOfAKeyItCouldNotRemove(t *testing.T) {
 	}
 }
 
+// TestDevStack_DownLeavesTheSharedInfrastructure: make down stops this
+// worktree's dev stack and nothing other checkouts, proofs and lanes run on:
+// it takes no Compose project down. make infra-down does (AGENTS.md §11.1,
+// CONTRIBUTING.md).
+func TestDevStack_DownLeavesTheSharedInfrastructure(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+	if code, out := s.up(); code != 0 {
+		t.Fatalf("make up exited %d:\n%s", code, out)
+	}
+	log := filepath.Join(s.logs, "docker")
+	must.OK(t, os.Remove(log))
+	code, out := s.run("down")
+	if code != 0 {
+		t.Fatalf("make down exited %d:\n%s", code, out)
+	}
+	raw, err := os.ReadFile(log)
+	must.OK(t, err)
+	for _, line := range strings.Split(string(raw), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && f[0] == "compose" && (slices.Contains(f, "down") || slices.Contains(f, "stop") || slices.Contains(f, "rm")) {
+			t.Fatalf("make down ran `docker %s`: it took down infrastructure it does not own\n%s", line, out)
+		}
+	}
+	if !strings.Contains(out, "make infra-down") {
+		t.Fatalf("make down does not say how to stop the shared infrastructure:\n%s", out)
+	}
+	recipe := regexp.MustCompile(`(?m)^infra-down:.*\n\t(.*)$`).FindSubmatch(readRepoFile(t, "Makefile"))
+	if recipe == nil || string(recipe[1]) != "$(COMPOSE) down" {
+		t.Fatalf("make infra-down's recipe is %q; want the Compose project taken down", recipe)
+	}
+}
+
+// TestDevStack_DownRemovesOnlyTheObservabilityProfile: after make
+// up-observability, make down removes the profile's own services and leaves
+// the shared ones.
+func TestDevStack_DownRemovesOnlyTheObservabilityProfile(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+	if code, out := s.up(); code != 0 {
+		t.Fatalf("make up exited %d:\n%s", code, out)
+	}
+	mark := filepath.Join(s.root, ".run", "observability")
+	must.OK(t, os.WriteFile(mark, nil, 0o644))
+	log := filepath.Join(s.logs, "docker")
+	must.OK(t, os.Remove(log))
+	if code, out := s.run("down"); code != 0 {
+		t.Fatalf("make down exited %d:\n%s", code, out)
+	}
+	raw, err := os.ReadFile(log)
+	must.OK(t, err)
+	var removals []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && f[0] == "compose" && (slices.Contains(f, "down") || slices.Contains(f, "stop") || slices.Contains(f, "rm")) {
+			removals = append(removals, line)
+		}
+	}
+	if len(removals) != 1 || !strings.HasSuffix(removals[0], " --profile observability rm --stop --force loki tempo") {
+		t.Fatalf("make down removed %q; want the profile's own services, loki and tempo, and nothing shared", removals)
+	}
+	if _, err := os.Stat(mark); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("make down left the observability mark: %v", err)
+	}
+}
+
 // TestDevStack_GrantsNothingOnAProofsBucket: make up refuses a bucket shaped
 // like a proof's own, and tells the store nothing.
 func TestDevStack_GrantsNothingOnAProofsBucket(t *testing.T) {
@@ -412,6 +566,81 @@ func TestDevStack_IdentityRefusesOtherValues(t *testing.T) {
 	}
 }
 
+// stackSettings is what the configuration make up wrote sets for bin.
+func (s *stackRepo) stackSettings(bin config.Binary) map[string]string {
+	s.t.Helper()
+	doc, err := config.Load(filepath.Join(s.root, ".run", "orkstack.yaml"), bin)
+	must.OK(s.t, err)
+	env := map[string]string{}
+	unset := func(string) (string, bool) { return "", false }
+	if _, err := doc.Apply(unset, func(name, value string) error { env[name] = value; return nil }); err != nil {
+		s.t.Fatal(err)
+	}
+	return env
+}
+
+// TestDevStack_SPIREOffGivesTheStaticToken: SPIRE=0 starts no SPIRE, and the
+// Orker presents the development issuer's token as dev-orker, attested by
+// nothing; SPIRE is 1 or 0 and nothing else.
+func TestDevStack_SPIREOffGivesTheStaticToken(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+
+	code, out := s.up("SPIRE=0")
+
+	if code != 0 {
+		t.Fatalf("SPIRE=0 up exited %d:\n%s", code, out)
+	}
+	s.await("ork")
+	orkerEnv := s.stackSettings(config.BinaryOrker)
+	ork := s.stackSettings(config.BinaryOrk)
+	if orkerEnv["ORK_ORKER_ID"] != "dev-orker" || orkerEnv["ORK_ORKER_ENGINE_AUTH_ATTESTOR"] != "" ||
+		!strings.HasSuffix(orkerEnv["ORK_ORKER_ENGINE_AUTH_TOKEN_FILE"], filepath.Join(".data", "identity", "orker.token")) {
+		t.Fatalf("SPIRE=0: the Orker's settings = %v", orkerEnv)
+	}
+	if strings.Contains(ork["ORK_AUTH_ISSUERS"], "attests:") || strings.Contains(ork["ORK_AUTH_ORKERS"], "attested:") ||
+		ork["ORK_AUTH_ORKER_ATTESTATION"] != "" {
+		t.Fatalf("SPIRE=0 still attests: issuers %q, orkers %q, attestation %q", ork["ORK_AUTH_ISSUERS"], ork["ORK_AUTH_ORKERS"], ork["ORK_AUTH_ORKER_ATTESTATION"])
+	}
+	if _, err := os.Stat(filepath.Join(s.logs, "spirerun")); err == nil {
+		t.Fatal("SPIRE=0 started SPIRE")
+	}
+
+	if code, out := newStackRepo(t).up("SPIRE=yes"); code != 2 || !strings.Contains(out, "SPIRE is 1") {
+		t.Fatalf("SPIRE=yes: exit %d:\n%s", code, out)
+	}
+}
+
+// TestDevStack_OrkerAttestationIsKept: the rung ORKER_ATTESTATION gives is
+// the one a later plain make up boots the engine at, since an engine below
+// the deployment's record refuses to boot; a rung that is not observe or
+// enforce is refused before anything starts.
+func TestDevStack_OrkerAttestationIsKept(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+
+	if code, out := s.up("ORKER_ATTESTATION=enforce"); code != 0 {
+		t.Fatalf("ORKER_ATTESTATION=enforce up exited %d:\n%s", code, out)
+	}
+	s.await("ork")
+	if got := s.stackSettings(config.BinaryOrk)["ORK_AUTH_ORKER_ATTESTATION"]; got != "enforce" {
+		t.Fatalf("ORKER_ATTESTATION=enforce wrote %q", got)
+	}
+	if code, out := s.run("down"); code != 0 {
+		t.Fatalf("down exited %d:\n%s", code, out)
+	}
+	if code, out := s.up(); code != 0 {
+		t.Fatalf("the second up exited %d:\n%s", code, out)
+	}
+	if got := s.stackSettings(config.BinaryOrk)["ORK_AUTH_ORKER_ATTESTATION"]; got != "enforce" {
+		t.Fatalf("a plain make up after enforce wrote %q; want the rung kept", got)
+	}
+
+	if code, out := newStackRepo(t).up("ORKER_ATTESTATION=off"); code != 2 || !strings.Contains(out, "ORKER_ATTESTATION is observe or enforce") {
+		t.Fatalf("ORKER_ATTESTATION=off: exit %d:\n%s", code, out)
+	}
+}
+
 // stackRepo is a throwaway repository holding the committed scripts/stack.sh,
 // with stand-ins for the docker CLI, make, curl, sleep and bun first on PATH and
 // for ork, orker and orkctl in its bin/, so `scripts/stack.sh up` runs as `make
@@ -452,8 +681,13 @@ func newStackRepo(t *testing.T) *stackRepo {
 		// `docker exec -i ... weed shell` is a store of one identity list,
 		// kept in a file, that records every command it was given.
 		filepath.Join(standIns, "docker"): `state=` + shellQuote(filepath.Join(s.logs, "identities")) + `
+echo "$*" >> ` + shellQuote(filepath.Join(s.logs, "docker")) + `
 case "$1" in
 info) exit 1 ;;
+compose) case "$*" in
+	*"--profile observability config --services"*) printf 'registry\ntemporal\nloki\ntempo\n' ;;
+	*"config --services"*) printf 'registry\ntemporal\n' ;;
+	esac ;;
 container) [ "$2" != inspect ] || { [ -n "${STORE_STOPPED:-}" ] && echo false || echo true; exit 0; } ;;
 exec) in="$(cat)"; [ -n "$in" ] || exit 0
 	printf '%s\n' "$in" >> ` + shellQuote(filepath.Join(s.logs, "store")) + `
@@ -485,6 +719,7 @@ esac
 case "$out" in
 */seaweedscope) cp ` + shellQuote(seaweedscope(t)) + ` "$out" ;;
 */dexrun) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "dexrun")) + `\necho {\\"id\\":\\"0123abcd\\"}\n' > "$out" ;;
+*/spirerun) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "spirerun")) + `\ncase "$1" in start) echo {\\"agent\\":\\"bb02\\",\\"helper\\":\\"cc03\\",\\"server\\":\\"aa01\\"} ;; esac\n' > "$out" ;;
 *) printf '#!/bin/sh\necho "$*" >> ` + shellQuote(filepath.Join(s.logs, "devtoken")) + `\n' > "$out" ;;
 esac
 chmod +x "$out"
@@ -895,6 +1130,39 @@ func TestDevCompose_ObservabilityPublishesTwoPorts(t *testing.T) {
 			if !strings.HasPrefix(port, "127.0.0.1:") {
 				t.Errorf("%s: %s publishes %q off loopback", backends, name, port)
 			}
+		}
+	}
+}
+
+// TestDevCompose_BrokerPinsAreTheTestsOwn: the development stack's NATS, Moto
+// and Vault are the images their integration tests run, as each
+// deploy/*-image.txt pins it, so an example that works on the stack works
+// against what the suites proved. Dependabot moves the compose file; the pin
+// files move with it by hand, in the same pull request.
+func TestDevCompose_BrokerPinsAreTheTestsOwn(t *testing.T) {
+	t.Parallel()
+	doc := parseCompose(t, devComposePath, readRepoFile(t, devComposePath))
+	for service, file := range map[string]string{
+		"nats":  "deploy/nats-image.txt",
+		"moto":  "deploy/moto-image.txt",
+		"vault": "deploy/vault-image.txt",
+	} {
+		var pin string
+		for line := range strings.Lines(string(readRepoFile(t, file))) {
+			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+				pin = line
+			}
+		}
+		s, ok := doc.Services[service]
+		switch {
+		case !ok:
+			t.Errorf("%s has no %s service", devComposePath, service)
+		case pin == "":
+			t.Errorf("%s names no image", file)
+		case s.Image != pin:
+			t.Errorf("%s runs %s as %s; %s pins %s: move both together", devComposePath, service, s.Image, file, pin)
+		case s.Healthcheck == nil:
+			t.Errorf("%s's %s has no health check, so `make infra-up` would not wait for it", devComposePath, service)
 		}
 	}
 }

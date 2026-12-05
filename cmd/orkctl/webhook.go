@@ -86,6 +86,7 @@ func newWebhookCreateCommand(g *globalFlags) *cobra.Command {
 		orkflowName string
 		taskID      string
 		name        string
+		plaintext   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "create <url>",
@@ -101,6 +102,9 @@ func newWebhookCreateCommand(g *globalFlags) *cobra.Command {
 			"--task needs at least one TASK_* event.\n\n" +
 			"--name gives the subscription a handle, unique in its namespace scope,\n" +
 			"by which an automation document addresses it; it needs an explicit -n.\n\n" +
+			"A run whose data is encrypted is sent to this URL, in plaintext, only with\n" +
+			"--acknowledge-plaintext-runs: without it no delivery is made of such a\n" +
+			"run. The acknowledgment is for this URL and scope.\n\n" +
 			"The signing secret is printed once, here. Deliveries carry it as\n" +
 			"an HMAC-SHA256 of the request body in the " + webhooks.SignatureHeader + " header.",
 		Example: "  orkctl webhook create https://example.test/hooks --event RUN_SUCCEEDED --event RUN_FAILED\n" +
@@ -148,6 +152,7 @@ func newWebhookCreateCommand(g *globalFlags) *cobra.Command {
 			response, err := g.webhookClient().RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
 				Url: args[0], Events: selected, Secret: secret,
 				Namespace: namespace, OrkflowName: orkflowName, TaskId: taskID, Name: name,
+				AcknowledgePlaintextRuns: plaintext,
 			}))
 			if err != nil {
 				return err
@@ -170,6 +175,8 @@ func newWebhookCreateCommand(g *globalFlags) *cobra.Command {
 		"narrow task events to this task (exact id; needs a TASK_* --event)")
 	cmd.Flags().StringVar(&name, "name", "",
 		"handle an automation document addresses this subscription by (needs -n)")
+	cmd.Flags().BoolVar(&plaintext, "acknowledge-plaintext-runs", false,
+		"send runs whose data is encrypted to this URL, in plaintext (without it none is sent)")
 	return cmd
 }
 
@@ -182,6 +189,7 @@ func newWebhookUpdateCommand(g *globalFlags) *cobra.Command {
 		deploymentWide bool
 		orkflowName    string
 		taskID         string
+		plaintext      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "update <id>",
@@ -193,7 +201,11 @@ func newWebhookUpdateCommand(g *globalFlags) *cobra.Command {
 			"--clear-events empties it (the run's lifecycle), an explicit -n sets the\n" +
 			"namespace scope and --deployment-wide clears it, --orkflow \"\" and\n" +
 			"--task \"\" clear those, --name \"\" makes the subscription unnamed. A\n" +
-			"name needs a namespace scope. Rotating a secret is delete then create.",
+			"name needs a namespace scope. Rotating a secret is delete then create.\n\n" +
+			"--acknowledge-plaintext-runs (or =false to withdraw it) says whether runs\n" +
+			"whose data is encrypted are sent to the subscription in plaintext. It is\n" +
+			"given for one URL and one scope: moving a subscription that has it to\n" +
+			"another URL or scope must say it again, or the update is refused.",
 		Example: "  orkctl webhook update wh-9f2e07c1a4b3d58e --name etl-loader\n" +
 			"  orkctl webhook update wh-9f2e07c1a4b3d58e --url https://hooks.example.test/v2",
 		Args: cobra.ExactArgs(1),
@@ -265,6 +277,9 @@ func newWebhookUpdateCommand(g *globalFlags) *cobra.Command {
 			if cmd.Flags().Changed("task") {
 				req.TaskId = taskID
 			}
+			if cmd.Flags().Changed("acknowledge-plaintext-runs") {
+				req.AcknowledgePlaintextRuns = &plaintext
+			}
 			if _, err := webhooks.ValidateURL(req.Url); err != nil {
 				return err
 			}
@@ -301,6 +316,8 @@ func newWebhookUpdateCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&deploymentWide, "deployment-wide", false, "clear the namespace scope")
 	cmd.Flags().StringVar(&orkflowName, "orkflow", "", "narrow to runs of this orkflow of the run's own namespace (\"\" clears it)")
 	cmd.Flags().StringVarP(&taskID, "task", "t", "", "narrow task events to this task (\"\" clears it)")
+	cmd.Flags().BoolVar(&plaintext, "acknowledge-plaintext-runs", false,
+		"send runs whose data is encrypted, in plaintext (=false withdraws it)")
 	return cmd
 }
 
@@ -313,6 +330,7 @@ func renderWebhookUpdated(out io.Writer, hook webhooks.Webhook) error {
 	fmt.Fprintf(table, "URL\t%s\n", hook.URL)
 	fmt.Fprintf(table, "EVENTS\t%s\n", webhookEventCell(hook))
 	fmt.Fprintf(table, "SCOPE\t%s\n", webhookScopeCell(hook))
+	fmt.Fprintf(table, "ENCRYPTED RUNS\t%s\n", webhookPlaintextCell(hook))
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
 	}
@@ -394,11 +412,27 @@ func webhookFromProto(hook *orkstackv1.Webhook) webhooks.Webhook {
 	if hook.GetCreatedAt() != nil {
 		created = hook.GetCreatedAt().AsTime().UTC()
 	}
-	return webhooks.Webhook{
+	out := webhooks.Webhook{
 		ID: hook.GetId(), URL: hook.GetUrl(), Events: events, CreatedAt: created,
 		Namespace: hook.GetNamespace(), OrkflowName: hook.GetOrkflowName(), TaskID: hook.GetTaskId(),
 		Name: hook.GetName(),
 	}
+	if hook.GetPlaintextRunsAcknowledged() {
+		// Display only: the server answers whether it holds for the URL and
+		// scope as they are, so it is rebuilt from them to render the cell.
+		// It is not the stored record and is never sent back.
+		out.PlaintextAck = webhooks.AcknowledgmentOf(out)
+	}
+	return out
+}
+
+// webhookPlaintextCell says whether runs whose data is encrypted are sent to
+// a subscription.
+func webhookPlaintextCell(hook webhooks.Webhook) string {
+	if hook.AcceptsPlaintextRuns() {
+		return "sent in plaintext"
+	}
+	return "not sent"
 }
 
 func renderWebhookCreated(out io.Writer, hook webhooks.Webhook) error {
@@ -410,6 +444,7 @@ func renderWebhookCreated(out io.Writer, hook webhooks.Webhook) error {
 	fmt.Fprintf(table, "URL\t%s\n", hook.URL)
 	fmt.Fprintf(table, "EVENTS\t%s\n", webhookEventCell(hook))
 	fmt.Fprintf(table, "SCOPE\t%s\n", webhookScopeCell(hook))
+	fmt.Fprintf(table, "ENCRYPTED RUNS\t%s\n", webhookPlaintextCell(hook))
 	fmt.Fprintf(table, "SECRET\t%s\n", orDash(hook.Secret))
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
@@ -425,10 +460,10 @@ func renderWebhookList(out io.Writer, hooks []webhooks.Webhook) error {
 		return nil
 	}
 	table := newTable(out)
-	fmt.Fprintln(table, "ID\tNAME\tURL\tEVENTS\tSCOPE\tCREATED")
+	fmt.Fprintln(table, "ID\tNAME\tURL\tEVENTS\tSCOPE\tENCRYPTED RUNS\tCREATED")
 	for _, hook := range hooks {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
-			hook.ID, orDash(hook.Name), hook.URL, webhookEventCell(hook), webhookScopeCell(hook), hook.CreatedAt.UTC().Format(time.RFC3339))
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			hook.ID, orDash(hook.Name), hook.URL, webhookEventCell(hook), webhookScopeCell(hook), webhookPlaintextCell(hook), hook.CreatedAt.UTC().Format(time.RFC3339))
 	}
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)

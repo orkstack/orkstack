@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -68,4 +71,201 @@ func TestDevtoken(t *testing.T) {
 	if claims.Subject != "dev-admin" {
 		t.Fatalf("claims = %+v", claims)
 	}
+}
+
+// quickstartDirs is one quickstart's four directories under a fresh root.
+func quickstartDirs(t *testing.T) quickstartOptions {
+	t.Helper()
+	root := t.TempDir()
+	return quickstartOptions{dir: filepath.Join(root, "identity"), adminDir: filepath.Join(root, "admin"),
+		orkerDir: filepath.Join(root, "orker"), dexDir: filepath.Join(root, "dex"), orkerID: "quickstart", uid: os.Getuid()}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// verifyTokens checks the admin's and the Orker's tokens against the key set
+// the engine reads, and returns them.
+func verifyTokens(t *testing.T, o quickstartOptions) map[string]string {
+	t.Helper()
+	keys, err := jwt.ParseKeySet([]byte(readFile(t, filepath.Join(o.dir, jwksFile))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := jwt.Policy{Issuer: "orkstack-dev", Audiences: []string{"orkstack"},
+		Algorithms: []jwt.Algorithm{jwt.ES256}, MaxLifetime: tokenTTL}
+	got := map[string]string{}
+	for _, tc := range []struct {
+		path, sub, orkerID string
+	}{
+		{filepath.Join(o.adminDir, adminTokenFile), "dev-admin", ""},
+		{filepath.Join(o.orkerDir, orkerTokenFile), "quickstart", "quickstart"},
+	} {
+		token := strings.TrimSpace(readFile(t, tc.path))
+		claims, err := jwt.Verify(context.Background(), token, policy, jwt.StaticFromSet(keys), time.Now())
+		if err != nil {
+			t.Fatalf("%s does not verify: %v", tc.path, err)
+		}
+		if claims.Subject != tc.sub {
+			t.Errorf("%s names %s, want %s", tc.path, claims.Subject, tc.sub)
+		}
+		if id, _ := claims.String("orker_id"); id != tc.orkerID {
+			t.Errorf("%s has orker_id %q, want %q", tc.path, id, tc.orkerID)
+		}
+		got[tc.path] = token
+	}
+	return got
+}
+
+// TestQuickstart: one call makes everything the quickstart's engine, Orker,
+// orkctl and Dex read, each in its reader's own directory, private and owned
+// by the uid asked for; a second keeps the keys and the secrets and signs
+// tokens afresh that the same key set verifies.
+func TestQuickstart(t *testing.T) {
+	o := quickstartDirs(t)
+	// A volume's root exists before the step runs, made 0755 by the runtime.
+	for _, dir := range []string{o.dir, o.adminDir, o.orkerDir, o.dexDir} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out strings.Builder
+	if err := quickstart(o, &out); err != nil {
+		t.Fatal(err)
+	}
+	modes := []struct {
+		path string
+		mode os.FileMode
+	}{
+		{o.dir, 0o700 | os.ModeDir}, {o.adminDir, 0o700 | os.ModeDir}, {o.orkerDir, 0o700 | os.ModeDir}, {o.dexDir, 0o700 | os.ModeDir},
+		{filepath.Join(o.dir, keyFile), 0o600}, {filepath.Join(o.dir, engineKeyFile), 0o600},
+		{filepath.Join(o.dir, signinKeyFile), 0o600}, {filepath.Join(o.dir, jwksFile), 0o644},
+		{filepath.Join(o.adminDir, adminTokenFile), 0o600}, {filepath.Join(o.orkerDir, orkerTokenFile), 0o600},
+		{filepath.Join(o.dexDir, "tls.key"), 0o600}, {filepath.Join(o.dexDir, webSecretFile), 0o600},
+	}
+	for _, m := range modes {
+		info, err := os.Lstat(m.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode() != m.mode {
+			t.Errorf("%s has mode %v, want %v", m.path, info.Mode(), m.mode)
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) != o.uid {
+			t.Errorf("%s is owned by %d, want %d", m.path, st.Uid, o.uid)
+		}
+	}
+	// Each reader's directory holds its own file and nothing else of the
+	// others': the Orker never sees a key or the admin's token.
+	for dir, want := range map[string][]string{
+		o.adminDir: {adminTokenFile}, o.orkerDir: {orkerTokenFile},
+		o.dir: {engineKeyFile, keyFile, jwksFile, signinKeyFile},
+	} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		if !slices.Equal(names, sorted(want)) {
+			t.Errorf("%s holds %v, want %v (a temporary file left, or another reader's file)", dir, names, sorted(want))
+		}
+	}
+	first := verifyTokens(t, o)
+	if admin := first[filepath.Join(o.adminDir, adminTokenFile)]; !strings.Contains(out.String(), admin) {
+		t.Errorf("the output does not print the admin token:\n%s", out.String())
+	}
+	kept := []string{filepath.Join(o.dir, keyFile), filepath.Join(o.dir, engineKeyFile), filepath.Join(o.dir, signinKeyFile),
+		filepath.Join(o.dexDir, "ca.pem"), filepath.Join(o.dexDir, "tls.key"), filepath.Join(o.dexDir, webSecretFile)}
+	before := map[string]string{}
+	for _, f := range kept {
+		before[f] = readFile(t, f)
+	}
+	if err := quickstart(o, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range kept {
+		if readFile(t, f) != before[f] {
+			t.Errorf("a second quickstart replaced %s", f)
+		}
+	}
+	// The second run's tokens verify against the key set as it stands.
+	verifyTokens(t, o)
+}
+
+// TestQuickstart_ReplacesFilesCutShort: a key or the sign-in key left
+// partly written by an earlier run that died is made again, so the stack
+// does not stay broken until its volume is deleted.
+func TestQuickstart_ReplacesFilesCutShort(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, content string
+	}{
+		{"empty issuer key", keyFile, ""},
+		{"truncated issuer key", keyFile, "-----BEGIN PRIVATE KEY-----\nMIGH"},
+		{"truncated engine key", engineKeyFile, "-----BEGIN PRIV"},
+		{"short sign-in key", signinKeyFile, "abc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := quickstartDirs(t)
+			if err := os.MkdirAll(o.dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(o.dir, tc.file)
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := quickstart(o, io.Discard); err != nil {
+				t.Fatalf("a quickstart after a cut-short %s: %v", tc.file, err)
+			}
+			if got := readFile(t, path); got == tc.content {
+				t.Fatalf("%s was kept as it was cut short", tc.file)
+			}
+			if tc.file == signinKeyFile {
+				if n := len(readFile(t, path)); n != signinKeyBytes {
+					t.Fatalf("the sign-in key is %d bytes, want %d", n, signinKeyBytes)
+				}
+			}
+			verifyTokens(t, o)
+		})
+	}
+}
+
+// TestQuickstart_RefusesMissingOptions: every directory and the Orker's id
+// are required.
+func TestQuickstart_RefusesMissingOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		unset func(*quickstartOptions)
+	}{
+		{"dir", func(o *quickstartOptions) { o.dir = "" }},
+		{"admin-dir", func(o *quickstartOptions) { o.adminDir = "" }},
+		{"orker-dir", func(o *quickstartOptions) { o.orkerDir = "" }},
+		{"dex-dir", func(o *quickstartOptions) { o.dexDir = "" }},
+		{"orker-id", func(o *quickstartOptions) { o.orkerID = "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := quickstartDirs(t)
+			tc.unset(&o)
+			if err := quickstart(o, io.Discard); err == nil || !strings.Contains(err.Error(), "-"+tc.name) {
+				t.Fatalf("a quickstart without -%s: %v, want a refusal naming it", tc.name, err)
+			}
+		})
+	}
+}
+
+func sorted(s []string) []string {
+	s = slices.Clone(s)
+	slices.Sort(s)
+	return s
 }

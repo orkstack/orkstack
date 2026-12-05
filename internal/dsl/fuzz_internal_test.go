@@ -8,6 +8,7 @@ import (
 	"path"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // FuzzCheckSecretSource: the hand-written matcher behind a namespace's
@@ -203,6 +205,36 @@ func FuzzParseBearerChallenge(f *testing.F) {
 		back := parseBearerChallenge(written)
 		if back == nil || back.Realm != realm || back.Service != service || back.Scope != scope {
 			t.Fatalf("a challenge written from %q, %q, %q reads back as %+v", realm, service, scope, back)
+		}
+	})
+}
+
+// FuzzParseSourceCatalog: the `sources:` section only re-points a
+// first-party name. An accepted table has exactly the first-party names, each
+// mapped to a reference the distribution grammar accepts.
+func FuzzParseSourceCatalog(f *testing.F) {
+	for _, seed := range []string{
+		"", "sources: {}\n", "sources:\n  nats: localhost:5001/orkstack/source-nats:dev\n",
+		"sources:\n  kafka: ghcr.io/x/y:1\n", "sources:\n  sqs: \"\"\n", "sources: [", "sources:\n  nats: {}\n",
+		"sources: {}\n---\nsources: {}\n", "sources:\n  <<: {nats: ghcr.io/x/y:1}\n",
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, document []byte) {
+		catalog, err := ParseSourceCatalog(document)
+		if err != nil {
+			if !strings.Contains(err.Error(), "ORK_SOURCE_CATALOG") || catalog != nil {
+				t.Fatalf("ParseSourceCatalog(%q) refused as %q (%v)", document, err, catalog)
+			}
+			return
+		}
+		if got, want := catalog.Names(), eventsources.FirstPartyNames(); !slices.Equal(got, want) {
+			t.Fatalf("ParseSourceCatalog(%q) names %v, want exactly %v", document, got, want)
+		}
+		for name, ref := range catalog {
+			if _, err := ParseReference(ref); err != nil {
+				t.Fatalf("ParseSourceCatalog(%q) maps %s to %q, not a reference: %v", document, name, ref, err)
+			}
 		}
 	})
 }

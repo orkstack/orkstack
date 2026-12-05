@@ -38,20 +38,35 @@ var (
 	hostedProfiles = map[string][]int32{ProfileEventSource: supportedProfiles, ProfileProvider: {1}}
 )
 
-// firstPartyNames are the names `uses:` reserves for the source images
-// OrkStack ships. None ships in this release: a source naming one is
-// refused, and a name is never resolved as a registry reference, so it
-// cannot change meaning when its image ships.
-var firstPartyNames = map[string]bool{"nats-jetstream": true, "nats": true, "sqs": true}
+// BuiltinSourceTag is the tag every built-in source image carries: the
+// release series that publishes them, held to the activity catalog's tag
+// (internal/dist, CheckSourceCatalog).
+const BuiltinSourceTag = "0.3"
+
+// BuiltinSourceImages maps each first-party name `uses:` may give to the
+// source image the release publishes under it. A deployment may point a name
+// at another registry (ORK_SOURCE_CATALOG), never add one: a
+// name outside this set is read as a registry reference.
+func BuiltinSourceImages() map[string]string {
+	return map[string]string{
+		"nats":           "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"nats-jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"sqs":            "ghcr.io/orkstack/source-sqs:" + BuiltinSourceTag,
+	}
+}
 
 // IsFirstPartyName reports whether uses is a first-party name rather than a
 // registry reference.
-func IsFirstPartyName(uses string) bool { return firstPartyNames[uses] }
+func IsFirstPartyName(uses string) bool {
+	_, ok := BuiltinSourceImages()[uses]
+	return ok
+}
 
-// FirstPartyNames lists the reserved names, sorted.
+// FirstPartyNames lists the first-party names, sorted.
 func FirstPartyNames() []string {
-	out := make([]string, 0, len(firstPartyNames))
-	for n := range firstPartyNames {
+	images := BuiltinSourceImages()
+	out := make([]string, 0, len(images))
+	for n := range images {
 		out = append(out, n)
 	}
 	sort.Strings(out)

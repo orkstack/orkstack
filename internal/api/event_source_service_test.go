@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -48,9 +49,12 @@ func newSourceResolver(t *testing.T) *sourceResolver {
 	must.OKf(t, err, "pack")
 	good := map[string]string{eventsources.ContractLabel: "1", eventsources.ProfileLabel: "event-source/1", eventsources.InterfaceLabel: string(iface)}
 	return &sourceResolver{asked: map[string]int{}, labels: map[string]map[string]string{
-		"ghcr.io/acme/source:1":               good,
-		"ghcr.io/acme/source@" + sourceDigest: good,
-		"ghcr.io/acme/activity:1":             {},
+		"ghcr.io/acme/source:1":                    good,
+		"ghcr.io/acme/source@" + sourceDigest:      good,
+		"ghcr.io/acme/activity:1":                  {},
+		eventsources.BuiltinSourceImages()["nats"]: good,
+		eventsources.BuiltinSourceImages()["sqs"]:  good,
+		"localhost:5001/orkstack/source-nats:dev":  good,
 	}}
 }
 
@@ -275,7 +279,6 @@ func TestEventSourceService_CreateRefusals(t *testing.T) {
 		{"an Orkflow a source cannot start", func(s *orkstackv1.EventSource) { s.OrkflowName = "callback"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
 		{"an Orkflow that reads a secret through a grant", func(s *orkstackv1.EventSource) { s.OrkflowName = "granted"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
 		{"an Orkflow that composes one that holds an identity", func(s *orkstackv1.EventSource) { s.OrkflowName = "composes"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
-		{"a first-party name", func(s *orkstackv1.EventSource) { s.Uses = "nats-jetstream" }, "", connect.CodeFailedPrecondition, eventsources.ReasonImageUnsupported},
 		{"an image that is no source", func(s *orkstackv1.EventSource) { s.Uses = "ghcr.io/acme/activity:1" }, "", connect.CodeFailedPrecondition, eventsources.ReasonServiceContractUnknown},
 		{"with: against the interface", func(s *orkstackv1.EventSource) { s.With, _ = structpb.NewStruct(map[string]any{}) }, "", connect.CodeInvalidArgument, eventsources.ReasonConfigInvalid},
 		{"delivery against the image's class", func(s *orkstackv1.EventSource) {
@@ -716,10 +719,41 @@ func TestEventSourceService_InspectSourceImage(t *testing.T) {
 	if img.GetImage() != "ghcr.io/acme/source@"+sourceDigest || img.GetInterface().GetWith()["stream"] == nil || img.GetContractVersions()[0] != 1 {
 		t.Fatalf("image %v", img)
 	}
-	empty, err := f.client.InspectSourceImage(context.Background(), connect.NewRequest(&orkstackv1.InspectSourceImageRequest{}))
+	listed, err := f.client.InspectSourceImage(context.Background(), connect.NewRequest(&orkstackv1.InspectSourceImageRequest{}))
 	must.OKf(t, err, "list first-party")
-	if len(empty.Msg.GetImages()) != 0 {
-		t.Fatal("no first-party source image ships with this release")
+	var names []string
+	for _, img := range listed.Msg.GetImages() {
+		names = append(names, img.GetReference())
+		if !strings.HasPrefix(img.GetImage(), "ghcr.io/orkstack/source-") || img.GetContractVersions()[0] != 1 {
+			t.Fatalf("first-party image %v", img)
+		}
+	}
+	if !reflect.DeepEqual(names, eventsources.FirstPartyNames()) {
+		t.Fatalf("an empty reference lists %v, want every first-party name %v", names, eventsources.FirstPartyNames())
+	}
+}
+
+// TestEventSourceService_FirstPartyNameResolves: `uses: nats` reads the image
+// the deployment's source catalog names, the built-in one by default, and the
+// source keeps the name it was written with beside the digest it resolved to.
+func TestEventSourceService_FirstPartyNameResolves(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		catalog dsl.Catalog
+		want    string
+	}{
+		{"the built-in table", nil, "ghcr.io/orkstack/source-nats@"},
+		{"a deployment's own registry", dsl.Catalog{"nats": "localhost:5001/orkstack/source-nats:dev"}, "localhost:5001/orkstack/source-nats@"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSourceFixture(t, func(c *api.Config) { c.SourceCatalog = tc.catalog })
+			src := orderSource("")
+			src.Uses = "nats"
+			got := f.create(t, src)
+			if got.GetUses() != "nats" || !strings.HasPrefix(got.GetImage(), tc.want) {
+				t.Fatalf("uses %q stored image %q, want the name kept and an image under %s", got.GetUses(), got.GetImage(), tc.want)
+			}
+		})
 	}
 }
 

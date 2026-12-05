@@ -25,16 +25,23 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - A whole-run `timeout:`.
 - GPU profiles through CDI.
 - Task identity: short-lived tokens, credentials and provider secrets for tasks.
+- Resume a failed run, keeping every result that succeeded.
 
 **Upgrading:** upgrade every engine before any Orker, and read the **BREAKING** entries first ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#3-rolling-a-release-forward)).
 
 ### Added
 
+- Resume a failed run from its failed tasks, or retry it from a task you pick, and keep every other result: `orkctl run resume`, and Resume on the run page ([RESUME.md](https://github.com/orkstack/orkstack/blob/main/docs/RESUME.md)).
+- Webhooks can subscribe by name to `RUN_RESULTS_KEPT`, sent when a resumed run has read back the results it keeps ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#events)).
+- The quickstart also runs NATS, Moto (SQS and KMS) and a Vault development server, seeded for the examples, so the event-source and secret examples run on it ([GETTING_STARTED.md](https://github.com/orkstack/orkstack/blob/main/docs/GETTING_STARTED.md))
+- First-party source images `ghcr.io/orkstack/source-nats` and `source-sqs`; an event source may name them `nats`, `nats-jetstream` or `sqs`, resolved through `sources:` (`ORK_SOURCE_CATALOG`) ([EVENT_SOURCES.md](https://github.com/orkstack/orkstack/blob/main/docs/EVENT_SOURCES.md)).
 - New `orker.identity.dir: memory` keeps identity tokens and credentials on memory-backed storage only; an Orker that finds none serves no task identity instead of writing them to disk ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration))
 - New `payload_encryption.enabled` and `engine_key_files` ready engines for payload encryption; it needs `ORK_BUILD_ID`, enforce and an issuer, and no namespace can encrypt yet ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#turning-it-on))
 - A namespace selects its payload key in its identity policy, from those the deployment's `payload_encryption.allowed_keys` lists; engines make and rotate its data keys ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#turning-it-on))
 - A run of a namespace that selects a payload key starts encrypted; an engine that cannot encrypt it (`PAYLOAD_ENCRYPTION_OFF`), a pool without its key, or a schedule fire is refused ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#when-a-run-is-accepted))
+- `orkctl admin payload-keys` lists, rotates and re-wraps a namespace's payload data keys (`payload.keys.manage`); re-wrap before removing a key from `allowed_keys` ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#administering-a-namespaces-payload-keys))
 - `orkctl release status` and Admin → Releases count runs that use task identity, and `promote`/`rollback` to a release that lacks it are refused while one is open (`--abandon-identity-runs`) ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#rolling-back-past-task-identity))
+- `orkctl release status` and Admin → Releases count runs with encrypted payloads; `promote`/`rollback` to a release without payload encryption is refused while one is open (`--abandon-encrypted-runs`) ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#rolling-back-past-payload-encryption))
 - An Orker can authenticate with its pod's service-account token or a SPIRE JWT-SVID, from a trusted issuer marked `attests:` and an `auth.orkers` entry marked `attested:` ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#attested-orkers)).
 - A grant can list the event sources whose instances may use it, each with the Orkflow it binds: `event_sources:` in an automation document, or `orkctl namespace update --grant-event-source` ([PROVIDERS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROVIDERS.md#grants))
 - `orkctl event-source tokens NAME [--instance N]` lists the identity tokens a source's instances were issued, fifty records a page, never a token ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#an-event-sources-instance))
@@ -109,7 +116,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - `orkctl orker drain` waits for a source host's event-source instances, and `cordon` and `drain` need `--force` where they would have nowhere to run ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md)).
 - The UI has Event sources pages (state, instances and their logs, receipts), shows each release's event sources, and names a run's event source and message ([EVENT_SOURCES.md](https://github.com/orkstack/orkstack/blob/main/docs/EVENT_SOURCES.md#in-the-ui)).
 - New `orker.event_sources.*` and `orker.services.*` settings, and `kind: ServiceInterface` documents for service images; no Orker hosts a source yet ([ORKER_SERVICE_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/ORKER_SERVICE_CONTRACT.md)).
-- Source hosts export event-source metrics: messages by outcome, settle time and age, waits, errors, lagging lanes and the broker's backlog, with `ork.deployment.event_source.*` twins ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#event-source-metrics)).
+- Event-source metrics: messages by outcome, settle time and age, waits, errors, lagging lanes, backlog, each source's state and why it is unapplied, with `ork.deployment.event_source.*` twins ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#event-source-metrics)).
 - New `orkctl service test IMAGE` checks an event-source image against the service contract on a local container runtime, in seven checks ([EVENT_SOURCE_IMAGES.md](https://github.com/orkstack/orkstack/blob/main/docs/EVENT_SOURCE_IMAGES.md#testing-a-source-image)).
 - OrkStack can now authenticate API callers itself and decide each request with roles: set `auth.mode` to `observe`, then `enforce`; off by default ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md)).
 - `orkctl admin auth status` and `orkctl admin auth lower` show and lower the deployment's authentication mode ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#the-mode-record)).
@@ -168,6 +175,9 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Changed
 
+- **BREAKING:** webhooks with no event filter now also receive `RUN_RESUMED` when a failed run is resumed; order deliveries by run id and `X-Ork-Sequence` ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#events)).
+- **BREAKING:** the quickstart's UI asks you to sign in (dev@example.test, password `password`), and orkctl uses the admin token `docker compose logs identity` prints ([GETTING_STARTED.md](https://github.com/orkstack/orkstack/blob/main/docs/GETTING_STARTED.md#3-get-orkctl)).
+- **BREAKING:** an Orkflow input whose `type:` is not one of string, number, boolean, object, array or artifact (such as `integer`) is refused, naming its path; write `number` ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#inputs)).
 - **BREAKING:** task secrets are never written to disk: `orker.secrets.dir` (default `memory`) keeps them on tmpfs, and an Orker with none fails a task that names a secret `SECRETS_STORAGE_UNAVAILABLE` ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration)).
 - **BREAKING:** an API request's `traceparent` is now a link, not its parent: each request starts its own trace; set `telemetry.trust_inbound_trace` to keep joining the caller's ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
 - **BREAKING:** evidence bundles are now `schema_version` 3, and `orkctl run evidence verify` reads only that: verify an older bundle with the orkctl that exported it ([RUN_EVIDENCE.md](https://github.com/orkstack/orkstack/blob/main/docs/RUN_EVIDENCE.md#versions)).
@@ -233,7 +243,9 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Security
 
+- A schedule is no longer saved in a namespace that selects a payload key, nor a key selected over its schedules: their stored input stayed in plaintext (`SCHEDULE_NOT_ENCRYPTED`) ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#when-a-run-is-accepted))
 - **BREAKING:** webhooks now refuse loopback, link-local (cloud metadata), private and other non-public addresses, at registration and delivery; list receivers' networks in `webhooks.allowed_networks` ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#where-a-delivery-may-go)).
+- Webhooks send an encrypted run's data, in plaintext, only to a subscription that accepts it for its URL and scope (`--acknowledge-plaintext-runs`, or in automation); others are withheld ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#a-run-whose-data-is-encrypted)).
 - A webhook's URL is no longer written into Temporal with its deliveries, and attempt errors are now a code and a short sentence; rotate a URL that holds a credential ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#what-the-cluster-holds)).
 - An await's callback URL, a trigger's URL and the web UI no longer tell a caller with no credential why a read failed; the engine's log has the cause.
 - Any Orker can write results every namespace reads: give each trust zone its own deployment and bucket, and set `ORK_ORKER_NAMESPACES` so an honest Orker refuses other namespaces' tasks ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#trust-zones-a-deployment-per-zone)).

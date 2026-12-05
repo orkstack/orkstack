@@ -100,6 +100,24 @@ is lost, and nothing else starts, places or counts them. That workflow
 converges on the source's stored document (§13); it holds no message and no
 broker position.
 
+One case this rule does not reach. An event source's workflow whose release
+cannot run it (§7.2) can take no Signal, and no other release can take it over.
+OrkStack ends no workflow, by any process. Where such a source can be started
+again on the current release, an operator ends that one execution with the
+cluster's own tooling, as `docs/DEPLOY.md` says, and OrkStack then starts the
+source from the record the execution kept. That procedure is outside OrkStack
+and is not audited by it; the design depends on it, and its proofs exercise it.
+
+One case this rule reaches, and is excepted from it all the same. An event
+source whose document was removed from the store by something other than
+OrkStack keeps a workflow that runs and could take a Signal. OrkStack acts on
+no absence, and has no command for a source that has no document: an operator
+ends that one execution, the workflow whose id is the source's id, with the
+cluster's own tooling, as `docs/DEPLOY.md` says. That procedure is outside
+OrkStack and is not audited by it; the design depends on it, and its proofs
+exercise it. No document is written by hand to bring such a source back; it
+carries on only where the store is restored to a point that holds its document.
+
 One record is the stated exception: for a task that holds an identity,
 OrkStack records which attempts have held one, and refuses an identity to an
 attempt beyond the number of attempts the run's admission records for the
@@ -1310,9 +1328,10 @@ to whoever may read that run, or to the trigger that started it.
 An Orkflow name is unique within a namespace. Names are validated, never
 sanitized, by the same rule at each boundary:
 `^[a-z][a-z0-9-]*$`, at most 200 bytes, for namespaces, Orkflow names, task IDs,
-and pools. The built-in `default` namespace always resolves, is never stored,
-and cannot be deleted. Its namespace document is never stored, while a side
-record such as its identity policy may be. Archive indexes are namespace-first.
+and pools. The built-in `default` namespace always resolves, needs no stored
+document, and cannot be deleted. Its namespace document is stored only once an
+update stores it, and a side record such as its identity policy may be.
+Archive indexes are namespace-first.
 
 Creating `default` writes nothing: an identical namespace specification is a
 no-op, a different specification is a conflict, and deleting `default` is
@@ -2280,6 +2299,22 @@ Every code change follows this order:
    describes it, and deletes the text it makes false, in the same change.
    Specs and design documents still never go in the repository. A change is
    not done while a doc describes the old behaviour.
+
+   A change that adds a feature or capability, or alters one, adds a working
+   example under `examples/` or adjusts an existing one, in the same change.
+   The example runs on the local stack (`make up`, and the quickstart where
+   the feature runs there) as examples/README.md says: created, submitted
+   with no inputs, ending where its comment header says, with any further
+   step written in that header. It runs in
+   `TestIntegration_ExamplesRunWithNoInputs` and in the nightly's
+   `--examples` job. The one exception is a feature the local stack cannot
+   provide (a GPU), which gets a recipe in its reference doc instead.
+   `TestExamples_UseEveryDSLKey` (`internal/dsl`) holds every key of
+   `docs/schemas/orkflow.v1.json`, at every depth, to an example that writes
+   it, or to the reference doc whose YAML recipe an allow-list names for it
+   and the test checks. Only the Orkflow schema is held for now: no example
+   holds an event-source document. A change is not done while a key it adds
+   has neither.
 
    CHANGELOG.md is for the people who run or use OrkStack, and its entries
    name only changes that may affect them: behaviour, the DSL, the CLI, the

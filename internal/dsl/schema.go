@@ -456,7 +456,7 @@ func OrkflowSchema(firstParty map[string]*orkstackv1.ActivityInterface) (map[str
 	b.defs["orkflow.input"] = map[string]any{
 		"type": "object", "additionalProperties": false, "description": orkflowInputDescription,
 		"properties": map[string]any{
-			"type":     map[string]any{"enum": append(append([]string(nil), typeWords...), InputTypeArtifact)},
+			"type":     map[string]any{"enum": InputTypes()},
 			"required": map[string]any{"type": "boolean"},
 			"default":  map[string]any{},
 		},

@@ -28,6 +28,7 @@ const (
 	EventSourcePausesMetric           = "ork.event_source.pauses"
 	EventSourceReconcileAgeMetric     = "ork.event_source.reconcile.age"
 	EventSourceReconcileActionsMetric = "ork.event_source.reconcile.actions"
+	EventSourceRevokeIgnoredMetric    = "ork.event_source.revoke_ignored"
 
 	DeploymentEventSourcePausesMetric          = "ork.deployment.event_source.pauses"
 	DeploymentEventSourceDocumentMissingMetric = "ork.deployment.event_source.document_missing"
@@ -80,6 +81,9 @@ type EventSourceEngineMetrics struct {
 	// hosts is the last inventory read's source hosts, by pool, fit and
 	// metrics exported; nil until one, or where the last could not read.
 	hosts atomic.Pointer[map[[3]string]int]
+	// states is what the last derivation of the sources' states said; nil
+	// until one completed.
+	states atomic.Pointer[esStateSnapshot]
 }
 
 // EventSourceGauges is what one completed reconcile pass saw of the sources,
@@ -98,6 +102,7 @@ type esEngineInstruments struct {
 	pauses        metric.Int64Counter
 	actions       metric.Int64Counter
 	missing       metric.Int64Counter
+	revokeIgnored metric.Int64Counter
 	continuations metric.Int64Counter
 	doorRequests  metric.Int64Counter
 	doorDuration  metric.Float64Histogram
@@ -123,14 +128,17 @@ func NewEventSourceEngineMetrics(p *Providers, route GCRouter, logger *slog.Logg
 		inst.twin = counter(DeploymentEventSourcePausesMetric, "{pause}", "Pauses OrkStack wrote itself, by code, for every namespace.")
 		inst.actions = counter(EventSourceReconcileActionsMetric, "{action}", "What this replica's reconcile passes did, by rule.")
 		inst.continuations = counter(DeploymentEventSourceContinuationsMetric, "{continuation}", "Continuations of a source's workflow, by how each came.")
+		inst.revokeIgnored = counter(EventSourceRevokeIgnoredMetric, "{signal}", "Revoked observations this engine did not relay: no slot of the source runs the save they name.")
 		inst.missing = counter(DeploymentEventSourceDocumentMissingMetric, "{load}", "Loads of a source's workflow that found its document missing.")
 		inst.doorRequests = counter(DeploymentEventSourceDoorRequestsMetric, "{request}", "Calls of the event-source host service answered, by RPC and disposition.")
 		var err error
 		inst.doorDuration, err = meter.Float64Histogram(DeploymentEventSourceDoorDurationMetric, metric.WithUnit("s"),
 			metric.WithDescription("Seconds each call of the event-source host service took."), metric.WithExplicitBucketBoundaries(acceptBuckets...))
 		errs = append(errs, err)
+		// A source's state goes to its namespace's sink, as its pauses do.
+		errs = append(errs, m.buildStateGauge(meter, sink))
 		if sink == p {
-			errs = append(errs, m.buildGauges(meter))
+			errs = append(errs, m.buildGauges(meter), m.buildStateTwins(meter))
 			// The age is the replica's own, so it is the default sink's alone.
 			_, err = meter.Float64ObservableGauge(EventSourceReconcileAgeMetric, metric.WithUnit("s"),
 				metric.WithDescription("Seconds since this replica last completed a reconcile pass."),
@@ -327,5 +335,17 @@ func (m *EventSourceEngineMetrics) DocumentMissing() {
 	}
 	if inst, ok := m.sinks.forDefault(); ok {
 		inst.missing.Add(context.Background(), 1)
+	}
+}
+
+// RevokeIgnored counts a revoked observation this engine did not relay,
+// because no slot or replacement of the source runs the digest and save it
+// names, by the source's pool.
+func (m *EventSourceEngineMetrics) RevokeIgnored(pool string) {
+	if m == nil {
+		return
+	}
+	if inst, ok := m.sinks.forDefault(); ok {
+		inst.revokeIgnored.Add(context.Background(), 1, metric.WithAttributes(attribute.String(AttrPool, pool)))
 	}
 }

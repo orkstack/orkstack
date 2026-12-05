@@ -16,6 +16,7 @@ var esEngineContract = []esInstrument{
 	{EventSourcePausesMetric, "Int64Counter", "{pause}", "ork_event_source_pauses_total", nil, false},
 	{EventSourceReconcileAgeMetric, "Float64ObservableGauge", "s", "ork_event_source_reconcile_age_seconds", nil, false},
 	{EventSourceReconcileActionsMetric, "Int64Counter", "{action}", "ork_event_source_reconcile_actions_total", nil, false},
+	{EventSourceRevokeIgnoredMetric, "Int64Counter", "{signal}", "ork_event_source_revoke_ignored_total", nil, false},
 	{DeploymentEventSourcePausesMetric, "Int64Counter", "{pause}", "ork_deployment_event_source_pauses_total", nil, true},
 	{DeploymentEventSourceDocumentMissingMetric, "Int64Counter", "{load}", "ork_deployment_event_source_document_missing_total", nil, true},
 	{DeploymentEventSourceContinuationsMetric, "Int64Counter", "{continuation}", "ork_deployment_event_source_continuations_total", nil, true},
@@ -27,6 +28,9 @@ var esEngineContract = []esInstrument{
 	{DeploymentEventSourceSourceHostsMetric, "Int64ObservableGauge", "{orker}", "ork_deployment_event_source_source_hosts", nil, true},
 	{DeploymentEventSourceDoorRequestsMetric, "Int64Counter", "{request}", "ork_deployment_event_source_door_requests_total", nil, true},
 	{DeploymentEventSourceDoorDurationMetric, "Float64Histogram", "s", "ork_deployment_event_source_door_duration_seconds_bucket", nil, true},
+	{EventSourceStateMetric, "Int64ObservableGauge", "{source}", "ork_event_source_state", nil, false},
+	{DeploymentEventSourceStateMetric, "Int64ObservableGauge", "{source}", "ork_deployment_event_source_state", nil, true},
+	{DeploymentEventSourceSourcesUnappliedMetric, "Int64ObservableGauge", "{source}", "ork_deployment_event_source_sources_unapplied", nil, true},
 }
 
 // TestEventSourceEngineInstruments_AreTheContracts: every event-source
@@ -92,6 +96,7 @@ func TestEventSourceEngineMetrics_CountsWithClosedLabels(t *testing.T) {
 	m.ReconcileAction("described", "count")
 	m.ReconcileAction("removed", "")
 	m.DocumentMissing()
+	m.RevokeIgnored("gpu")
 	m.Continuation("idle")
 	m.Continuation("purged")
 
@@ -111,6 +116,7 @@ func TestEventSourceEngineMetrics_CountsWithClosedLabels(t *testing.T) {
 		{EventSourceReconcileActionsMetric, map[string]string{AttrESReconcileWhat: "described"}, 1},
 		{EventSourceReconcileActionsMetric, map[string]string{AttrESReconcileWhat: "handover_withheld", AttrESReconcileCause: "count"}, 1},
 		{DeploymentEventSourceDocumentMissingMetric, map[string]string{}, 1},
+		{EventSourceRevokeIgnoredMetric, map[string]string{AttrPool: "gpu"}, 1},
 		{DeploymentEventSourceContinuationsMetric, map[string]string{AttrESContinuationHow: "idle"}, 1},
 	} {
 		if got := value(t, points, c.name, c.labels); got != c.want {
@@ -133,6 +139,7 @@ func TestEventSourceEngineMetrics_CountsWithClosedLabels(t *testing.T) {
 	none.ReconcileAction("described", "")
 	none.Walked(time.Now())
 	none.DocumentMissing()
+	none.RevokeIgnored("main")
 	none.Continuation("idle")
 }
 

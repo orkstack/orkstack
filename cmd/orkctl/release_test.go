@@ -51,6 +51,11 @@ type releaseStep struct {
 	// runningIdentity is the deployment's, counted only where identityIndexed.
 	runningIdentity int64
 	identityIndexed bool
+	// encrypted, runningEncrypted and encryptedIndexed are the same for the
+	// runs whose payloads are encrypted.
+	encrypted        map[string]int64
+	runningEncrypted int64
+	encryptedIndexed bool
 }
 
 // scriptedReleases is the CLI fixture's engine.ReleaseCluster: a script of
@@ -132,6 +137,19 @@ func (s *scriptedReleases) RunningIdentityRuns(context.Context) (int64, bool, er
 	return s.current.runningIdentity, s.current.identityIndexed, nil
 }
 
+func (s *scriptedReleases) ReleaseEncryptedRuns(_ context.Context, build string) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.current.encrypted[build]
+	return n, ok, nil
+}
+
+func (s *scriptedReleases) RunningEncryptedRuns(context.Context) (int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current.runningEncrypted, s.current.encryptedIndexed, nil
+}
+
 func (s *scriptedReleases) ReleaseResumableRuns(_ context.Context, build string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -197,6 +215,9 @@ func rolloutStep() releaseStep {
 		// The cluster indexes the runs that use task identity; none is open.
 		identity:        map[string]int64{relA: 0, relP: 0},
 		identityIndexed: true,
+		// Likewise the runs with encrypted payloads.
+		encrypted:        map[string]int64{relA: 0, relP: 0},
+		encryptedIndexed: true,
 		runs: map[string][]*orkstackv1.Run{
 			relP: {
 				relRun("ork-20260922-0001", "payments", "nightly-build", "4", time.Hour),
@@ -283,7 +304,7 @@ func TestReleaseStatus_Golden(t *testing.T) {
 
 func TestReleaseStatus_UnversionedGolden(t *testing.T) {
 	useReleaseClock(t, releaseClockStart)
-	step := releaseStep{obs: engine.ReleaseObservation{DeploymentName: "orkstack"}, obsErr: engine.ErrNotVersioned, identityIndexed: true}
+	step := releaseStep{obs: engine.ReleaseObservation{DeploymentName: "orkstack"}, obsErr: engine.ErrNotVersioned, identityIndexed: true, encryptedIndexed: true}
 	f := newReleaseFixture(t, newScriptedReleases(step), releaseFleetFor())
 	out := f.run("release", "status").requireExit(t, exitOK)
 	requireGolden(t, "release-status-unversioned.golden", out.stdout)
@@ -297,9 +318,10 @@ func TestReleaseStatus_NoCurrentGolden(t *testing.T) {
 			Releases:       []engine.ObservedRelease{{BuildID: "v1", FirstSeenAt: releaseClockStart.Add(-time.Hour)}},
 			EngineReplicas: map[string]int{"v1": 1, "": 2},
 		},
-		counts:          map[string]int64{"v1": 0},
-		running:         1,
-		identityIndexed: true,
+		counts:           map[string]int64{"v1": 0},
+		running:          1,
+		identityIndexed:  true,
+		encryptedIndexed: true,
 	}
 	fleet := &scriptedFleet{
 		presence:  []engine.OrkerPresence{{Identity: "orker-v1", LastSeen: releaseClockStart}},

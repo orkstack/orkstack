@@ -227,13 +227,13 @@ func TestScanResumeBase_WhatMayStillRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(id int64) time.Time { return b.events[id-1].GetEventTime().AsTime() }
-	if d := h.Dispatches[0]; !d.Completed || d.Open {
-		t.Errorf("a = %+v, want completed", d)
+	if d := h.Dispatches[0]; !d.Exited || d.Open {
+		t.Errorf("a = %+v, want exited", d)
 	}
-	if d := h.Dispatches[1]; d.Completed || d.Open || !d.ClosedAt.Equal(at(lost)) {
-		t.Errorf("b = %+v, want closed at its timeout, not completed", d)
+	if d := h.Dispatches[1]; d.Exited || d.Open || !d.ClosedAt.Equal(at(lost)) {
+		t.Errorf("b = %+v, want closed at its timeout, not exited", d)
 	}
-	if d := h.Dispatches[2]; !d.Open || d.Completed || !d.ClosedAt.IsZero() {
+	if d := h.Dispatches[2]; !d.Open || d.Exited || !d.ClosedAt.IsZero() {
 		t.Errorf("c = %+v, want open", d)
 	}
 	if len(h.Children) != 3 || !h.Children[0].Closed || h.Children[1].Closed || h.Children[1].RunID != "ork-open" || !h.Children[2].Closed {
@@ -559,8 +559,8 @@ func FuzzScanResumeBase(f *testing.F) {
 }
 
 // TestResumeHistory_ContainersStoppedBy: no container of the base runs past
-// its close plus 30 s, nor past 30 s after the heartbeat timeout and grace
-// of an attempt that did not report its result, counted from that attempt's
+// its close, nor past 30 s after the heartbeat timeout and grace of an
+// attempt whose Orker did not report its end, counted from that attempt's
 // end, or from the base's close when it was still open.
 func TestResumeHistory_ContainersStoppedBy(t *testing.T) {
 	closed := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -569,10 +569,10 @@ func TestResumeHistory_ContainersStoppedBy(t *testing.T) {
 		d    []ResumeDispatch
 		want time.Duration
 	}{
-		"nothing dispatched":                    {nil, 30 * time.Second},
+		"nothing dispatched":                    {nil, 0},
 		"an open attempt":                       {[]ResumeDispatch{{Open: true, HeartbeatTimeout: ht, Grace: grace}}, ht + grace + 30*time.Second},
-		"a reported result counts nothing":      {[]ResumeDispatch{{Completed: true, ClosedAt: closed, HeartbeatTimeout: ht, Grace: time.Hour}}, 30 * time.Second},
-		"an attempt that ended long before":     {[]ResumeDispatch{{ClosedAt: closed.Add(-time.Hour), HeartbeatTimeout: ht, Grace: grace}}, 30 * time.Second},
+		"a reported end counts nothing":         {[]ResumeDispatch{{Exited: true, ClosedAt: closed, HeartbeatTimeout: ht, Grace: time.Hour}}, 0},
+		"an attempt that ended long before":     {[]ResumeDispatch{{ClosedAt: closed.Add(-time.Hour), HeartbeatTimeout: ht, Grace: grace}}, 0},
 		"an attempt that ended just before":     {[]ResumeDispatch{{ClosedAt: closed.Add(-10 * time.Second), HeartbeatTimeout: ht, Grace: grace}}, ht + grace + 20*time.Second},
 		"the latest of several":                 {[]ResumeDispatch{{Open: true, HeartbeatTimeout: ht}, {Open: true, HeartbeatTimeout: ht, Grace: time.Minute}}, ht + time.Minute + 30*time.Second},
 		"a long grace of an attempt that ended": {[]ResumeDispatch{{ClosedAt: closed.Add(-time.Minute), HeartbeatTimeout: ht, Grace: 10 * time.Minute}}, ht + 9*time.Minute + 30*time.Second},
@@ -612,5 +612,58 @@ func TestScanResumeBase_AForceCanceledLoop(t *testing.T) {
 	}
 	if h.CloseEvent.GetEventId() != closing || !h.CloseTime.Equal(b.events[closing-1].GetEventTime().AsTime()) {
 		t.Errorf("close = %v at %v, want the termination", h.CloseEvent, h.CloseTime)
+	}
+}
+
+// TestScanResumeBase_WhichEndsWereReported: an attempt has exited when its
+// Orker reported its end, a result or a failure, on its first attempt; a
+// later attempt's report says nothing of the earlier ones the history does
+// not show, and a timeout or a cancel is no report.
+func TestScanResumeBase_WhichEndsWereReported(t *testing.T) {
+	for name, tc := range map[string]struct {
+		typ     enumspb.EventType
+		attempt int32
+		exited  bool
+	}{
+		"completed":                {enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED, 1, true},
+		"failed":                   {enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED, 1, true},
+		"completed on attempt two": {enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED, 2, false},
+		"failed on attempt three":  {enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED, 3, false},
+		"timed out":                {enumspb.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT, 1, false},
+		"canceled":                 {enumspb.EVENT_TYPE_ACTIVITY_TASK_CANCELED, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &historyBuilder{t: t}
+			gen0Prefix(b)
+			sched := b.task("a", -1)
+			b.add(enumspb.EVENT_TYPE_ACTIVITY_TASK_STARTED, func(ev *historypb.HistoryEvent) {
+				ev.Attributes = &historypb.HistoryEvent_ActivityTaskStartedEventAttributes{
+					ActivityTaskStartedEventAttributes: &historypb.ActivityTaskStartedEventAttributes{ScheduledEventId: sched, Attempt: tc.attempt}}
+			})
+			b.add(tc.typ, func(ev *historypb.HistoryEvent) {
+				switch tc.typ {
+				case enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+					ev.Attributes = &historypb.HistoryEvent_ActivityTaskCompletedEventAttributes{
+						ActivityTaskCompletedEventAttributes: &historypb.ActivityTaskCompletedEventAttributes{ScheduledEventId: sched}}
+				case enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+					ev.Attributes = &historypb.HistoryEvent_ActivityTaskFailedEventAttributes{
+						ActivityTaskFailedEventAttributes: &historypb.ActivityTaskFailedEventAttributes{ScheduledEventId: sched}}
+				case enumspb.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT:
+					ev.Attributes = &historypb.HistoryEvent_ActivityTaskTimedOutEventAttributes{
+						ActivityTaskTimedOutEventAttributes: &historypb.ActivityTaskTimedOutEventAttributes{ScheduledEventId: sched}}
+				case enumspb.EVENT_TYPE_ACTIVITY_TASK_CANCELED:
+					ev.Attributes = &historypb.HistoryEvent_ActivityTaskCanceledEventAttributes{
+						ActivityTaskCanceledEventAttributes: &historypb.ActivityTaskCanceledEventAttributes{ScheduledEventId: sched}}
+				}
+			})
+			b.closed()
+			h, err := ScanResumeBase(b.events, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := h.Dispatches[0]; d.Exited != tc.exited || d.Open {
+				t.Fatalf("dispatch = %+v, want exited %v", d, tc.exited)
+			}
+		})
 	}
 }

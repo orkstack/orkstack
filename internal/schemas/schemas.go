@@ -26,6 +26,7 @@ import (
 	"github.com/orkstack/orkstack/internal/automation"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/stablejson"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 	"github.com/orkstack/orkstack/pkg/webhooks"
 )
 
@@ -162,7 +163,62 @@ func Dockerfiles(repoRoot string) (map[string][]byte, error) {
 		}
 		out[filepath.ToSlash(rel)] = generated
 	}
+	if err := serviceDockerfiles(repoRoot, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// ServiceInterfaceDocument is the authored interface of a first-party
+// service image, beside its Dockerfile (docs/ORKER_SERVICE_CONTRACT.md,
+// "A service image").
+const ServiceInterfaceDocument = "service.ork.yaml"
+
+// serviceInterfaceLabel is the Dockerfile line a service interface packs
+// into.
+var serviceInterfaceLabel = newActivityLabel(eventsources.InterfaceLabel)
+
+// serviceDockerfiles adds to out the Dockerfile of every image directory
+// under images/ that holds a service.ork.yaml, its one
+// org.orkstack.service.interface LABEL line replaced by the line its packer
+// writes for that document; every other line is the Dockerfile's own.
+func serviceDockerfiles(repoRoot string, out map[string][]byte) error {
+	documents, err := filepath.Glob(filepath.Join(repoRoot, "images", "*", ServiceInterfaceDocument))
+	if err != nil {
+		return err
+	}
+	for _, document := range documents {
+		source, err := os.ReadFile(document)
+		if err != nil {
+			return fmt.Errorf("schemas: read %s: %w", document, err)
+		}
+		iface, err := dsl.ParseServiceInterfaceDocument(source)
+		if err != nil {
+			return fmt.Errorf("schemas: %s: %w", document, err)
+		}
+		value, err := dsl.PackServiceInterfaceLabel(iface)
+		if err != nil {
+			return fmt.Errorf("schemas: %s: %w", document, err)
+		}
+		path := filepath.Join(filepath.Dir(document), "Dockerfile")
+		generated, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("schemas: read %s: %w", path, err)
+		}
+		lines := serviceInterfaceLabel.line.FindAllIndex(generated, -1)
+		if len(lines) != 1 {
+			return fmt.Errorf("schemas: %s carries %d %s LABEL lines, want exactly one for %s to replace",
+				path, len(lines), serviceInterfaceLabel.name, ServiceInterfaceDocument)
+		}
+		line := "LABEL " + serviceInterfaceLabel.name + "='" + value + "'"
+		generated = append(append(append([]byte{}, generated[:lines[0][0]]...), line...), generated[lines[0][1]:]...)
+		rel, err := filepath.Rel(repoRoot, path)
+		if err != nil {
+			return err
+		}
+		out[filepath.ToSlash(rel)] = generated
+	}
+	return nil
 }
 
 // packAll is the value of each of activityLabels for one document, in order.

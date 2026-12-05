@@ -71,6 +71,7 @@ var exempt = map[string]string{
 	"ListEventSourceHandovers":       "a computed report over the deployment's sources",
 	"ListProviders":                  "a computed report of the fleet, which one pool narrows",
 	"ListNamespaceIdentityRevisions": "a child listing of one namespace's policy",
+	"ListPayloadKeys":                "the stored data keys of one namespace, bounded at 10000",
 }
 
 func TestSpec_EveryListRequestDeclaresItsFilters(t *testing.T) {

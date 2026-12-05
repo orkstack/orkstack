@@ -9,8 +9,10 @@ start, beside a submit, a [schedule](ORKFLOW_SCHEDULES.md) and a
 A source runs as **instances** on [source hosts](DEPLOY.md#source-hosts):
 Orkers of its pool that host services. Each instance is one container of the
 source image, which hands each message to its Orker; the engine judges it and
-starts its run. No first-party source image ships yet: a source names an image
-by its registry reference.
+starts its run. A source names its image by registry reference; OrkStack
+ships two, [`source-nats`](../images/source-nats/README.md) (NATS JetStream)
+and [`source-sqs`](../images/source-sqs/README.md) (Amazon SQS)
+([EVENT_SOURCE_IMAGES.md](EVENT_SOURCE_IMAGES.md#the-first-party-source-images)).
 
 ## Before you start
 
@@ -105,8 +107,20 @@ key. The source's `delivery:` must be the image's class
 image's maximum. `orkctl event-source images REFERENCE` shows what an image
 declares.
 
-The names `nats-jetstream`, `nats` and `sqs` are reserved for first-party
-source images and are refused until those images ship.
+Three names stand for the first-party source images, and every other
+`uses:` is a registry reference:
+
+| `uses:` | Resolves to |
+|---|---|
+| `nats`, `nats-jetstream` | `ghcr.io/orkstack/source-nats:0.3` ([its README](../images/source-nats/README.md)) |
+| `sqs` | `ghcr.io/orkstack/source-sqs:0.3` ([its README](../images/source-sqs/README.md)) |
+
+A name is resolved to a digest when the source is saved, as a registry
+reference is, and the source keeps both: an update that leaves `uses:` as it
+was keeps the digest. `ORK_SOURCE_CATALOG` (`sources:`, [DEPLOY.md](DEPLOY.md)
+§1) points a name at another registry, such as a mirror; it adds no name.
+`orkctl event-source images` with no reference lists what each name
+declares.
 
 ### Secrets and resources
 
@@ -384,6 +398,35 @@ confirmed an instance, what the broker says is waiting, and how each attempt
 ended. The names, labels and what to aggregate them with are in
 [DEPLOY.md](DEPLOY.md#event-source-metrics). They are off with the rest of
 telemetry unless the Orker exports metrics.
+
+## What to watch
+
+An engine's own event-source metrics answer whether the sources are consuming,
+without reading a source one by one. Read them where the engine exports them,
+or on its admin listener, where Prometheus names them by the usual derivation
+(`ork.event_source.state` is `ork_event_source_state`, a counter adds `_total`
+and a unit `s` adds `_seconds`):
+
+```bash
+curl -s http://<ORK_ADMIN_ADDR>/metrics | grep event_source
+```
+
+| Look at | Healthy | Worth a look |
+|---|---|---|
+| `ork.event_source.state` | 1 at `active` for each source that consumes | 1 at `paused`, `invalid` or `unreachable`; `orkctl event-source get` says why |
+| `ork.deployment.event_source.instances` against `ork.deployment.event_source.instances_wanted` | `running` equals the instances wanted | fewer running than wanted, or instances that stay `pending` or `retrying` |
+| `ork.deployment.event_source.source_hosts` | at least one host with `ork.orker.fit` `true` on each pool that hosts sources | none fit: no instance can start there |
+| `ork.deployment.event_source.sources_unapplied` | 0 | a source whose instances are not what its document asks, by why |
+| `ork.event_source.reconcile.age` | at most about one reconcile interval | growing past a few intervals: this replica's passes are not completing |
+| `ork.event_source.reconcile.actions` | on a quiet deployment, only `described` rises | anything else rising without a change you made |
+| `ork.event_source.pauses` | flat | a rise: OrkStack paused a source itself, by code |
+| `ork.deployment.event_source.door.requests` | `offer` and `start` answered `proceed` and `accepted` while messages arrive | refusals, by disposition |
+| `ork.event_source.revoke_ignored` | 0 | a rise: a mint answered a revoke for a save the source no longer runs |
+| `ork.deployment.event_source.revoke_pending`, `ork.deployment.event_source.unknown_end_reasons`, `ork.deployment.event_source.sources_history_high` | 0 | any source counted |
+
+Every label, the source hosts' own metrics (messages by outcome, how long
+they took to settle, what the broker says is waiting) and how to aggregate
+them across replicas are in [DEPLOY.md](DEPLOY.md#event-source-metrics).
 
 ## Restarting, and changing in place
 

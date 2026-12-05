@@ -391,8 +391,27 @@ fails the status check with its reason. A `settled.json` written before the
 Orker gave a verdict, or one that does not name the verdict it answers,
 fails the message check: an image never acknowledges on its own.
 
-It cannot prove an image's behaviour at a real broker: a message check runs
-against whatever `--publish-exec` reaches.
+For an image that reads a real broker, three flags give the container what an
+event source would. `--with-file FILE` is the source's `with:`, YAML read
+through the strict mapping and written as `config.json` (`{}` without it).
+`--secret NAME=FILE`, repeatable, declares a secret whose value is the file's
+bytes, placed as the Orker places it (`input/secrets/NAME`, read-only), with
+`NAME` as a source's secret names are (`^[a-z][a-z0-9_]{0,62}$`). And
+`--allow-network` runs the container on the runtime's default network instead
+of `none`, so it can reach a broker on the host's bridge. A provider image
+takes none of the three.
+
+It cannot prove an image's behaviour at a real broker by itself: a message
+check runs against whatever `--publish-exec` reaches.
+
+## The first-party source images
+
+OrkStack ships two source images, built as any third-party image is, from
+`images/sources` and with no privileged path:
+[`source-nats`](../images/source-nats/README.md) for NATS JetStream and
+[`source-sqs`](../images/source-sqs/README.md) for Amazon SQS. Each release
+publishes them as `ghcr.io/orkstack/source-nats` and
+`ghcr.io/orkstack/source-sqs`, beside the activity images.
 
 ## A source in Bash
 

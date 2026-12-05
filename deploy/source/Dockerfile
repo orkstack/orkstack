@@ -77,3 +77,23 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=binaries /out/orker /usr/local/bin/orker
 USER root
 ENTRYPOINT ["/usr/local/bin/orker"]
+
+# The quickstart's own helpers, never a release image: devtoken, which makes
+# the stack's keys, Dex's certificate and the two tokens once
+# (compose.yaml's identity service), and orkctl, which makes the release
+# current (its release service), on the docker CLI's Alpine base above, for
+# the shell their compose services run them from.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS tools
+ARG TARGETARCH
+WORKDIR /src
+COPY --from=binaries /src/ ./
+COPY test/tools/devtoken/ test/tools/devtoken/
+RUN --mount=type=cache,target=/go/pkg/mod \
+	--mount=type=cache,target=/root/.cache/go-build \
+	CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOTOOLCHAIN=local \
+	go build -trimpath -buildvcs=false -o /tools/ ./test/tools/devtoken
+
+FROM docker-cli AS quickstart-tools
+COPY LICENSE /usr/share/doc/orkstack/LICENSE
+COPY --from=tools /tools/devtoken /usr/local/bin/devtoken
+COPY --from=binaries /out/orkctl /usr/local/bin/orkctl

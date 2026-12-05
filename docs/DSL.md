@@ -158,9 +158,10 @@ choice:
 | V | a `version:` that is a number or a boolean | reads its text (`version: 1.10` is `"1.10"`); write it quoted |
 | N | a key written with no value (`env: ~`) | reads the key as not written |
 | B | a YAML 1.1 word for a boolean key (`run_as_orker_user: yes`) | reads it as `true` |
-| D | an `inputs:` declaration key or `type` word it does not know | ignores the key, compares the word as written |
+| D | an `inputs:` declaration key it does not know | ignores the key |
 
-Both refuse a number with a fraction for an integer key, such as
+Both refuse an input `type` that is not one of the words "Inputs" lists,
+naming its path. Both refuse a number with a fraction for an integer key, such as
 `timeout_seconds: 1.5`, naming its line.
 
 A first-party `with:` value of an undeclared type is an error in the editor
@@ -1024,6 +1025,16 @@ tasks:
   that names the profile without `resources.gpu` fails
   `GPU_COUNT_REQUIRED` on the Orker before any container, and is not
   retried.
+
+```yaml
+tasks:
+  - id: train
+    uses: ghcr.io/acme/train@sha256:3b7d…
+    devices:
+      - gpu
+    resources:
+      gpu: 2
+```
 
 **Contracts.** A profile can have several definitions, each a **contract**
 with a label, so an operator can roll a change across a pool (docs/DEPLOY.md,
@@ -2521,6 +2532,7 @@ tasks:
       - name: gcp
         audience: //iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/ork/providers/ork
         ttl_seconds: 1800
+        refresh: best_effort
 ```
 
 | Key | Rule |
@@ -2551,6 +2563,7 @@ tasks:
       - name: db
         grant: vault-app
         path: database/creds/payments-rw
+        refresh: best_effort
 ```
 
 | Key | Rule |

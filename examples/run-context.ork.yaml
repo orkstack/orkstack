@@ -1,0 +1,80 @@
+# OrkStack orkflow DSL
+#
+# Read the run and the attempt from templates: `.run` names the run, its
+# Orkflow and what started it, and `.task` the attempt the Orker is running.
+# The same values are in the container's /orkstack/task.json.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Read the run a task belongs to"
+#
+#   describe        prints the Orkflow, its version and what started the run.
+#   last-attempt    declares three attempts and fails every one but the last,
+#                   which it recognises as `.task.ownAttempt` equal to
+#                   `.task.maxAttempts`: a fallback for a final try.
+#   only-scheduled  runs only when a schedule's fire started the run: a
+#                   condition reads `.run.origin.kind`. Submitted by hand it
+#                   is SKIPPED.
+#
+# With no inputs the run succeeds, after two failed attempts of last-attempt.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/run-context.ork.yaml --assert-runs describe --assert-runs last-attempt --assert-skipped only-scheduled
+apiVersion: orkstack/v1
+kind: Orkflow
+name: run-context
+version: "0.1.0"
+description: "Read the run and the attempt in templates: what started the run, and whether this is the last attempt."
+labels:
+  team: platform
+  pattern: run-context
+
+tasks:
+  # 1. The run's identity, as an Orker renders it into argv.
+  - id: describe
+    uses: shell
+    network: none
+    # The deployment's default pool, named.
+    pool: main
+    with:
+      op: eval
+      command:
+        - printf
+        - "%s %s, started by %s"
+        - "{{ .run.orkflow.name }}"
+        - "{{ .run.orkflow.version }}"
+        - "{{ .run.origin.kind }}"
+
+  # 2. The attempt. The first two attempts fail; the third knows it is the
+  #    last and takes its fallback.
+  - id: last-attempt
+    uses: shell
+    network: none
+    retry:
+      maximum_attempts: 3
+      initial_interval_seconds: 1
+      # An Orker that stops or is lost mid-attempt runs it again once without
+      # spending one of the three; .task.ownAttempt counts only those.
+      max_interruptions: 1
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - "{{ .task.ownAttempt }}"
+        - "{{ .task.maxAttempts }}"
+      script: |
+        set -eu
+        if [ "$1" -lt "$2" ]; then
+          echo "attempt $1 of $2: the service is not there yet" >&2
+          exit 1
+        fi
+        echo "attempt $1 of $2, the last: using the fallback"
+
+  # 3. A gate the engine decides from what started the run.
+  - id: only-scheduled
+    uses: shell
+    network: none
+    condition: '{{ eq .run.origin.kind "SCHEDULE" }}'
+    with:
+      op: exec
+      command:
+        - echo
+        - "a scheduled run"

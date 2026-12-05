@@ -66,7 +66,10 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 	requireLabelledImages(t)
 	services := newExampleServices(t)
 	requireContainerCanReach(ctx, t, services.base+"/healthz")
-	extra := []string{"ORK_ORKER_MAX_PINS=1"}
+	// EXAMPLE_SECRET is the value examples/secret-on-memory.ork.yaml reads,
+	// with the floor make up and the quickstart give it.
+	floor := "env:EXAMPLE_*"
+	extra := []string{"ORK_ORKER_MAX_PINS=1", "EXAMPLE_SECRET=" + exampleSecretValue}
 	var git *tlsGitServer
 	if opts.git {
 		git = startTLSGitServer(t)
@@ -74,7 +77,10 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 			requireContainerCanReachTLS(ctx, t, url)
 		}
 		extra = append(extra, "GIT_TOKEN="+git.Token(), "EXAMPLES_GIT_CA="+git.CA())
+		// The test's own sources, which withExampleGitCA and the token name.
+		floor += ",env:GIT_TOKEN,env:EXAMPLES_GIT_CA"
 	}
+	extra = append(extra, "ORK_ORKER_SECRET_ALLOW="+floor)
 	s := newTimingStack(ctx, t, 1)
 	startOrkerWithEnv(ctx, t, s.temporal, s.orkerPath, s.address, s.namespace, s.queue, extra...)
 	x := &examplesStack{
@@ -335,6 +341,10 @@ type serviceRequest struct {
 	ContentTypes int
 	Body         []byte
 }
+
+// exampleSecretValue is the EXAMPLE_SECRET the Orker of these tests is started
+// with: make up's and the quickstart's value, which guards nothing.
+const exampleSecretValue = "example-value-guards-nothing"
 
 const exampleExport = `{"generated_at":"2026-01-02T03:04:05Z","rows":[{"amount":10},{"amount":2.5}]}`
 

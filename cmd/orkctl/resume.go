@@ -44,9 +44,7 @@ func newRunResumeCommand(g *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resume <run-id>",
 		Short: "Resume a failed run from its failed tasks, or retry it from a task",
-		Long: `No engine resumes runs yet: it answers "this engine resumes no runs".
-
-Resume a failed run: its failed tasks and everything downstream of them run
+		Long: `Resume a failed run: its failed tasks and everything downstream of them run
 again, and every other task keeps its result. With --from, the chosen task and
 everything downstream of it run again too (retry from here). The run keeps its
 id, and its events continue after RUN_RESUMED.

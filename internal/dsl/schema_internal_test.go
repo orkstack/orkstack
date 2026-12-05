@@ -558,8 +558,8 @@ func enumAt(t *testing.T, tree map[string]any, path string) []string {
 }
 
 // TestOrkflowSchema_WordsAreTheCompilersWords: every enum is the variable the
-// compiler checks against, each word compiles and a word outside fails —
-// except an inputs: type, which the compiler compares as written (class D).
+// compiler checks against, each word compiles and a word outside fails, so
+// the schema and the compiler cannot drift (an inputs: type among them).
 func TestOrkflowSchema_WordsAreTheCompilersWords(t *testing.T) {
 	tree := orkflowSchemaTree(t)
 	contexts := slots()
@@ -569,7 +569,7 @@ func TestOrkflowSchema_WordsAreTheCompilersWords(t *testing.T) {
 		"tasks[].cache.scope":         cacheScopeWords,
 		"concurrency.on_limit":        concurrencyStrategyWords,
 		"tasks[].await.schema.*.type": typeWords,
-		"inputs.*.type":               append(append([]string(nil), typeWords...), InputTypeArtifact),
+		"inputs.*.type":               InputTypes(),
 	} {
 		if got := enumAt(t, tree, path); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: enum %v, want %v", path, got, want)
@@ -587,12 +587,6 @@ func TestOrkflowSchema_WordsAreTheCompilersWords(t *testing.T) {
 			}
 		}
 		_, err := Compile([]byte(strings.ReplaceAll(ctx.doc, "@V@", "nonword")))
-		if path == "inputs.*.type" {
-			if err != nil {
-				t.Errorf("inputs.*.type = nonword fails: the compiler tightened; remove class D (docs/DSL.md, \"Editor support\"): %v", err)
-			}
-			continue
-		}
 		if err == nil {
 			t.Errorf("%s = nonword compiles", path)
 		}
@@ -651,5 +645,32 @@ func TestOrkflowSchema_DescriptionsAreDSLText(t *testing.T) {
 			orkflowDescriptions[path] == "" {
 			t.Errorf("task key %s has no description", path)
 		}
+	}
+}
+
+// TestCompile_RefusesAnInputTypeNotListed: the parser takes exactly
+// InputTypes for an input's type, naming its path otherwise.
+func TestCompile_RefusesAnInputTypeNotListed(t *testing.T) {
+	const doc = "apiVersion: orkstack/v1\nkind: Orkflow\nname: t\nversion: 1.0.0\n" +
+		"inputs:\n  count:\n    @V@\ntasks:\n  - id: a\n    uses: shell\n    with:\n      script: \"true\"\n"
+	for _, tc := range []struct {
+		decl, err string
+	}{
+		{"type: number", ""},
+		{"default: 3", ""},
+		{"type: integer", `inputs.count.type: "integer" is not an input type; write one of string, number, boolean, object, array, artifact`},
+		{"type: String", `inputs.count.type: "String" is not an input type`},
+		{"type: 3", "inputs.count.type: an input type is a word"},
+		{"type: [string]", "inputs.count.type: an input type is a word"},
+	} {
+		t.Run(tc.decl, func(t *testing.T) {
+			_, err := Compile([]byte(strings.ReplaceAll(doc, "@V@", tc.decl)))
+			switch {
+			case tc.err == "" && err != nil:
+				t.Fatalf("refused: %v", err)
+			case tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)):
+				t.Fatalf("err %v, want one naming %q", err, tc.err)
+			}
+		})
 	}
 }

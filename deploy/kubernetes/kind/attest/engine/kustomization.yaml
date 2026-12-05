@@ -1,0 +1,13 @@
+# The engine of scripts/kind-orker.sh's attested-Orker step: a deployment of
+# its own (its own namespace, Temporal namespace and bucket, so the lane's
+# engine and its mode record are untouched) that runs in observe mode and
+# trusts the kind cluster's service-account issuer as an attestor
+# (docs/DEPLOY.md, "Attested Orkers"). The script writes its settings
+# (ConfigMaps ork-attest and orkstack, the Secrets orkstack-s3 and
+# ork-attest-signing, the cluster's keys and the TLS pair) before this is
+# applied.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: orkstack-attest
+resources:
+  - engine.yaml

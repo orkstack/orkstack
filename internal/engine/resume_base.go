@@ -39,8 +39,11 @@ type ResumeDispatch struct {
 	Grace            time.Duration
 	// Open: no completion, failure, timeout or cancellation follows it.
 	Open bool
-	// Completed: its Orker reported a result, so its container has exited.
-	Completed bool
+	// Exited: its Orker reported its end, a result or a failure, on its
+	// first attempt, so its container has exited. An end its Orker did not
+	// report (a timeout, a cancel), or one after earlier attempts the history
+	// does not show, is not.
+	Exited bool
 	// ClosedAt is when it closed; zero while Open.
 	ClosedAt time.Time
 }
@@ -151,8 +154,9 @@ func ScanResumeBase(events []*historypb.HistoryEvent, dc converter.DataConverter
 	var runStartedScheduled int64
 	startedAt := int64(runStartedSequence)
 	runStartedDone := h.Continued
-	open := map[int64]int{}     // scheduled event id -> index in Dispatches
-	children := map[int64]int{} // initiated event id -> index in Children
+	open := map[int64]int{}      // scheduled event id -> index in Dispatches
+	attempt := map[int64]int32{} // scheduled event id -> its started attempt
+	children := map[int64]int{}  // initiated event id -> index in Children
 	last := int64(0)
 	var closeCode string
 	for _, ev := range events {
@@ -204,6 +208,9 @@ func ScanResumeBase(events []*historypb.HistoryEvent, dc converter.DataConverter
 				h.Dispatches = append(h.Dispatches, d)
 				h.Dispatched[d.Unit] = true
 			}
+		case enumspb.EVENT_TYPE_ACTIVITY_TASK_STARTED:
+			a := ev.GetActivityTaskStartedEventAttributes()
+			attempt[a.GetScheduledEventId()] = a.GetAttempt()
 		case enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
 			enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED,
 			enumspb.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT,
@@ -219,7 +226,11 @@ func ScanResumeBase(events []*historypb.HistoryEvent, dc converter.DataConverter
 				}
 				d := &h.Dispatches[i]
 				d.Open, d.ClosedAt = false, ev.GetEventTime().AsTime()
-				d.Completed = ev.GetEventType() == enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED
+				// A retried activity's earlier attempts leave no event: only
+				// a first attempt's report says that no container of it runs.
+				reported := ev.GetEventType() == enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED ||
+					ev.GetEventType() == enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED
+				d.Exited = reported && attempt[sched] <= 1
 				delete(open, sched)
 			}
 			if runStartedScheduled != 0 && sched == runStartedScheduled &&
@@ -445,23 +456,25 @@ const resumeStopMargin = 30 * time.Second
 // ContainersStoppedBy is the instant after which no live Orker still runs a
 // container of the base (design §25.2): each attempt's Orker learns that its
 // activity is over within a heartbeat timeout and stops the container within
-// its grace. An attempt that reported its result had already exited. It says
-// nothing of an Orker that died, whose attempts ResumeRun asks about.
+// its grace, and a margin follows. An attempt whose Orker reported its end
+// had already exited, so a base whose attempts all did is stopped at its
+// close. It says nothing of an Orker that died, whose attempts ResumeRun
+// asks about.
 func (h *ResumeHistory) ContainersStoppedBy() time.Time {
 	bound := h.CloseTime
 	for _, d := range h.Dispatches {
-		if d.Completed {
+		if d.Exited {
 			continue
 		}
 		ref := d.ClosedAt
 		if d.Open {
 			ref = h.CloseTime
 		}
-		if t := ref.Add(d.HeartbeatTimeout + d.Grace); t.After(bound) {
+		if t := ref.Add(d.HeartbeatTimeout + d.Grace + resumeStopMargin); t.After(bound) {
 			bound = t
 		}
 	}
-	return bound.Add(resumeStopMargin)
+	return bound
 }
 
 // OpenPinsAt names the pins a force cancel caught open: a pin with any

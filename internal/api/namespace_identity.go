@@ -149,10 +149,12 @@ func (s *Service) namespacePolicy(ctx context.Context, ns *orkstackv1.Namespace)
 }
 
 // updateNamespacePolicy writes the identity policy next asks for, when it
-// differs from the one stored: changed is false when it does not. An update
+// differs from the one stored, and answers an update that repeats it and
+// changes nothing else without a write: answered is false when the update
+// is the namespace document's to make. An update
 // that changes the policy changes nothing else, needs namespace.policy.update
 // and names the policy's etag it read.
-func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Request[orkstackv1.UpdateNamespaceRequest], next, stored *orkstackv1.Namespace) (*orkstackv1.Namespace, bool, error) {
+func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Request[orkstackv1.UpdateNamespaceRequest], next, stored *orkstackv1.Namespace) (answer *orkstackv1.Namespace, answered bool, err error) {
 	if next.GetIdentity() == nil {
 		return nil, false, nil
 	}
@@ -162,6 +164,17 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 	}
 	asked := policyOf(next.GetIdentity())
 	if samePolicy(asked, current) {
+		// An update that repeats the policy and changes nothing else is
+		// answered with what is stored and writes nothing: a write would
+		// store a synthesized `default`'s document for no change. It is
+		// no wider than the write it skips: the interceptor already asked
+		// namespace.update, and namespace.policy.update is asked only of a
+		// change.
+		if proto.Equal(documentPart(next), documentPart(stored)) && next.GetEtag() == stored.GetEtag() {
+			out := proto.Clone(stored).(*orkstackv1.Namespace)
+			fillPolicy(out, current, s.identityAttemptsMaxExtra)
+			return out, true, nil
+		}
 		return nil, false, nil
 	}
 	if s.namespacePolicies == nil {
@@ -184,6 +197,9 @@ func (s *Service) updateNamespacePolicy(ctx context.Context, req *connect.Reques
 	// makes no new data key (PayloadDataKeys.Allowed).
 	if asked.PayloadKey != nil && (current.PayloadKey == nil || *asked.PayloadKey != *current.PayloadKey) {
 		if err := s.checkPayloadKey(stored.GetName(), asked.PayloadKey); err != nil {
+			return nil, false, err
+		}
+		if err := s.refuseKeyOverSchedules(ctx, stored.GetName()); err != nil {
 			return nil, false, err
 		}
 	}
@@ -229,13 +245,16 @@ func policyReadError(namespace string, err error) error {
 //
 // current is the namespace's payload key now: one the plan leaves as it is
 // is not held to allowed_keys again, as an update does not.
-func (s *Service) checkPlannedPolicy(spec *orkstackv1.Namespace, current *artifacts.PayloadKey) error {
+func (s *Service) checkPlannedPolicy(ctx context.Context, spec *orkstackv1.Namespace, current *artifacts.PayloadKey) error {
 	p := policyOf(spec.GetIdentity())
 	if p.AttemptsExtra != nil && int(*p.AttemptsExtra) > s.identityAttemptsMaxExtra {
 		return fmt.Errorf("attempts_extra %d is above the deployment's identity.attempts.max_extra (%d)", *p.AttemptsExtra, s.identityAttemptsMaxExtra)
 	}
 	if p.PayloadKey != nil && (current == nil || *p.PayloadKey != *current) {
 		if err := s.checkPayloadKey(spec.GetName(), p.PayloadKey); err != nil {
+			return err
+		}
+		if err := s.refuseKeyOverSchedules(ctx, spec.GetName()); err != nil {
 			return err
 		}
 	}

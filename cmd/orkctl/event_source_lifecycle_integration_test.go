@@ -3,7 +3,13 @@
 package main
 
 import (
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/testsupport/sourcestack"
@@ -16,7 +22,9 @@ import (
 // uses a source of its own so none reads another's receipts.
 
 func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
-	s := newEventSourceStack(t, "lifecycle", sourceStackSpec{})
+	// The engines export their metrics on their admin listeners, so the
+	// state gauges are read as an operator's scraper reads them.
+	s := newEventSourceStack(t, "lifecycle", sourceStackSpec{engineEnv: []string{"OTEL_METRICS_EXPORTER=prometheus"}})
 	s.ApplyEcho("on-message")
 	s.Apply("on-order", sourcestack.OrderOrkflowYAML)
 	accepted := func(r *orkstackv1.Receipt) bool {
@@ -42,6 +50,8 @@ func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
 		if r.GetEventSourceId() != id || r.GetEventSourceName() != "orders" || r.GetBodyBytes() != 5 || r.GetDeliveryCount() != 1 {
 			t.Fatalf("receipt %v", r)
 		}
+		// The one consuming source reads active on every engine's twin.
+		awaitSourceStates(s, "one source active", 1)
 	})
 	t.Run("DuplicateIsCheap", func(t *testing.T) {
 		c := s.AwaitContainers(id, 1)[0]
@@ -91,6 +101,8 @@ func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
 	})
 
 	t.Run("DeleteConverges", func(t *testing.T) {
+		// The positive control: both sources count before the delete.
+		awaitSourceStates(s, "two sources active", 2)
 		s.MustCLI("event-source", "delete", "orders")
 		s.AwaitContainers(id, 0)
 		if _, _, code := s.CLI("event-source", "get", "orders"); code == 0 {
@@ -100,5 +112,82 @@ func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
 		if st := s.Source("mapped").GetStatus(); st.GetState() != orkstackv1.EventSourceState_EVENT_SOURCE_STATE_ACTIVE {
 			t.Fatalf("mapped reads %v after another source's delete", st)
 		}
+		// The removed source counts in no state and no why: only mapped is left.
+		awaitSourceStates(s, "only mapped active", 1)
 	})
+}
+
+// awaitSourceStates waits until every engine's /metrics reads active sources
+// active in ork.deployment.event_source.state, no source in any other state,
+// and no source in ork.deployment.event_source.sources_unapplied.
+func awaitSourceStates(s *eventSourceStack, what string, active float64) {
+	s.Await(what, func() (bool, string) {
+		for _, name := range s.EngineNames() {
+			states, err := sumByLabel(s.Engine(name).Admin, "ork_deployment_event_source_state", "ork_event_source_state")
+			if err != nil {
+				return false, fmt.Sprintf("%s: %v", name, err)
+			}
+			whys, err := sumByLabel(s.Engine(name).Admin, "ork_deployment_event_source_sources_unapplied", "ork_event_source_unapplied_why")
+			if err != nil {
+				return false, fmt.Sprintf("%s: %v", name, err)
+			}
+			if len(states) == 0 || len(whys) == 0 {
+				return false, fmt.Sprintf("%s exports no state series yet", name)
+			}
+			for state, n := range states {
+				want := 0.0
+				if state == "active" {
+					want = active
+				}
+				if n != want {
+					return false, fmt.Sprintf("%s: state %s = %v, want %v (states %v)", name, state, n, want, states)
+				}
+			}
+			for why, n := range whys {
+				if n != 0 {
+					return false, fmt.Sprintf("%s: sources_unapplied %s = %v, want 0", name, why, n)
+				}
+			}
+		}
+		return true, ""
+	})
+}
+
+// sumByLabel reads family from the admin listener at admin and sums its
+// samples by the value of label.
+func sumByLabel(admin, family, label string) (map[string]float64, error) {
+	c := &http.Client{Timeout: 10 * time.Second}
+	resp, err := c.Get("http://" + admin + "/metrics")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET /metrics: %s", resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, line := range strings.Split(string(body), "\n") {
+		if !strings.HasPrefix(line, family+"{") {
+			continue
+		}
+		labels, value, ok := strings.Cut(strings.TrimPrefix(line, family+"{"), "} ")
+		if !ok {
+			return nil, fmt.Errorf("unreadable sample %q", line)
+		}
+		_, rest, found := strings.Cut(labels, label+"=\"")
+		if !found {
+			return nil, fmt.Errorf("sample %q has no %s", line, label)
+		}
+		key, _, _ := strings.Cut(rest, "\"")
+		n, err := strconv.ParseFloat(strings.Fields(value)[0], 64)
+		if err != nil {
+			return nil, fmt.Errorf("sample %q: %w", line, err)
+		}
+		out[key] += n
+	}
+	return out, nil
 }

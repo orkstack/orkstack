@@ -30,6 +30,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
 	"github.com/orkstack/orkstack/internal/testsupport/s3bucket"
+	"github.com/orkstack/orkstack/internal/testsupport/s3scope"
 	"github.com/orkstack/orkstack/internal/testsupport/spiretest"
 	"github.com/orkstack/orkstack/internal/testsupport/testbin"
 	"github.com/orkstack/orkstack/pkg/artifacts"
@@ -223,6 +224,9 @@ type engineSpec struct {
 	mode   string // auth.mode
 	rung   string // auth.orker_attestation; empty is off
 	orkers []orkerEntry
+	// addr is the API's address; empty is a free port. A restart on an
+	// address an engine had is how Orkers already running reach the next.
+	addr string
 }
 
 // attestStack is one deployment of the tests: a bucket and a Temporal
@@ -242,7 +246,11 @@ type attestStack struct {
 	queue        string
 	cfg          artifacts.Config
 	attesting    string // the attesting entries of auth.issuers, indented under it
-	log          strings.Builder
+	// engineStore and orkerStore are the store's endpoints for engines and
+	// for Orkers once scopedStore set them: the engine's reaches everything,
+	// an Orker's only what an Orker writes, as task identity requires.
+	engineStore, orkerStore string
+	log                     strings.Builder
 }
 
 // newAttestStack makes the stack: the bucket, the Temporal namespace, the
@@ -296,6 +304,16 @@ func newAttestStack(ctx context.Context, t *testing.T, label, attesting string) 
 	return s
 }
 
+// scopedStore puts the stack's engines and Orkers behind the store as a
+// deployment that issues task identity does: an Orker's credential reaches
+// only what an Orker writes (s3scope.OrkerPolicy), so its self-check finds it
+// scoped. Call it before any engine or Orker starts.
+func (s *attestStack) scopedStore(t *testing.T) {
+	t.Helper()
+	s.engineStore = s3scope.Open(t, s.cfg.S3Endpoint, s.cfg.S3Bucket).URL
+	s.orkerStore = s3scope.New(t, s.cfg.S3Endpoint, s.cfg.S3Bucket, s3scope.OrkerPolicy()).URL
+}
+
 // signStatic is a static Orker credential of the dev issuer, naming a new
 // Orker id.
 func (s *attestStack) signStatic(label string) (file, id string) {
@@ -315,8 +333,12 @@ func (s *attestStack) engineEnv(spec engineSpec) []string {
 		"  dev:\n    issuer: orkstack-dev\n    kind: service\n    dedicated: true\n    audiences:\n      - orkstack\n" +
 		"    algorithms:\n      - ES256\n    max_lifetime: 2h\n    orker_id_claim: orker_id\n    jwks_file: " + filepath.Join(s.dir, "dev-issuer.jwks.json") + "\n" +
 		s.attesting
+	addr := listenaddr.Loopback
+	if spec.addr != "" {
+		addr = spec.addr
+	}
 	env := []string{
-		"ORK_HTTP_ADDR=" + listenaddr.Loopback,
+		"ORK_HTTP_ADDR=" + addr,
 		"ORK_TEMPORAL_ADDRESS=" + s.temporalAddr,
 		"ORK_TEMPORAL_NAMESPACE=" + s.namespace,
 		"ORK_ORKER_QUEUE=" + s.queue,
@@ -335,6 +357,9 @@ func (s *attestStack) engineEnv(spec engineSpec) []string {
 	}
 	if spec.rung != "" && spec.rung != "off" {
 		env = append(env, "ORK_AUTH_ORKER_ATTESTATION="+spec.rung)
+	}
+	if s.engineStore != "" {
+		env = append(env, "ORK_S3_ENDPOINT="+s.engineStore)
 	}
 	return env
 }
@@ -362,6 +387,30 @@ func (s *attestStack) startEngine(t *testing.T, name string, spec engineSpec) *a
 		return code == 0, out + stderr
 	})
 	return e
+}
+
+// restartEngineAt starts an engine on spec.addr, the address a stopped
+// engine had, so the Orkers already running reach it. Another process may
+// take that freed port first: a start that exits for it is tried again, at
+// most five times, and any other exit fails the test.
+func (s *attestStack) restartEngineAt(t *testing.T, name string, spec engineSpec) *attestEngine {
+	t.Helper()
+	for try := 1; ; try++ {
+		p := s.launchEngine(t, fmt.Sprintf("%s-%d", name, try), spec)
+		addr, err := p.log.Addr(s.ctx, p.name, listenaddr.API, p.exited, bootwait.Deadline)
+		if err == nil {
+			e := &attestEngine{launched: p, addr: addr}
+			s.await(t, name+" to answer its admin", func() (bool, string) {
+				out, stderr, code := s.try(e.addr, "whoami")
+				return code == 0, out + stderr
+			})
+			return e
+		}
+		if try == 5 || !strings.Contains(p.log.String(), "address already in use") {
+			t.Fatalf("%s did not start on %s: %v; log:\n%s", name, spec.addr, err, p.log.String())
+		}
+		time.Sleep(time.Second) // the port's holder is another process; nothing here to wait on
+	}
 }
 
 // stop ends the engine and waits for its exit.
@@ -582,6 +631,9 @@ func (s *attestStack) startOrker(t *testing.T, name, id, pool, tokenFile, attest
 	}
 	if attestor != "" {
 		env = append(env, orker.EngineAuthAttestorVar+"="+attestor)
+	}
+	if s.orkerStore != "" {
+		env = append(env, "ORK_S3_ENDPOINT="+s.orkerStore)
 	}
 	return launch(s.ctx, t, name, testbin.Path(t, "./cmd/orker"), env...)
 }

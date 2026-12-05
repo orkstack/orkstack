@@ -24,6 +24,9 @@ import {
 	refusedForIdentityRuns,
 	releaseCommand,
 	identityRunsNote,
+	encryptedRunsNote,
+	refusedForEncryptedRuns,
+	unversionedEncryptedLine,
 	unversionedIdentityLine,
 	releaseRowCommands,
 	roleLabel,
@@ -234,4 +237,38 @@ test('a promotion refused for runs that use task identity is told by the flag it
 	expect(refusedForIdentityRuns('the routing changed since it was read')).toBe(false);
 	expect(releaseCommand('promote', 'v2', undefined, true)).toBe('orkctl release promote v2 --abandon-identity-runs');
 	expect(releaseCommand('rollback', 'v1', undefined, true)).toBe('orkctl release rollback v1 --abandon-identity-runs');
+});
+
+// orkctl release status's words for the runs whose payloads are encrypted (cmd/orkctl/release.go).
+test('a release says its runs with encrypted payloads, and a count it could not take as its reason', () => {
+	const release = (fields: Parameters<typeof create<typeof ReleaseSchema>>[1]) => encryptedRunsNote(create(ReleaseSchema, fields));
+	expect(release({ openEncryptedRuns: 2n })).toBe('2 runs have encrypted payloads: no release whose engines lack payload encryption may be promoted while they are open');
+	expect(release({ openEncryptedRuns: 1n })).toBe('1 run has encrypted payloads: no release whose engines lack payload encryption may be promoted while it is open');
+	expect(release({ openEncryptedRuns: 0n })).toBe('');
+	// Not counted: its reason, never 0.
+	expect(release({ encryptedRunsUnavailableReason: 'the cluster does not index them' })).toBe(
+		'Runs with encrypted payloads could not be counted: the cluster does not index them'
+	);
+	// While the runs in flight could not be counted, that line says so and this one is silent.
+	expect(release({ runsUnavailableReason: 'the run index could not be asked', encryptedRunsUnavailableReason: 'x' })).toBe('');
+});
+
+test('runs with encrypted payloads on no release are said, or why they could not be counted', () => {
+	const line = (fields: Parameters<typeof create<typeof ListReleasesResponseSchema>>[1]) => unversionedEncryptedLine(create(ListReleasesResponseSchema, fields));
+	expect(line({ unversionedOpenEncryptedRuns: 3n })).toBe(
+		"3 runs have encrypted payloads on no release: an engine that lacks payload encryption must not replace this deployment's engines while they are open (docs/UPGRADING.md)"
+	);
+	expect(line({ unversionedEncryptedRunsUnavailableReason: 'the index could not be asked' })).toBe(
+		'Runs with encrypted payloads could not be counted: the index could not be asked'
+	);
+	expect(line({})).toBe('');
+});
+
+test('a promotion refused for runs with encrypted payloads is told by the flag its refusal names', () => {
+	expect(refusedForEncryptedRuns('release v2 may not read runs with encrypted payloads …, or pass --abandon-encrypted-runs to promote it anyway')).toBe(true);
+	expect(refusedForEncryptedRuns('release v2 … or pass --abandon-identity-runs to promote it anyway')).toBe(false);
+	expect(refusedForEncryptedRuns('the routing changed since it was read')).toBe(false);
+	expect(releaseCommand('promote', 'v2', undefined, false, true)).toBe('orkctl release promote v2 --abandon-encrypted-runs');
+	expect(releaseCommand('rollback', 'v1', undefined, false, true)).toBe('orkctl release rollback v1 --abandon-encrypted-runs');
+	expect(releaseCommand('promote', 'v2', undefined, true, true)).toBe('orkctl release promote v2 --abandon-identity-runs --abandon-encrypted-runs');
 });

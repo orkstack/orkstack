@@ -262,6 +262,10 @@ Defined in `proto/orkstack/v1/identity_service.proto`.
 | `MintAttemptTokens` | [`MintAttemptTokensRequest`](#mintattempttokensrequest) | [`MintAttemptTokensResponse`](#mintattempttokensresponse) | MintAttemptTokens signs the tokens one attempt of an admitted run's task holds, for the Orker that holds the attempt. Served only when callers are authenticated (auth.mode enforce). Needs identity.token.mint and task.result.commit at the task's pool, asked once the run's admission names the pool. With instance set it signs what an event source's instance holds instead, and needs eventsource.host and identity.token.mint at the source's pool. |
 | `ListIssuedTokens` | [`ListIssuedTokensRequest`](#listissuedtokensrequest) | [`ListIssuedTokensResponse`](#listissuedtokensresponse) | ListIssuedTokens lists what was issued for a run's attempts, in key order: who asked, and each token's claims, never a token. Needs run.read on the run's Orkflow. |
 | `ListProviders` | [`ListProvidersRequest`](#listprovidersrequest) | [`ListProvidersResponse`](#listprovidersresponse) | ListProviders answers the providers each pool's Orkers declare, read from each live Orker's own answer as ListOrkers reads them: per pool, each declared provider with every Orker that declares it, and the Orkers that did not answer. Needs identity.read at the deployment. |
+| `ListPayloadKeys` | [`ListPayloadKeysRequest`](#listpayloadkeysrequest) | [`ListPayloadKeysResponse`](#listpayloadkeysresponse) | ListPayloadKeys lists the data keys stored for a namespace (docs/PAYLOAD_ENCRYPTION.md): each one's id, when it was made, which provider key wraps it now and whether that is the key the namespace selects, never a key's bytes; and, for each key of the engines, how many runs are sealed under it. It is not paged: a namespace holds at most 10000 stored data keys, and RotatePayloadKey refuses at 9000, so an answer is a few megabytes at most. Needs payload.keys.manage on the namespace. |
+| `RotatePayloadKey` | [`RotatePayloadKeyRequest`](#rotatepayloadkeyrequest) | [`RotatePayloadKeyResponse`](#rotatepayloadkeyresponse) | RotatePayloadKey makes the namespace's next run use a new data key. Every engine stops serving the data key it holds for the namespace within 30 seconds, and the next run it admits makes and stores a new one. A run already sealed keeps the key it has. Rotating again moves the instant later, never earlier. Needs payload.keys.manage on the namespace. |
+| `RewrapPayloadKeys` | [`RewrapPayloadKeysRequest`](#rewrappayloadkeysrequest) | [`RewrapPayloadKeysResponse`](#rewrappayloadkeysresponse) | RewrapPayloadKeys wraps every stored data key of the namespace under the key the namespace selects now, so that the key it used before can leave payload_encryption.allowed_keys. It opens each key as the namespace's own identity at the key that wraps it, so that key must still be allowed: rewrap before it is removed. A key already under the selected key is left as it is. It answers how many it re-wrapped, how many were already current and each that remains under another key, with why. It is safe to repeat. Needs payload.keys.manage on the namespace. |
+| `RewrapScheduleKeys` | [`RewrapScheduleKeysRequest`](#rewrapschedulekeysrequest) | [`RewrapScheduleKeysResponse`](#rewrapschedulekeysresponse) | RewrapScheduleKeys wraps the key each schedule of the namespace holds under the key the namespace selects now. No schedule holds a key yet, so it is refused FAILED_PRECONDITION. Needs payload.keys.manage on the namespace. |
 
 ### NamespaceService
 
@@ -3342,6 +3346,20 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | `orkflows` | repeated [`Orkflow`](#orkflow) |  |
 | `next_page_token` | `string` |  |
 
+### ListPayloadKeysRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+
+### ListPayloadKeysResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `keys` | repeated [`PayloadKeyInfo`](#payloadkeyinfo) | keys are the namespace's stored data keys, oldest first. |
+| `engine_keys` | repeated [`PayloadEngineKeyCount`](#payloadenginekeycount) | engine_keys count, for each key of the engines this engine holds, the runs sealed under it. |
+| `rotate_after` | `google.protobuf.Timestamp` | rotate_after is when the namespace was last rotated (RotatePayloadKey): a data key made before it is no longer served. Unset when never rotated. |
+
 ### ListPermissionsRequest
 
 No fields.
@@ -3453,6 +3471,8 @@ No fields.
 | `observed_at` | `google.protobuf.Timestamp` | observed_at is the answering replica's clock at the read. |
 | `unversioned_open_identity_runs` | `int64` | unversioned_open_identity_runs is how many runs that use task identity are executing on no release: on a deployment that is not versioned, every such run; on a versioned one while no release is current, those started before versioning. Meaningful only when unversioned_identity_runs_unavailable_reason is empty; otherwise 0 and MUST be rendered as unknown. |
 | `unversioned_identity_runs_unavailable_reason` | `string` | unversioned_identity_runs_unavailable_reason says unversioned_open_identity_runs was not counted, in OrkStack's words. |
+| `unversioned_open_encrypted_runs` | `int64` | unversioned_open_encrypted_runs is how many runs with encrypted payloads are executing on no release: on a deployment that is not versioned, every such run; on a versioned one while no release is current, those started before versioning. Meaningful only when unversioned_encrypted_runs_unavailable_reason is empty; otherwise 0 and MUST be rendered as unknown. |
+| `unversioned_encrypted_runs_unavailable_reason` | `string` | unversioned_encrypted_runs_unavailable_reason says unversioned_open_encrypted_runs was not counted, in OrkStack's words. |
 
 ### ListRunArtifactsRequest
 
@@ -4264,6 +4284,43 @@ admits new runs now.
 | `state_code` | `string` | state_code is the provider's code when the key does not admit new runs. Output only. |
 | `state_since` | `google.protobuf.Timestamp` | state_since is since when the state has held. Output only. |
 
+### PayloadEngineKeyCount
+
+PayloadEngineKeyCount is the runs sealed under one key of the engines.
+
+| Field | Type | Description |
+|---|---|---|
+| `engine_key_id` | `string` | engine_key_id is the key's id, as a sealed run records it. |
+| `runs` | `int64` | runs counts the runs still open that are sealed under it, from the cluster's index. Meaningless when runs_unavailable_reason is set. |
+| `runs_unavailable_reason` | `string` | runs_unavailable_reason says why runs is not known: the cluster does not index it, or it could not be read. Empty when runs is known. |
+| `schedules` | `int64` | schedules counts the schedules sealed under it. 0 when schedules_unavailable_reason is set. |
+| `schedules_unavailable_reason` | `string` |  |
+
+### PayloadKeyInfo
+
+PayloadKeyInfo is one stored data key. It carries no key material.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | id is the data key's id, beginning pk_. |
+| `created_at` | `google.protobuf.Timestamp` |  |
+| `provider` | `string` | provider, principal and key name the key at its provider that wraps the data key now. |
+| `principal` | `string` |  |
+| `key` | `string` |  |
+| `current` | `bool` | current is true when provider, principal and key are the key the namespace selects now. |
+| `by` | `string` | by is the engine that made the data key. |
+| `rewrapped_at` | `google.protobuf.Timestamp` | rewrapped_at is when it was last wrapped under another key (RewrapPayloadKeys); unset for one never re-wrapped. |
+
+### PayloadKeyRemaining
+
+PayloadKeyRemaining is a data key a rewrap could not move.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | id is the data key's id. |
+| `reason` | `string` | reason is a short code: KeyNotAllowed: the key that wraps it is no longer in payload_encryption.allowed_keys. CAS_CONFLICT: another change to the record won twice. UNAVAILABLE: its provider or the store did not answer. RecordMismatch: the record belongs to another namespace of this name, or cannot be rewritten as the record it replaces. RecordGone: the record was listed and is no longer there. RecordInvalid: the stored record is not a data key of its own key. ProviderNotDeclared: the provider that wraps it is not declared. NoDataKeys: the provider makes no data keys. IncompleteAnswer: the provider's answer was incomplete: a data key of the wrong size, a wrap of nothing, or a new wrap that does not open to the data key; nothing was written. REFUSED: the provider refused and gave no code. Any other value is the code in which the provider refused. |
+| `detail` | `string` | detail says it in words. |
+
 ### PendingOrkflow
 
 PendingOrkflow is an orkflow version the same client invocation applies
@@ -4535,6 +4592,7 @@ since; detail travels only on the Orker's own answer.
 | `build_id` | `string` |  |
 | `expected_revision` | `string` | expected_revision: as on RampReleaseRequest. |
 | `abandon_identity_runs` | `bool` | abandon_identity_runs lets the promotion through while runs that use task identity are open, or could not be counted, and an engine of build_id cannot carry them. Those runs then stop until an engine that can carry them returns, or are ended from the cluster (docs/UPGRADING.md). |
+| `abandon_encrypted_runs` | `bool` | abandon_encrypted_runs lets the promotion through while runs with encrypted payloads are open, or could not be counted, and an engine of build_id cannot read them. Those runs then stop until an engine that can read them returns, or are ended from the cluster (docs/UPGRADING.md). |
 
 ### PromoteReleaseResponse
 
@@ -4819,7 +4877,7 @@ No fields.
 | `orkflow_name` | `string` |  |
 | `task_id` | `string` |  |
 | `name` | `string` | optional; see Webhook.name |
-| `acknowledge_plaintext_runs` | `bool` | acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch). |
+| `acknowledge_plaintext_runs` | `bool` | acknowledge_plaintext_runs: the subscription accepts the bodies of runs whose payloads are encrypted, in plaintext, for this URL and scope. Needs webhook.write and run.read at the subscription's scope. |
 
 ### RegisterWebhookResponse
 
@@ -4860,6 +4918,8 @@ as a pool and a pin are (§7.1).
 | `event_sources` | `int32` | event_sources is how many event sources run on this release, counted as runs_in_flight is; -1 where they could not be counted. |
 | `unserved_pools` | repeated `string` | unserved_pools are the pools this release has served, sorted, on which no ANSWERED Orker of it takes work now (every one cordoned, stopping or gone), listed only while the release has runs in flight. Their tasks wait for an Orker of this release and never move to another (docs/DEPLOY.md §3, "Rolling a release forward"). Empty when runs_unavailable_reason is set. |
 | `identity_runs_unavailable_reason` | `string` | identity_runs_unavailable_reason says open_identity_runs was not counted, in OrkStack's words: the cluster does not index the runs that use task identity, or the index could not be asked. |
+| `open_encrypted_runs` | `int64` | open_encrypted_runs is how many runs executing on this release have encrypted payloads, counted by the cluster's run index. Meaningful only when encrypted_runs_unavailable_reason and runs_unavailable_reason are empty; otherwise it is 0 and MUST be rendered as unknown, never as zero. PromoteRelease refuses a release whose engines cannot read such runs while any is open (docs/DEPLOY.md §4, "Rolling back past payload encryption"). |
+| `encrypted_runs_unavailable_reason` | `string` | encrypted_runs_unavailable_reason says open_encrypted_runs was not counted, in OrkStack's words: the cluster does not index the runs whose payloads are encrypted, or the index could not be asked. |
 
 ### ReleaseBlocker
 
@@ -5260,6 +5320,36 @@ RevisionWaiting is a service revision whose roll has not finished.
 |---|---|---|
 | `revoked` | `int32` |  |
 
+### RewrapPayloadKeysRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+
+### RewrapPayloadKeysResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `rewrapped` | `int64` | rewrapped is how many data keys this call wrapped under the selected key. |
+| `current` | `int64` | current is how many were already under it. |
+| `remaining` | repeated [`PayloadKeyRemaining`](#payloadkeyremaining) | remaining are the data keys still under another key, and why: at most 1000 of them; remaining_total says how many there are in all. |
+| `remaining_total` | `int64` | remaining_total is how many data keys are still under another key, whether or not remaining lists them all. |
+
+### RewrapScheduleKeysRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+
+### RewrapScheduleKeysResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `rewrapped` | `int64` |  |
+| `current` | `int64` |  |
+| `remaining` | repeated [`ScheduleKeyRemaining`](#schedulekeyremaining) | remaining are the schedules still under another key, and why: at most 1000 of them; remaining_total says how many there are in all. |
+| `remaining_total` | `int64` | remaining_total is how many schedules are still under another key. |
+
 ### Role
 
 Role is a named set of permissions. A custom role lists permissions by
@@ -5273,6 +5363,18 @@ stored, and their names are reserved.
 | `description` | `string` |  |
 | `permissions` | repeated `string` | permissions are exact names from the catalogue (ListPermissions). |
 | `built_in` | `bool` | built_in is true for a role defined in code. Output only: a write that sets it is refused. |
+
+### RotatePayloadKeyRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `namespace` | `string` | namespace is the namespace; empty is default. |
+
+### RotatePayloadKeyResponse
+
+| Field | Type | Description |
+|---|---|---|
+| `rotate_after` | `google.protobuf.Timestamp` | rotate_after is the instant now recorded: every data key made before it is dropped, by every engine, within 30 seconds. |
 
 ### Run
 
@@ -5438,6 +5540,7 @@ stream and one archive however often it is resumed (docs/RESUME.md).
 | `from_state` | [`ResumeFromState`](#resumefromstate) |  |
 | `force_canceled_by` | [`ResumeForceCanceledBy`](#resumeforcecanceledby) | force_canceled_by is who force-cancelled the run, for a resume of a force-cancelled run. |
 | `scope` | `uint64` | scope numbers this resume's records (docs/STORAGE.md). |
+| `resume_count` | `int32` | resume_count is which resume of the run this is, 1-based: it equals the resume_count its RUN_RESUMED event's RunResumed reports. |
 
 ### RunResumeEnded
 
@@ -5573,6 +5676,16 @@ case a client renders "unavailable", never a blank that reads as success.
 | `details_available` | `bool` |  |
 | `skip_code` | `string` | skip_code is set from E88; unset until it lands (v0.4.0 proto batch). |
 | `skip_message` | `string` | skip_message is set from E88; unset until it lands (v0.4.0 proto batch). |
+
+### ScheduleKeyRemaining
+
+ScheduleKeyRemaining is a schedule a rewrap could not move.
+
+| Field | Type | Description |
+|---|---|---|
+| `schedule_id` | `string` |  |
+| `reason` | `string` |  |
+| `detail` | `string` |  |
 
 ### ScheduleSpec
 
@@ -6512,7 +6625,7 @@ every. It carries no secret.
 | `namespace` | `string` |  |
 | `orkflow_name` | `string` |  |
 | `task_id` | `string` |  |
-| `acknowledge_plaintext_runs` | `bool` | acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch). |
+| `acknowledge_plaintext_runs` | optional `bool` | acknowledge_plaintext_runs must be set, to either value, by an update that changes the URL or the scope; left out by one that changes neither, it stands. False withdraws it. |
 
 ### UpdateWebhookResponse
 
@@ -6608,7 +6721,7 @@ by a write.
 | `orkflow_name` | `string` | orkflow_name narrows to runs of one orkflow, by the name the author wrote. Empty means every orkflow. It composes with namespace by conjunction and does not require it: a name alone matches that name in every namespace. The orkflow is the run's own namespace's: a child run of another namespace's shared orkflow never matches a name. |
 | `task_id` | `string` | task_id narrows the task outcome events to one task. Empty means every task. It is consulted only for TASK_* events: a RUN_* event has no task and passes this filter unconditionally, so one subscription can want TASK_SUCCEEDED of `extract` and RUN_FAILED of the whole run. Registration refuses a task_id when events names no TASK_* event, because the filter could then never be consulted. |
 | `name` | `string` | name is the operator's handle: a slug, at most 200 bytes, unique among the named subscriptions of its namespace scope. It REQUIRES namespace: a name is unique within one namespace, and a deployment-wide subscription belongs to none. Empty means unnamed — every subscription registered before this field existed — and an unnamed subscription is outside every automation document. It plays no part in delivery. |
-| `plaintext_runs_acknowledged` | `bool` | plaintext_runs_acknowledged is set from identity (O74); unset until it lands (v0.4.0 proto batch). |
+| `plaintext_runs_acknowledged` | `bool` | plaintext_runs_acknowledged: this subscription accepts the bodies of runs whose payloads are encrypted, in plaintext, for the URL and the scope it has now. Unset: no delivery is made for such a run. An acknowledgment given for another URL or scope does not count. |
 
 ## Enums
 

@@ -8,6 +8,7 @@
 	import { untrack } from 'svelte';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
 	import NamespaceIdentityPanel from '#lib/components/NamespaceIdentityPanel.svelte';
+	import NamespacePayloadKeyPanel from '#lib/components/NamespacePayloadKeyPanel.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import SignerField from '#lib/components/SignerField.svelte';
 	import TelemetryFields from '#lib/components/TelemetryFields.svelte';
@@ -563,4 +564,5 @@
 	</section>
 
 	<NamespaceIdentityPanel {record} grants={data.grants} />
+	<NamespacePayloadKeyPanel {record} grants={data.grants} enabled={data.encryptionEnabled} withheld={data.withheld} withheldError={data.withheldError} />
 {/if}

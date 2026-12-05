@@ -65,6 +65,8 @@ func webhooksRow() row {
 			q(`max by (ork_age_over) (ork_webhook_deliveries_pending)`, "older than {{ork_age_over}}")),
 		series("Deliveries not queued", "Deliveries that could not be queued and so made no request, by why.", unitOps,
 			q(`sum by (reason) (`+rate(with("ork_webhook_not_queued_total", ns))+`)`, "{{reason}}")),
+		series("Deliveries withheld", "Deliveries never started for a subscription, by why: a run whose data is encrypted, for a subscription that has not accepted it in plaintext.", unitOps,
+			q(`sum by (reason) (`+rate(with("ork_webhook_deliveries_withheld_total", ns))+`)`, "{{reason}}")),
 		logs("Recent delivery failures", "The engine's lines for deliveries that failed for good, newest first. Never the URL.",
 			q(`{service_name=~".*ork"} |= "webhook delivery failed"`, "")).sized(24, 8).withLinks(runViewLink),
 	}}
@@ -323,4 +325,47 @@ func engineMorePanels() []panel {
 			qi(`max(ALERTS{alertname="OrkStackWatchdog",alertstate="firing"}) or vector(0)`, "watchdog")).
 			withThresholds([]threshold{{0, colorFail}, {1, colorOK}}...),
 	}
+}
+
+// resumedRow answers whether resumed runs finish (prod-kit design §2.3.4,
+// R8; E85 §13): what was asked and refused, what got going, how resumed runs
+// ended and how long they took, and what each resume ran again. A resumed
+// run's ending is counted here by the resume that led to it; the run rows
+// count it as one more ending.
+func resumedRow() row {
+	requests := with("ork_run_resumes_total", ns)
+	endings := with("ork_run_resume_outcome_total", ns)
+	return row{title: "Are resumed runs finishing?", panels: []panel{
+		series("Resume requests by outcome", "Requests to resume a run, per second, by what was asked (resume, or retry from a task) and how it was answered: resumed, already resumed, refused, a preview refused, unavailable, or not yet confirmed.", unitOps,
+			q(`sum by (action, outcome) (`+rate(requests)+`)`, "{{action}} {{outcome}}")),
+		series("Refused requests by reason", "Requests to resume a run that were refused, a preview's included, by why.", unitOps,
+			q(`sum by (ork_refusal_reason) (`+rate(with("ork_run_resumes_total", `outcome=~"refused|preview_refused"`, ns))+`)`, "{{ork_refusal_reason}}")),
+		series("Resumes that got going", "Resumed runs that started again, by what was asked and how the run had ended: failed, or canceled by a force cancel.", unitOps,
+			q(`sum by (action, from_state) (`+rate(with("ork_run_resumed_total", ns))+`)`, "{{action}} after {{from_state}}")),
+		series("Endings of resumed runs, by which resume", "How resumed runs ended, per second, by outcome and by which resume of the run led to the ending: the first, the second, or a third or later.", unitOps,
+			q(`sum by (outcome, nth) (`+rate(endings)+`)`, "{{outcome}} after resume {{nth}}")),
+		series("Endings before anything ran again", "Resumed runs that ended before any of their tasks ran again, by outcome: a resume that changed nothing.", unitOps,
+			q(`sum by (outcome) (`+rate(with("ork_run_resume_outcome_total", `before_anything_reran="true"`, ns))+`)`, "{{outcome}}")),
+		series("Time from a resume to the run's ending, p95", "Seconds from a resume to the ending it led to, at the 95th percentile, by how the run ended.", unitSeconds,
+			q(p95(with("ork_run_resume_active_duration_seconds_bucket", ns), ", status"), "{{status}}")),
+		series("Tasks of confirmed resumes, by kind", "Tasks and items of confirmed resumes, per second, by why each runs again or is kept.", unitOps,
+			q(`sum by (kind) (`+rate(with("ork_run_resume_tasks_sum", ns))+`)`, "{{kind}}")),
+		series("Resumes per run", "Which resume of its run each confirmed resume was, at the 50th and 95th percentiles: a run resumed again and again shows here.", unitShort,
+			q(`histogram_quantile(0.5, sum by (le) (`+rate(with("ork_run_resume_ordinal_bucket", ns))+`))`, "p50"),
+			q(p95(with("ork_run_resume_ordinal_bucket", ns), ""), "p95")),
+		series("Time from a run's ending to its resume, p95", "Seconds between a run's ending and its confirmed resume, at the 95th percentile.", unitSeconds,
+			q(p95(with("ork_run_resume_since_failure_seconds_bucket", ns), ""), "p95")),
+		series("Time to confirm a resume, p95", "Seconds a confirmed resume took to answer its caller, at the 95th percentile.", unitSeconds,
+			q(p95(with("ork_run_resume_confirm_duration_seconds_bucket", ns), ""), "p95")),
+		series("History a resume starts with, p95", "The history a planned resume would start with, a preview's included, as a share of the most the run holds before it waits, at the 95th percentile. Near 100%, a resumed run has little room left.", unitPercent,
+			q(p95(with("ork_run_resume_preflight_headroom_bucket", ns), ""), "p95")),
+		series("Reading kept results back, p95", "Seconds a resumed run took to read the results it keeps back, at the 95th percentile.", unitSeconds,
+			q(p95(with("ork_run_resume_readback_duration_seconds_bucket", ns), ""), "p95")),
+		series("Tries to read a kept result, p95", "Tries one read of a resumed run's kept results took, at the 95th percentile.", unitShort,
+			q(p95(with("ork_run_resume_readback_attempts_bucket", ns), ""), "p95")),
+		series("Resume anomalies by kind", "Anomalies resumed runs met, by kind: a resumed run that could not read what started it, for one.", unitOps,
+			q(`sum by (kind) (`+rate(with("ork_run_resume_anomalies_total", ns))+`)`, "{{kind}}")),
+		logs("Recent resumes", "The engine's run_resumed lines, newest first. A namespace exported to a sink of its own shows its run id and namespace only.",
+			q(`{service_name=~".*ork"} | event_type="run_resumed"`, "")).sized(24, 8).withLinks(runViewLink),
+	}}
 }

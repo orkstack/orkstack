@@ -8,6 +8,8 @@
 //	devtoken sign -dir .data/identity -iss orkstack-dev -aud orkstack \
 //		-sub dev-admin -ttl 720h -out .data/identity/admin.token
 //	devtoken sign ... -sub orker-1 -claim orker_id=orker-1 -out .data/identity/orker.token
+//	devtoken quickstart -dir /identity -admin-dir /admin -orker-dir /orker \
+//		-dex-dir /dex -orker-id quickstart -uid 65532
 //
 // It is a development tool: its key lives on the developer's disk and
 // signs whatever it is asked to.
@@ -41,7 +43,7 @@ const (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(errors.New("usage: devtoken init|sign [flags]"))
+		fail(errors.New("usage: devtoken init|sign|quickstart [flags]"))
 	}
 	switch os.Args[1] {
 	case "init":
@@ -70,8 +72,19 @@ func main() {
 			o.claims[name] = value
 		}
 		fail(signToken(*dir, o))
+	case "quickstart":
+		fs := flag.NewFlagSet("quickstart", flag.ExitOnError)
+		var o quickstartOptions
+		fs.StringVar(&o.dir, "dir", "", "the directory that holds the keys and the sign-in key, the engine's alone")
+		fs.StringVar(&o.adminDir, "admin-dir", "", "the directory the admin's token is written to")
+		fs.StringVar(&o.orkerDir, "orker-dir", "", "the directory the Orker's token is written to")
+		fs.StringVar(&o.dexDir, "dex-dir", "", "the directory that holds Dex's CA, certificate and web client secret")
+		fs.StringVar(&o.orkerID, "orker-id", "", "the Orker's id, the subject and orker_id of its token")
+		fs.IntVar(&o.uid, "uid", -1, "the user that owns every file made (-1: leave it)")
+		_ = fs.Parse(os.Args[2:])
+		fail(quickstart(o, os.Stdout))
 	default:
-		fail(fmt.Errorf("unknown command %q: init or sign", os.Args[1]))
+		fail(fmt.Errorf("unknown command %q: init, sign or quickstart", os.Args[1]))
 	}
 }
 
@@ -97,20 +110,31 @@ func initKeys(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	return initKeysOwned(dir, -1)
+}
+
+// initKeysOwned is initKeys with every file it writes given to uid (-1:
+// left to this process).
+func initKeysOwned(dir string, uid int) error {
 	for _, name := range []string{keyFile, engineKeyFile} {
-		if err := makeKey(filepath.Join(dir, name)); err != nil {
+		if err := makeKey(filepath.Join(dir, name), uid); err != nil {
 			return err
 		}
 	}
-	return writeJWKS(dir)
+	return writeJWKS(dir, uid)
 }
 
-// makeKey writes a P-256 private key to keyPath, 0600, unless a file is
-// there already.
-func makeKey(keyPath string) error {
-	if _, err := os.Stat(keyPath); err == nil {
-		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
+// makeKey writes a P-256 private key to keyPath, 0600, unless one is there
+// already. A file that holds no key (a write cut short) is replaced: no
+// token can have been signed with it.
+func makeKey(keyPath string, uid int) error {
+	raw, err := os.ReadFile(keyPath)
+	switch {
+	case err == nil:
+		if _, perr := jwt.ParsePrivateKeyPEM(raw); perr == nil {
+			return nil
+		}
+	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -121,15 +145,46 @@ func makeKey(keyPath string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(keyPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	return writeFileAtomic(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600, uid)
+}
+
+// writeFileAtomic writes data to path through a temporary file beside it,
+// with its mode and owner (uid, unless -1) set and synced before the rename:
+// a reader sees the old file or the whole new one, never a part, and never
+// one it may not read.
+func writeFileAtomic(path string, data []byte, mode os.FileMode, uid int) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	if err := pem.Encode(f, &pem.Block{Type: "PRIVATE KEY", Bytes: der}); err != nil {
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(data); err != nil {
 		_ = f.Close()
 		return err
 	}
-	return f.Close()
+	if err = f.Chmod(mode); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if uid >= 0 {
+		if err = f.Chown(uid, uid); err != nil {
+			_ = f.Close()
+			return err
+		}
+	}
+	if err = f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func loadSigner(dir string) (*jwt.Signer, error) {
@@ -153,7 +208,7 @@ func loadSigner(dir string) (*jwt.Signer, error) {
 }
 
 // writeJWKS publishes the key pair's public half as a one-key JWK set.
-func writeJWKS(dir string) error {
+func writeJWKS(dir string, uid int) error {
 	signer, err := loadSigner(dir)
 	if err != nil {
 		return err
@@ -162,13 +217,15 @@ func writeJWKS(dir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, jwksFile), []byte(`{"keys":[`+string(jwk)+`]}`+"\n"), 0o644)
+	return writeFileAtomic(filepath.Join(dir, jwksFile), []byte(`{"keys":[`+string(jwk)+`]}`+"\n"), 0o644, uid)
 }
 
 type signOptions struct {
 	issuer, audience, subject, out string
 	ttl                            time.Duration
 	claims                         map[string]string
+	// owner, when set, is the uid (and gid) the token file is given.
+	owner *int
 }
 
 // signToken writes one token signed with the key pair under dir.
@@ -193,5 +250,9 @@ func signToken(dir string, o signOptions) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(o.out, []byte(token+"\n"), 0o600)
+	uid := -1
+	if o.owner != nil {
+		uid = *o.owner
+	}
+	return writeFileAtomic(o.out, []byte(token+"\n"), 0o600, uid)
 }

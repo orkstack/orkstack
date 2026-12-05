@@ -1598,6 +1598,9 @@ message RunResume {
   ResumeForceCanceledBy force_canceled_by = 12;
   // scope numbers this resume's records (docs/STORAGE.md).
   uint64 scope = 13;
+  // resume_count is which resume of the run this is, 1-based: it equals the
+  // resume_count its RUN_RESUMED event's RunResumed reports.
+  int32 resume_count = 14;
 }
 
 // RunResumeEnded is how a run ended after one resume.

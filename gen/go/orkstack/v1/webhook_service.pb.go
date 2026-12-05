@@ -58,7 +58,10 @@ type Webhook struct {
 	// registered before this field existed — and an unnamed subscription is
 	// outside every automation document. It plays no part in delivery.
 	Name string `protobuf:"bytes,8,opt,name=name,proto3" json:"name,omitempty"`
-	// plaintext_runs_acknowledged is set from identity (O74); unset until it lands (v0.4.0 proto batch).
+	// plaintext_runs_acknowledged: this subscription accepts the bodies of runs
+	// whose payloads are encrypted, in plaintext, for the URL and the scope it
+	// has now. Unset: no delivery is made for such a run. An acknowledgment
+	// given for another URL or scope does not count.
 	PlaintextRunsAcknowledged bool `protobuf:"varint,9,opt,name=plaintext_runs_acknowledged,json=plaintextRunsAcknowledged,proto3" json:"plaintext_runs_acknowledged,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
@@ -167,7 +170,9 @@ type RegisterWebhookRequest struct {
 	OrkflowName string `protobuf:"bytes,5,opt,name=orkflow_name,json=orkflowName,proto3" json:"orkflow_name,omitempty"`
 	TaskId      string `protobuf:"bytes,6,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	Name        string `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"` // optional; see Webhook.name
-	// acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch).
+	// acknowledge_plaintext_runs: the subscription accepts the bodies of runs
+	// whose payloads are encrypted, in plaintext, for this URL and scope.
+	// Needs webhook.write and run.read at the subscription's scope.
 	AcknowledgePlaintextRuns bool `protobuf:"varint,8,opt,name=acknowledge_plaintext_runs,json=acknowledgePlaintextRuns,proto3" json:"acknowledge_plaintext_runs,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
@@ -324,8 +329,10 @@ type UpdateWebhookRequest struct {
 	Namespace   string                 `protobuf:"bytes,5,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	OrkflowName string                 `protobuf:"bytes,6,opt,name=orkflow_name,json=orkflowName,proto3" json:"orkflow_name,omitempty"`
 	TaskId      string                 `protobuf:"bytes,7,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// acknowledge_plaintext_runs is set from identity (O74); unset until it lands (v0.4.0 proto batch).
-	AcknowledgePlaintextRuns bool `protobuf:"varint,8,opt,name=acknowledge_plaintext_runs,json=acknowledgePlaintextRuns,proto3" json:"acknowledge_plaintext_runs,omitempty"`
+	// acknowledge_plaintext_runs must be set, to either value, by an update
+	// that changes the URL or the scope; left out by one that changes neither,
+	// it stands. False withdraws it.
+	AcknowledgePlaintextRuns *bool `protobuf:"varint,8,opt,name=acknowledge_plaintext_runs,json=acknowledgePlaintextRuns,proto3,oneof" json:"acknowledge_plaintext_runs,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -410,8 +417,8 @@ func (x *UpdateWebhookRequest) GetTaskId() string {
 }
 
 func (x *UpdateWebhookRequest) GetAcknowledgePlaintextRuns() bool {
-	if x != nil {
-		return x.AcknowledgePlaintextRuns
+	if x != nil && x.AcknowledgePlaintextRuns != nil {
+		return *x.AcknowledgePlaintextRuns
 	}
 	return false
 }
@@ -1324,7 +1331,7 @@ const file_orkstack_v1_webhook_service_proto_rawDesc = "" +
 	"\x1aacknowledge_plaintext_runs\x18\b \x01(\bR\x18acknowledgePlaintextRuns\"a\n" +
 	"\x17RegisterWebhookResponse\x12.\n" +
 	"\awebhook\x18\x01 \x01(\v2\x14.orkstack.v1.WebhookR\awebhook\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"\x94\x02\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"\xb8\x02\n" +
 	"\x14UpdateWebhookRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
@@ -1332,8 +1339,9 @@ const file_orkstack_v1_webhook_service_proto_rawDesc = "" +
 	"\x06events\x18\x04 \x03(\x0e2\x16.orkstack.v1.EventTypeR\x06events\x12\x1c\n" +
 	"\tnamespace\x18\x05 \x01(\tR\tnamespace\x12!\n" +
 	"\forkflow_name\x18\x06 \x01(\tR\vorkflowName\x12\x17\n" +
-	"\atask_id\x18\a \x01(\tR\x06taskId\x12<\n" +
-	"\x1aacknowledge_plaintext_runs\x18\b \x01(\bR\x18acknowledgePlaintextRuns\"G\n" +
+	"\atask_id\x18\a \x01(\tR\x06taskId\x12A\n" +
+	"\x1aacknowledge_plaintext_runs\x18\b \x01(\bH\x00R\x18acknowledgePlaintextRuns\x88\x01\x01B\x1d\n" +
+	"\x1b_acknowledge_plaintext_runs\"G\n" +
 	"\x15UpdateWebhookResponse\x12.\n" +
 	"\awebhook\x18\x01 \x01(\v2\x14.orkstack.v1.WebhookR\awebhook\"\xa9\x02\n" +
 	"\x13ListWebhooksRequest\x122\n" +
@@ -1525,6 +1533,7 @@ func file_orkstack_v1_webhook_service_proto_init() {
 	file_orkstack_v1_common_proto_init()
 	file_orkstack_v1_filter_proto_init()
 	file_orkstack_v1_run_proto_init()
+	file_orkstack_v1_webhook_service_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

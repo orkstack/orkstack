@@ -2,6 +2,7 @@ package eventsources
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -141,6 +142,22 @@ func TestFirstPartyNames(t *testing.T) {
 		if IsFirstPartyName(ref) {
 			t.Errorf("%s is a reference", ref)
 		}
+	}
+	want := map[string]string{
+		"nats":           "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"nats-jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"sqs":            "ghcr.io/orkstack/source-sqs:" + BuiltinSourceTag,
+	}
+	if got := BuiltinSourceImages(); !reflect.DeepEqual(got, want) {
+		t.Errorf("BuiltinSourceImages() = %v, want %v", got, want)
+	}
+	if got := FirstPartyNames(); !reflect.DeepEqual(got, []string{"nats", "nats-jetstream", "sqs"}) {
+		t.Errorf("FirstPartyNames() = %v", got)
+	}
+	images := BuiltinSourceImages()
+	images["nats"] = "changed"
+	if BuiltinSourceImages()["nats"] == "changed" {
+		t.Error("BuiltinSourceImages hands out its own map")
 	}
 }
 

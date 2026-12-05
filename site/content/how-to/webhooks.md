@@ -47,7 +47,7 @@ X-Ork-Signature: sha256=…
 | `RUN_RESUMED` | A run that had failed is resumed and runs again under the same id. |
 | `RUN_RESULTS_KEPT` | A resumed run has read back the results it keeps. |
 
-No build resumes runs yet, so `RUN_RESUMED` and `RUN_RESULTS_KEPT` are never sent. `RUN_STARTED`, the three endings and `RUN_RESUMED` are the default. `RUN_QUEUED`, the task events, the two pause events and `RUN_RESULTS_KEPT` are opt-in: name each one with `--event`. A task event adds `taskId`, and `attempt` when the engine has numbered the attempt. Task events are hints with a short retry budget. A receiver that must not miss one reads the run again through the API (`GetRun`).
+`RUN_STARTED`, the three endings and `RUN_RESUMED` are the default. `RUN_QUEUED`, the task events, the two pause events and `RUN_RESULTS_KEPT` are opt-in: name each one with `--event`. A task event adds `taskId`, and `attempt` when the engine has numbered the attempt. Task events are hints with a short retry budget. A receiver that must not miss one reads the run again through the API (`GetRun`).
 
 ## Limit the scope
 

@@ -51,13 +51,14 @@ func layoutsOf(t *testing.T, names []string) string {
 	return dir
 }
 
-// TestImages_AreTheNineTheReleasePublishes: the platform's three and the six
-// first-party activities. The web UI is no image of its own: ork serves it.
-func TestImages_AreTheNineTheReleasePublishes(t *testing.T) {
+// TestImages_AreTheElevenTheReleasePublishes: the platform's three, the six
+// first-party activities and the two source images. The web UI is no image of
+// its own: ork serves it.
+func TestImages_AreTheElevenTheReleasePublishes(t *testing.T) {
 	t.Parallel()
 	want := []string{
 		"activity-file", "activity-git", "activity-http", "activity-json", "activity-shell", "activity-template",
-		"ork", "orkctl", "orker",
+		"ork", "orkctl", "orker", "source-nats", "source-sqs",
 	}
 	if got := dist.Images(); !slices.Equal(got, want) {
 		t.Errorf("Images() = %q, want %q (sorted)", got, want)
@@ -68,12 +69,19 @@ func TestImages_AreTheNineTheReleasePublishes(t *testing.T) {
 	if got := sorted(dist.ActivityNames()); !slices.Equal(got, []string{"file", "git", "http", "json", "shell", "template"}) {
 		t.Errorf("ActivityNames() = %q", got)
 	}
+	if got := sorted(dist.SourceNames()); !slices.Equal(got, []string{"nats", "sqs"}) {
+		t.Errorf("SourceNames() = %q", got)
+	}
+	if got, want := dist.RunImages(), want[:9]; !slices.Equal(got, want) {
+		t.Errorf("RunImages() = %q, want %q", got, want)
+	}
 }
 
 func TestImages_ReturnedSlicesBelongToTheCaller(t *testing.T) {
 	t.Parallel()
 	for name, list := range map[string]func() []string{
 		"ServiceImages": dist.ServiceImages, "ActivityNames": dist.ActivityNames, "Images": dist.Images,
+		"SourceNames": dist.SourceNames, "RunImages": dist.RunImages,
 	} {
 		first := list()
 		if len(first) == 0 {
@@ -121,6 +129,9 @@ func TestImages_AgreeWithTheMakefiles(t *testing.T) {
 	if got := sorted(list("images/Makefile", "ACTIVITIES")); !slices.Equal(got, sorted(dist.ActivityNames())) {
 		t.Errorf("images/Makefile ACTIVITIES = %q, want %q", got, sorted(dist.ActivityNames()))
 	}
+	if got := sorted(list("images/Makefile", "SOURCES")); !slices.Equal(got, sorted(dist.SourceNames())) {
+		t.Errorf("images/Makefile SOURCES = %q, want %q", got, sorted(dist.SourceNames()))
+	}
 }
 
 func TestDigests_ReadEachLayoutsSingleIndexEntry(t *testing.T) {
@@ -158,7 +169,7 @@ func TestDigests_AreSortedByName(t *testing.T) {
 		t.Fatalf("FormatImages wrote %d lines, final newline %v:\n%s", len(lines), strings.HasSuffix(text, "\n"), text)
 	}
 	last := len(lines) - 1
-	if lines[0] != "activity-file\t"+fakeDigest("activity-file") || lines[last] != "orker\t"+fakeDigest("orker") {
+	if lines[0] != "activity-file\t"+fakeDigest("activity-file") || lines[last] != "source-sqs\t"+fakeDigest("source-sqs") {
 		t.Errorf("lines are not name<TAB>digest: first %q, last %q", lines[0], lines[last])
 	}
 }

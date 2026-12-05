@@ -396,10 +396,15 @@ type fakeReleaseIndex struct {
 	counts  []string
 	lists   []*workflowservice.ListWorkflowExecutionsRequest
 	listErr error
+	// countErr, when set, fails every count.
+	countErr error
 }
 
 func (f *fakeReleaseIndex) CountWorkflow(_ context.Context, in *workflowservice.CountWorkflowExecutionsRequest) (*workflowservice.CountWorkflowExecutionsResponse, error) {
 	f.counts = append(f.counts, in.GetQuery())
+	if f.countErr != nil {
+		return nil, f.countErr
+	}
 	// No chain switched in the last hour: the recent-continuation count is 0.
 	if !strings.Contains(in.GetQuery(), "NOT IN") && strings.Contains(in.GetQuery(), `ExecutionStatus = "ContinuedAsNew"`) {
 		return &workflowservice.CountWorkflowExecutionsResponse{}, nil

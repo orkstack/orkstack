@@ -7,7 +7,7 @@ Start the whole OrkStack stack on your machine with one command, then create an 
 - Docker, with Compose v2.
 - git, to clone the repository.
 
-Nothing else. There is no toolchain to install and no database to set up. The compose file starts Temporal, an S3-compatible object store, an image registry, the engine (which serves the UI) and one Orker, each in its own container.
+Nothing else. There is no toolchain to install and no database to set up. The compose file starts Temporal, an S3-compatible object store, an image registry, Dex for signing in, NATS, Moto and Vault for the examples, the engine (which serves the UI) and one Orker, each in its own container.
 
 ## 1. Start the stack
 
@@ -16,26 +16,31 @@ Run these in a folder where you keep your projects. The first line clones the re
 ```bash
 git clone https://github.com/orkstack/orkstack.git && cd orkstack
 docker compose up --build -d --wait
-alias orkctl='docker compose run --rm orkctl'
+alias orkctl='docker compose run --rm --no-deps orkctl'
 orkctl orkflow create examples/each-fan-out.ork.yaml
 orkctl run submit each-fan-out -w
 ```
 
 The first `up` builds every image from your clone, which takes a few minutes. Later runs reuse Docker's build cache. The command returns once every service passes its health check.
 
-The `alias` runs `orkctl` from the image the stack built, so you install nothing else. The container sees the clone's folder read-only, which is enough for `orkctl orkflow create examples/...`.
+The `alias` runs `orkctl` from the image the stack built, so you install nothing else. The container sees the clone's folder read-only, which is enough for `orkctl orkflow create examples/...`. It presents the admin token the stack signed when it started, so it needs no sign-in. `docker compose logs identity` prints that token.
 
 <!-- site-media: cli-quickstart -->
 
 ## 2. Open the UI
 
-Open http://localhost:8080. The engine serves the UI beside its API, and the run you just started is in the Runs list.
+Open http://localhost:8080. The engine serves the UI beside its API, and sends you to Dex to sign in:
+
+1. Your browser warns that Dex's certificate is not trusted. The stack made it for this machine when it started. Accept it.
+2. Sign in as `dev@example.test`, with the password `password`.
+
+The run you just started is in the Runs list.
 
 The Temporal UI is on http://localhost:8233. Both addresses listen on this machine only.
 
-Listening on this machine is not a login. Any program on this machine can start a run, and each task runs as a container on your Docker.
+The engine asks every request who it is from: the UI's sign-in, the admin token, or the Orker's own token. Each task still runs as a container on your Docker.
 
-If a port is taken, create a `.env` file beside `compose.yaml` and set `ORKSTACK_API_PORT` (it moves the UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, or `ORKSTACK_REGISTRY_PORT`.
+If a port is taken, create a `.env` file beside `compose.yaml` and set `ORKSTACK_API_PORT` (it moves the UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT`, or `ORKSTACK_DEX_PORT`.
 
 ## 3. Stop it and start over
 
@@ -69,7 +74,7 @@ chmod +x orkctl
 ./orkctl version
 ```
 
-The check line should read `orkctl-linux-amd64.tar.gz: OK`. For another system, pick its archive name from the releases page. Windows archives are `.zip` files. Move `orkctl` onto your `PATH`, or run it as `./orkctl`. It reaches the stack at `http://localhost:8080` by default.
+The check line should read `orkctl-linux-amd64.tar.gz: OK`. For another system, pick its archive name from the releases page. Windows archives are `.zip` files. Move `orkctl` onto your `PATH`, or run it as `./orkctl`. It reaches the stack at `http://localhost:8080` by default. Save the token `docker compose logs identity` prints to a file, and set `ORK_TOKEN_FILE` to that file's path.
 
 In a window with the alias, the alias wins over the binary. Run `unalias orkctl` there, or call `./orkctl`.
 

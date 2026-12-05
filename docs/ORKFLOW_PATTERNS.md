@@ -201,6 +201,20 @@ variable the container runtime sets per container (`HOSTNAME`) is not.
 Examples: [poll-until-ready](../examples/poll-until-ready.ork.yaml),
 [config-from-git](../examples/config-from-git.ork.yaml).
 
+## Hand a task a secret
+
+A secret is a file the Orker writes for one attempt, never a value in the
+document: `secrets:` names it and its `source:` (`env:NAME`, `file:/path`, or
+a provider the deployment declares), and the task reads
+`/orkstack/input/secrets/<name>`. The file lies on memory
+(`orker.secrets.dir: memory`), is mounted read-only, and goes with the
+attempt; every occurrence of its value in the task's stdout and stderr is
+written `***` unless the secret says `mask: false`. Which sources a task may
+name is its namespace's `allowed_secrets` within each Orker's
+`orker.secret_allow`, and a task that mounts a secret is never cached.
+[secret-on-memory](../examples/secret-on-memory.ork.yaml) reads one and shows
+where it lies ([DSL.md](DSL.md), "Tasks"; [DEPLOY.md](DEPLOY.md), §1).
+
 ## Cache only what you assert is reusable
 
 **Nothing in OrkStack expects a task to produce the same output from the same
@@ -383,6 +397,64 @@ in place; otherwise hand files on as artifacts.
 
 Example: [pinned-checkout](../examples/pinned-checkout.ork.yaml).
 
+## Bound a run's time
+
+- A task's `timeout_seconds:` bounds one attempt; the Orkflow's top-level
+  `timeout:` bounds the whole run, retries, waits and sleeps included.
+- At the deadline every task still running is stopped
+  (`TASK_STOPPED_BY_RUN_TIMEOUT`) and the run fails `RUN_TIMED_OUT`; nothing
+  is retried for it.
+- Failure handlers (`join: all_done` or `any_failed`) still run, until the
+  deployment's handler grace ends, so tidy-up belongs there.
+- A task reads the deadline as `{{ .run.deadline }}`, present only where the
+  Orkflow declares `timeout:`: guard it with `with`.
+
+Example: [run-timeout](../examples/run-timeout.ork.yaml).
+
+## Resume what failed
+
+- A failed run is resumed, not submitted again: `orkctl run resume <run-id>`
+  runs the failed tasks and everything downstream of them again, reads every
+  other task's result back without running it, and keeps the run's id.
+- `--dry-run` shows what runs again and what is kept; `--from TASK` also
+  reruns a task that succeeded with a result you do not want.
+- A task a resume runs again is a new logical activity with an idempotency
+  key of its own (`…@r<n>`), so an external system can tell a rerun from a
+  retry.
+
+Example: [resume-after-failure](../examples/resume-after-failure.ork.yaml).
+See docs/RESUME.md.
+
+## Read the run a task belongs to
+
+- `.run` names the run, its Orkflow and version, what started it and, for a
+  child run, its parent and root; `.task` names the attempt. The container's
+  `/orkstack/task.json` holds the same values.
+- `{{ eq .task.ownAttempt .task.maxAttempts }}` is true on the last attempt
+  `retry:` allows: the place for a fallback.
+- A `condition:` reads only what no caller chooses: `.run.origin.kind`, a
+  schedule's fire and the run's start times. A task that should run only on
+  a schedule says so with `{{ eq .run.origin.kind "SCHEDULE" }}`.
+- Print what a caller chose (`.run.origin.reference`) through `sh`, as any
+  input.
+
+Example: [run-context](../examples/run-context.ork.yaml).
+
+## One at a time
+
+- The Orkflow's `concurrency:` limits how many runs hold one key at once. The
+  key is rendered from the run's inputs at submit, so `deploy:{{
+  .inputs.environment }}` lines up runs per environment and lets others go
+  ahead.
+- A run past the limit is `PENDING`, emits `RUN_QUEUED` and starts in order
+  of arrival; `on_limit: refuse` or `skip` refuses it instead.
+- A task's own `concurrency:` limits that task across every run, under a key
+  of its own.
+- A key is readable by anyone who reads the namespace's runs: never render a
+  secret into one.
+
+Example: [concurrency-limit](../examples/concurrency-limit.ork.yaml).
+
 ## Reuse a block with declared outputs
 
 - `uses: orkflow:<name>@<version>` always pins a version.
@@ -396,9 +468,16 @@ Example: [pinned-checkout](../examples/pinned-checkout.ork.yaml).
   is why `order-saga` and `approval-gate` ask you to store `notify-block` first,
   the one thing either asks of you beyond internet access.
 
+- An artifact output (`report: {artifact: sum/report.txt}` in block style)
+  returns a file; the composing run reads it as `<task>/<output>`, a
+  reference to the child's object, never a copy.
+
 Examples: [notify-block](../examples/notify-block.ork.yaml),
 [order-saga](../examples/order-saga.ork.yaml),
-[approval-gate](../examples/approval-gate.ork.yaml).
+[approval-gate](../examples/approval-gate.ork.yaml),
+[checksum-block](../examples/checksum-block.ork.yaml) and
+[hand-off-artifacts](../examples/hand-off-artifacts.ork.yaml), which pass
+files both ways.
 
 ## When to write your own image
 
@@ -465,16 +544,24 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 |---|---|---|
 | [`examples/approval-gate.ork.yaml`](../examples/approval-gate.ork.yaml) | an approval only when a change is risky | "Wait for a person or a system", "Decide in a task, branch on its value", "Reuse a block with declared outputs" |
 | [`examples/bake-then-verify.ork.yaml`](../examples/bake-then-verify.ork.yaml) | a change, a bake that runs no container, then a check | "Repeat without loops" |
+| [`examples/checksum-block.ork.yaml`](../examples/checksum-block.ork.yaml) | a block that receives a file and returns one | "Reuse a block with declared outputs" |
+| [`examples/concurrency-limit.ork.yaml`](../examples/concurrency-limit.ork.yaml) | one deploy per environment at a time | "One at a time" |
 | [`examples/config-from-git.ork.yaml`](../examples/config-from-git.ork.yaml) | one commit rendered per service, cached | "Pin moving inputs: resolve, then use the commit", "Batch transforms into one prepare task", "Cache only what you assert is reusable", "jq, a template, or your own image" |
 | [`examples/decide-and-route.ork.yaml`](../examples/decide-and-route.ork.yaml) | decide, branch three ways, re-join | "Decide in a task, branch on its value", "Branch and re-join", "Plan before you run" |
 | [`examples/each-fan-out.ork.yaml`](../examples/each-fan-out.ork.yaml) | a fan-out over a computed list | "Batch transforms into one prepare task" |
 | [`examples/each-lines.ork.yaml`](../examples/each-lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
+| [`examples/hand-off-artifacts.ork.yaml`](../examples/hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
 | [`examples/http-post.ork.yaml`](../examples/http-post.ork.yaml) | a POST whose JSON body is a YAML mapping, and its status | "Pass values as data, never as code", "A non-2xx answer is data" |
 | [`examples/inputs-and-escaping.ork.yaml`](../examples/inputs-and-escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
 | [`examples/notify-block.ork.yaml`](../examples/notify-block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
 | [`examples/order-saga.ork.yaml`](../examples/order-saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
 | [`examples/pinned-checkout.ork.yaml`](../examples/pinned-checkout.ork.yaml) | a git checkout in a pin | "Share a working tree: pins", "Pin moving inputs: resolve, then use the commit" |
 | [`examples/poll-until-ready.ork.yaml`](../examples/poll-until-ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
+| [`examples/resume-after-failure.ork.yaml`](../examples/resume-after-failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |
+| [`examples/run-context.ork.yaml`](../examples/run-context.ork.yaml) | what started the run, and the last attempt | "Read the run a task belongs to" |
+| [`examples/run-timeout.ork.yaml`](../examples/run-timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
+| [`examples/secret-on-memory.ork.yaml`](../examples/secret-on-memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
 | [`examples/automation/examples.ork.yaml`](../examples/automation/examples.ork.yaml) | settings, a schedule and a trigger | "Declare what surrounds your Orkflows", "Repeat without loops" |
 | [`examples/custom-image/`](../examples/custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | "When to write your own image" |
 | [`examples/custom-image-shell/`](../examples/custom-image-shell/) | the same activity in POSIX shell | "When to write your own image" |
+| [`examples/attested-orker/`](../examples/attested-orker/) | an Orker SPIRE attests on `make up`: an operator's recipe, not an authoring pattern | — |

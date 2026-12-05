@@ -519,7 +519,7 @@ func resumeOf(rec *orkstackv1.ResumePlanRecord) *orkstackv1.RunResume {
 		Reason: rec.GetReason(), SupersededReason: rec.GetSupersededReason(),
 		ResumedAfterSequence: rec.GetBaseTerminalSequence(), Sequence: int64(rec.GetBlock().GetSeqBase()),
 		FromState: resumeFromState(rec.GetSupersededReason()), Scope: rec.GetScope(),
-		ForceCanceledBy: rec.GetForceCanceledBy(),
+		ForceCanceledBy: rec.GetForceCanceledBy(), ResumeCount: rec.GetBlock().GetResumesBefore() + 1,
 	}
 }
 

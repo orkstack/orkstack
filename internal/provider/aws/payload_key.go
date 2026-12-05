@@ -51,6 +51,32 @@ func (s *session) GenerateDataKey(ctx context.Context, key string) ([]byte, []by
 	return out.Plaintext, out.CiphertextBlob, nil
 }
 
+// codeBadDataKey is a plaintext that is not a data key: it is never sent.
+const codeBadDataKey = "InvalidDataKey"
+
+// EncryptDataKey wraps a data key under key with the encryption context
+// GenerateDataKey binds a data key by, so that DecryptDataKey opens it for
+// the session's namespace. The plaintext is the caller's to clear.
+// The request body the SDK builds from it holds a base64 copy that cannot be
+// cleared.
+func (s *session) EncryptDataKey(ctx context.Context, key string, plaintext []byte) ([]byte, error) {
+	if len(plaintext) != provider.DataKeySize {
+		return nil, &provider.Error{Class: provider.Invalid, Op: opDataKey, Code: codeBadDataKey}
+	}
+	c, binding, err := s.kms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.Encrypt(ctx, &kmssdk.EncryptInput{KeyId: awssdk.String(key), Plaintext: plaintext, EncryptionContext: binding})
+	if err != nil {
+		return nil, classify(opDataKey, err, readClasses)
+	}
+	if len(out.CiphertextBlob) == 0 {
+		return nil, &provider.Error{Class: provider.Unavailable, Op: opDataKey, Code: codeIncomplete}
+	}
+	return out.CiphertextBlob, nil
+}
+
 // DecryptDataKey opens a data key made under key for the session's
 // namespace.
 func (s *session) DecryptDataKey(ctx context.Context, key string, wrapped []byte) ([]byte, error) {

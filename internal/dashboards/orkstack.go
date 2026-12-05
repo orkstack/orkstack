@@ -40,6 +40,9 @@ func topRow() []panel {
 		stat("Failure ratio, 15 m", "The share of runs that finished in the last 15 minutes and failed. Each ending of a resumed run counts.", unitPercent,
 			qi(`(sum(rate(`+failed+`[15m])) or vector(0)) / (sum(rate(`+runs+`[15m])) > 0)`, "failed")).
 			withThresholds(okWarnFail(0.05, 0.2)...).withNoValue("no runs"),
+		stat("Unresolved failures, 1 h", "Runs that failed in the last hour, less the resumes of failed runs that got going in it: approximate, since a resume may be of a run that failed earlier. Each ending of a resumed run counts.", unitShort,
+			qi(`clamp_min((sum(increase(`+failed+`[1h])) or vector(0)) - (sum(increase(`+with("ork_run_resumed_total", `from_state="failed"`, sel)+`[1h])) or vector(0)), 0)`, "unresolved")).
+			withThresholds(okWarnFail(1, 10)...),
 		stat("Open runs", "Runs open in the deployment now, each counted once.", unitShort,
 			qi(`max(ork_runs_open)`, "open")).withThresholds(neutral()...).withNoValue("not measured"),
 		stat("Pollers", "Orkers that asked a pool for work in the last 90 seconds. A busy, cordoned or stopping Orker asks for none.", unitShort,
@@ -129,6 +132,7 @@ func areaRows() []row {
 		webhooksRow(),
 		triggersRow(),
 		concurrencyRow(),
+		resumedRow(),
 		{title: "Is the engine, Temporal and object storage healthy?", panels: []panel{
 			series("API requests by code", "Requests to the engine's API, per second, by result code.", unitOps,
 				q(`sum by (rpc_code) (rate(rpc_server_call_duration_seconds_count[$__rate_interval]))`, "{{rpc_code}}")),

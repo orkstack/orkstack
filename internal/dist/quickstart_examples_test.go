@@ -59,6 +59,11 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 			ids = append(ids, m[1])
 		}
 		tasks := smokeExampleTask.FindAllStringSubmatch(text, -1)
+		// A block with an artifact input runs only through its composer: its
+		// case states the refusal of a submit, and no task.
+		if len(tasks) == 0 && strings.Contains(text, "ARTIFACT_INPUT_UNSUPPORTED") {
+			continue
+		}
 		if len(tasks) == 0 {
 			t.Errorf("scripts/quickstart-smoke.sh states no task of %s", name)
 		}

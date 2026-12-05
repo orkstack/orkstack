@@ -5,7 +5,7 @@
 // else; the server checks every rule, and these only catch, before a
 // request, what it would surely refuse.
 import { create } from '@bufbuild/protobuf';
-import { GrantSchema, NamespaceIdentitySchema, type Grant, type NamespaceIdentity } from '#lib/gen/orkstack/v1/namespace_pb.ts';
+import { GrantSchema, NamespaceIdentitySchema, type Grant, type NamespaceIdentity, type PayloadEncryption } from '#lib/gen/orkstack/v1/namespace_pb.ts';
 import { shellQuote } from '#lib/runDetail.ts';
 
 /** The kinds of start a grant may serve (Grant.origins); empty serves every kind. */
@@ -48,8 +48,12 @@ export function policyEdit(p: NamespaceIdentity | undefined): PolicyEdit {
 	};
 }
 
-/** policyFrom is what a save sends: the form as a policy, at the etag it was read. */
-export function policyFrom(e: PolicyEdit, etag: string): NamespaceIdentity {
+/**
+ * policyFrom is the policy an edit says, with its etag. The server reads the
+ * whole policy, an absent key as a cleared one, so the key the namespace holds
+ * (kept) rides along unchanged: only the payload key panel selects or clears it.
+ */
+export function policyFrom(e: PolicyEdit, etag: string, kept?: PayloadEncryption): NamespaceIdentity {
 	const grants: Record<string, Grant> = {};
 	for (const g of e.grants) {
 		grants[g.name.trim()] = create(GrantSchema, {
@@ -66,7 +70,8 @@ export function policyFrom(e: PolicyEdit, etag: string): NamespaceIdentity {
 		grants,
 		identitiesCurrentOnly: e.identitiesCurrentOnly,
 		etag,
-		attemptsExtra: extra === '' ? undefined : Number(extra)
+		attemptsExtra: extra === '' ? undefined : Number(extra),
+		payloadEncryption: kept
 	});
 }
 

@@ -66,6 +66,7 @@ var rawMachineOverride = map[string]string{
 // why they are not one of the two standardized placeholders either).
 var alwaysCommentedEnv = map[string]bool{
 	"ORK_ACTIVITY_CATALOG": true,
+	"ORK_SOURCE_CATALOG":   true,
 	"ORK_TELEMETRY_SINKS":  true,
 	"ORK_AUTH_ISSUERS":     true,
 	"ORK_AUTH_ORKERS":      true,

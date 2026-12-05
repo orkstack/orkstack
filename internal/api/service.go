@@ -274,6 +274,10 @@ type Config struct {
 	// PayloadEngineKeyIndexed is whether boot found OrkflowPayloadEngineKey
 	// usable, so a sealed run is stamped with its engines' key id.
 	PayloadEngineKeyIndexed bool
+	// PayloadKeyRuns counts the open runs sealed under one key of the
+	// engines, from the cluster's index (ListPayloadKeys); ok is false where
+	// the cluster does not index them. Nil counts none.
+	PayloadKeyRuns func(ctx context.Context, engineKeyID string) (n int64, ok bool, err error)
 	// PayloadKeyRelease is the checks of a run key's release to an Orker
 	// (GetPayloadKey); nil releases none.
 	PayloadKeyRelease *identity.KeyRelease
@@ -426,6 +430,10 @@ type Config struct {
 	// submit Unavailable: an unanswered question fails closed.
 	Capabilities engine.CapabilityChecker
 
+	// SourceCatalog is where each first-party source name (`uses: nats`)
+	// resolves: ORK_SOURCE_CATALOG over the built-in table.
+	// Nil is the built-in table.
+	SourceCatalog dsl.Catalog
 	// Catalog is the deployment's activity table (§4.2): the short names
 	// `uses:` may spell. Nil selects dsl.BuiltinActivityCatalog.
 	Catalog dsl.Catalog
@@ -713,6 +721,8 @@ type Service struct {
 	// digest. Both live here because ApplyOrkflow is where §4.3 puts them.
 	catalog  dsl.Catalog
 	resolver ImageResolver
+	// sourceCatalog resolves a first-party source name (Config.SourceCatalog).
+	sourceCatalog dsl.Catalog
 	// pinnedActivities answers InspectActivity for a digest-pinned reference
 	// this process has already read (activity_inspect_cache.go).
 	pinnedActivities *pinnedActivityCache
@@ -766,6 +776,10 @@ type Service struct {
 	sourceHandovers SourceHandovers
 	handoverSweeps  *handoverSweeps
 	sourcePolicies  *sourcePolicies
+
+	// gaugeConfirms are the attempts GaugeStates saw confirmed.
+	gaugeConfirms gaugeConfirmed
+
 	// messageClaims binds messages to their runs; stagedParts is what Orkers
 	// staged for them.
 	messageClaims messageClaims
@@ -808,6 +822,7 @@ type Service struct {
 	payloadDataKeys          *PayloadDataKeys
 	payloadEngineKeys        *payloadcrypt.EngineKeys
 	payloadEngineKeyIndexed  bool
+	payloadKeyRuns           func(ctx context.Context, engineKeyID string) (int64, bool, error)
 	keyRelease               *identity.KeyRelease
 	awaitRecords             AwaitRecords
 	recordedResults          RecordedResults
@@ -1002,6 +1017,7 @@ func NewService(cfg Config) *Service {
 		releases:                 cfg.Releases,
 		capabilities:             cfg.Capabilities,
 		catalog:                  cfg.Catalog,
+		sourceCatalog:            cfg.SourceCatalog,
 		resolver:                 cfg.Resolver,
 		pinnedActivities:         newPinnedActivityCache(),
 		system:                   cfg.System,
@@ -1051,6 +1067,7 @@ func NewService(cfg Config) *Service {
 		payloadDataKeys:          cfg.PayloadDataKeys,
 		payloadEngineKeys:        cfg.PayloadEngineKeys,
 		payloadEngineKeyIndexed:  cfg.PayloadEngineKeyIndexed,
+		payloadKeyRuns:           cfg.PayloadKeyRuns,
 		keyRelease:               cfg.PayloadKeyRelease,
 		awaitRecords:             cfg.AwaitRecords,
 		recordedResults:          cfg.RecordedResults,

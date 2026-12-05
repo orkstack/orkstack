@@ -1451,6 +1451,775 @@ func (x *OrkerProvider) GetInfo() *ProviderInfo {
 	return nil
 }
 
+type ListPayloadKeysRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayloadKeysRequest) Reset() {
+	*x = ListPayloadKeysRequest{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayloadKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayloadKeysRequest) ProtoMessage() {}
+
+func (x *ListPayloadKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayloadKeysRequest.ProtoReflect.Descriptor instead.
+func (*ListPayloadKeysRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListPayloadKeysRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+type ListPayloadKeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// keys are the namespace's stored data keys, oldest first.
+	Keys []*PayloadKeyInfo `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	// engine_keys count, for each key of the engines this engine holds, the
+	// runs sealed under it.
+	EngineKeys []*PayloadEngineKeyCount `protobuf:"bytes,2,rep,name=engine_keys,json=engineKeys,proto3" json:"engine_keys,omitempty"`
+	// rotate_after is when the namespace was last rotated (RotatePayloadKey):
+	// a data key made before it is no longer served. Unset when never rotated.
+	RotateAfter   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=rotate_after,json=rotateAfter,proto3" json:"rotate_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPayloadKeysResponse) Reset() {
+	*x = ListPayloadKeysResponse{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPayloadKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPayloadKeysResponse) ProtoMessage() {}
+
+func (x *ListPayloadKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPayloadKeysResponse.ProtoReflect.Descriptor instead.
+func (*ListPayloadKeysResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListPayloadKeysResponse) GetKeys() []*PayloadKeyInfo {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+func (x *ListPayloadKeysResponse) GetEngineKeys() []*PayloadEngineKeyCount {
+	if x != nil {
+		return x.EngineKeys
+	}
+	return nil
+}
+
+func (x *ListPayloadKeysResponse) GetRotateAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RotateAfter
+	}
+	return nil
+}
+
+// PayloadKeyInfo is one stored data key. It carries no key material.
+type PayloadKeyInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the data key's id, beginning pk_.
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// provider, principal and key name the key at its provider that wraps the
+	// data key now.
+	Provider  string `protobuf:"bytes,3,opt,name=provider,proto3" json:"provider,omitempty"`
+	Principal string `protobuf:"bytes,4,opt,name=principal,proto3" json:"principal,omitempty"`
+	Key       string `protobuf:"bytes,5,opt,name=key,proto3" json:"key,omitempty"`
+	// current is true when provider, principal and key are the key the
+	// namespace selects now.
+	Current bool `protobuf:"varint,6,opt,name=current,proto3" json:"current,omitempty"`
+	// by is the engine that made the data key.
+	By string `protobuf:"bytes,7,opt,name=by,proto3" json:"by,omitempty"`
+	// rewrapped_at is when it was last wrapped under another key
+	// (RewrapPayloadKeys); unset for one never re-wrapped.
+	RewrappedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=rewrapped_at,json=rewrappedAt,proto3" json:"rewrapped_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayloadKeyInfo) Reset() {
+	*x = PayloadKeyInfo{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadKeyInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadKeyInfo) ProtoMessage() {}
+
+func (x *PayloadKeyInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadKeyInfo.ProtoReflect.Descriptor instead.
+func (*PayloadKeyInfo) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *PayloadKeyInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PayloadKeyInfo) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *PayloadKeyInfo) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *PayloadKeyInfo) GetPrincipal() string {
+	if x != nil {
+		return x.Principal
+	}
+	return ""
+}
+
+func (x *PayloadKeyInfo) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *PayloadKeyInfo) GetCurrent() bool {
+	if x != nil {
+		return x.Current
+	}
+	return false
+}
+
+func (x *PayloadKeyInfo) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *PayloadKeyInfo) GetRewrappedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RewrappedAt
+	}
+	return nil
+}
+
+// PayloadEngineKeyCount is the runs sealed under one key of the engines.
+type PayloadEngineKeyCount struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// engine_key_id is the key's id, as a sealed run records it.
+	EngineKeyId string `protobuf:"bytes,1,opt,name=engine_key_id,json=engineKeyId,proto3" json:"engine_key_id,omitempty"`
+	// runs counts the runs still open that are sealed under it, from the
+	// cluster's index. Meaningless when runs_unavailable_reason is set.
+	Runs int64 `protobuf:"varint,2,opt,name=runs,proto3" json:"runs,omitempty"`
+	// runs_unavailable_reason says why runs is not known: the cluster does
+	// not index it, or it could not be read. Empty when runs is known.
+	RunsUnavailableReason string `protobuf:"bytes,3,opt,name=runs_unavailable_reason,json=runsUnavailableReason,proto3" json:"runs_unavailable_reason,omitempty"`
+	// schedules counts the schedules sealed under it. 0 when
+	// schedules_unavailable_reason is set.
+	Schedules                  int64  `protobuf:"varint,4,opt,name=schedules,proto3" json:"schedules,omitempty"`
+	SchedulesUnavailableReason string `protobuf:"bytes,5,opt,name=schedules_unavailable_reason,json=schedulesUnavailableReason,proto3" json:"schedules_unavailable_reason,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
+}
+
+func (x *PayloadEngineKeyCount) Reset() {
+	*x = PayloadEngineKeyCount{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadEngineKeyCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadEngineKeyCount) ProtoMessage() {}
+
+func (x *PayloadEngineKeyCount) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadEngineKeyCount.ProtoReflect.Descriptor instead.
+func (*PayloadEngineKeyCount) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *PayloadEngineKeyCount) GetEngineKeyId() string {
+	if x != nil {
+		return x.EngineKeyId
+	}
+	return ""
+}
+
+func (x *PayloadEngineKeyCount) GetRuns() int64 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *PayloadEngineKeyCount) GetRunsUnavailableReason() string {
+	if x != nil {
+		return x.RunsUnavailableReason
+	}
+	return ""
+}
+
+func (x *PayloadEngineKeyCount) GetSchedules() int64 {
+	if x != nil {
+		return x.Schedules
+	}
+	return 0
+}
+
+func (x *PayloadEngineKeyCount) GetSchedulesUnavailableReason() string {
+	if x != nil {
+		return x.SchedulesUnavailableReason
+	}
+	return ""
+}
+
+type RotatePayloadKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotatePayloadKeyRequest) Reset() {
+	*x = RotatePayloadKeyRequest{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotatePayloadKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotatePayloadKeyRequest) ProtoMessage() {}
+
+func (x *RotatePayloadKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotatePayloadKeyRequest.ProtoReflect.Descriptor instead.
+func (*RotatePayloadKeyRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *RotatePayloadKeyRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+type RotatePayloadKeyResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// rotate_after is the instant now recorded: every data key made before it
+	// is dropped, by every engine, within 30 seconds.
+	RotateAfter   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=rotate_after,json=rotateAfter,proto3" json:"rotate_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotatePayloadKeyResponse) Reset() {
+	*x = RotatePayloadKeyResponse{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotatePayloadKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotatePayloadKeyResponse) ProtoMessage() {}
+
+func (x *RotatePayloadKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotatePayloadKeyResponse.ProtoReflect.Descriptor instead.
+func (*RotatePayloadKeyResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *RotatePayloadKeyResponse) GetRotateAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RotateAfter
+	}
+	return nil
+}
+
+type RewrapPayloadKeysRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewrapPayloadKeysRequest) Reset() {
+	*x = RewrapPayloadKeysRequest{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewrapPayloadKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewrapPayloadKeysRequest) ProtoMessage() {}
+
+func (x *RewrapPayloadKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewrapPayloadKeysRequest.ProtoReflect.Descriptor instead.
+func (*RewrapPayloadKeysRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RewrapPayloadKeysRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+type RewrapPayloadKeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// rewrapped is how many data keys this call wrapped under the selected key.
+	Rewrapped int64 `protobuf:"varint,1,opt,name=rewrapped,proto3" json:"rewrapped,omitempty"`
+	// current is how many were already under it.
+	Current int64 `protobuf:"varint,2,opt,name=current,proto3" json:"current,omitempty"`
+	// remaining are the data keys still under another key, and why: at most
+	// 1000 of them; remaining_total says how many there are in all.
+	Remaining []*PayloadKeyRemaining `protobuf:"bytes,3,rep,name=remaining,proto3" json:"remaining,omitempty"`
+	// remaining_total is how many data keys are still under another key,
+	// whether or not remaining lists them all.
+	RemainingTotal int64 `protobuf:"varint,4,opt,name=remaining_total,json=remainingTotal,proto3" json:"remaining_total,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RewrapPayloadKeysResponse) Reset() {
+	*x = RewrapPayloadKeysResponse{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewrapPayloadKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewrapPayloadKeysResponse) ProtoMessage() {}
+
+func (x *RewrapPayloadKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewrapPayloadKeysResponse.ProtoReflect.Descriptor instead.
+func (*RewrapPayloadKeysResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *RewrapPayloadKeysResponse) GetRewrapped() int64 {
+	if x != nil {
+		return x.Rewrapped
+	}
+	return 0
+}
+
+func (x *RewrapPayloadKeysResponse) GetCurrent() int64 {
+	if x != nil {
+		return x.Current
+	}
+	return 0
+}
+
+func (x *RewrapPayloadKeysResponse) GetRemaining() []*PayloadKeyRemaining {
+	if x != nil {
+		return x.Remaining
+	}
+	return nil
+}
+
+func (x *RewrapPayloadKeysResponse) GetRemainingTotal() int64 {
+	if x != nil {
+		return x.RemainingTotal
+	}
+	return 0
+}
+
+// PayloadKeyRemaining is a data key a rewrap could not move.
+type PayloadKeyRemaining struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the data key's id.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// reason is a short code:
+	//   KeyNotAllowed: the key that wraps it is no longer in
+	//     payload_encryption.allowed_keys.
+	//   CAS_CONFLICT: another change to the record won twice.
+	//   UNAVAILABLE: its provider or the store did not answer.
+	//   RecordMismatch: the record belongs to another namespace of this name,
+	//     or cannot be rewritten as the record it replaces.
+	//   RecordGone: the record was listed and is no longer there.
+	//   RecordInvalid: the stored record is not a data key of its own key.
+	//   ProviderNotDeclared: the provider that wraps it is not declared.
+	//   NoDataKeys: the provider makes no data keys.
+	//   IncompleteAnswer: the provider's answer was incomplete: a data key of
+	//     the wrong size, a wrap of nothing, or a new wrap that does not open
+	//     to the data key; nothing was written.
+	//   REFUSED: the provider refused and gave no code.
+	//   Any other value is the code in which the provider refused.
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// detail says it in words.
+	Detail        string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayloadKeyRemaining) Reset() {
+	*x = PayloadKeyRemaining{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadKeyRemaining) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadKeyRemaining) ProtoMessage() {}
+
+func (x *PayloadKeyRemaining) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadKeyRemaining.ProtoReflect.Descriptor instead.
+func (*PayloadKeyRemaining) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *PayloadKeyRemaining) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PayloadKeyRemaining) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PayloadKeyRemaining) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+type RewrapScheduleKeysRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// namespace is the namespace; empty is default.
+	Namespace     string `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewrapScheduleKeysRequest) Reset() {
+	*x = RewrapScheduleKeysRequest{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewrapScheduleKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewrapScheduleKeysRequest) ProtoMessage() {}
+
+func (x *RewrapScheduleKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewrapScheduleKeysRequest.ProtoReflect.Descriptor instead.
+func (*RewrapScheduleKeysRequest) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *RewrapScheduleKeysRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+type RewrapScheduleKeysResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Rewrapped int64                  `protobuf:"varint,1,opt,name=rewrapped,proto3" json:"rewrapped,omitempty"`
+	Current   int64                  `protobuf:"varint,2,opt,name=current,proto3" json:"current,omitempty"`
+	// remaining are the schedules still under another key, and why: at most
+	// 1000 of them; remaining_total says how many there are in all.
+	Remaining []*ScheduleKeyRemaining `protobuf:"bytes,3,rep,name=remaining,proto3" json:"remaining,omitempty"`
+	// remaining_total is how many schedules are still under another key.
+	RemainingTotal int64 `protobuf:"varint,4,opt,name=remaining_total,json=remainingTotal,proto3" json:"remaining_total,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RewrapScheduleKeysResponse) Reset() {
+	*x = RewrapScheduleKeysResponse{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewrapScheduleKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewrapScheduleKeysResponse) ProtoMessage() {}
+
+func (x *RewrapScheduleKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewrapScheduleKeysResponse.ProtoReflect.Descriptor instead.
+func (*RewrapScheduleKeysResponse) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *RewrapScheduleKeysResponse) GetRewrapped() int64 {
+	if x != nil {
+		return x.Rewrapped
+	}
+	return 0
+}
+
+func (x *RewrapScheduleKeysResponse) GetCurrent() int64 {
+	if x != nil {
+		return x.Current
+	}
+	return 0
+}
+
+func (x *RewrapScheduleKeysResponse) GetRemaining() []*ScheduleKeyRemaining {
+	if x != nil {
+		return x.Remaining
+	}
+	return nil
+}
+
+func (x *RewrapScheduleKeysResponse) GetRemainingTotal() int64 {
+	if x != nil {
+		return x.RemainingTotal
+	}
+	return 0
+}
+
+// ScheduleKeyRemaining is a schedule a rewrap could not move.
+type ScheduleKeyRemaining struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ScheduleId    string                 `protobuf:"bytes,1,opt,name=schedule_id,json=scheduleId,proto3" json:"schedule_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScheduleKeyRemaining) Reset() {
+	*x = ScheduleKeyRemaining{}
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScheduleKeyRemaining) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScheduleKeyRemaining) ProtoMessage() {}
+
+func (x *ScheduleKeyRemaining) ProtoReflect() protoreflect.Message {
+	mi := &file_orkstack_v1_identity_service_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScheduleKeyRemaining.ProtoReflect.Descriptor instead.
+func (*ScheduleKeyRemaining) Descriptor() ([]byte, []int) {
+	return file_orkstack_v1_identity_service_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ScheduleKeyRemaining) GetScheduleId() string {
+	if x != nil {
+		return x.ScheduleId
+	}
+	return ""
+}
+
+func (x *ScheduleKeyRemaining) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ScheduleKeyRemaining) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 var File_orkstack_v1_identity_service_proto protoreflect.FileDescriptor
 
 const file_orkstack_v1_identity_service_proto_rawDesc = "" +
@@ -1572,14 +2341,68 @@ const file_orkstack_v1_identity_service_proto_rawDesc = "" +
 	"\adiffers\x18\x04 \x01(\bR\adiffers\"Y\n" +
 	"\rOrkerProvider\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12-\n" +
-	"\x04info\x18\x02 \x01(\v2\x19.orkstack.v1.ProviderInfoR\x04info2\xb9\x04\n" +
+	"\x04info\x18\x02 \x01(\v2\x19.orkstack.v1.ProviderInfoR\x04info\"6\n" +
+	"\x16ListPayloadKeysRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"\xce\x01\n" +
+	"\x17ListPayloadKeysResponse\x12/\n" +
+	"\x04keys\x18\x01 \x03(\v2\x1b.orkstack.v1.PayloadKeyInfoR\x04keys\x12C\n" +
+	"\vengine_keys\x18\x02 \x03(\v2\".orkstack.v1.PayloadEngineKeyCountR\n" +
+	"engineKeys\x12=\n" +
+	"\frotate_after\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vrotateAfter\"\x90\x02\n" +
+	"\x0ePayloadKeyInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
+	"\n" +
+	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
+	"\bprovider\x18\x03 \x01(\tR\bprovider\x12\x1c\n" +
+	"\tprincipal\x18\x04 \x01(\tR\tprincipal\x12\x10\n" +
+	"\x03key\x18\x05 \x01(\tR\x03key\x12\x18\n" +
+	"\acurrent\x18\x06 \x01(\bR\acurrent\x12\x0e\n" +
+	"\x02by\x18\a \x01(\tR\x02by\x12=\n" +
+	"\frewrapped_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vrewrappedAt\"\xe7\x01\n" +
+	"\x15PayloadEngineKeyCount\x12\"\n" +
+	"\rengine_key_id\x18\x01 \x01(\tR\vengineKeyId\x12\x12\n" +
+	"\x04runs\x18\x02 \x01(\x03R\x04runs\x126\n" +
+	"\x17runs_unavailable_reason\x18\x03 \x01(\tR\x15runsUnavailableReason\x12\x1c\n" +
+	"\tschedules\x18\x04 \x01(\x03R\tschedules\x12@\n" +
+	"\x1cschedules_unavailable_reason\x18\x05 \x01(\tR\x1aschedulesUnavailableReason\"7\n" +
+	"\x17RotatePayloadKeyRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"Y\n" +
+	"\x18RotatePayloadKeyResponse\x12=\n" +
+	"\frotate_after\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vrotateAfter\"8\n" +
+	"\x18RewrapPayloadKeysRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"\xbc\x01\n" +
+	"\x19RewrapPayloadKeysResponse\x12\x1c\n" +
+	"\trewrapped\x18\x01 \x01(\x03R\trewrapped\x12\x18\n" +
+	"\acurrent\x18\x02 \x01(\x03R\acurrent\x12>\n" +
+	"\tremaining\x18\x03 \x03(\v2 .orkstack.v1.PayloadKeyRemainingR\tremaining\x12'\n" +
+	"\x0fremaining_total\x18\x04 \x01(\x03R\x0eremainingTotal\"U\n" +
+	"\x13PayloadKeyRemaining\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\"9\n" +
+	"\x19RewrapScheduleKeysRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\"\xbe\x01\n" +
+	"\x1aRewrapScheduleKeysResponse\x12\x1c\n" +
+	"\trewrapped\x18\x01 \x01(\x03R\trewrapped\x12\x18\n" +
+	"\acurrent\x18\x02 \x01(\x03R\acurrent\x12?\n" +
+	"\tremaining\x18\x03 \x03(\v2!.orkstack.v1.ScheduleKeyRemainingR\tremaining\x12'\n" +
+	"\x0fremaining_total\x18\x04 \x01(\x03R\x0eremainingTotal\"g\n" +
+	"\x14ScheduleKeyRemaining\x12\x1f\n" +
+	"\vschedule_id\x18\x01 \x01(\tR\n" +
+	"scheduleId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail2\xc3\a\n" +
 	"\x0fIdentityService\x12J\n" +
 	"\tGetIssuer\x12\x1d.orkstack.v1.GetIssuerRequest\x1a\x1e.orkstack.v1.GetIssuerResponse\x12\\\n" +
 	"\x0fListSigningKeys\x12#.orkstack.v1.ListSigningKeysRequest\x1a$.orkstack.v1.ListSigningKeysResponse\x12_\n" +
 	"\x10RetireSigningKey\x12$.orkstack.v1.RetireSigningKeyRequest\x1a%.orkstack.v1.RetireSigningKeyResponse\x12b\n" +
 	"\x11MintAttemptTokens\x12%.orkstack.v1.MintAttemptTokensRequest\x1a&.orkstack.v1.MintAttemptTokensResponse\x12_\n" +
 	"\x10ListIssuedTokens\x12$.orkstack.v1.ListIssuedTokensRequest\x1a%.orkstack.v1.ListIssuedTokensResponse\x12V\n" +
-	"\rListProviders\x12!.orkstack.v1.ListProvidersRequest\x1a\".orkstack.v1.ListProvidersResponseB\xb0\x01\n" +
+	"\rListProviders\x12!.orkstack.v1.ListProvidersRequest\x1a\".orkstack.v1.ListProvidersResponse\x12\\\n" +
+	"\x0fListPayloadKeys\x12#.orkstack.v1.ListPayloadKeysRequest\x1a$.orkstack.v1.ListPayloadKeysResponse\x12_\n" +
+	"\x10RotatePayloadKey\x12$.orkstack.v1.RotatePayloadKeyRequest\x1a%.orkstack.v1.RotatePayloadKeyResponse\x12b\n" +
+	"\x11RewrapPayloadKeys\x12%.orkstack.v1.RewrapPayloadKeysRequest\x1a&.orkstack.v1.RewrapPayloadKeysResponse\x12e\n" +
+	"\x12RewrapScheduleKeys\x12&.orkstack.v1.RewrapScheduleKeysRequest\x1a'.orkstack.v1.RewrapScheduleKeysResponseB\xb0\x01\n" +
 	"\x0fcom.orkstack.v1B\x14IdentityServiceProtoP\x01Z:github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1\xa2\x02\x03OXX\xaa\x02\vOrkstack.V1\xca\x02\vOrkstack\\V1\xe2\x02\x17Orkstack\\V1\\GPBMetadata\xea\x02\fOrkstack::V1b\x06proto3"
 
 var (
@@ -1594,75 +2417,103 @@ func file_orkstack_v1_identity_service_proto_rawDescGZIP() []byte {
 	return file_orkstack_v1_identity_service_proto_rawDescData
 }
 
-var file_orkstack_v1_identity_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_orkstack_v1_identity_service_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_orkstack_v1_identity_service_proto_goTypes = []any{
-	(*MintAttemptTokensRequest)(nil),  // 0: orkstack.v1.MintAttemptTokensRequest
-	(*TokenRequest)(nil),              // 1: orkstack.v1.TokenRequest
-	(*MintAttemptTokensResponse)(nil), // 2: orkstack.v1.MintAttemptTokensResponse
-	(*IssuedToken)(nil),               // 3: orkstack.v1.IssuedToken
-	(*ListIssuedTokensRequest)(nil),   // 4: orkstack.v1.ListIssuedTokensRequest
-	(*ListIssuedTokensResponse)(nil),  // 5: orkstack.v1.ListIssuedTokensResponse
-	(*IssuedTokenRecord)(nil),         // 6: orkstack.v1.IssuedTokenRecord
-	(*IssuedTokenEntry)(nil),          // 7: orkstack.v1.IssuedTokenEntry
-	(*GetIssuerRequest)(nil),          // 8: orkstack.v1.GetIssuerRequest
-	(*GetIssuerResponse)(nil),         // 9: orkstack.v1.GetIssuerResponse
-	(*ListSigningKeysRequest)(nil),    // 10: orkstack.v1.ListSigningKeysRequest
-	(*ListSigningKeysResponse)(nil),   // 11: orkstack.v1.ListSigningKeysResponse
-	(*RetireSigningKeyRequest)(nil),   // 12: orkstack.v1.RetireSigningKeyRequest
-	(*RetireSigningKeyResponse)(nil),  // 13: orkstack.v1.RetireSigningKeyResponse
-	(*ListProvidersRequest)(nil),      // 14: orkstack.v1.ListProvidersRequest
-	(*ListProvidersResponse)(nil),     // 15: orkstack.v1.ListProvidersResponse
-	(*PoolProviders)(nil),             // 16: orkstack.v1.PoolProviders
-	(*DeclaredProvider)(nil),          // 17: orkstack.v1.DeclaredProvider
-	(*OrkerProvider)(nil),             // 18: orkstack.v1.OrkerProvider
-	nil,                               // 19: orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
-	(*InstanceRef)(nil),               // 20: orkstack.v1.InstanceRef
-	(*ArtifactRef)(nil),               // 21: orkstack.v1.ArtifactRef
-	(*IdentityGrant)(nil),             // 22: orkstack.v1.IdentityGrant
-	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
-	(*SigningKey)(nil),                // 24: orkstack.v1.SigningKey
-	(*ProviderInfo)(nil),              // 25: orkstack.v1.ProviderInfo
+	(*MintAttemptTokensRequest)(nil),   // 0: orkstack.v1.MintAttemptTokensRequest
+	(*TokenRequest)(nil),               // 1: orkstack.v1.TokenRequest
+	(*MintAttemptTokensResponse)(nil),  // 2: orkstack.v1.MintAttemptTokensResponse
+	(*IssuedToken)(nil),                // 3: orkstack.v1.IssuedToken
+	(*ListIssuedTokensRequest)(nil),    // 4: orkstack.v1.ListIssuedTokensRequest
+	(*ListIssuedTokensResponse)(nil),   // 5: orkstack.v1.ListIssuedTokensResponse
+	(*IssuedTokenRecord)(nil),          // 6: orkstack.v1.IssuedTokenRecord
+	(*IssuedTokenEntry)(nil),           // 7: orkstack.v1.IssuedTokenEntry
+	(*GetIssuerRequest)(nil),           // 8: orkstack.v1.GetIssuerRequest
+	(*GetIssuerResponse)(nil),          // 9: orkstack.v1.GetIssuerResponse
+	(*ListSigningKeysRequest)(nil),     // 10: orkstack.v1.ListSigningKeysRequest
+	(*ListSigningKeysResponse)(nil),    // 11: orkstack.v1.ListSigningKeysResponse
+	(*RetireSigningKeyRequest)(nil),    // 12: orkstack.v1.RetireSigningKeyRequest
+	(*RetireSigningKeyResponse)(nil),   // 13: orkstack.v1.RetireSigningKeyResponse
+	(*ListProvidersRequest)(nil),       // 14: orkstack.v1.ListProvidersRequest
+	(*ListProvidersResponse)(nil),      // 15: orkstack.v1.ListProvidersResponse
+	(*PoolProviders)(nil),              // 16: orkstack.v1.PoolProviders
+	(*DeclaredProvider)(nil),           // 17: orkstack.v1.DeclaredProvider
+	(*OrkerProvider)(nil),              // 18: orkstack.v1.OrkerProvider
+	(*ListPayloadKeysRequest)(nil),     // 19: orkstack.v1.ListPayloadKeysRequest
+	(*ListPayloadKeysResponse)(nil),    // 20: orkstack.v1.ListPayloadKeysResponse
+	(*PayloadKeyInfo)(nil),             // 21: orkstack.v1.PayloadKeyInfo
+	(*PayloadEngineKeyCount)(nil),      // 22: orkstack.v1.PayloadEngineKeyCount
+	(*RotatePayloadKeyRequest)(nil),    // 23: orkstack.v1.RotatePayloadKeyRequest
+	(*RotatePayloadKeyResponse)(nil),   // 24: orkstack.v1.RotatePayloadKeyResponse
+	(*RewrapPayloadKeysRequest)(nil),   // 25: orkstack.v1.RewrapPayloadKeysRequest
+	(*RewrapPayloadKeysResponse)(nil),  // 26: orkstack.v1.RewrapPayloadKeysResponse
+	(*PayloadKeyRemaining)(nil),        // 27: orkstack.v1.PayloadKeyRemaining
+	(*RewrapScheduleKeysRequest)(nil),  // 28: orkstack.v1.RewrapScheduleKeysRequest
+	(*RewrapScheduleKeysResponse)(nil), // 29: orkstack.v1.RewrapScheduleKeysResponse
+	(*ScheduleKeyRemaining)(nil),       // 30: orkstack.v1.ScheduleKeyRemaining
+	nil,                                // 31: orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
+	(*InstanceRef)(nil),                // 32: orkstack.v1.InstanceRef
+	(*ArtifactRef)(nil),                // 33: orkstack.v1.ArtifactRef
+	(*IdentityGrant)(nil),              // 34: orkstack.v1.IdentityGrant
+	(*timestamppb.Timestamp)(nil),      // 35: google.protobuf.Timestamp
+	(*SigningKey)(nil),                 // 36: orkstack.v1.SigningKey
+	(*ProviderInfo)(nil),               // 37: orkstack.v1.ProviderInfo
 }
 var file_orkstack_v1_identity_service_proto_depIdxs = []int32{
 	1,  // 0: orkstack.v1.MintAttemptTokensRequest.tokens:type_name -> orkstack.v1.TokenRequest
-	19, // 1: orkstack.v1.MintAttemptTokensRequest.spec_members:type_name -> orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
-	20, // 2: orkstack.v1.MintAttemptTokensRequest.instance:type_name -> orkstack.v1.InstanceRef
+	31, // 1: orkstack.v1.MintAttemptTokensRequest.spec_members:type_name -> orkstack.v1.MintAttemptTokensRequest.SpecMembersEntry
+	32, // 2: orkstack.v1.MintAttemptTokensRequest.instance:type_name -> orkstack.v1.InstanceRef
 	3,  // 3: orkstack.v1.MintAttemptTokensResponse.tokens:type_name -> orkstack.v1.IssuedToken
-	21, // 4: orkstack.v1.MintAttemptTokensResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
-	22, // 5: orkstack.v1.MintAttemptTokensResponse.instance_grants:type_name -> orkstack.v1.IdentityGrant
-	23, // 6: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
+	33, // 4: orkstack.v1.MintAttemptTokensResponse.input_artifacts:type_name -> orkstack.v1.ArtifactRef
+	34, // 5: orkstack.v1.MintAttemptTokensResponse.instance_grants:type_name -> orkstack.v1.IdentityGrant
+	35, // 6: orkstack.v1.IssuedToken.issued_at:type_name -> google.protobuf.Timestamp
 	6,  // 7: orkstack.v1.ListIssuedTokensResponse.records:type_name -> orkstack.v1.IssuedTokenRecord
-	23, // 8: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
+	35, // 8: orkstack.v1.IssuedTokenRecord.issued_at:type_name -> google.protobuf.Timestamp
 	7,  // 9: orkstack.v1.IssuedTokenRecord.tokens:type_name -> orkstack.v1.IssuedTokenEntry
-	23, // 10: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
-	23, // 11: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
-	23, // 12: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
-	23, // 13: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
-	24, // 14: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
-	23, // 15: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
-	24, // 16: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
+	35, // 10: orkstack.v1.IssuedTokenEntry.issued_at:type_name -> google.protobuf.Timestamp
+	35, // 11: orkstack.v1.IssuedTokenEntry.expires_at:type_name -> google.protobuf.Timestamp
+	35, // 12: orkstack.v1.GetIssuerResponse.keys_read_at:type_name -> google.protobuf.Timestamp
+	35, // 13: orkstack.v1.GetIssuerResponse.live_checked_at:type_name -> google.protobuf.Timestamp
+	36, // 14: orkstack.v1.ListSigningKeysResponse.keys:type_name -> orkstack.v1.SigningKey
+	35, // 15: orkstack.v1.RetireSigningKeyRequest.compromised_from:type_name -> google.protobuf.Timestamp
+	36, // 16: orkstack.v1.RetireSigningKeyResponse.key:type_name -> orkstack.v1.SigningKey
 	16, // 17: orkstack.v1.ListProvidersResponse.pools:type_name -> orkstack.v1.PoolProviders
-	23, // 18: orkstack.v1.ListProvidersResponse.read_at:type_name -> google.protobuf.Timestamp
+	35, // 18: orkstack.v1.ListProvidersResponse.read_at:type_name -> google.protobuf.Timestamp
 	17, // 19: orkstack.v1.PoolProviders.providers:type_name -> orkstack.v1.DeclaredProvider
 	18, // 20: orkstack.v1.DeclaredProvider.orkers:type_name -> orkstack.v1.OrkerProvider
-	25, // 21: orkstack.v1.OrkerProvider.info:type_name -> orkstack.v1.ProviderInfo
-	8,  // 22: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
-	10, // 23: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
-	12, // 24: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
-	0,  // 25: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
-	4,  // 26: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
-	14, // 27: orkstack.v1.IdentityService.ListProviders:input_type -> orkstack.v1.ListProvidersRequest
-	9,  // 28: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
-	11, // 29: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
-	13, // 30: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
-	2,  // 31: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
-	5,  // 32: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
-	15, // 33: orkstack.v1.IdentityService.ListProviders:output_type -> orkstack.v1.ListProvidersResponse
-	28, // [28:34] is the sub-list for method output_type
-	22, // [22:28] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	37, // 21: orkstack.v1.OrkerProvider.info:type_name -> orkstack.v1.ProviderInfo
+	21, // 22: orkstack.v1.ListPayloadKeysResponse.keys:type_name -> orkstack.v1.PayloadKeyInfo
+	22, // 23: orkstack.v1.ListPayloadKeysResponse.engine_keys:type_name -> orkstack.v1.PayloadEngineKeyCount
+	35, // 24: orkstack.v1.ListPayloadKeysResponse.rotate_after:type_name -> google.protobuf.Timestamp
+	35, // 25: orkstack.v1.PayloadKeyInfo.created_at:type_name -> google.protobuf.Timestamp
+	35, // 26: orkstack.v1.PayloadKeyInfo.rewrapped_at:type_name -> google.protobuf.Timestamp
+	35, // 27: orkstack.v1.RotatePayloadKeyResponse.rotate_after:type_name -> google.protobuf.Timestamp
+	27, // 28: orkstack.v1.RewrapPayloadKeysResponse.remaining:type_name -> orkstack.v1.PayloadKeyRemaining
+	30, // 29: orkstack.v1.RewrapScheduleKeysResponse.remaining:type_name -> orkstack.v1.ScheduleKeyRemaining
+	8,  // 30: orkstack.v1.IdentityService.GetIssuer:input_type -> orkstack.v1.GetIssuerRequest
+	10, // 31: orkstack.v1.IdentityService.ListSigningKeys:input_type -> orkstack.v1.ListSigningKeysRequest
+	12, // 32: orkstack.v1.IdentityService.RetireSigningKey:input_type -> orkstack.v1.RetireSigningKeyRequest
+	0,  // 33: orkstack.v1.IdentityService.MintAttemptTokens:input_type -> orkstack.v1.MintAttemptTokensRequest
+	4,  // 34: orkstack.v1.IdentityService.ListIssuedTokens:input_type -> orkstack.v1.ListIssuedTokensRequest
+	14, // 35: orkstack.v1.IdentityService.ListProviders:input_type -> orkstack.v1.ListProvidersRequest
+	19, // 36: orkstack.v1.IdentityService.ListPayloadKeys:input_type -> orkstack.v1.ListPayloadKeysRequest
+	23, // 37: orkstack.v1.IdentityService.RotatePayloadKey:input_type -> orkstack.v1.RotatePayloadKeyRequest
+	25, // 38: orkstack.v1.IdentityService.RewrapPayloadKeys:input_type -> orkstack.v1.RewrapPayloadKeysRequest
+	28, // 39: orkstack.v1.IdentityService.RewrapScheduleKeys:input_type -> orkstack.v1.RewrapScheduleKeysRequest
+	9,  // 40: orkstack.v1.IdentityService.GetIssuer:output_type -> orkstack.v1.GetIssuerResponse
+	11, // 41: orkstack.v1.IdentityService.ListSigningKeys:output_type -> orkstack.v1.ListSigningKeysResponse
+	13, // 42: orkstack.v1.IdentityService.RetireSigningKey:output_type -> orkstack.v1.RetireSigningKeyResponse
+	2,  // 43: orkstack.v1.IdentityService.MintAttemptTokens:output_type -> orkstack.v1.MintAttemptTokensResponse
+	5,  // 44: orkstack.v1.IdentityService.ListIssuedTokens:output_type -> orkstack.v1.ListIssuedTokensResponse
+	15, // 45: orkstack.v1.IdentityService.ListProviders:output_type -> orkstack.v1.ListProvidersResponse
+	20, // 46: orkstack.v1.IdentityService.ListPayloadKeys:output_type -> orkstack.v1.ListPayloadKeysResponse
+	24, // 47: orkstack.v1.IdentityService.RotatePayloadKey:output_type -> orkstack.v1.RotatePayloadKeyResponse
+	26, // 48: orkstack.v1.IdentityService.RewrapPayloadKeys:output_type -> orkstack.v1.RewrapPayloadKeysResponse
+	29, // 49: orkstack.v1.IdentityService.RewrapScheduleKeys:output_type -> orkstack.v1.RewrapScheduleKeysResponse
+	40, // [40:50] is the sub-list for method output_type
+	30, // [30:40] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_identity_service_proto_init() }
@@ -1683,7 +2534,7 @@ func file_orkstack_v1_identity_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orkstack_v1_identity_service_proto_rawDesc), len(file_orkstack_v1_identity_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -1,4 +1,6 @@
 import { errorMessage } from '#lib/client.ts';
+import { namespaceClient } from '#lib/clients/namespaces.ts';
+import { systemClient } from '#lib/clients/system.ts';
 import { webhookClient } from '#lib/clients/webhooks.ts';
 import { pageNumber } from '#lib/browsing.ts';
 import { DEFAULT_DELIVERY_LIMIT, DELIVERY_FILTER_PARAM, deliveryLimit, type DeliveryCoordinates } from '#lib/deliveries.ts';
@@ -73,5 +75,32 @@ export const load: PageLoad = async ({ fetch, url }) => {
 					})
 				);
 	const [hooks, panelWebhooks, deliveries] = await Promise.all([webhooksRead, panelRead, deliveriesRead]);
-	return { webhooks: hooks.webhooks, panelWebhooks, applied, namespace, error: hooks.error, coordinates, ...deliveries };
+	// Which of the listed subscriptions' namespaces encrypt their runs: a
+	// subscription there that has not accepted plaintext is sent none of them.
+	// One read per namespace on the page; one that cannot be read is named
+	// unchecked, never shown as one whose runs are sent.
+	// A deployment-wide subscription receives every namespace's runs, so it is
+	// marked wherever the engines encrypt at all (false when that read fails:
+	// the scoped marks still stand).
+	const encryptionOn = systemClient(fetch)
+		.getSystemInfo({})
+		.then(
+			(res) => res.payloadEncryptionEnabled,
+			() => false
+		);
+	const scoped = [...new Set(hooks.webhooks.map((hook) => hook.namespace).filter(Boolean))];
+	const checked = await Promise.all(
+		scoped.map((name) =>
+			namespaceClient(fetch)
+				.getNamespace({ name })
+				.then(
+					(res) => ({ name, encrypts: !!res.namespace?.identity?.payloadEncryption?.key, unchecked: false }),
+					() => ({ name, encrypts: false, unchecked: true })
+				)
+		)
+	);
+	const encryptionEnabled = await encryptionOn;
+	const encrypting = new Set(checked.filter((c) => c.encrypts).map((c) => c.name));
+	const unchecked = new Set(checked.filter((c) => c.unchecked).map((c) => c.name));
+	return { webhooks: hooks.webhooks, panelWebhooks, applied, namespace, error: hooks.error, coordinates, encrypting, unchecked, encryptionEnabled, ...deliveries };
 };

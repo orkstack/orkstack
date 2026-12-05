@@ -414,6 +414,19 @@ message Release {
   // in OrkStack's words: the cluster does not index the runs that use task
   // identity, or the index could not be asked.
   string identity_runs_unavailable_reason = 23;
+
+  // open_encrypted_runs is how many runs executing on this release have
+  // encrypted payloads, counted by the cluster's run index. Meaningful only
+  // when encrypted_runs_unavailable_reason and runs_unavailable_reason are
+  // empty; otherwise it is 0 and MUST be rendered as unknown, never as zero.
+  // PromoteRelease refuses a release whose engines cannot read such runs
+  // while any is open (docs/DEPLOY.md §4, "Rolling back past payload
+  // encryption").
+  int64 open_encrypted_runs = 24;
+  // encrypted_runs_unavailable_reason says open_encrypted_runs was not
+  // counted, in OrkStack's words: the cluster does not index the runs whose
+  // payloads are encrypted, or the index could not be asked.
+  string encrypted_runs_unavailable_reason = 25;
 }
 
 message ListReleasesRequest {
@@ -482,6 +495,17 @@ message ListReleasesResponse {
   // unversioned_identity_runs_unavailable_reason says
   // unversioned_open_identity_runs was not counted, in OrkStack's words.
   string unversioned_identity_runs_unavailable_reason = 10;
+
+  // unversioned_open_encrypted_runs is how many runs with encrypted payloads
+  // are executing on no release: on a deployment that is not versioned, every
+  // such run; on a versioned one while no release is current, those started
+  // before versioning. Meaningful only when
+  // unversioned_encrypted_runs_unavailable_reason is empty; otherwise 0 and
+  // MUST be rendered as unknown.
+  int64 unversioned_open_encrypted_runs = 11;
+  // unversioned_encrypted_runs_unavailable_reason says
+  // unversioned_open_encrypted_runs was not counted, in OrkStack's words.
+  string unversioned_encrypted_runs_unavailable_reason = 12;
 }
 
 message RampReleaseRequest {
@@ -522,6 +546,11 @@ message PromoteReleaseRequest {
   // can carry them returns, or are ended from the cluster
   // (docs/UPGRADING.md).
   bool abandon_identity_runs = 3;
+  // abandon_encrypted_runs lets the promotion through while runs with
+  // encrypted payloads are open, or could not be counted, and an engine of
+  // build_id cannot read them. Those runs then stop until an engine that can
+  // read them returns, or are ended from the cluster (docs/UPGRADING.md).
+  bool abandon_encrypted_runs = 4;
 }
 
 message PromoteReleaseResponse {

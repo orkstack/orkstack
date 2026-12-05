@@ -42,6 +42,7 @@ var guideSections = []string{
 	"Batch transforms into one prepare task",
 	"Pass values as data, never as code",
 	"Environment variables are configuration",
+	"Hand a task a secret",
 	"Cache only what you assert is reusable",
 	"Pin moving inputs: resolve, then use the commit",
 	"Side effects are at-least-once",
@@ -50,6 +51,10 @@ var guideSections = []string{
 	"Repeat without loops",
 	"Wait for a person or a system",
 	"Share a working tree: pins",
+	"Bound a run's time",
+	"Resume what failed",
+	"Read the run a task belongs to",
+	"One at a time",
 	"Reuse a block with declared outputs",
 	"When to write your own image",
 	"Declare what surrounds your Orkflows",
@@ -136,6 +141,58 @@ func imageDirs(t *testing.T) []string {
 	}
 	sort.Strings(dirs)
 	return dirs
+}
+
+// recipeDirs are the examples that are a recipe of the stack's own
+// configuration, not an Orkflow: a directory whose README.md gives the steps,
+// each orkctl command of which TestExamples_RecipesNameRealCommands holds to
+// docs/CLI.md.
+var recipeDirs = []string{"attested-orker"}
+
+// TestExamples_RecipesNameRealCommands: every orkctl command a recipe's
+// README.md runs is one docs/CLI.md documents, so a renamed command fails here
+// and not on a reader's terminal.
+func TestExamples_RecipesNameRealCommands(t *testing.T) {
+	cli, err := os.ReadFile("../../docs/CLI.md")
+	must.OK(t, err)
+	commands := map[string]bool{}
+	for _, line := range strings.Split(string(cli), "\n") {
+		if name, ok := strings.CutPrefix(line, "## `orkctl "); ok {
+			commands[strings.TrimSuffix(name, "`")] = true
+		}
+	}
+	invocation := regexp.MustCompile(`(?m)^(?:[A-Z_]+=\S+ )*orkctl ((?:[a-z][a-z-]* ?)+)`)
+	for _, dir := range recipeDirs {
+		raw, err := os.ReadFile(filepath.Join(examplesDir, dir, "README.md"))
+		must.OK(t, err)
+		found := 0
+		for _, m := range invocation.FindAllStringSubmatch(string(raw), -1) {
+			words := strings.Fields(m[1])
+			// The longest prefix of the words that names a command.
+			named := ""
+			for i := len(words); i > 0; i-- {
+				if candidate := strings.Join(words[:i], " "); commands[candidate] {
+					named = candidate
+					break
+				}
+			}
+			// A group's word after it is a subcommand it lacks, never an argument.
+			for command := range commands {
+				if named != "" && strings.HasPrefix(command, named+" ") {
+					named = ""
+					break
+				}
+			}
+			if named == "" {
+				t.Errorf("examples/%s/README.md runs `orkctl %s`, which docs/CLI.md documents no command of", dir, strings.TrimSpace(m[1]))
+				continue
+			}
+			found++
+		}
+		if found == 0 {
+			t.Errorf("examples/%s/README.md runs no orkctl command", dir)
+		}
+	}
 }
 
 // header is a document's leading comment block, one line per entry.
@@ -340,6 +397,9 @@ func TestExamples_AreIndexed(t *testing.T) {
 	for _, d := range imageDirs(t) {
 		want = append(want, "examples/"+filepath.Base(d)+"/")
 	}
+	for _, d := range recipeDirs {
+		want = append(want, "examples/"+d+"/")
+	}
 	sort.Strings(want)
 
 	if got := tableLinks(t, readmePath, "The table"); !reflect.DeepEqual(got, want) {
@@ -413,7 +473,16 @@ func TestExamples_AreIndexed(t *testing.T) {
 var (
 	// composesFirst names each example that composes a block a reader must
 	// store first, and that block.
-	composesFirst = map[string]string{"approval-gate": "notify-block", "order-saga": "notify-block"}
+	composesFirst = map[string]string{
+		"approval-gate":      "notify-block",
+		"hand-off-artifacts": "checksum-block",
+		"order-saga":         "notify-block",
+	}
+	// startedByAParent names each block that takes a file, and the example
+	// that composes it. An input of `type: artifact` has no default and no
+	// client may supply one (ARTIFACT_INPUT_UNSUPPORTED), so a reader runs
+	// such a block only through its composer, and both tables say so.
+	startedByAParent = map[string]string{"checksum-block": "hand-off-artifacts"}
 	// defaultHosts are the only hosts an example may name.
 	defaultHosts = map[string]bool{"httpbin.org": true, "github.com": true}
 )
@@ -443,10 +512,22 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 	}
 }
 
+// needsTheStack names each example that needs what the local stack (`make
+// up`, the quickstart) sets up beyond an Orker, and what that is.
+var needsTheStack = map[string]string{
+	"secret-on-memory": "the local stack's `EXAMPLE_SECRET`",
+}
+
 // exampleNeeds is what a reader needs for a compiled example, in the words both
 // examples tables use.
 func exampleNeeds(name string, hosts map[string]bool) string {
 	var needs []string
+	if what, ok := needsTheStack[name]; ok {
+		needs = append(needs, what)
+	}
+	if parent, ok := startedByAParent[name]; ok {
+		needs = append(needs, fmt.Sprintf("run through `%s`", parent))
+	}
 	if block, ok := composesFirst[name]; ok {
 		needs = append(needs, fmt.Sprintf("`%s` created first", block))
 
@@ -502,6 +583,9 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 		hosts := map[string]bool{}
 		for input, decl := range wf.GetInputs().GetFields() {
 			read := dsl.ReadInput(decl)
+			if read.Type == "artifact" && startedByAParent[name] != "" {
+				continue // a file only its composer hands it
+			}
 			if read.Default == nil {
 				t.Errorf("%s: input %s has no default, so a run with no inputs cannot render it", file, input)
 				continue
@@ -512,8 +596,12 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 		for _, task := range wf.GetTasks() {
 			id := task.GetId()
 			exampleURLs(t, structpb.NewStructValue(task.GetWith()), hosts)
-			if len(task.GetSecrets()) > 0 {
-				t.Errorf("%s: task %s mounts a secret, which a reader would have to supply", file, id)
+			for _, secret := range task.GetSecrets() {
+				// The one secret a reader is given: the local stack starts
+				// its Orker with EXAMPLE_SECRET, and says so in Needs.
+				if needsTheStack[name] == "" || !strings.HasPrefix(secret.GetSource(), "env:EXAMPLE_") {
+					t.Errorf("%s: task %s mounts the secret %s, which a reader would have to supply", file, id, secret.GetName())
+				}
 			}
 			if task.GetAwait() != nil && task.GetCondition() == "" {
 				t.Errorf("%s: task %s always waits for a person; its default path must not", file, id)
@@ -567,6 +655,11 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 	}
 	if !reflect.DeepEqual(composing, composesFirst) {
 		t.Errorf("the examples that compose a block are %v, want exactly the named exceptions %v", composing, composesFirst)
+	}
+	for block, parent := range startedByAParent {
+		if composing[parent] != block {
+			t.Errorf("%s is named as the example that runs %s, but it composes %q", parent, block, composing[parent])
+		}
 	}
 
 	// The recipe states its steps in its own header, and the docs that teach
@@ -666,11 +759,14 @@ func userFacingDocs(t *testing.T) []string {
 
 func TestExamples_UseUserFacingVocabulary(t *testing.T) {
 	internalWord := regexp.MustCompile(`(?i)\b(queues?|sessions?|search attributes?|worker deployments?)\b`)
+	// A concurrency limit's `on_limit: queue` is the DSL's own word for its
+	// line (AGENTS.md §7, "Queue"), never a Temporal task queue.
+	concurrencyQueue := regexp.MustCompile(`\bon_limit:\s*queue\b`)
 	for _, doc := range append(userFacingDocs(t), orkflowFixtures(t)...) {
 		raw, err := os.ReadFile(doc)
 		must.OK(t, err)
 		for i, line := range strings.Split(string(raw), "\n") {
-			if m := internalWord.FindString(line); m != "" {
+			if m := internalWord.FindString(concurrencyQueue.ReplaceAllString(line, "")); m != "" {
 				t.Errorf("%s:%d names %q, an internal term (AGENTS.md §7.1): %s", doc, i+1, m, line)
 			}
 		}

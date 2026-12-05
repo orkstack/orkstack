@@ -138,6 +138,9 @@ func Export(namespace string, live Live) (string, []*orkstackv1.AutomationStep, 
 		if task := h.proto.GetTaskId(); task != "" {
 			addPair(entry, plainNode("task"), strNode(task))
 		}
+		if h.proto.GetPlaintextRunsAcknowledged() {
+			addPair(entry, plainNode("acknowledge_plaintext_runs"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+		}
 		addPair(webhooksNode, plainNode(h.proto.GetName()), entry)
 	}
 

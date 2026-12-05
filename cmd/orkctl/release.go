@@ -245,6 +245,9 @@ func releaseRuns(r *orkstackv1.Release) string {
 	if identity := r.GetOpenIdentityRuns(); identity > 0 && r.GetIdentityRunsUnavailableReason() == "" {
 		notes = append(notes, fmt.Sprintf("%d %s task identity", identity, pluralFor(identity, "uses", "use")))
 	}
+	if encrypted := r.GetOpenEncryptedRuns(); encrypted > 0 && r.GetEncryptedRunsUnavailableReason() == "" {
+		notes = append(notes, fmt.Sprintf("%d %s encrypted payloads", encrypted, pluralFor(encrypted, "has", "have")))
+	}
 	if n := r.GetEventSources(); n < 0 {
 		notes = append(notes, "event sources not counted")
 	} else if n > 0 {
@@ -306,9 +309,11 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 		fmt.Fprintln(out, "No release of this deployment has registered with the cluster, so versioning is off:")
 		fmt.Fprintln(out, "every engine and Orker runs without ORK_BUILD_ID. Set ORK_BUILD_ID on both binaries")
 		fmt.Fprintln(out, "to start one (docs/DEPLOY.md §1).")
-		if line := unversionedIdentityLine(resp); line != "" {
-			fmt.Fprintln(out)
-			fmt.Fprintln(out, line)
+		for _, line := range []string{unversionedIdentityLine(resp), unversionedEncryptedLine(resp)} {
+			if line != "" {
+				fmt.Fprintln(out)
+				fmt.Fprintln(out, line)
+			}
 		}
 		return
 	}
@@ -409,6 +414,10 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 			fmt.Fprintf(out, "  %s task identity: no release whose engines lack task identity may be promoted while %s open\n",
 				orkerPlural(int(identity), "run uses", "runs use"), pluralFor(identity, "it is", "they are"))
 		}
+		if encrypted := r.GetOpenEncryptedRuns(); encrypted > 0 && r.GetEncryptedRunsUnavailableReason() == "" {
+			fmt.Fprintf(out, "  %s encrypted payloads: no release whose engines lack payload encryption may be promoted while %s open\n",
+				orkerPlural(int(encrypted), "run has", "runs have"), pluralFor(encrypted, "it is", "they are"))
+		}
 		if resumable := r.GetResumableRuns(); resumable > 0 {
 			fmt.Fprintf(out, "  up to %s be resumed, and only while this release runs\n",
 				orkerPlural(int(resumable), "failed run can", "failed runs can"))
@@ -443,8 +452,16 @@ func renderReleases(out io.Writer, resp *orkstackv1.ListReleasesResponse, now ti
 		} else if reason := r.GetIdentityRunsUnavailableReason(); reason != "" {
 			notes = append(notes, fmt.Sprintf("runs that use task identity could not be counted for %s: %s", r.GetBuildId(), reason))
 		}
+		if r.GetRunsUnavailableReason() == "" {
+			if reason := r.GetEncryptedRunsUnavailableReason(); reason != "" {
+				notes = append(notes, fmt.Sprintf("runs with encrypted payloads could not be counted for %s: %s", r.GetBuildId(), reason))
+			}
+		}
 	}
 	if line := unversionedIdentityLine(resp); line != "" {
+		notes = append(notes, line)
+	}
+	if line := unversionedEncryptedLine(resp); line != "" {
 		notes = append(notes, line)
 	}
 	if rows := resp.GetUnattributedOrkers(); len(rows) > 0 {
@@ -485,6 +502,20 @@ func unversionedIdentityLine(resp *orkstackv1.ListReleasesResponse) string {
 		return fmt.Sprintf("%s task identity on no release: an engine that lacks task identity must not "+
 			"replace this deployment's engines while %s open (docs/UPGRADING.md)",
 			orkerPlural(int(n), "run uses", "runs use"), pluralFor(n, "it is", "they are"))
+	}
+	return ""
+}
+
+// unversionedEncryptedLine is what the status says of the runs whose payloads
+// are encrypted on no release, or "" when there is nothing to say.
+func unversionedEncryptedLine(resp *orkstackv1.ListReleasesResponse) string {
+	if reason := resp.GetUnversionedEncryptedRunsUnavailableReason(); reason != "" {
+		return "runs with encrypted payloads could not be counted: " + reason
+	}
+	if n := resp.GetUnversionedOpenEncryptedRuns(); n > 0 {
+		return fmt.Sprintf("%s encrypted payloads on no release: an engine that lacks payload encryption must not "+
+			"replace this deployment's engines while %s open (docs/UPGRADING.md)",
+			orkerPlural(int(n), "run has", "runs have"), pluralFor(n, "it is", "they are"))
 	}
 	return ""
 }
@@ -534,7 +565,10 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 			"Also refused while runs that use task identity are open, or cannot be counted, and\n"+
 			"an engine of the release lacks task identity: those runs would stop until an\n"+
 			"engine that has it returns. --abandon-identity-runs promotes it anyway\n"+
-			"(docs/UPGRADING.md).",
+			"(docs/UPGRADING.md).\n\n"+
+			"Likewise while runs with encrypted payloads are open, or cannot be counted, and an\n"+
+			"engine of the release lacks payload encryption: --abandon-encrypted-runs promotes\n"+
+			"it anyway (docs/UPGRADING.md).",
 		"release promote"
 	if rollback {
 		use, short, long, op = "rollback <build-id>", "Return new runs to a release that was current before",
@@ -543,12 +577,15 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 				"Refused while runs that use task identity are open, or cannot be counted, and an\n"+
 				"engine of the release lacks task identity: those runs would stop until an\n"+
 				"engine that has it returns. --abandon-identity-runs rolls back anyway\n"+
-				"(docs/UPGRADING.md).",
+				"(docs/UPGRADING.md).\n\n"+
+				"Likewise while runs with encrypted payloads are open, or cannot be counted, and\n"+
+				"an engine of the release lacks payload encryption: --abandon-encrypted-runs rolls\n"+
+				"back anyway (docs/UPGRADING.md).",
 			"release rollback"
 	}
 	long += "\n\nIt names the release that is current now and asks for confirmation before the\n" +
 		"change, and refuses when standard input is not a terminal unless --yes is given."
-	var yes, abandon bool
+	var yes, abandon, abandonEncrypted bool
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
@@ -588,7 +625,7 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 			ctx, cancel := g.unaryContext(cmd)
 			defer cancel()
 			resp, err := g.systemClient().PromoteRelease(ctx, connect.NewRequest(&orkstackv1.PromoteReleaseRequest{
-				BuildId: build, ExpectedRevision: read.GetRevision(), AbandonIdentityRuns: abandon}))
+				BuildId: build, ExpectedRevision: read.GetRevision(), AbandonIdentityRuns: abandon, AbandonEncryptedRuns: abandonEncrypted}))
 			if err != nil {
 				return rpcError(op, err)
 			}
@@ -602,6 +639,9 @@ func newReleasePromoteCommand(g *globalFlags, rollback bool) *cobra.Command {
 	addYesFlag(cmd, &yes)
 	cmd.Flags().BoolVar(&abandon, "abandon-identity-runs", false,
 		"go ahead while runs that use task identity are open and an engine of the release lacks task identity; "+
+			"those runs stop until an engine that has it returns")
+	cmd.Flags().BoolVar(&abandonEncrypted, "abandon-encrypted-runs", false,
+		"go ahead while runs with encrypted payloads are open and an engine of the release lacks payload encryption; "+
 			"those runs stop until an engine that has it returns")
 	return cmd
 }

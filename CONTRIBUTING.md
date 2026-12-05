@@ -43,6 +43,21 @@ is ready. `make -C images push` builds the first-party activities (`http`, `shel
 `file`, `json`, `git`, `template`) and pushes them to that registry; the stack
 points the activity catalog at them, so an Orkflow that `uses: shell` runs
 the images this checkout built.
+The same compose file starts the brokers and providers the examples use, each
+pinned by digest and health-checked: NATS with JetStream
+(`deploy/nats-image.txt`, `127.0.0.1:4222`, monitoring on `:8222`), Moto for
+SQS and KMS (`deploy/moto-image.txt`, `127.0.0.1:4566`) and a Vault
+development server (`deploy/vault-image.txt`, `127.0.0.1:8200`, root token
+`orkstack-dev-root`, or `ORK_DEV_VAULT_TOKEN`). `make up` starts them and runs
+[`scripts/dev-seed.sh`](./scripts/dev-seed.sh), which creates what the
+examples name and leaves what is already there: the NATS stream `ORDERS`
+(`orders.>`), the SQS queues `orders` and `orders-dlq`, the KMS alias
+`alias/orkstack-dev`, Vault's transit key `orkstack-dev` and the KV secret
+`secret/orkstack/example`. A seed that fails is printed as a warning and
+stops nothing else; run the script again once the service answers.
+`make -C images push` builds the first-party source images too,
+`source-nats` and `source-sqs` (`images/sources/`), and pushes them beside
+the activities.
 `make up` builds `bin/ork`, `bin/orker` and `bin/orkctl`, starts the engine,
 one Orker, which is a pin host, and the UI's dev server (Vite, with hot reload), and waits until
 each one answers: the engine's API, an Orker polling its pool, the dev server
@@ -54,6 +69,9 @@ and a live-event socket opened through it. When it prints "OrkStack is up":
 | Engine API, and the UI built into `bin/ork` at `/` (a placeholder until `make ui`) | http://localhost:8080 |
 | Temporal UI | http://localhost:8233 |
 | SeaweedFS filer | http://localhost:8888 (S3 API on http://localhost:9000) |
+| NATS (JetStream) | nats://localhost:4222 (monitoring on http://localhost:8222) |
+| Moto (SQS, KMS) | http://localhost:4566 |
+| Vault (development server) | http://localhost:8200 |
 
 Every port the infrastructure publishes (`deploy/docker-compose.yml`, the
 observability profile's included) is bound to `127.0.0.1`: Temporal's
@@ -63,7 +81,19 @@ from no other. Nothing in the stack, the suites or the proofs needs more: an
 activity container reaches only a test's own server on the host, by
 `host.docker.internal` ("Linux hosts" below), and the observability
 profile's services reach each other on the compose network.
-`TestDevCompose_PublishesOnlyOnLoopback` holds the rule.
+`TestDevCompose_PublishesOnlyOnLoopback` holds the rule. The one exception is
+the example brokers: on a Linux host whose Docker bridge gateway is one of its
+own addresses (`172.17.0.1` by default), `make up` also publishes NATS's
+client port and Moto on that gateway
+([`deploy/docker-compose.bridge.yml`](./deploy/docker-compose.bridge.yml);
+`ORK_DEV_BRIDGE_ADDR` names another), so a source image's container reaches
+them as `host.docker.internal`, which answers only this machine and its
+containers. Docker Desktop needs no such step.
+`TestDevCompose_BridgePublishesOnlyTheBrokers` holds the exception.
+The development Temporal asks its clients for no credential, so the stack's
+Orker sets `orker.services.allow_open_cluster: true`, which a deployment
+never should (docs/DEPLOY.md §1), and logs it at every boot; without it, the
+Orker would host no event source.
 
 `make up` starts the engine on `127.0.0.1:8080` for the same reason: whatever
 reaches it, signed in, can start a run on this machine's Docker, and with
@@ -82,9 +112,19 @@ also signs the tokens of the stack's task identity issuer,
 `https://orkstack-dev.invalid`, a name nothing resolves, whose discovery the
 engine serves on its own address), and two tokens it
 signs afresh at every `make up`, each living thirty days. `dev-admin` is in
-`auth.admins`; `dev-orker` is the Orker's own credential
-(`orker.engine.auth.method: token_file`), bound to the `orker` role at `main`
-by `auth.orkers`, so the engine starts before the Orker. Present the admin's
+`auth.admins`; `dev-orker` is a credential bound to the `orker` role at
+`main` by `auth.orkers`, which the Orker presents with `SPIRE=0`. By default
+the Orker is attested by SPIRE instead: `make up` runs a SPIRE server, agent
+and spiffe-helper (`test/tools/spirerun`, the images and configuration
+`internal/testsupport/spiretest` uses), the Orker presents the JWT-SVID the
+helper keeps under `.data/identity/spire/out/` (`token_file`, `attestor:
+spiffe`), the engine's `spire` issuer reads the helper's JWT bundle, and pool
+`main` is attested, so the Orker's id is `spire/main/orker-0`.
+`auth.orker_attestation` is `observe` unless `make up ORKER_ATTESTATION=enforce`
+says otherwise, and the rung given last is kept in
+`.data/identity/orker-attestation`;
+[examples/attested-orker/](./examples/attested-orker/) walks the ladder.
+Either way the engine starts before the Orker. Present the admin's
 token to `orkctl` with the line `make up` prints,
 `export ORK_TOKEN_FILE=.data/identity/admin.token`. People sign in at a
 second issuer, `people`: Dex, a real OpenID Connect provider, which `make up`
@@ -99,9 +139,9 @@ offers no token revocation and no end-session endpoint, so signing out ends
 the OrkStack sign-in, and Dex's own login form asks again at the next. Sign in to the UI at its dev server, which is `auth.public_url`, or in
 a terminal with `./bin/orkctl --server http://127.0.0.1:8080 login --issuer
 people --issuer-ca-file .data/identity/dex/tls/ca.pem`. `make down` stops
-Dex with the rest. The sign-in key is
+Dex and SPIRE with the rest. The sign-in key is
 `.data/identity/signin.key`, made once. `make up IDENTITY=0` runs the stack
-in `asserted` mode instead: no Dex, no sign-in, and nothing verified; stop the
+in `asserted` mode instead: no Dex, no SPIRE, no sign-in, and nothing verified; stop the
 stack first (`make down`), since an engine refuses to start below the mode a
 deployment's bucket records, and lowering it is `orkctl admin auth lower`
 (docs/AUTHENTICATION.md).
@@ -147,12 +187,16 @@ rest of [docs/GETTING_STARTED.md](./docs/GETTING_STARTED.md) work as written,
 with `./bin/orkctl` for `orkctl`.
 
 ```bash
-make down    # stop what make up started; data is kept
-make reset   # wipe every local run, object and build output
+make down        # stop this worktree's engine, Orker, UI, Dex and SPIRE; data is kept
+make infra-down  # stop and remove the shared infrastructure as well
+make reset       # wipe every local run, object and build output
 ```
 
-`make down` also stops the infrastructure `make infra-up` started, which
-other checkouts on the same machine may be using. It stops the `ork` and
+`make down` leaves the shared infrastructure up (Temporal, SeaweedFS, the
+registry, NATS, Moto and Vault), because other checkouts, proofs and lanes on
+the same machine run on it; `make infra-down` stops and removes it
+(`make infra-down-observability` with the observability profile). `make down`
+stops the `ork` and
 `orker` that `make up` started, by the pid and start time it recorded; one
 you started by hand from `bin/` is not found, because both make themselves
 undumpable (docs/DEPLOY.md, "The processes themselves"), so stop it yourself. A process `make up` started that survives `make down` fails it, and its pidfile stays in `.run/`. `make reset` returns the
@@ -366,7 +410,8 @@ pull it once when the host lacks it: Dex (`dex-image.txt`), Moto
 (`moto-image.txt`), Vault (`vault-image.txt`), a Kubernetes API server and its
 etcd (`kube-apiserver-image.txt`, `etcd-image.txt`; `internal/testsupport/kubeapitest`),
 SPIRE's server, agent and spiffe-helper (`spire-server-image.txt`,
-`spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`),
+`spire-agent-image.txt`, `spiffe-helper-image.txt`; `internal/testsupport/spiretest`,
+which `make up` runs too),
 Toxiproxy (`toxiproxy-image.txt`; `internal/testsupport/toxiproxytest`), for a
 fault in one direction of a connection, and the OpenTelemetry Collector
 (`otelcol-image.txt`; `internal/testsupport/otelcoltest`), the image the

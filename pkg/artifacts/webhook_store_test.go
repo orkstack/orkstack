@@ -193,3 +193,55 @@ func TestWebhookStore_DurableMatchingCarriesTheSigningSecret(t *testing.T) {
 		t.Errorf("List = %+v, want the subscription without its secret", listed)
 	}
 }
+
+// An acknowledgment of plaintext is kept with its subscription's record, as
+// the URL's digest and the scope it was given for, never the URL in a second
+// place; it survives a read, a listing for delivery and an update that
+// changes neither, and the record still decodes for a reader that knows
+// nothing of it. (control: a subscription registered without one has none.)
+func TestWebhookStore_KeepsAnAcknowledgmentOfPlaintext(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := artifacts.NewLocalWebhookStore(dir)
+	if err != nil {
+		t.Fatalf("NewLocalWebhookStore: %v", err)
+	}
+	accepted, err := store.Register(ctx, webhooks.Registration{URL: "https://example.test/hooks", Namespace: "payments", AcknowledgePlaintextRuns: true})
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	plain, err := store.Register(ctx, webhooks.Registration{URL: "https://example.test/other", Namespace: "payments"})
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	got, _, err := store.Get(ctx, accepted.ID)
+	if err != nil || !got.AcceptsPlaintextRuns() {
+		t.Fatalf("Get = %+v, %v; want it to accept encrypted runs in plaintext", got, err)
+	}
+	if other, _, _ := store.Get(ctx, plain.ID); other.AcceptsPlaintextRuns() || other.PlaintextAck != nil {
+		t.Fatalf("a subscription registered without one has %+v", other.PlaintextAck)
+	}
+	forDelivery, err := store.ListForDelivery(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hook := range forDelivery {
+		if hook.ID == accepted.ID && !hook.AcceptsPlaintextRuns() {
+			t.Error("the delivery listing lost the acknowledgment")
+		}
+	}
+	updated, _, err := store.Update(ctx, accepted.ID, func(w *webhooks.Webhook) error {
+		w.Events = []webhooks.Event{webhooks.EventRunFailed}
+		return nil
+	})
+	if err != nil || !updated.AcceptsPlaintextRuns() {
+		t.Fatalf("an update of its events = %+v, %v; want the acknowledgment kept", updated, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, artifacts.WebhookPrefix, accepted.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(raw), "https://example.test/hooks") != 1 || !strings.Contains(string(raw), accepted.PlaintextAck.URLSHA256) {
+		t.Errorf("record %s; want the URL once and its digest beside it", raw)
+	}
+}

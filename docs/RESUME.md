@@ -1,9 +1,5 @@
 # Resuming a run
 
-No build resumes runs yet: `ResumeRun` answers "this engine resumes no runs",
-and no run offers to be resumed. What follows is how a resume works once it is
-switched on.
-
 A failed run can be resumed instead of started again. Its failed tasks, and
 everything downstream of them, run again; every other task keeps its result.
 The run keeps its id, its event stream continues after a `RUN_RESUMED` event,
@@ -82,6 +78,13 @@ nothing.
 - The confirm carries the plan it showed. If the run or the plan changed in
   between, the resume is refused (`PLAN_CHANGED`, exit 76) and nothing is done:
   `--yes` never accepts a plan nobody saw.
+- A run whose tasks all ended as their Orkers reported (a result or a failure)
+  can be resumed at once. When a task's attempt ended without its Orker's
+  report (a heartbeat timeout, a cancel), or after earlier attempts of a
+  `retry:`, the resume waits until that container must have stopped: the
+  attempt's end plus its heartbeat timeout, its cancellation grace and 30 s
+  (`STILL_STOPPING`, `containers_stopping`, exit 75, with the time to try
+  again).
 - When an earlier attempt may still be running on an Orker that is gone, the
   resume needs `--acknowledge-unknown-attempts` as well. `--yes` does not
   imply it.

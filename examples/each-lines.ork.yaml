@@ -11,7 +11,7 @@
 apiVersion: orkstack/v1
 kind: Orkflow
 name: each-lines
-version: "0.4.0"
+version: "0.4.1"
 description: "Write seven JSON lines, run one item per line, then one item per batch of three."
 
 tasks:
@@ -38,6 +38,10 @@ tasks:
       as: row
       max_items: 10
       max_parallel: 3
+      # Run every row even if one fails, and fail the fan-out at the end;
+      # more than two failed rows stop it at once.
+      on_item_failure: continue
+      max_failed_items: 2
     with:
       op: script
       interpreter: sh

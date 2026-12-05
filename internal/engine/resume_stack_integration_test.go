@@ -41,9 +41,8 @@ import (
 // with the production claim workflow, and Orkers that are real processes of
 // the built orker binary, so one killed is a process killed.
 //
-// The service is built here rather than served by the ork binary, which
-// resumes no runs while engine.ResumeShipped is off. Only its clock is the
-// test's: it is moved past windows that take minutes by design, and each test
+// The service is built here rather than served by the ork binary, so that
+// its clock is the test's: it is moved past windows that take minutes by design, and each test
 // that moves it says so. The cluster, the Orkers and the engines keep real
 // time.
 

@@ -442,3 +442,89 @@ func TestGrant_EventSourcesRoundTrip(t *testing.T) {
 		t.Fatal("a grant whose sources differ is the same policy")
 	}
 }
+
+// TestUpdateNamespace_DefaultKeepsItsPolicy: `default`, whose document is
+// synthesized until an update stores one, keeps its identity policy across
+// that store. An update that repeats the policy writes nothing; a document
+// update that stores default.json afterwards leaves the policy readable and
+// changeable; and so does a store already in that state, a policy written
+// while default was synthesized and its document stored since.
+func TestUpdateNamespace_DefaultKeepsItsPolicy(t *testing.T) {
+	ctx := context.Background()
+	audience := func(a string) func(*orkstackv1.NamespaceIdentity) {
+		return func(id *orkstackv1.NamespaceIdentity) { id.Audiences = []string{a} }
+	}
+	update := func(t *testing.T, s *Service, ns *orkstackv1.Namespace) *orkstackv1.Namespace {
+		t.Helper()
+		got, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: ns}))
+		if err != nil {
+			t.Fatalf("update of default: %v", err)
+		}
+		return got.Msg.GetNamespace()
+	}
+	stored := func(reg *policyRegistry) bool {
+		reg.mu.Lock()
+		defer reg.mu.Unlock()
+		_, ok := reg.docs[artifacts.DefaultNamespace]
+		return ok
+	}
+	wantAudience := func(t *testing.T, s *Service, want string, revision int64) {
+		t.Helper()
+		id := getNS(t, s, artifacts.DefaultNamespace).GetIdentity()
+		if len(id.GetAudiences()) != 1 || id.GetAudiences()[0] != want || id.GetRevision() != revision {
+			t.Fatalf("default's policy reads %v; want audience %s at revision %d", id, want, revision)
+		}
+	}
+
+	t.Run("the same audience three times", func(t *testing.T) {
+		s, reg, _ := policyService(t)
+		for i := range 3 {
+			update(t, s, withPolicy(getNS(t, s, artifacts.DefaultNamespace), audience("X")))
+			wantAudience(t, s, "X", 1)
+			if stored(reg) {
+				t.Fatalf("update %d stored default's document; an identity update that changes nothing writes nothing", i+1)
+			}
+		}
+		update(t, s, withPolicy(getNS(t, s, artifacts.DefaultNamespace), audience("Y")))
+		wantAudience(t, s, "Y", 2)
+	})
+
+	t.Run("a document stored after the policy", func(t *testing.T) {
+		s, reg, _ := policyService(t)
+		update(t, s, withPolicy(getNS(t, s, artifacts.DefaultNamespace), audience("X")))
+		doc := getNS(t, s, artifacts.DefaultNamespace)
+		doc.Description = "described"
+		update(t, s, doc)
+		if !stored(reg) {
+			t.Fatal("the control: a document update stores default's document")
+		}
+		wantAudience(t, s, "X", 1)
+		// A repeat sent from a read another write has since replaced is
+		// refused, never answered as a repeat.
+		before := getNS(t, s, artifacts.DefaultNamespace)
+		update(t, s, withoutIdentity(before)) // a document write, which moves the etag
+		if getNS(t, s, artifacts.DefaultNamespace).GetEtag() == before.GetEtag() {
+			t.Fatal("the control: the second write moves default's etag")
+		}
+		stale := withPolicy(before, audience("X"))
+		if _, err := s.UpdateNamespace(ctx, connect.NewRequest(&orkstackv1.UpdateNamespaceRequest{Namespace: stale})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("a repeat with a stale etag = %v; want FailedPrecondition", err)
+		}
+		update(t, s, withPolicy(getNS(t, s, artifacts.DefaultNamespace), audience("Y")))
+		wantAudience(t, s, "Y", 2)
+	})
+
+	t.Run("a store already in that state", func(t *testing.T) {
+		s, reg, ids := policyService(t)
+		// What the second of three updates left before this was fixed: a
+		// policy bound to the synthesized document, and a document stored.
+		if _, err := ids.SetNamespacePolicy(ctx, artifacts.DefaultNamespace, time.Unix(0, 0),
+			artifacts.NamespacePolicy{Audiences: []string{"X"}}, 0, artifacts.PolicyWriter{}); err != nil {
+			t.Fatal(err)
+		}
+		reg.make(artifacts.DefaultNamespace)
+		wantAudience(t, s, "X", 1)
+		update(t, s, withPolicy(getNS(t, s, artifacts.DefaultNamespace), audience("Y")))
+		wantAudience(t, s, "Y", 2)
+	})
+}

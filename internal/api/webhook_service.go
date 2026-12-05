@@ -33,7 +33,7 @@ func (s *Service) RegisterWebhook(ctx context.Context, req *connect.Request[orks
 	hook, err := s.webhooks.RegisterContext(ctx, webhooks.Registration{
 		URL: req.Msg.GetUrl(), Events: events, Secret: req.Msg.GetSecret(),
 		Namespace: req.Msg.GetNamespace(), OrkflowName: req.Msg.GetOrkflowName(), TaskID: req.Msg.GetTaskId(),
-		Name: req.Msg.GetName(),
+		Name: req.Msg.GetName(), AcknowledgePlaintextRuns: req.Msg.GetAcknowledgePlaintextRuns(),
 	})
 	if errors.Is(err, webhooks.ErrNameTaken) {
 		return nil, connect.NewError(connect.CodeAlreadyExists, webhookNameTaken(req.Msg.GetName(), req.Msg.GetNamespace()))
@@ -97,15 +97,30 @@ func (s *Service) UpdateWebhook(ctx context.Context, req *connect.Request[orksta
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	hook, found, err := s.webhooks.UpdateContext(ctx, msg.GetId(), func(w *webhooks.Webhook) error {
+		moved := w.URL != target || w.Namespace != msg.GetNamespace() || w.OrkflowName != msg.GetOrkflowName() || w.TaskID != msg.GetTaskId()
+		// An acknowledgment of plaintext is for one URL and one scope: an
+		// update that would carry it to another must say again whether it
+		// stands. Nothing is inherited, and nothing cleared unasked.
+		if moved && w.PlaintextAck != nil && msg.AcknowledgePlaintextRuns == nil {
+			return errAckMustBeRestated
+		}
 		w.Name = msg.GetName()
 		w.URL = target
 		w.Events = events
 		w.Namespace = msg.GetNamespace()
 		w.OrkflowName = msg.GetOrkflowName()
 		w.TaskID = msg.GetTaskId()
+		if msg.AcknowledgePlaintextRuns != nil {
+			w.PlaintextAck = nil
+			if msg.GetAcknowledgePlaintextRuns() {
+				w.PlaintextAck = webhooks.AcknowledgmentOf(*w)
+			}
+		}
 		return nil
 	})
 	switch {
+	case errors.Is(err, errAckMustBeRestated):
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, webhooks.ErrNameTaken):
 		return nil, connect.NewError(connect.CodeAlreadyExists, webhookNameTaken(msg.GetName(), msg.GetNamespace()))
 	case errors.Is(err, webhooks.ErrUpdateContention):
@@ -120,6 +135,11 @@ func (s *Service) UpdateWebhook(ctx context.Context, req *connect.Request[orksta
 	}
 	return connect.NewResponse(&orkstackv1.UpdateWebhookResponse{Webhook: webhookProto(hook)}), nil
 }
+
+// errAckMustBeRestated refuses an update that would move a subscription's
+// acknowledgment of plaintext to another URL or scope without saying again
+// whether it stands.
+var errAckMustBeRestated = errors.New("this change moves where encrypted runs' data goes; say whether the subscription accepts it in plaintext (acknowledge_plaintext_runs, true or false)")
 
 // webhookNameTaken is the AlreadyExists message for a name another
 // subscription of the namespace scope holds.
@@ -149,7 +169,7 @@ func webhookProto(hook webhooks.Webhook) *orkstackv1.Webhook {
 	return &orkstackv1.Webhook{
 		Id: hook.ID, Url: hook.URL, Events: events, CreatedAt: timestamppb.New(hook.CreatedAt),
 		Namespace: hook.Namespace, OrkflowName: hook.OrkflowName, TaskId: hook.TaskID,
-		Name: hook.Name,
+		Name: hook.Name, PlaintextRunsAcknowledged: hook.AcceptsPlaintextRuns(),
 	}
 }
 

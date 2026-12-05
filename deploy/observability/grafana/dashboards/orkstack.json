@@ -149,6 +149,72 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
+          "expr": "clamp_min((sum(increase(ork_runs_total{status=\"failed\",ork_namespace=~\"$namespace\",ork_orkflow_name=~\"$orkflow\"}[1h])) or vector(0)) - (sum(increase(ork_run_resumed_total{from_state=\"failed\",ork_namespace=~\"$namespace\",ork_orkflow_name=~\"$orkflow\"}[1h])) or vector(0)), 0)",
+          "instant": true,
+          "legendFormat": "unresolved",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Unresolved failures, 1 h",
+      "description": "Runs that failed in the last hour, less the resumes of failed runs that got going in it: approximate, since a resume may be of a run that failed earlier. Each ending of a resumed run counts.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": []
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": ""
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#5DBF82"
+              },
+              {
+                "value": 1,
+                "color": "#E4B04E"
+              },
+              {
+                "value": 10,
+                "color": "#F27A70"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
           "expr": "max(ork_runs_open)",
           "instant": true,
           "legendFormat": "open",
@@ -166,7 +232,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
+        "x": 12,
         "y": 0
       },
       "repeatDirection": "h",
@@ -225,7 +291,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 16,
         "y": 0
       },
       "repeatDirection": "h",
@@ -284,7 +350,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 20,
         "y": 0
       },
       "repeatDirection": "h",
@@ -342,8 +408,8 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 20,
-        "y": 0
+        "x": 0,
+        "y": 4
       },
       "repeatDirection": "h",
       "options": {
@@ -409,7 +475,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 0,
+        "x": 4,
         "y": 4
       },
       "repeatDirection": "h",
@@ -476,7 +542,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 4,
+        "x": 8,
         "y": 4
       },
       "repeatDirection": "h",
@@ -539,7 +605,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
+        "x": 12,
         "y": 4
       },
       "repeatDirection": "h",
@@ -606,7 +672,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 16,
         "y": 4
       },
       "repeatDirection": "h",
@@ -669,7 +735,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 20,
         "y": 4
       },
       "repeatDirection": "h",
@@ -732,8 +798,8 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 20,
-        "y": 4
+        "x": 0,
+        "y": 8
       },
       "repeatDirection": "h",
       "options": {
@@ -795,7 +861,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 0,
+        "x": 4,
         "y": 8
       },
       "repeatDirection": "h",
@@ -862,7 +928,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 4,
+        "x": 8,
         "y": 8
       },
       "repeatDirection": "h",
@@ -4227,6 +4293,55 @@
           }
         },
         {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (reason) (rate(ork_webhook_deliveries_withheld_total{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{reason}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Deliveries withheld",
+          "description": "Deliveries never started for a subscription, by why: a run whose data is encrypted, for a subscription that has not accepted it in plaintext.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 273
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
           "type": "logs",
           "targets": [
             {
@@ -4249,8 +4364,8 @@
           "gridPos": {
             "h": 8,
             "w": 24,
-            "x": 12,
-            "y": 273
+            "x": 0,
+            "y": 281
           },
           "repeatDirection": "h",
           "options": {
@@ -4299,7 +4414,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 281
+        "y": 289
       },
       "id": 0,
       "panels": [
@@ -4329,7 +4444,7 @@
             "h": 8,
             "w": 16,
             "x": 0,
-            "y": 282
+            "y": 290
           },
           "repeatDirection": "h",
           "options": {
@@ -4378,7 +4493,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 282
+            "y": 290
           },
           "repeatDirection": "h",
           "options": {
@@ -4428,7 +4543,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 290
+        "y": 298
       },
       "id": 0,
       "panels": [
@@ -4469,7 +4584,7 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 291
+            "y": 299
           },
           "repeatDirection": "h",
           "options": {
@@ -4548,7 +4663,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 299
+            "y": 307
           },
           "repeatDirection": "h",
           "options": {
@@ -4608,7 +4723,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 299
+            "y": 307
           },
           "repeatDirection": "h",
           "options": {
@@ -4657,7 +4772,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 307
+            "y": 315
           },
           "repeatDirection": "h",
           "options": {
@@ -4706,7 +4821,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 307
+            "y": 315
           },
           "repeatDirection": "h",
           "options": {
@@ -4755,7 +4870,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 315
+            "y": 323
           },
           "repeatDirection": "h",
           "options": {
@@ -4804,7 +4919,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 315
+            "y": 323
           },
           "repeatDirection": "h",
           "options": {
@@ -4853,7 +4968,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 323
+            "y": 331
           },
           "repeatDirection": "h",
           "options": {
@@ -4924,7 +5039,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 323
+            "y": 331
           },
           "repeatDirection": "h",
           "options": {
@@ -4984,7 +5099,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 331
+            "y": 339
           },
           "repeatDirection": "h",
           "options": {
@@ -5063,7 +5178,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 331
+            "y": 339
           },
           "repeatDirection": "h",
           "options": {
@@ -5123,7 +5238,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 339
+            "y": 347
           },
           "repeatDirection": "h",
           "options": {
@@ -5246,7 +5361,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 339
+            "y": 347
           },
           "repeatDirection": "h",
           "options": {
@@ -5336,7 +5451,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 347
+            "y": 355
           },
           "repeatDirection": "h",
           "options": {
@@ -5385,7 +5500,7 @@
             "h": 4,
             "w": 4,
             "x": 12,
-            "y": 347
+            "y": 355
           },
           "repeatDirection": "h",
           "options": {
@@ -5427,12 +5542,786 @@
     {
       "type": "row",
       "collapsed": true,
+      "title": "Are resumed runs finishing?",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 363
+      },
+      "id": 0,
+      "panels": [
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (action, outcome) (rate(ork_run_resumes_total{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{action}} {{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Resume requests by outcome",
+          "description": "Requests to resume a run, per second, by what was asked (resume, or retry from a task) and how it was answered: resumed, already resumed, refused, a preview refused, unavailable, or not yet confirmed.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 364
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (ork_refusal_reason) (rate(ork_run_resumes_total{outcome=~\"refused|preview_refused\",ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{ork_refusal_reason}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Refused requests by reason",
+          "description": "Requests to resume a run that were refused, a preview's included, by why.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 364
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (action, from_state) (rate(ork_run_resumed_total{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{action}} after {{from_state}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Resumes that got going",
+          "description": "Resumed runs that started again, by what was asked and how the run had ended: failed, or canceled by a force cancel.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 372
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (outcome, nth) (rate(ork_run_resume_outcome_total{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{outcome}} after resume {{nth}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Endings of resumed runs, by which resume",
+          "description": "How resumed runs ended, per second, by outcome and by which resume of the run led to the ending: the first, the second, or a third or later.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 372
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (outcome) (rate(ork_run_resume_outcome_total{before_anything_reran=\"true\",ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Endings before anything ran again",
+          "description": "Resumed runs that ended before any of their tasks ran again, by outcome: a resume that changed nothing.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 380
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, status) (rate(ork_run_resume_active_duration_seconds_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "{{status}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Time from a resume to the run's ending, p95",
+          "description": "Seconds from a resume to the ending it led to, at the 95th percentile, by how the run ended.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 380
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (kind) (rate(ork_run_resume_tasks_sum{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{kind}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Tasks of confirmed resumes, by kind",
+          "description": "Tasks and items of confirmed resumes, per second, by why each runs again or is kept.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 388
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le) (rate(ork_run_resume_ordinal_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p50",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_ordinal_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Resumes per run",
+          "description": "Which resume of its run each confirmed resume was, at the 50th and 95th percentiles: a run resumed again and again shows here.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 388
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_since_failure_seconds_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Time from a run's ending to its resume, p95",
+          "description": "Seconds between a run's ending and its confirmed resume, at the 95th percentile.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 396
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_confirm_duration_seconds_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Time to confirm a resume, p95",
+          "description": "Seconds a confirmed resume took to answer its caller, at the 95th percentile.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 396
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_preflight_headroom_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "History a resume starts with, p95",
+          "description": "The history a planned resume would start with, a preview's included, as a share of the most the run holds before it waits, at the 95th percentile. Near 100%, a resumed run has little room left.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 404
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_readback_duration_seconds_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Reading kept results back, p95",
+          "description": "Seconds a resumed run took to read the results it keeps back, at the 95th percentile.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 404
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(ork_run_resume_readback_attempts_bucket{ork_namespace=~\"$namespace\"}[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Tries to read a kept result, p95",
+          "description": "Tries one read of a resumed run's kept results took, at the 95th percentile.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 412
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "timeseries",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
+              "expr": "sum by (kind) (rate(ork_run_resume_anomalies_total{ork_namespace=~\"$namespace\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{kind}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Resume anomalies by kind",
+          "description": "Anomalies resumed runs met, by kind: a resumed run that could not read what started it, for one.",
+          "transparent": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 412
+          },
+          "repeatDirection": "h",
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
+            },
+            "tooltip": {
+              "mode": "",
+              "sort": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {}
+            },
+            "overrides": []
+          }
+        },
+        {
+          "type": "logs",
+          "targets": [
+            {
+              "expr": "{service_name=~\".*ork\"} | event_type=\"run_resumed\"",
+              "legendFormat": "",
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "${loki}"
+              }
+            }
+          ],
+          "title": "Recent resumes",
+          "description": "The engine's run_resumed lines, newest first. A namespace exported to a sink of its own shows its run id and namespace only.",
+          "transparent": false,
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 420
+          },
+          "repeatDirection": "h",
+          "options": {
+            "showLabels": false,
+            "showCommonLabels": false,
+            "showTime": true,
+            "showLogContextToggle": false,
+            "wrapLogMessage": false,
+            "prettifyLogMessage": false,
+            "enableLogDetails": true,
+            "sortOrder": "Descending",
+            "dedupStrategy": ""
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "run_id"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Open the run",
+                        "url": "/d/orkstack-run?var-run=${__value.raw}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "collapsed": true,
       "title": "Is the engine, Temporal and object storage healthy?",
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 355
+        "y": 428
       },
       "id": 0,
       "panels": [
@@ -5462,7 +6351,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 356
+            "y": 429
           },
           "repeatDirection": "h",
           "options": {
@@ -5522,7 +6411,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 356
+            "y": 429
           },
           "repeatDirection": "h",
           "options": {
@@ -5571,7 +6460,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 364
+            "y": 437
           },
           "repeatDirection": "h",
           "options": {
@@ -5631,7 +6520,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 364
+            "y": 437
           },
           "repeatDirection": "h",
           "options": {
@@ -5680,7 +6569,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 372
+            "y": 445
           },
           "repeatDirection": "h",
           "options": {
@@ -5729,7 +6618,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 372
+            "y": 445
           },
           "repeatDirection": "h",
           "options": {
@@ -5778,7 +6667,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 380
+            "y": 453
           },
           "repeatDirection": "h",
           "options": {
@@ -5827,7 +6716,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 380
+            "y": 453
           },
           "repeatDirection": "h",
           "options": {
@@ -5887,7 +6776,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 388
+            "y": 461
           },
           "repeatDirection": "h",
           "options": {
@@ -5936,7 +6825,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 388
+            "y": 461
           },
           "repeatDirection": "h",
           "options": {
@@ -5996,7 +6885,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 396
+            "y": 469
           },
           "repeatDirection": "h",
           "options": {
@@ -6045,7 +6934,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 396
+            "y": 469
           },
           "repeatDirection": "h",
           "options": {
@@ -6105,7 +6994,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 404
+            "y": 477
           },
           "repeatDirection": "h",
           "options": {
@@ -6154,7 +7043,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 404
+            "y": 477
           },
           "repeatDirection": "h",
           "options": {
@@ -6214,7 +7103,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 412
+            "y": 485
           },
           "repeatDirection": "h",
           "options": {
@@ -6263,7 +7152,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 412
+            "y": 485
           },
           "repeatDirection": "h",
           "options": {
@@ -6312,7 +7201,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 420
+            "y": 493
           },
           "repeatDirection": "h",
           "options": {
@@ -6372,7 +7261,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 420
+            "y": 493
           },
           "repeatDirection": "h",
           "options": {
@@ -6443,7 +7332,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 428
+            "y": 501
           },
           "repeatDirection": "h",
           "options": {
@@ -6503,7 +7392,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 428
+            "y": 501
           },
           "repeatDirection": "h",
           "options": {
@@ -6552,7 +7441,7 @@
             "h": 4,
             "w": 4,
             "x": 0,
-            "y": 436
+            "y": 509
           },
           "repeatDirection": "h",
           "options": {
@@ -6598,7 +7487,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 440
+        "y": 513
       },
       "id": 0,
       "panels": [
@@ -6628,7 +7517,7 @@
             "h": 4,
             "w": 4,
             "x": 0,
-            "y": 441
+            "y": 514
           },
           "repeatDirection": "h",
           "options": {
@@ -6702,7 +7591,7 @@
             "h": 4,
             "w": 4,
             "x": 4,
-            "y": 441
+            "y": 514
           },
           "repeatDirection": "h",
           "options": {
@@ -6771,7 +7660,7 @@
             "h": 8,
             "w": 12,
             "x": 8,
-            "y": 441
+            "y": 514
           },
           "repeatDirection": "h",
           "options": {
@@ -6820,7 +7709,7 @@
             "h": 8,
             "w": 12,
             "x": 20,
-            "y": 441
+            "y": 514
           },
           "repeatDirection": "h",
           "options": {
@@ -6869,7 +7758,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 449
+            "y": 522
           },
           "repeatDirection": "h",
           "options": {
@@ -6918,7 +7807,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 449
+            "y": 522
           },
           "repeatDirection": "h",
           "options": {
@@ -6989,7 +7878,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 457
+            "y": 530
           },
           "repeatDirection": "h",
           "options": {
@@ -7038,7 +7927,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 457
+            "y": 530
           },
           "repeatDirection": "h",
           "options": {
@@ -7109,7 +7998,7 @@
             "h": 4,
             "w": 8,
             "x": 0,
-            "y": 465
+            "y": 538
           },
           "repeatDirection": "h",
           "options": {
@@ -7194,7 +8083,7 @@
             "h": 8,
             "w": 12,
             "x": 8,
-            "y": 465
+            "y": 538
           },
           "repeatDirection": "h",
           "options": {
@@ -7254,7 +8143,7 @@
             "h": 8,
             "w": 12,
             "x": 20,
-            "y": 465
+            "y": 538
           },
           "repeatDirection": "h",
           "options": {
@@ -7303,7 +8192,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 473
+            "y": 546
           },
           "repeatDirection": "h",
           "options": {
@@ -7352,7 +8241,7 @@
             "h": 4,
             "w": 4,
             "x": 12,
-            "y": 473
+            "y": 546
           },
           "repeatDirection": "h",
           "options": {
@@ -7411,7 +8300,7 @@
             "h": 4,
             "w": 4,
             "x": 16,
-            "y": 473
+            "y": 546
           },
           "repeatDirection": "h",
           "options": {
@@ -7473,7 +8362,7 @@
             "h": 8,
             "w": 12,
             "x": 20,
-            "y": 473
+            "y": 546
           },
           "repeatDirection": "h",
           "options": {
@@ -7522,7 +8411,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 481
+            "y": 554
           },
           "repeatDirection": "h",
           "options": {
@@ -7582,7 +8471,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 481
+            "y": 554
           },
           "repeatDirection": "h",
           "options": {
@@ -7653,7 +8542,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 489
+            "y": 562
           },
           "repeatDirection": "h",
           "options": {
@@ -7702,7 +8591,7 @@
             "h": 4,
             "w": 4,
             "x": 12,
-            "y": 489
+            "y": 562
           },
           "repeatDirection": "h",
           "options": {
@@ -7761,7 +8650,7 @@
             "h": 4,
             "w": 4,
             "x": 16,
-            "y": 489
+            "y": 562
           },
           "repeatDirection": "h",
           "options": {
@@ -7824,7 +8713,7 @@
             "h": 8,
             "w": 12,
             "x": 20,
-            "y": 489
+            "y": 562
           },
           "repeatDirection": "h",
           "options": {
@@ -7884,7 +8773,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 497
+            "y": 570
           },
           "repeatDirection": "h",
           "options": {
@@ -7933,7 +8822,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 497
+            "y": 570
           },
           "repeatDirection": "h",
           "options": {
@@ -7993,7 +8882,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 505
+            "y": 578
           },
           "repeatDirection": "h",
           "options": {
@@ -8042,7 +8931,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 505
+            "y": 578
           },
           "repeatDirection": "h",
           "options": {
@@ -8091,7 +8980,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 513
+            "y": 586
           },
           "repeatDirection": "h",
           "options": {
@@ -8140,7 +9029,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 513
+            "y": 586
           },
           "repeatDirection": "h",
           "options": {
@@ -8189,7 +9078,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 521
+            "y": 594
           },
           "repeatDirection": "h",
           "options": {
@@ -8249,7 +9138,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 521
+            "y": 594
           },
           "repeatDirection": "h",
           "options": {
@@ -8309,7 +9198,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 529
+            "y": 602
           },
           "repeatDirection": "h",
           "options": {
@@ -8369,7 +9258,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 529
+            "y": 602
           },
           "repeatDirection": "h",
           "options": {

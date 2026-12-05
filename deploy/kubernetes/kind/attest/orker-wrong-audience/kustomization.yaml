@@ -1,0 +1,31 @@
+# The control of scripts/kind-orker.sh's attested-Orker step: the attested
+# Orker given a projected token for an audience the engine's attesting entry
+# does not name. It refuses to boot.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../orker
+nameSuffix: -wrong-audience
+labels:
+  - pairs:
+      orkstack.test/attest: wrong-audience
+    includeSelectors: true
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orker
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: engine-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://not-the-engine.orkstack.test/orker
+                        expirationSeconds: 600
+                        path: token

@@ -2,10 +2,12 @@ package dsl
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 func TestCatalogResolveUses_AppliesTheFourRulesInOrder(t *testing.T) {
@@ -203,5 +205,49 @@ tasks:
 	must.OKf(t, err, "configured catalog")
 	if wf.GetTasks()[0].GetUses() != "bespoke" {
 		t.Fatalf("uses = %q, want the author's spelling preserved", wf.GetTasks()[0].GetUses())
+	}
+}
+
+func TestParseSourceCatalog(t *testing.T) {
+	builtin := eventsources.BuiltinSourceImages()
+	for _, tc := range []struct {
+		name     string
+		document string
+		want     map[string]string // overrides of the built-in table
+		err      string
+	}{
+		{"no document is the built-in table", "", nil, ""},
+		{"an empty table is the built-in table", "sources: {}\n", nil, ""},
+		{"a document with no sources mapping is refused", "activities: {}\n", nil, "no `sources:` mapping"},
+		{"a section points a name at another registry",
+			"sources:\n  nats: localhost:5001/orkstack/source-nats:dev\n",
+			map[string]string{"nats": "localhost:5001/orkstack/source-nats:dev"}, ""},
+		{"a name outside the first-party set is refused",
+			"sources:\n  kafka: localhost:5001/acme/source-kafka:1\n", nil, `"kafka" is not a first-party source name`},
+		{"a value that is no reference is refused",
+			"sources:\n  sqs: \"\"\n", nil, "is not an OCI reference"},
+		{"a second document is refused",
+			"sources: {}\n---\nsources: {}\n", nil, "a second YAML document"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseSourceCatalog([]byte(tc.document))
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("ParseSourceCatalog = %v, %v, want an error holding %q", got, err, tc.err)
+				}
+				return
+			}
+			must.OK(t, err)
+			want := Catalog(eventsources.BuiltinSourceImages())
+			for name, ref := range tc.want {
+				want[name] = ref
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("ParseSourceCatalog = %v, want %v", got, want)
+			}
+		})
+	}
+	if _, err := ParseSourceCatalog([]byte("sources:\n  nats: localhost:5001/x/y:1\n")); err != nil || builtin["nats"] != eventsources.BuiltinSourceImages()["nats"] {
+		t.Fatal("an override changed the built-in table")
 	}
 }

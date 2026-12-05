@@ -1,0 +1,75 @@
+# OrkStack orkflow DSL
+#
+# Let one run at a time deploy to an environment. The run's `concurrency:`
+# key is rendered from its input when it is submitted, so runs for `staging`
+# wait in line for each other while a run for `production` goes ahead. A
+# task's own `concurrency:` limits that task across every run.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "One at a time"
+#
+#   deploy   holds the run's slot of `deploy:<environment>` for as long as
+#            the run lasts; it takes 5 seconds.
+#   notify   limits itself to two at a time across every run of this
+#            Orkflow, whatever the environment.
+#
+# With no inputs the run succeeds. Submit two at once to see the line: the
+# second is PENDING, emits RUN_QUEUED, and starts when the first ends.
+#   orkctl run submit concurrency-limit
+#   orkctl run submit concurrency-limit -w
+#   orkctl concurrency list
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/concurrency-limit.ork.yaml --assert-runs deploy --assert-runs notify
+apiVersion: orkstack/v1
+kind: Orkflow
+name: concurrency-limit
+version: "0.1.0"
+description: "One deploy per environment at a time: a second run for the same environment waits in line."
+
+inputs:
+  environment:
+    type: string
+    default: staging
+
+concurrency:
+  key: "deploy:{{ .inputs.environment }}"
+  limit: 1
+  # Wait in line (the default), at most ten runs deep, each at most ten
+  # minutes.
+  on_limit: queue
+  max_queued: 10
+  queue_timeout: 10m
+
+tasks:
+  # 1. The deploy. Nothing else for this environment runs meanwhile.
+  - id: deploy
+    uses: shell
+    network: none
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - "{{ .inputs.environment }}"
+      script: |
+        set -eu
+        echo "deploying to $1"
+        sleep 5
+        echo "deployed to $1"
+
+  # 2. A task's own limit, under a key of its own: at most two notifications
+  #    at once, across every run and environment.
+  - id: notify
+    uses: shell
+    network: none
+    needs:
+      - deploy
+    concurrency:
+      key: notify
+      limit: 2
+      on_limit: queue
+      queue_timeout: 5m
+    with:
+      op: exec
+      command:
+        - echo
+        - "deployed"

@@ -1029,6 +1029,116 @@ func identityRunsPredicate() string {
 	return fmt.Sprintf(" AND %s = %q", task.SearchAttrOrkflowResultsRecorded, "true")
 }
 
+// ReleaseEncryptedRuns counts the live runs on one release whose payloads are
+// encrypted (OrkflowPayloadEngineKey present, stamped at submit): what a
+// rollback to a release whose engines cannot read them would strand. Where the
+// cluster does not index the attribute it asks nothing and answers ok false,
+// never a 0.
+func (r *TemporalRunReader) ReleaseEncryptedRuns(ctx context.Context, deployment, buildID string) (int64, bool, error) {
+	switch mode, err := r.encryptedRunsMode(ctx); {
+	case err != nil:
+		return 0, false, err
+	case mode == encryptedRunsUnknown:
+		return 0, false, nil
+	case mode == encryptedRunsNone:
+		return 0, true, nil
+	}
+	indexed, err := task.IndexedVersion(deployment, buildID)
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := r.liveRunCount(ctx, releaseRunsQuery(indexed)+encryptedRunsPredicate(), 0)
+	if err != nil {
+		return 0, false, fmt.Errorf("engine: count the runs with encrypted payloads on release %s: %w", buildID, err)
+	}
+	return n, true, nil
+}
+
+// RunningEncryptedRuns counts every live run whose payloads are encrypted, on
+// any release or none; ok is false where the cluster does not index the
+// attribute.
+func (r *TemporalRunReader) RunningEncryptedRuns(ctx context.Context) (int64, bool, error) {
+	switch mode, err := r.encryptedRunsMode(ctx); {
+	case err != nil:
+		return 0, false, err
+	case mode == encryptedRunsUnknown:
+		return 0, false, nil
+	case mode == encryptedRunsNone:
+		return 0, true, nil
+	}
+	n, err := r.liveRunCount(ctx, fmt.Sprintf("WorkflowType = %q", RunWorkflowType)+encryptedRunsPredicate(), 0)
+	if err != nil {
+		return 0, false, fmt.Errorf("engine: count the runs with encrypted payloads: %w", err)
+	}
+	return n, true, nil
+}
+
+// encryptedRunsModeKind is what the engine knows of a count of the runs with
+// encrypted payloads before it asks the index.
+type encryptedRunsModeKind int
+
+const (
+	// encryptedRunsUnknown: the cluster's index cannot be used and nothing
+	// says no such run exists; the count is not taken.
+	encryptedRunsUnknown encryptedRunsModeKind = iota
+	// encryptedRunsNone: the cluster does not have the attribute, so no run
+	// can carry it; the count is 0 and needs no query.
+	encryptedRunsNone
+	// encryptedRunsIndexed: the index is asked.
+	encryptedRunsIndexed
+)
+
+// encryptedRunsMode is how a count of the runs with encrypted payloads is
+// answered. An engine that registered the attribute at boot asks the index.
+// One that did not (payload encryption off) asks the cluster, when it has a
+// probe, whether another engine has the attribute now: absent, no run can
+// carry it; present, the index is asked; unanswered or with no probe, the
+// count is unknown, never 0.
+func (r *TemporalRunReader) encryptedRunsMode(ctx context.Context) (encryptedRunsModeKind, error) {
+	if r.payloadEngineKeyIndexed {
+		return encryptedRunsIndexed, nil
+	}
+	if r.payloadEngineKeyProbe == nil {
+		return encryptedRunsUnknown, nil
+	}
+	present, err := r.probePayloadEngineKey(ctx)
+	if err != nil {
+		return encryptedRunsUnknown, fmt.Errorf("engine: ask whether the cluster indexes runs with encrypted payloads: %w", err)
+	}
+	if !present {
+		return encryptedRunsNone, nil
+	}
+	return encryptedRunsIndexed, nil
+}
+
+// payloadProbeTTL is how long the probe's answer is kept. It decides no
+// workflow command: only whether a count asks the index or answers 0.
+const payloadProbeTTL = 15 * time.Second
+
+// probePayloadEngineKey is the probe's answer, asked of the cluster at most
+// once in payloadProbeTTL. An error is returned and never kept.
+func (r *TemporalRunReader) probePayloadEngineKey(ctx context.Context) (bool, error) {
+	r.payloadProbeMu.Lock()
+	defer r.payloadProbeMu.Unlock()
+	now := r.clock()
+	if r.payloadProbed && now.Before(r.payloadProbeUntil) {
+		return r.payloadProbePres, nil
+	}
+	present, err := r.payloadEngineKeyProbe(ctx)
+	if err != nil {
+		r.payloadProbed = false
+		return false, err
+	}
+	r.payloadProbed, r.payloadProbePres, r.payloadProbeUntil = true, present, now.Add(payloadProbeTTL)
+	return present, nil
+}
+
+// encryptedRunsPredicate keeps the runs that carry the id of the engines'
+// payload key, which only a run with encrypted payloads is given.
+func encryptedRunsPredicate() string {
+	return fmt.Sprintf(" AND %s IS NOT NULL", task.SearchAttrOrkflowPayloadEngineKey)
+}
+
 func (r *TemporalRunReader) ReleaseRuns(ctx context.Context, deployment, buildID string, limit int) (int64, []*orkstackv1.Run, error) {
 	indexed, err := task.IndexedVersion(deployment, buildID)
 	if err != nil {
@@ -1113,4 +1223,18 @@ func (r *TemporalRunReader) PausedRuns(ctx context.Context) (map[string]PausedNa
 		out[ns] = entry
 	}
 	return out, nil
+}
+
+// RunsUnderPayloadEngineKey counts the live runs sealed under one key of the
+// engines (OrkflowPayloadEngineKey = the key's id), on any release: what a
+// key can leave payload_encryption.engine_key_files only after. A chain is
+// counted once (liveRunCount). The caller asks only where the cluster indexes
+// the attribute.
+func (r *TemporalRunReader) RunsUnderPayloadEngineKey(ctx context.Context, engineKeyID string) (int64, error) {
+	query := fmt.Sprintf("WorkflowType = %q AND %s = %q", RunWorkflowType, task.SearchAttrOrkflowPayloadEngineKey, engineKeyID)
+	n, err := r.liveRunCount(ctx, query, 0)
+	if err != nil {
+		return 0, fmt.Errorf("engine: count the runs sealed under payload key %s: %w", engineKeyID, err)
+	}
+	return n, nil
 }

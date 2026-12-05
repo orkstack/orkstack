@@ -3,11 +3,23 @@
 # the orkstack-engine containerd handler that deploy/kubernetes/orker-userns
 # needs (docs/DEPLOY.md, "Orkers on Kubernetes"); kind writes a version 2
 # containerd configuration, so the table uses that spelling.
+#
+# The API server signs service-account tokens as an issuer of its own, not
+# the default https://kubernetes.default.svc.cluster.local, which every
+# cluster shares and an engine refuses as an attestor's (docs/DEPLOY.md,
+# "Attested Orkers"): the lane's attested Orker step trusts this one.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
   - role: control-plane
   - role: worker
+kubeadmConfigPatches:
+  - |-
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        - name: service-account-issuer
+          value: https://kind-orker.orkstack.test
 containerdConfigPatches:
   - |-
     [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.orkstack-engine]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -43,6 +44,8 @@ const (
 type PayloadDataKeys struct {
 	// Policy is a namespace's payload key and its id; nil for none.
 	Policy func(ctx context.Context, namespace string) (*artifacts.PayloadKey, string, error)
+	// PolicyRead is Policy for a read: it makes no namespace id. Nil is Policy.
+	PolicyRead func(ctx context.Context, namespace string) (*artifacts.PayloadKey, string, error)
 	// Provider is a declared provider by name.
 	Provider func(name string) (provider.Provider, bool)
 	// Allowed reports whether the deployment still allows a payload key
@@ -56,9 +59,13 @@ type PayloadDataKeys struct {
 	// By names this engine in what it stores.
 	By  string
 	Now func() time.Time
+	// Log says what the engine could not do and went on without; nil is the
+	// default logger.
+	Log *slog.Logger
 
 	mu         sync.Mutex
 	namespaces map[string]*namespaceDataKey
+	stamps     map[string]*stampCache
 }
 
 var _ payloadcrypt.DataKeySource = (*PayloadDataKeys)(nil)
@@ -70,10 +77,13 @@ var _ payloadcrypt.DataKeySource = (*PayloadDataKeys)(nil)
 type namespaceDataKey struct {
 	turn chan struct{}
 
-	mu        sync.Mutex
-	id        string
-	key       *payloadcrypt.Key
-	made      time.Time
+	mu   sync.Mutex
+	id   string
+	key  *payloadcrypt.Key
+	made time.Time
+	// madeUnder is the rotate-after stamp this engine held when it made the
+	// key: a stamp that has moved since drops the key (RotateNow).
+	madeUnder time.Time
 	policy    artifacts.PayloadKey
 	nsID      string
 	failedFor artifacts.PayloadKey
@@ -105,11 +115,12 @@ func (d *PayloadDataKeys) of(namespace string) *namespaceDataKey {
 	return n
 }
 
-// answer is the held key when it serves policy, or the failure that is
+// answer is the held key when it serves policy and no rotation (a stamp
+// that moved since it was made) dropped it, or the failure that is
 // still within its wait; ok false asks for a make. A failure of another
 // policy or namespace id is forgotten: its wait was its own. Locked.
-func (d *PayloadDataKeys) answer(n *namespaceDataKey, policy artifacts.PayloadKey, nsID string, now time.Time) (string, *payloadcrypt.Key, error, bool) {
-	if n.key != nil && n.policy == policy && n.nsID == nsID && now.Sub(n.made) < d.Rotate {
+func (d *PayloadDataKeys) answer(n *namespaceDataKey, policy artifacts.PayloadKey, nsID string, stamp, now time.Time) (string, *payloadcrypt.Key, error, bool) {
+	if n.key != nil && n.policy == policy && n.nsID == nsID && now.Sub(n.made) < d.Rotate && !stamp.After(n.madeUnder) {
 		return n.id, n.key, nil, true
 	}
 	if n.last != nil && (n.failedFor != policy || n.failedNS != nsID) {
@@ -155,8 +166,12 @@ func (d *PayloadDataKeys) dataKey(ctx context.Context, namespace string) (string
 		n.mu.Unlock()
 		return "", nil, namespaceID, fmt.Errorf("%w: namespace %q's payload key is no longer one payload_encryption.allowed_keys lists", ErrPayloadKeyRefused, namespace)
 	}
+	stamp, err := d.rotateAfter(ctx, namespace)
+	if err != nil {
+		return "", nil, namespaceID, err
+	}
 	n.mu.Lock()
-	id, key, err, ok := d.answer(n, *policy, namespaceID, d.Now())
+	id, key, err, ok := d.answer(n, *policy, namespaceID, stamp, d.Now())
 	n.mu.Unlock()
 	if ok {
 		return id, key, namespaceID, err
@@ -175,7 +190,7 @@ func (d *PayloadDataKeys) dataKey(ctx context.Context, namespace string) (string
 	go func() {
 		defer func() { <-n.turn }()
 		n.mu.Lock()
-		id, key, err, ok := d.answer(n, *policy, namespaceID, d.Now())
+		id, key, err, ok := d.answer(n, *policy, namespaceID, stamp, d.Now())
 		n.mu.Unlock()
 		if ok {
 			result <- made{id, key, err}
@@ -192,7 +207,7 @@ func (d *PayloadDataKeys) dataKey(ctx context.Context, namespace string) (string
 			result <- made{err: n.last}
 			return
 		}
-		n.id, n.key, n.made, n.policy, n.nsID = id, key, now, *policy, namespaceID
+		n.id, n.key, n.made, n.madeUnder, n.policy, n.nsID = id, key, now, stamp, *policy, namespaceID
 		n.last, n.wait, n.refusals, n.penalised = nil, 0, nil, false
 		if n.state != orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS {
 			n.state, n.code, n.since = orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS, "", now
@@ -250,9 +265,13 @@ func (d *PayloadDataKeys) make(ctx context.Context, namespace, namespaceID strin
 }
 
 // OpenStored opens the stored data key id of namespace, for what reads a run
-// key back from it (a re-wrap). It is the one way a stored data key is
-// opened, and it opens one only as the namespace's own under the key it
-// selects now: the record must name the namespace's live id and the
+// key back from it. It opens one only as the namespace's own under the key it
+// selects now. The one other opener is the rewrap's own, openForRewrap
+// (payload_data_keys_rewrap.go), which keeps every check made here except
+// that the record's key is the one selected now: it opens a record under the
+// key the namespace left, as long as that key is still one
+// payload_encryption.allowed_keys lists, to wrap it under the one it selects.
+// Here: the record must name the namespace's live id and the
 // provider, principal and key its policy names, and that key must still be
 // one payload_encryption.allowed_keys lists. Any other record is refused
 // before the provider is asked, so a record of a deleted namespace that was

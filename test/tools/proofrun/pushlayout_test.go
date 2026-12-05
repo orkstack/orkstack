@@ -355,3 +355,26 @@ func TestLayoutDigests_ReadsTheTopDescriptor(t *testing.T) {
 		t.Errorf("exit %d for a directory with no layout, want 2", code)
 	}
 }
+
+// TestLayoutDigests_NamesASourceImageByItsRepository: a source image's layout
+// (source-<name>) travels with the activities', and images.tsv names it by its
+// repository, so it never reads as an activity's catalog name.
+func TestLayoutDigests_NamesASourceImageByItsRepository(t *testing.T) {
+	out := plOutput(t)
+	root := t.TempDir()
+	_, shellTop, _ := plLayout(t, root, "shell", false)
+	natsDir, natsTop, _ := plLayout(t, root, "nats", false)
+	must.OK(t, os.Rename(natsDir, filepath.Join(root, "source-nats")))
+	tsv := filepath.Join(t.TempDir(), "images.tsv")
+
+	args := []string{"-layouts", root, "-registry", "127.0.0.1:1", "-tag", "pr-4", "-out", tsv}
+	if code := cmdLayoutDigests(args); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	got, _ := os.ReadFile(tsv)
+	want := "shell\t127.0.0.1:1/orkstack/activity-shell:pr-4\t" + shellTop.Digest + "\n" +
+		"source-nats\t127.0.0.1:1/orkstack/source-nats:pr-4\t" + natsTop.Digest + "\n"
+	if string(got) != want {
+		t.Errorf("images.tsv =\n%s\nwant\n%s", got, want)
+	}
+}

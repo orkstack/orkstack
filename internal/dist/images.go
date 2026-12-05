@@ -20,6 +20,10 @@ const ImageNamespace = "orkstack"
 // image start with: the catalog's "shell" is the image "activity-shell".
 const ActivityPrefix = "activity-"
 
+// SourcePrefix is what the layout and repository of a first-party source
+// image start with: images/source-nats is the image "source-nats".
+const SourcePrefix = "source-"
+
 // serviceImages are the three images of the platform itself. The web UI has
 // none of its own: ork serves it, built into the binary (internal/webui).
 var serviceImages = []string{Ork, Orker, Orkctl}
@@ -27,6 +31,10 @@ var serviceImages = []string{Ork, Orker, Orkctl}
 // activityNames are the catalog names of the first-party activities, in the
 // order the quickstart's compose file (compose.yaml) pushes them.
 var activityNames = []string{"shell", "http", "file", "json", "git", "template"}
+
+// sourceNames are the first-party source images' names (images/Makefile's
+// SOURCES), each published as SourcePrefix+name.
+var sourceNames = []string{"nats", "sqs"}
 
 // ServiceImages returns the platform's images: ork, orker and orkctl. The
 // caller owns the returned slice.
@@ -37,6 +45,23 @@ func ServiceImages() []string { return slices.Clone(serviceImages) }
 // slice.
 func ActivityNames() []string { return slices.Clone(activityNames) }
 
+// SourceNames returns the names of the first-party source images, each
+// published as the image SourcePrefix+name. The caller owns the returned
+// slice.
+func SourceNames() []string { return slices.Clone(sourceNames) }
+
+// RunImages returns the images the quickstart's compose file runs, sorted:
+// the platform's and the activities'. A source image is published with them
+// and runs only where a source names it. The caller owns the returned slice.
+func RunImages() []string {
+	images := slices.Clone(serviceImages)
+	for _, name := range activityNames {
+		images = append(images, ActivityPrefix+name)
+	}
+	sort.Strings(images)
+	return images
+}
+
 // Images returns every image a release publishes, sorted: the one list the
 // layouts and the digests are checked against. The caller owns the returned
 // slice.
@@ -44,6 +69,9 @@ func Images() []string {
 	images := slices.Clone(serviceImages)
 	for _, name := range activityNames {
 		images = append(images, ActivityPrefix+name)
+	}
+	for _, name := range sourceNames {
+		images = append(images, SourcePrefix+name)
 	}
 	sort.Strings(images)
 	return images

@@ -61,6 +61,10 @@ type WebhookEntry struct {
 	Orkflow   string
 	Task      string
 	SecretEnv string
+	// AcknowledgePlaintextRuns is acknowledge_plaintext_runs: the
+	// subscription accepts runs whose data is encrypted, in plaintext, for
+	// its URL and scope. Absent is false.
+	AcknowledgePlaintextRuns bool
 	// Keys are the document keys the entry wrote, in the order of the
 	// docs/AUTOMATION.md `webhooks` table.
 	Keys []string

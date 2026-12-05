@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// The activity images travel between a CI proof's parts as OCI image layouts,
+// The activity and source images travel between a CI proof's parts as OCI image layouts,
 // built once by the build part (make -C images oci). Every part that needs
 // them pushes the layout's bytes, unchanged, into its own registry, so the
 // digest every part resolves is the layout's by construction, and push-layout
@@ -32,6 +32,7 @@ const (
 	mediaDockerList    = "application/vnd.docker.distribution.manifest.list.v2+json"
 	mediaDockerImage   = "application/vnd.docker.distribution.manifest.v2+json"
 	layoutActivityGlob = "activity-*"
+	layoutSourceGlob   = "source-*"
 )
 
 // registryManifestAccept is the Accept header of a manifest request: every
@@ -60,9 +61,13 @@ type ociContent struct {
 	Manifests []ociDescriptor `json:"manifests"`
 }
 
-// layoutImage is one activity's layout: DIR/activity-<Name>.
+// layoutImage is one image's layout: DIR/activity-<name> or DIR/source-<name>.
+// Repo is the directory's name, which is the image's repository; Name is how
+// images.tsv names it: an activity by its catalog name ("shell"), as it always
+// has, and a source image by its repository ("source-nats").
 type layoutImage struct {
 	Name string
+	Repo string
 	Dir  string
 	Top  ociDescriptor
 }
@@ -78,15 +83,20 @@ func isManifestMedia(mt string) bool {
 // errNoLayouts is a -layouts directory that names nothing to push.
 var errNoLayouts = errors.New("no layouts")
 
-// readLayouts reads every DIR/activity-<name> layout, sorted by name. Each must
-// be an OCI image layout whose index.json holds exactly one image.
+// readLayouts reads every DIR/activity-<name> and DIR/source-<name> layout,
+// sorted by directory. Each must be an OCI image layout whose index.json holds
+// exactly one image.
 func readLayouts(dir string) ([]layoutImage, error) {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("%w: %s is not a directory", errNoLayouts, dir)
 	}
-	dirs, err := filepath.Glob(filepath.Join(dir, layoutActivityGlob))
-	if err != nil {
-		return nil, err
+	var dirs []string
+	for _, glob := range []string{layoutActivityGlob, layoutSourceGlob} {
+		found, err := filepath.Glob(filepath.Join(dir, glob))
+		if err != nil {
+			return nil, err
+		}
+		dirs = append(dirs, found...)
 	}
 	sort.Strings(dirs)
 	var out []layoutImage
@@ -102,16 +112,17 @@ func readLayouts(dir string) ([]layoutImage, error) {
 			return nil, err
 		}
 		if len(idx.Manifests) != 1 {
-			return nil, fmt.Errorf("%s/index.json holds %d images; a layout of one activity holds exactly one", d, len(idx.Manifests))
+			return nil, fmt.Errorf("%s/index.json holds %d images; a layout of one image holds exactly one", d, len(idx.Manifests))
 		}
 		top := idx.Manifests[0]
 		if !isManifestMedia(top.MediaType) {
 			return nil, fmt.Errorf("%s/index.json names %s, which is not an image manifest or index", d, orDash(top.MediaType))
 		}
-		out = append(out, layoutImage{Name: strings.TrimPrefix(filepath.Base(d), "activity-"), Dir: d, Top: top})
+		repo := filepath.Base(d)
+		out = append(out, layoutImage{Name: strings.TrimPrefix(repo, "activity-"), Repo: repo, Dir: d, Top: top})
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: %s holds no %s directory", errNoLayouts, dir, layoutActivityGlob)
+		return nil, fmt.Errorf("%w: %s holds no %s or %s directory", errNoLayouts, dir, layoutActivityGlob, layoutSourceGlob)
 	}
 	return out, nil
 }
@@ -347,9 +358,9 @@ type layoutFlags struct {
 func parseLayoutFlags(name string, args []string) (layoutFlags, bool) {
 	var o layoutFlags
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.StringVar(&o.layouts, "layouts", "", "directory holding activity-<name>/ OCI image layouts (required)")
+	fs.StringVar(&o.layouts, "layouts", "", "directory holding activity-<name>/ and source-<name>/ OCI image layouts (required)")
 	fs.StringVar(&o.registry, "registry", "", "the registry, HOST:PORT, spoken to over plain HTTP (required)")
-	fs.StringVar(&o.namespace, "namespace", "orkstack", "repository namespace: HOST:PORT/NS/activity-<name>")
+	fs.StringVar(&o.namespace, "namespace", "orkstack", "repository namespace: HOST:PORT/NS/activity-<name>, HOST:PORT/NS/source-<name>")
 	fs.StringVar(&o.tag, "tag", "", "the tag each image is pushed under (required)")
 	fs.StringVar(&o.out, "out", "", "where to write name<TAB>reference<TAB>digest per image (required)")
 	if err := fs.Parse(args); err != nil {
@@ -370,7 +381,7 @@ func parseLayoutFlags(name string, args []string) (layoutFlags, bool) {
 }
 
 func (o layoutFlags) repo(img layoutImage) string {
-	return o.namespace + "/activity-" + img.Name
+	return o.namespace + "/" + img.Repo
 }
 
 func (o layoutFlags) reference(img layoutImage) string {
@@ -399,7 +410,7 @@ func writeImagesTSV(file string, o layoutFlags, imgs []layoutImage) error {
 	return os.WriteFile(file, []byte(b.String()), 0o644)
 }
 
-// cmdPushLayout is `proofrun push-layout`: push each activity's layout
+// cmdPushLayout is `proofrun push-layout`: push each image's layout
 // verbatim, then require the registry to answer the layout's digest for the
 // tag. The images file is written only when every image passed.
 func cmdPushLayout(args []string) int {
@@ -416,19 +427,19 @@ func cmdPushLayout(args []string) int {
 	for _, img := range imgs {
 		repo := o.repo(img)
 		if err := c.pushContent(repo, img.Dir, img.Top, o.tag); err != nil {
-			fmt.Fprintf(stdout, "push-layout: activity-%s: %v\n", img.Name, err)
+			fmt.Fprintf(stdout, "push-layout: %s: %v\n", img.Repo, err)
 			failed = true
 			continue
 		}
 		got, err := c.manifestDigest(repo, o.tag)
 		if err != nil {
-			fmt.Fprintf(stdout, "push-layout: activity-%s: %v\n", img.Name, err)
+			fmt.Fprintf(stdout, "push-layout: %s: %v\n", img.Repo, err)
 			failed = true
 			continue
 		}
 		if got != img.Top.Digest {
-			fmt.Fprintf(stdout, "push-layout: activity-%s: the registry answers %s for %s; the layout's digest is %s\n",
-				img.Name, got, o.reference(img), img.Top.Digest)
+			fmt.Fprintf(stdout, "push-layout: %s: the registry answers %s for %s; the layout's digest is %s\n",
+				img.Repo, got, o.reference(img), img.Top.Digest)
 			failed = true
 			continue
 		}
@@ -458,7 +469,7 @@ func cmdLayoutDigests(args []string) int {
 	}
 	for _, img := range imgs {
 		if _, err := readLayoutBlob(img.Dir, img.Top); err != nil {
-			fmt.Fprintf(stdout, "layout-digests: activity-%s: %v\n", img.Name, err)
+			fmt.Fprintf(stdout, "layout-digests: %s: %v\n", img.Repo, err)
 			return 1
 		}
 	}

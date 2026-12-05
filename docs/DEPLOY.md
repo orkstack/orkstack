@@ -717,7 +717,7 @@ heard of this section — no file, no default path, nothing implied.
 
 The file is YAML, decoded strictly: a second YAML document is refused at
 boot, naming its line, even an empty one or one that does not parse, as it is in
-`ORK_TELEMETRY_SINKS` and `ORK_ACTIVITY_CATALOG`; an unknown key is refused at boot,
+`ORK_TELEMETRY_SINKS`, `ORK_ACTIVITY_CATALOG` and `ORK_SOURCE_CATALOG`; an unknown key is refused at boot,
 naming its full path, and so is an integer, boolean or duration that is not
 one once the space around it is trimmed (the daemons are handed the bare
 value: not every reader trims, and a padded one would quietly use the
@@ -780,6 +780,7 @@ then the variable it becomes.
 | `pool.name` | `ORK_ORKER_POOL` | `main` | **both** | the pool an Orker joins, and the pool the engine dispatches a task naming none to. The OrkStack-level setting; prefer it |
 | `pool.queue` | `ORK_ORKER_QUEUE` | *(derived from the pool)* | **both** | operator escape hatch: the raw execution channel, for test harnesses that isolate concurrent runs (AGENTS.md §11.1). Set with `ORK_ORKER_POOL` and the two must agree or the process refuses to boot. It does not move the engine's own channels (§2) |
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.3` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
+| `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats-jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.3` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats-jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
 | `engine.registry_auth_file` | `ORK_REGISTRY_AUTH_FILE` | *(empty)* | `ork` | a docker `config.json` used only for manifest GETs during create-time resolution; grants no push and no execution |
 | `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `false` | `ork` | turns event sources on (docs/EVENT_SOURCES.md). Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. In this release no source consumes anything: a source can be written, read and evaluated |
 | `event_sources.allow_asserted` | `ORK_EVENT_SOURCES_ALLOW_ASSERTED` | `false` | `ork` | `true` lets the event-source API answer where callers are not authenticated (`auth.mode` `asserted` or `observe`), so sources can be written, read and evaluated by whoever the gateway lets through. Logged as a warning at every boot. It never lets a source's instance run: none runs until authentication is enforced. Set the same on every replica |
@@ -869,7 +870,7 @@ then the variable it becomes.
 | `engine.continuation.events` | `ORK_CONTINUATION_EVENTS` | `8192` | `ork` | history growth (events) after which a run carries on at its next moment with nothing running. A run with no such moment pauses new tasks once its history plus what its failure path still needs reaches 60% of the limit, and carries on once what was running finishes. At least 50, at most a quarter of `engine.history.max_events`; anything else is refused at boot when continuation is enabled. Read at submit, so a change applies to new runs |
 | `engine.continuation.bytes` | `ORK_CONTINUATION_BYTES` | `8 MiB` | `ork` | the same, for history bytes; also the most a run copies into any one of its histories (the one bounded copy AGENTS.md §2.2 allows into history): the saved state it carries forward, plus its definition when that is passed by reference (`engine.definition_by_reference`, below), which may take at most a quarter of it, compressed. A run whose saved state is larger carries on in its current history instead, and may stop `RUN_HISTORY_LIMIT` naming the size. At least 16 KiB, at most a fifth of `engine.history.max_bytes`; anything else is refused at boot when continuation is enabled |
 | `engine.continuation.restore_timeout` | `ORK_CONTINUATION_RESTORE_TIMEOUT` | `1h` | `ork` | how long a run that carried on waits for object storage to return its saved state before it fails `RUN_STATE_UNAVAILABLE`, explicitly. Each read is retried with a backoff doubling from 1 s to at most 1 minute, and a retry that would start past the timeout is not made, so the run stops at its last read inside the window — up to one backoff early (31 s into a 1m timeout, within the last minute of the default hour). 1m to 8h, and its worst-case history — about `128 + 3 per 8 s` events at the default bytes (1,478 at 1h, 10,928 at 8h)— must fit in a quarter of `engine.history.max_events`; anything else is refused at boot when continuation is enabled, naming this key, `engine.continuation.bytes` and `engine.history.max_events`. Each await still open when a run carries on adds one more event to that restore (its deadline timer, recreated), which the run's history guard counts like any other |
-| `engine.resume.confirm_timeout` | `ORK_RESUME_CONFIRM_TIMEOUT` | `30s` | `ork` | (No build resumes runs yet, so `engine.resume.*` has no effect.) how long a confirmed resume waits for its run to carry on before it answers `RESUME_UNCONFIRMED` (`not_carried_on`). It also bounds how late the cluster may still apply the resume: this plus 30 s, a deadline the cluster itself enforces. A resume whose answer was lost is settled 60 s after that deadline, so keep the engine replicas' clocks within 30 s of each other, and let nothing between an engine and the cluster drop a request's deadline ("A proxy between the engines and the cluster", below). 1s to 10m, refused at boot otherwise. Read at each request |
+| `engine.resume.confirm_timeout` | `ORK_RESUME_CONFIRM_TIMEOUT` | `30s` | `ork` | how long a confirmed resume waits for its run to carry on before it answers `RESUME_UNCONFIRMED` (`not_carried_on`). It also bounds how late the cluster may still apply the resume: this plus 30 s, a deadline the cluster itself enforces. A resume whose answer was lost is settled 60 s after that deadline, so keep the engine replicas' clocks within 30 s of each other, and let nothing between an engine and the cluster drop a request's deadline ("A proxy between the engines and the cluster", below). 1s to 10m, refused at boot otherwise. Read at each request |
 | `engine.resume.visibility_lag_floor` | `ORK_RESUME_VISIBILITY_LAG_FLOOR` | `15s` | `ork` | how long after the last ending below a run the cluster's index of runs is trusted to show every run still open there; until then a resume of a run that started child runs is refused `STILL_STOPPING` (`children_unconfirmed`). Raise it where the cluster's index is slower. 1s to 10m, refused at boot otherwise. Read at each request |
 | `engine.resume.child_wait_hint` | `ORK_RESUME_CHILD_WAIT_HINT` | `24h` | `ork` | how long a run below a run being resumed may have been open before the `STILL_STOPPING` (`child_runs_open`, `child_running`) refusal leads with ending it rather than waiting for it. 1m to 30 days, refused at boot otherwise. Read at each request |
 | `engine.resume.max_seq_gap` | `ORK_RESUME_MAX_SEQ_GAP` | `4096` | `ork` | how far a run's stored events may go on above its ending before a resume is refused `STATE_UNREADABLE` (`events_above_terminal`) and asks to accept the gap (`--accept-sequence-gap`). 1 to 1,000,000, refused at boot otherwise. Read at each request |
@@ -3696,6 +3697,32 @@ deployment that is not versioned has no `rollback`; replacing its engines by
 hand with a build before task identity strands the runs `orkctl release
 status` counts there in the same way.
 
+### Rolling back past payload encryption
+
+A run whose payloads are encrypted ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md))
+needs an engine that holds the engines' payload keys: any other engine cannot
+read its payloads and fails its workflow tasks, trying again for as long as it
+is the only engine there. So `orkctl release status` counts, beside each
+release's runs, how many have encrypted payloads (`14 (2 have encrypted
+payloads)`), and, on a deployment with no release current, those that run on
+no release. The count comes from the cluster's run index
+(`OrkflowPayloadEngineKey`, present on such a run), which trails the truth by
+seconds. With payload encryption off, the count asks whether the cluster
+indexes the encrypted-run mark: none means no such run is open, and a question
+the cluster does not answer counts as unknown, never 0.
+
+`orkctl release promote` and `rollback` are refused while any such run is
+open, or while how many are open cannot be counted, and an engine of the
+target release does not advertise payload encryption. The refusal names the
+count. Let those runs finish, or pass `--abandon-encrypted-runs` to go ahead:
+those runs then fail their workflow tasks until an engine that has payload
+encryption, and the key they are wrapped under, returns, and with none coming
+back, end each from the cluster as under "Rolling back past task identity". A
+ramp is never refused for this: it sends new runs only. The flag is separate
+from `--abandon-identity-runs`: abandoning one kind of run never abandons the
+other. Admin → Releases shows the same counts and offers no button for the
+override.
+
 ### Back to unversioned workers
 
 To take a deployment out of versioned routing altogether — an escape hatch,
@@ -4020,7 +4047,7 @@ boot.
 | `OrkflowOriginRootRunId` | Keyword | filtering runs by `origin.root_run_id` (everything below a root) | a list filtered by root walks every run instead, and fails rather than answer short when it cannot finish | `run_root_index` |
 | `OrkflowRunPaused` | Keyword | showing a paused run as `PAUSED` in lists, the `PAUSED` status filter, and the paused-runs count (`ork.runs.paused`) | a paused run lists as `RUNNING`, a list filtered on `PAUSED` is refused, and paused runs are not counted; once runs have written it, removing it stops them (below) | `run_paused_index` |
 | `OrkflowResultsRecorded` | Keyword | `true` on a run whose results are recorded by the engine (one that holds a task identity, or belongs to a run tree in which one does), stamped at its start: the `results_recorded` run filter and `orkctl run records --not-applied` | the engine warns at boot, naming it, and starts; its runs carry no mark, and the filter and the command are refused by name | `results_recorded_index` |
-| `OrkflowPayloadEngineKey` | Keyword | the id of the engines' payload key a sealed run's or schedule's own key is wrapped under, stamped at its start: the open runs under one key file are counted by it before the file is retired | **required while payload encryption is on**: registered at boot with the others, and the engine refuses to start without it, naming it, its type and the command that creates it. Unused otherwise | `payload_engine_key_index` |
+| `OrkflowPayloadEngineKey` | Keyword | the id of the engines' payload key a sealed run's or schedule's own key is wrapped under, stamped at its start: the open runs under one key file are counted by it before the file is retired, and `orkctl release status` counts the open runs that have encrypted payloads by its presence | **required while payload encryption is on**: registered at boot with the others, and the engine refuses to start without it, naming it, its type and the command that creates it. Unused otherwise | `payload_engine_key_index` |
 | `OrkflowGatePhase` | Keyword | a concurrency gate's phase, `active` or `lingering`, so the cluster counts a namespace's active limit keys | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowRunQueued` | Keyword | `true` on a run waiting for a concurrency slot | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
 | `OrkflowConcurrencyHeld` | KeywordList | the gate ids a run holds, by which a rebuilding gate lists the open runs | concurrency limits cannot be held on this cluster, and `ork.concurrency.index_unavailable` reads 1 | `concurrency_index` |
@@ -5003,8 +5030,14 @@ a throwaway kind cluster that meets those prerequisites
 ([`deploy/kubernetes/kind/`](../deploy/kubernetes/kind/)): the containerd
 handler on its nodes, the RuntimeClass, Temporal, SeaweedFS, a registry
 served over TLS, and one `ork`, with `ork`, `orker` and two activities built
-from the tree. It runs the check against that cluster with both shapes, then
-measures that the rootless engine drops a container's limits, and deletes the
+from the tree. Its API server signs service-account tokens as an issuer of
+its own. It runs the check against that cluster with both shapes. It then
+boots an attested Orker, whose engine credential is a projected token the
+kubelet rotates, against an engine in `observe` mode with an attesting entry
+for that issuer, and holds its checks accepted past the first token's life,
+while an Orker given a token for another audience refuses to boot ("Attested
+Orkers"). Then it measures that the rootless engine drops a container's
+limits, and deletes the
 cluster (`KEEP=1` leaves it). It needs Docker, Go, curl, openssl and jq, and
 installs nothing system-wide. kind and kubectl are their release binaries,
 checked against pinned SHA-256s, and crane comes from an image pinned by
@@ -5801,8 +5834,11 @@ task the workflow must run, and a reset replays the same history.
 A document removed from the store by something other than OrkStack is not
 acted on: the source's workflow stops nothing and does not end, its load says
 `missing`, and an engine logs `EVENT_SOURCE_DOCUMENT_MISSING` when a load
-first finds it so and once a day after. Its instances are answered a wait, so
-it consumes nothing, and it holds its slots. Restore the bucket to a point in
+first finds it so and once a day after. A workflow whose last load succeeded
+loads again only when it is signalled, when an instance ends, or a day later,
+so until one of those it may not yet say so. The engines refuse its
+instances' calls (`EVENT_SOURCE_DOCUMENT_MISSING`), so they wait, consume
+nothing and keep their slots. Restore the bucket to a point in
 time, with engines and Orkers stopped, to have it back as it was. Otherwise,
 after checking that `orkctl event-source get` of the name says not found or
 shows another id, and that the engines read the right store, terminate that
@@ -8055,6 +8091,7 @@ unknown. A schedule's name (`ork.schedule`) and a webhook's id
 | `ork.webhook.attempt.duration` | `ork.namespace`, `ork.webhook.class` | engine: how long the attempt's request took |
 | `ork.webhook.deliveries`, `ork.webhook.delivery.attempts`, `ork.webhook.delivery.latency` | `ork.namespace`, `outcome` (`delivered`, `final_failure`) | engine, at most once per delivery record written: the attempts it took and how long after it was queued it settled. A delivery whose record could not be written, and the attempt a lost worker never reported, are not counted |
 | `ork.webhook.not_queued` | `ork.namespace`, `reason` (`body_unencodable`, `body_unstored`, `not_started`, `unknown`) | engine, each delivery that could not be queued and so made no request |
+| `ork.webhook.deliveries_withheld` | `ork.namespace`, `reason` (`plaintext_not_acknowledged`) | engine, each delivery of a run whose data is encrypted that was never started for a subscription, because the subscription has not accepted that run's data in plaintext (docs/WEBHOOKS.md) |
 | `ork.schedule.fires` | `ork.namespace`, `outcome` (`started`, `refused`, `unavailable`, `skipped`, `not_started`), `ork.refusal.reason` (refused only: `invalid_argument`, `not_found`, `failed_precondition`, `resource_exhausted`, `permission_denied`, `internal`) | engine, each try of a fire's preparation: `started` means the run was prepared; a try that is `unavailable` is retried within the fire's budget, and a fire whose budget runs out is counted only by its tries, as is a fire whose concurrency limit could not be checked; `skipped` and `not_started` are a fire a concurrency limit kept from starting a run (docs/ORKFLOW_SCHEDULES.md), counted at the preparation only |
 | `ork.schedule.fire.lag` | `ork.namespace` | engine: how long after its nominal time a fire that started or was refused was prepared; a backfill is as late as the time it stands in for |
 | `ork.schedule.requests` | `ork.namespace`, `action` (`create`, `update`, `delete`, `pause`, `resume`, `fire`, `backfill`) | API, each schedule request that succeeded |
@@ -8161,8 +8198,9 @@ The engines measure their own side: what each replica's host service
 answered, what its reconcile pass did, the pauses OrkStack wrote itself, and
 what a source's workflow found when it loaded. Each is per replica. A pause
 belongs to its namespace and goes to its selected sink only, as an Orker's
-namespaced records do; every other engine metric, and the pause's twin,
-carries no namespace and goes to the default sink. A value outside a closed
+namespaced records do, and so does a source's `state`; every other engine
+metric, and the twins of both, carries no namespace and goes to the default
+sink. A value outside a closed
 set is logged once and not recorded.
 
 | Metric | Kind, unit | Labels | Meaning |
@@ -8170,6 +8208,7 @@ set is logged once and not recorded.
 | `ork.event_source.pauses` | counter, `{pause}` | `ork.namespace`, `ork.event_source.name`, `.image`, `ork.event_source.pause.code` | pauses OrkStack wrote itself, by code: `EVENT_SOURCE_REFUSED`, `EVENT_SOURCE_ALL_REJECTED`, `EVENT_SOURCE_SETTLE_FAILING`, `EVENT_SOURCE_SETTLE_UNANSWERED`, `EVENT_SOURCE_INSTANCE_FAILED`. A person's pause is not counted |
 | `ork.event_source.reconcile.age` | gauge, `s` | none | seconds since this replica last completed a reconcile pass; absent before its first |
 | `ork.event_source.reconcile.actions` | counter, `{action}` | `ork.event_source.reconcile.what`, and `ork.event_source.reconcile.cause` on `handover_withheld` alone | what this replica's passes did: `described`, `describe_failed`, `started`, `start_unanswered`, `sync`, `handover`, `handover_withheld` (a walk that had a source to hand over and told nobody, because what the pools are spoken for could not be counted: `cause` is `index`, `describe` or `count`), `reroute`, `report`. On a deployment where nothing changes only `described` rises |
+| `ork.event_source.revoke_ignored` | counter, `{signal}` | `ork.pool` | revoked observations this engine did not relay: the mint answered a revoke of a spec and save that no slot or replacement of the source runs, read from its workflow for that check alone. One that rises is a mint for a save the source no longer runs, or a stale request |
 | `ork.deployment.event_source.continuations` | counter, `{continuation}` | `ork.event_source.continuation.how` (`idle`, `forced`, `limit`, `handover`, `abandoned`) | continuations of a source's workflow, by how each came, counted by the new execution's first load that answers |
 | `ork.deployment.event_source.document_missing` | counter, `{load}` | none | loads of a source's workflow that found its document missing ("A source with no document"); a source left so adds one at each load, every fifteen minutes at most, while the log says it once a day |
 | `ork.deployment.event_source.instances` | gauge, `{instance}` | `ork.pool`, `ork.event_source.instance.state` | instances per pool as the cluster reports them to this replica's last completed pass: `running`, `pending` (scheduled, no source host took it), `retrying` (scheduled again after a failed attempt), `stopping` (every stop asked and not finished, however recent: a stuck stop is this series standing for a minute, which an alert says with `for: 1m`, not a narrower gauge); every state of a pool the pass saw is reported, 0 included |
@@ -8178,12 +8217,23 @@ set is logged once and not recorded.
 | `ork.deployment.event_source.unknown_end_reasons` | gauge, `{source}` | `ork.pool`, `ork.event_source.reason` | sources whose workflow met an end it did not know in the last day (`EVENT_SOURCE_UNKNOWN_END_REASON`). `reason` is the end's reason where it is one of this engine's own, else `other`; the raw reason is only in the warning |
 | `ork.deployment.event_source.sources_history_high` | gauge, `{source}` | none | sources whose workflow's history is past twice its budget: on their way to a continuation that restarts their instances; one that stays here is waiting for a pending change to end |
 | `ork.deployment.event_source.source_hosts` | gauge, `{orker}` | `ork.pool`, `ork.orker.fit`, `ork.orker.metrics` (`true`, `false`) | source hosts in the inventory per pool, by whether each is fit to host and whether its default sink exports metrics (`DescribeOrker`'s `ServiceHost`). It comes from the inventory, so it says how many source hosts export nothing even where none does; an Orker that does not answer is not counted, and an inventory that cannot be read leaves no series until a read can. Each replica reads it after each of its passes, beside the pass and never holding it up, one read at a time: one `DescribeOrker` per Orker, per replica, per reconcile interval |
+| `ork.event_source.state` | gauge, `{source}` | `ork.namespace`, `ork.event_source.name`, `.image`, `ork.event_source.state` (`active`, `starting`, `waiting`, `paused`, `invalid`, `unreachable`) | 1 for the state each source is in, 0 for the others, as this replica derives it after each pass from that pass's describe, by the rules `orkctl event-source get` follows. A source being deleted, or on an engine that cannot run sources, is in none. `active` includes a source whose accepts fail: the gauge does not read receipts, and `orkctl event-source get` shows it as `WAITING` (`ACCEPT_FAILING`) |
+| `ork.deployment.event_source.state` | gauge, `{source}` | `.image`, `ork.event_source.state` | how many sources this replica derives in each state, every state reported, 0 included |
+| `ork.deployment.event_source.sources_unapplied` | gauge, `{source}` | `ork.event_source.unapplied.why` | sources whose instances are not what their document asks for, a source once for each why that is so of it, every why reported: `revision_failed` (the newest revision was tried and did not work; the last good one runs), `waiting_for_room` (a new revision's instance waits for a source host with room), `retrying` (a new revision's instance failed and is started again), `not_converged` (being started, or nothing of it runs yet), `handover_pending` (it runs on a release the cluster no longer routes to and has not been handed over), `blocked` (no engine of its release is left to run it), `deleting` (marked by a delete more than ten minutes ago, its workflow still open), `deleted_reappeared` (a deleted source's document is back in the store; nothing runs for it) |
 | `ork.deployment.event_source.door.requests` | counter, `{request}` | `ork.event_source.door.rpc` (`confirm`, `report`, `offer`, `start`, `probe`, `pause`), `ork.event_source.door.disposition` | calls of the host service answered, by RPC and the answer's disposition (`ok`, `proceed`, `accepted`, `duplicate`, `reject`, `wait`, `uncertain`, `stop`, `refresh`, `upload_again`, `refused`). A call refused with an error, such as a credential that may not call, counts as `refused` |
 | `ork.deployment.event_source.door.duration` | histogram, `s` | `ork.event_source.door.rpc` | how long each call took, with the buckets of `accept.duration` |
 
 The gauges are read from this replica's last completed reconcile pass, from
 the first one on; before it there is no series. Across replicas take the
-`max`.
+`max`. The three state gauges are derived beside the pass, never holding it
+up, one derivation at a time and within a minute: a derivation that runs past
+it changes nothing, and the gauges keep the last one. Beside the pass's own
+describes, a derivation reads each running attempt's confirm record until it
+has seen it confirmed, asks once per namespace and pool whether a source host
+polls it, and reads the releases once, per replica, per reconcile interval.
+It remembers at most 4,096 confirmed attempts and starts over when that is
+reached, reading their records again.
+A source whose describe failed in that pass is in none of the three.
 
 The pause's twin is `ork.deployment.event_source.pauses`, labelled
 `.image` and `.pause.code`, summed across replicas.
@@ -8339,7 +8389,7 @@ sink is visible on the default sink through its twins alone.
 | `ork.deployment.orker.task.oom_kills` | `ork.pool` |
 | `ork.deployment.orker.task.oom_unknown` | `ork.pool` |
 | `ork.deployment.orker.task.usage.unmeasured` | `ork.pool`, `ork.unmeasured_reason` |
-| `ork.deployment.event_source.*` (messages, errors, recurrences, instance.ends, dead_letter.messages, consumers, oldest_in_flight, lanes.wedged, confirm.age, receive.stalest_age, pauses, continuations, document_missing, instances, instances_wanted, revoke_pending, unknown_end_reasons, sources_history_high, source_hosts, door.requests, door.duration) | `ork.event_source.image` and the closed values each says, `ork.pool` where it does ("Event-source metrics") |
+| `ork.deployment.event_source.*` (messages, errors, recurrences, instance.ends, dead_letter.messages, consumers, oldest_in_flight, lanes.wedged, confirm.age, receive.stalest_age, pauses, continuations, document_missing, instances, instances_wanted, revoke_pending, unknown_end_reasons, sources_history_high, source_hosts, state, sources_unapplied, door.requests, door.duration) | `ork.event_source.image` and the closed values each says, `ork.pool` where it does ("Event-source metrics") |
 
 Twins are exported only when the default sink exports metrics.
 
