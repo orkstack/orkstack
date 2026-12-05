@@ -286,6 +286,8 @@ type dataKeysWorld struct {
 	policy artifacts.PayloadKey
 	nsID   string
 	none   bool
+	// policyErr, when set, is what reading the namespace's key answers.
+	policyErr error
 }
 
 func newDataKeysWorld(t *testing.T) *dataKeysWorld {
@@ -294,6 +296,9 @@ func newDataKeysWorld(t *testing.T) *dataKeysWorld {
 		policy: artifacts.PayloadKey{Provider: "kms", Principal: "role", Key: "alias/ork-payments"}}
 	w.keys = &PayloadDataKeys{
 		Policy: func(context.Context, string) (*artifacts.PayloadKey, string, error) {
+			if w.policyErr != nil {
+				return nil, "", w.policyErr
+			}
 			if w.none {
 				return nil, w.nsID, nil
 			}

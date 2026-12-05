@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,10 +20,12 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -298,8 +301,11 @@ func (c *fakeScheduleCluster) fire(t testing.TB, workflowID string, memo map[str
 type fakeScheduleClient struct {
 	created   []client.ScheduleOptions
 	createErr error
-	handles   map[string]*fakeScheduleHandle
-	entries   []*client.ScheduleListEntry
+	// stores, when set, is what the cluster keeps of created options in
+	// place of describedFrom's: a write the describe after it disagrees with.
+	stores  func(client.ScheduleOptions) *client.ScheduleDescription
+	handles map[string]*fakeScheduleHandle
+	entries []*client.ScheduleListEntry
 }
 
 func (c *fakeScheduleClient) Create(_ context.Context, options client.ScheduleOptions) (client.ScheduleHandle, error) {
@@ -307,7 +313,11 @@ func (c *fakeScheduleClient) Create(_ context.Context, options client.ScheduleOp
 	if c.createErr != nil {
 		return nil, c.createErr
 	}
-	h := &fakeScheduleHandle{id: options.ID, desc: describedFrom(options)}
+	desc := describedFrom(options)
+	if c.stores != nil {
+		desc = c.stores(options)
+	}
+	h := &fakeScheduleHandle{id: options.ID, desc: desc}
 	c.handles[options.ID] = h
 	return h, nil
 }
@@ -338,7 +348,9 @@ func describedFrom(options client.ScheduleOptions) *client.ScheduleDescription {
 	action := *options.Action.(*client.ScheduleWorkflowAction)
 	args := make([]any, len(action.Args))
 	for i, a := range action.Args {
-		p, _ := dc.ToPayload(a)
+		// The engine's converter: a sealed argument is sealed on the wire,
+		// and every other one is byte for byte the default's.
+		p, _ := payloadcrypt.NewConverter(dc, nil).ToPayload(a)
 		args[i] = p
 	}
 	action.Args = args
@@ -783,5 +795,91 @@ func TestTemporalScheduler_PauseResumeFireBackfillDelete(t *testing.T) {
 	}
 	if err := s.Pause(ctx, "payments", "missing", ""); !errors.Is(err, engine.ErrScheduleNotFound) {
 		t.Errorf("Pause(missing) = %v, want ErrScheduleNotFound", err)
+	}
+}
+
+// sealedSchedule is the engines' keys and a schedule's seal, as an encrypting
+// namespace's save makes them, for payments/nightly.
+func sealedSchedule(t *testing.T) (*payloadcrypt.EngineKeys, engine.ScheduleSeal) {
+	t.Helper()
+	ek, err := payloadcrypt.NewKey(bytes.Repeat([]byte{7}, payloadcrypt.KeySize))
+	must.OK(t, err)
+	dk, err := payloadcrypt.NewKey(bytes.Repeat([]byte{9}, payloadcrypt.KeySize))
+	must.OK(t, err)
+	keys, err := payloadcrypt.NewEngineKeys(ek)
+	must.OK(t, err)
+	key, memo, err := payloadcrypt.NewSchedule(context.Background(), payloadcrypt.NewStaticDataKeys("pk_s", dk), ek, "payments", "ns_p",
+		engine.TemporalScheduleID("payments", "nightly"))
+	must.OK(t, err)
+	return keys, engine.ScheduleSeal{Key: key, Memo: memo}
+}
+
+// A schedule of an encrypting namespace is saved with its record sealed for
+// its own id and its key wrapped in its action's memo; it reads back whole
+// with the engines' keys, stays sealed under the same key through an
+// update, and reads as nothing without them or under another id.
+func TestTemporalScheduler_ASealedScheduleStaysSealed(t *testing.T) {
+	ctx := context.Background()
+	keys, seal := sealedSchedule(t)
+	cluster := newFakeScheduleCluster()
+	s := engine.NewTemporalScheduler(cluster, "").WithPayloadKeys(keys)
+	rec := scheduleRecord("payments", "nightly", &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}})
+	input, err := structpb.NewStruct(map[string]any{"who": "canary-sched"})
+	must.OK(t, err)
+	rec.Input = &orkstackv1.Payload{Data: input}
+	view, err := s.CreateSealed(ctx, rec, false, seal)
+	must.OKf(t, err, "CreateSealed")
+	h := cluster.sc.handles["ork-schedule/payments/nightly"]
+	arg := h.desc.Schedule.Action.(*client.ScheduleWorkflowAction).Args[0].(*commonpb.Payload)
+	if !payloadcrypt.IsSealed(arg) || bytes.Contains(arg.GetData(), []byte("canary-sched")) {
+		t.Fatalf("the stored record is not sealed: %v", arg.GetMetadata())
+	}
+	if !view.Sealed || view.Record.GetInput().GetData().GetFields()["who"].GetStringValue() != "canary-sched" {
+		t.Fatalf("view = sealed %v, input %v; want the record read back whole", view.Sealed, view.Record.GetInput().GetData())
+	}
+
+	view, err = s.Update(ctx, "payments", "nightly", func(r *orkstackv1.ScheduleRecord) error {
+		r.Description = "Nightly"
+		return nil
+	})
+	must.OKf(t, err, "Update")
+	arg = h.desc.Schedule.Action.(*client.ScheduleWorkflowAction).Args[0].(*commonpb.Payload)
+	if !payloadcrypt.IsSealed(arg) || !view.Sealed || view.Record.GetDescription() != "Nightly" {
+		t.Fatalf("after an update: sealed %v %v, description %q", payloadcrypt.IsSealed(arg), view.Sealed, view.Record.GetDescription())
+	}
+
+	if _, err := engine.NewTemporalScheduler(cluster, "").Describe(ctx, "payments", "nightly"); err == nil {
+		t.Fatal("a scheduler without the engines' keys read a sealed schedule")
+	}
+	cluster.sc.handles["ork-schedule/payments/other"] = &fakeScheduleHandle{id: "ork-schedule/payments/other", desc: h.desc}
+	if _, err := s.Describe(ctx, "payments", "other"); err == nil {
+		t.Fatal("a sealed record opened under another schedule's id")
+	}
+}
+
+// TestTemporalScheduler_ASealedCreateNotConfirmedIsRemoved: a sealed create
+// whose describe shows the schedule in plaintext is removed from the
+// cluster and fails SCHEDULE_WRITE_NOT_CONFIRMED, so no unconfirmed schedule
+// of an encrypting namespace stands and a save again is a create.
+func TestTemporalScheduler_ASealedCreateNotConfirmedIsRemoved(t *testing.T) {
+	ctx := context.Background()
+	keys, seal := sealedSchedule(t)
+	cluster := newFakeScheduleCluster()
+	cluster.sc.stores = func(options client.ScheduleOptions) *client.ScheduleDescription {
+		desc := describedFrom(options)
+		action := desc.Schedule.Action.(*client.ScheduleWorkflowAction)
+		plain, err := dc.ToPayload(scheduleRecord("payments", "nightly", &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}}))
+		must.OK(t, err)
+		action.Args = []any{plain}
+		return desc
+	}
+	s := engine.NewTemporalScheduler(cluster, "").WithPayloadKeys(keys)
+	rec := scheduleRecord("payments", "nightly", &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}})
+	_, err := s.CreateSealed(ctx, rec, false, seal)
+	if !errors.Is(err, engine.ErrScheduleWriteNotConfirmed) {
+		t.Fatalf("CreateSealed = %v, want SCHEDULE_WRITE_NOT_CONFIRMED", err)
+	}
+	if calls := cluster.sc.handles["ork-schedule/payments/nightly"].calls; !slices.Contains(calls, "delete") {
+		t.Fatalf("the unconfirmed schedule was left in the cluster: calls %v", calls)
 	}
 }

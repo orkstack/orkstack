@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -10,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -712,5 +715,164 @@ func TestScheduleFireWorkflow_StartsARunWithAConcurrencyLimit(t *testing.T) {
 	must.OKf(t, h.env.GetWorkflowError(), "a fire of a limited Orkflow")
 	if got.Concurrency == nil || got.Concurrency.AcquireTimeout != 2*time.Minute || got.Concurrency.RequeueInterval != time.Minute {
 		t.Fatalf("the run's plan concurrency = %+v; want the prepared durations", got.Concurrency)
+	}
+}
+
+// sealedFirePreparation is what PrepareScheduledRun hands on for a run of an
+// encrypting namespace: its start sealed as the API seals it, and in
+// plaintext only what the fire may hold.
+func sealedFirePreparation(t *testing.T, s sealedRun, runID, strategy string) *orkstackv1.ScheduledRunPreparation {
+	t.Helper()
+	plain := firePreparationWith(t, runID, strategy)
+	var plan engine.RunPlan
+	must.OK(t, json.Unmarshal(plain.GetPlan(), &plan, stablejson.DurationAsNano))
+	input, err := structpb.NewStruct(map[string]any{"secret": engine.Canary})
+	must.OK(t, err)
+	dc := payloadcrypt.NewConverter(engine.DataConverter(), nil)
+	sealed := &orkstackv1.SealedRunStart{EngineKeyId: s.memo.EngineKeyID}
+	for _, arg := range []any{runID, plain.GetOrkflow(), &orkstackv1.Payload{Data: input}, plan} {
+		p, err := dc.ToPayload(payloadcrypt.Seal(s.scope, arg))
+		must.OK(t, err)
+		raw, err := proto.Marshal(p)
+		must.OK(t, err)
+		sealed.Arguments = append(sealed.Arguments, raw)
+	}
+	field, err := engine.DataConverter().ToPayload(s.memo)
+	must.OK(t, err)
+	sealed.KeyMemo, err = proto.Marshal(field)
+	must.OK(t, err)
+	return &orkstackv1.ScheduledRunPreparation{
+		Run: &orkstackv1.Run{Id: runID, Namespace: "payments", OrkflowName: "reconcile", OrkflowVersion: "3",
+			Origin:           &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE, Id: "sch-x"},
+			PayloadEncrypted: true},
+		SealedStart: sealed, RunConcurrencyStrategy: strategy,
+		NamespaceIndexed: true, OriginIndexed: true,
+	}
+}
+
+// TestScheduleFireWorkflow_StartsASealedRunAsItWasSealed: a fire handed a
+// sealed start starts the run with each argument the payload it was sealed
+// as, its memo carrying the run's key field and only the plaintext a run's
+// memo always has, and the engines' key id among its search attributes.
+func TestScheduleFireWorkflow_StartsASealedRunAsItWasSealed(t *testing.T) {
+	s := newSealedRun(t, "ork-7")
+	prep := sealedFirePreparation(t, s, "ork-7", "")
+	h := newFireHarness(t)
+	h.env.SetDataConverter(payloadcrypt.NewConverter(engine.DataConverter(), s.keys))
+	h.scheduled(t, nightly)
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		return prep, nil
+	})
+	var got []*commonpb.Payload
+	h.child(func(_ workflow.Context, a, b, c, d converter.RawValue) error {
+		for _, v := range []converter.RawValue{a, b, c, d} {
+			got = append(got, v.Payload())
+		}
+		return nil
+	})
+	h.env.ExecuteWorkflow(engine.ScheduleFireWorkflowType, fireRecord())
+	must.OKf(t, h.env.GetWorkflowError(), "fire failed")
+	if len(got) != 4 {
+		t.Fatalf("the run was started with %d arguments", len(got))
+	}
+	for i, raw := range prep.GetSealedStart().GetArguments() {
+		want := &commonpb.Payload{}
+		must.OK(t, proto.Unmarshal(raw, want))
+		if !proto.Equal(got[i], want) {
+			t.Fatalf("argument %d reached the run as %v, not as it was sealed", i, got[i])
+		}
+	}
+	opts := h.capture.childOpts[0]
+	if opts.WorkflowID != "ork-7" {
+		t.Fatalf("child workflow id %q", opts.WorkflowID)
+	}
+	field, ok := opts.Memo[payloadcrypt.MemoField].(converter.RawValue)
+	wantField := &commonpb.Payload{}
+	must.OK(t, proto.Unmarshal(prep.GetSealedStart().GetKeyMemo(), wantField))
+	if !ok || !proto.Equal(field.Payload(), wantField) {
+		t.Fatalf("the run's memo carries key field %v, want the sealed start's", opts.Memo[payloadcrypt.MemoField])
+	}
+	for k, want := range map[string]string{
+		engine.MemoOrkflowName: "reconcile", engine.MemoOrkflowVersion: "3", engine.MemoNamespace: "payments",
+		engine.MemoOriginKind: "schedule", engine.MemoOriginID: "sch-x",
+	} {
+		if opts.Memo[k] != want {
+			t.Fatalf("memo %s = %v, want %q", k, opts.Memo[k], want)
+		}
+	}
+	if _, ok := opts.Memo[engine.MemoStartStamp].(string); !ok {
+		t.Fatalf("the run carries no start stamp: %v", opts.Memo)
+	}
+	if strings.Contains(fmt.Sprint(opts.Memo), engine.Canary) {
+		t.Fatalf("the run's memo quotes its input: %v", opts.Memo)
+	}
+	if id, _ := opts.TypedSearchAttributes.GetKeyword(task.SearchKeyOrkflowPayloadEngineKey); id != s.memo.EngineKeyID || opts.TypedSearchAttributes.Size() != 4 {
+		t.Fatalf("search attributes: engine key %q of %d, want %q of 4", id, opts.TypedSearchAttributes.Size(), s.memo.EngineKeyID)
+	}
+}
+
+// TestScheduleFireWorkflow_AnUnusableSealedStartIsRefused: a sealed start
+// that is not the run's four sealed arguments and its key field starts
+// nothing and is the fire's own refusal, in fixed words.
+func TestScheduleFireWorkflow_AnUnusableSealedStartIsRefused(t *testing.T) {
+	s := newSealedRun(t, "ork-8")
+	plainPayload, err := engine.DataConverter().ToPayload(engine.Canary)
+	must.OK(t, err)
+	plainArg, err := proto.Marshal(plainPayload)
+	must.OK(t, err)
+	cases := map[string]func(*orkstackv1.SealedRunStart){
+		"three arguments":      func(st *orkstackv1.SealedRunStart) { st.Arguments = st.Arguments[:3] },
+		"an argument garbled":  func(st *orkstackv1.SealedRunStart) { st.Arguments[2] = []byte{0xff, 0xff, 0xff} },
+		"a plaintext argument": func(st *orkstackv1.SealedRunStart) { st.Arguments[2] = plainArg },
+		"no key field":         func(st *orkstackv1.SealedRunStart) { st.KeyMemo = nil },
+		"a garbled key field":  func(st *orkstackv1.SealedRunStart) { st.KeyMemo = []byte{0xff, 0xff} },
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			prep := sealedFirePreparation(t, s, "ork-8", "")
+			spoil(prep.SealedStart)
+			h := newFireHarness(t)
+			h.scheduled(t, nightly)
+			h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+				return prep, nil
+			})
+			h.child(func(workflow.Context, converter.RawValue, converter.RawValue, converter.RawValue, converter.RawValue) error {
+				return nil
+			})
+			h.env.ExecuteWorkflow(engine.ScheduleFireWorkflowType, fireRecord())
+			assertRefused(t, h.env.GetWorkflowError(), "the prepared start of an encrypted run cannot be used")
+			if len(h.capture.childOpts) != 0 {
+				t.Fatalf("an unusable start started a run")
+			}
+			if strings.Contains(h.capture.memoString(engine.MemoScheduleFireRefusal), engine.Canary) {
+				t.Fatalf("the refusal quotes the start")
+			}
+		})
+	}
+}
+
+// TestScheduleFireWorkflow_ASealedRunASkipLimitKeptFromStarting: the fire
+// holds a sealed run's limit strategy and no key, so a skip limit's full key
+// completes the fire as skipped and names no key.
+func TestScheduleFireWorkflow_ASealedRunASkipLimitKeptFromStarting(t *testing.T) {
+	s := newSealedRun(t, "ork-9")
+	prep := sealedFirePreparation(t, s, "ork-9", engine.ConcurrencyStrategySkip)
+	h := newFireHarness(t)
+	h.env.SetDataConverter(payloadcrypt.NewConverter(engine.DataConverter(), s.keys))
+	h.scheduled(t, nightly)
+	h.prepare(func(context.Context, *orkstackv1.ScheduleRecord, time.Time, time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
+		return prep, nil
+	})
+	h.child(func(workflow.Context, converter.RawValue, converter.RawValue, converter.RawValue, converter.RawValue) error {
+		return temporal.NewNonRetryableApplicationError("full", engine.RunConcurrencyLimitCode, nil,
+			engine.ConcurrencyRunNotStarted{NotStarted: true})
+	})
+	h.env.ExecuteWorkflow(engine.ScheduleFireWorkflowType, fireRecord())
+	must.OKf(t, h.env.GetWorkflowError(), "a skipped fire failed")
+	if code := h.capture.memoString(engine.MemoScheduleFireSkipCode); code != engine.FireSkippedConcurrencyCode {
+		t.Fatalf("skip code %q, want %q", code, engine.FireSkippedConcurrencyCode)
+	}
+	if msg := h.capture.memoString(engine.MemoScheduleFireSkipMessage); strings.Contains(msg, "db:prod") {
+		t.Fatalf("a sealed fire's memo names its key: %q", msg)
 	}
 }

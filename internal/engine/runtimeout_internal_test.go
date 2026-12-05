@@ -156,12 +156,12 @@ func TestRunTimeout_DueWhileADispatchIsRecorded(t *testing.T) {
 	h.env.RegisterDelayedCallback(func() { close(late) }, 60500*time.Millisecond)
 	activities := NewSnapshotActivities(h.store)
 	// The environment's clock runs as the wall's while a write is held.
-	h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything).Return(
-		func(ctx context.Context, run *orkstackv1.Run, seq int64) (string, error) {
+	h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+		func(ctx context.Context, run *orkstackv1.Run, seq int64, chain string) (string, error) {
 			if rowOf(run, "build").GetStatus() == orkstackv1.Status_STATUS_RUNNING {
 				<-late
 			}
-			return activities.WriteSnapshot(ctx, run, seq)
+			return activities.WriteSnapshot(ctx, run, seq, chain)
 		})
 	err := h.run(t, timed(`
 apiVersion: orkstack/v1
@@ -204,13 +204,13 @@ func TestRunTimeout_AnEndingDueWhileAHandlersEndIsRecorded(t *testing.T) {
 				late := make(chan struct{})
 				h.env.RegisterDelayedCallback(func() { close(late) }, 601500*time.Millisecond)
 				activities := NewSnapshotActivities(h.store)
-				h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything).Return(
-					func(ctx context.Context, run *orkstackv1.Run, seq int64) (string, error) {
+				h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+					func(ctx context.Context, run *orkstackv1.Run, seq int64, chain string) (string, error) {
 						if isTerminal(rowOf(run, "h1").GetStatus()) && !isTerminal(run.GetStatus()) {
 							held.Store(true)
 							<-late
 						}
-						return activities.WriteSnapshot(ctx, run, seq)
+						return activities.WriteSnapshot(ctx, run, seq, chain)
 					})
 				err := h.run(t, timed(`
 apiVersion: orkstack/v1

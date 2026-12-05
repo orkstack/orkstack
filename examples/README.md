@@ -86,6 +86,7 @@ keeps polling until its retries run out.
 | [inputs-and-escaping](inputs-and-escaping.ork.yaml) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | `shell`, `json`, `file` | nothing |
 | [notify-block](notify-block.ork.yaml) | a reusable block: one JSON notification, its status as the declared output | `json`, `http` | internet access to `httpbin.org` |
 | [order-saga](order-saga.ork.yaml) | a saga over an HTTP API: compensate, report either way | `json`, `http`, `notify-block` | `notify-block` created first; internet access to `httpbin.org` |
+| [orders-nats](orders-nats.ork.yaml) | one run per created order on the local stack's NATS stream, started by [its event source](orders-nats.source.yaml) | `shell`, an event source | nothing |
 | [pinned-checkout](pinned-checkout.ork.yaml) | a git checkout into a pin, validated and packaged in place | `git`, `shell`, `json`, `file` | internet access to `github.com` |
 | [poll-until-ready](poll-until-ready.ork.yaml) | polling through a retry policy, with no loop | `shell`, `http`, `json` | internet access to `httpbin.org` |
 | [resume-after-failure](resume-after-failure.ork.yaml) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | `shell` | nothing |

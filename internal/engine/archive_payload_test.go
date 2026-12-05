@@ -250,7 +250,7 @@ func TestArchiveFromHistory_ARunWhoseKeyNoEngineHolds(t *testing.T) {
 	f := newSealedArchiveFixture(t, publishes, nil, nil)
 	other, _ := payloadcrypt.NewKey(bytes.Repeat([]byte{3}, payloadcrypt.KeySize))
 	otherKeys, _ := payloadcrypt.NewEngineKeys(other)
-	f.reader.WithPayloadKeys(NewRunKeys(f.keys.client, otherKeys))
+	f.reader.WithPayloadKeys(NewRunKeys(f.keys.client.Load().runKeyClient, otherKeys))
 
 	_, _, _, err := f.archived(t, false)
 	if !errors.Is(err, payloadcrypt.ErrEngineKeyMissing) {

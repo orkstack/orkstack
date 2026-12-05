@@ -118,13 +118,13 @@ func runCancelDuringWrite(t *testing.T, taskID string, status orkstackv1.Status)
 	write := engine.NewSnapshotActivities(snapshots).WriteSnapshot
 	var canceled sync.Once
 	env.RegisterActivityWithOptions(
-		func(ctx context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(ctx context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			for _, row := range run.GetTaskRuns() {
 				if row.GetTaskId() == taskID && row.GetStatus() == status {
 					canceled.Do(env.CancelWorkflow)
 				}
 			}
-			return write(ctx, run, sequence)
+			return write(ctx, run, sequence, "")
 		},
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	source := &publishedSource{events: map[int64]*orkstackv1.Event{}}

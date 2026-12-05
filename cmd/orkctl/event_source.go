@@ -38,9 +38,9 @@ func newEventSourceCommand(g *globalFlags) *cobra.Command {
 		Short: "Create, inspect and evaluate event sources",
 		Long: "An event source binds one Orkflow to one source image: each message the\n" +
 			"image receives from its broker starts one run (docs/EVENT_SOURCES.md).\n\n" +
-			"In this release no source consumes anything: a source is stored, read\n" +
-			"and evaluated. Event sources need event_sources.enabled, a deployment run\n" +
-			"as a release, and authenticated callers (or event_sources.allow_asserted).",
+			"Event sources need event_sources.enabled, a deployment run as a release,\n" +
+			"and authenticated callers (or event_sources.allow_asserted, under which\n" +
+			"no instance runs). Their instances run on source hosts.",
 	}
 	cmd.AddCommand(
 		newEventSourceCreateCommand(g),

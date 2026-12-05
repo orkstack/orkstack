@@ -30,6 +30,7 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 | [inputs-and-escaping](/docs/examples/inputs-and-escaping/) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | nothing |
 | [notify-block](/docs/examples/notify-block/) | a reusable block: one JSON notification, its status as the declared output | internet access to `httpbin.org` |
 | [order-saga](/docs/examples/order-saga/) | a saga over an HTTP API: compensate, report either way | `notify-block` created first; internet access to `httpbin.org` |
+| [orders-nats](/docs/examples/orders-nats/) | one run per created order on the local stack's NATS stream, started by an event source | nothing |
 | [pinned-checkout](/docs/examples/pinned-checkout/) | a git checkout into a pin, validated and packaged in place | internet access to `github.com` |
 | [poll-until-ready](/docs/examples/poll-until-ready/) | polling through a retry policy, with no loop | internet access to `httpbin.org` |
 | [resume-after-failure](/docs/examples/resume-after-failure/) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | nothing |

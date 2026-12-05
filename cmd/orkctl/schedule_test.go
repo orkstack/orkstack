@@ -45,6 +45,11 @@ func (c *cliSchedules) view(ns, name string) (engine.ScheduleView, error) {
 		Name: rec.GetName(), Namespace: rec.GetNamespace(), OrkflowName: rec.GetOrkflowName()}, nil
 }
 
+// CreateSealed saves as Create does: the CLI's tests select no payload key.
+func (c *cliSchedules) CreateSealed(ctx context.Context, rec *orkstackv1.ScheduleRecord, paused bool, _ engine.ScheduleSeal) (engine.ScheduleView, error) {
+	return c.Create(ctx, rec, paused)
+}
+
 func (c *cliSchedules) Create(_ context.Context, rec *orkstackv1.ScheduleRecord, _ bool) (engine.ScheduleView, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

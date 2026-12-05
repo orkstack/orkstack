@@ -164,7 +164,7 @@ func TestHistoryLimitHistory_PayloadsMatchWhatCurrentCodeSends(t *testing.T) {
 		}
 		return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId()}, nil
 	}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
-	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 		return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	env.RegisterActivityWithOptions(func(_ context.Context, event *orkstackv1.Event, _, _ string) error {

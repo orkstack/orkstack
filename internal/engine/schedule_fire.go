@@ -7,14 +7,18 @@ import (
 	"strings"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 const (
@@ -162,6 +166,12 @@ func ScheduleFireWorkflow(ctx workflow.Context, rec *orkstackv1.ScheduleRecord) 
 		return fmt.Errorf("record scheduled run id: %w", err)
 	}
 
+	// 5'. An encrypted run's start comes sealed: the fire starts it with the
+	// arguments as they are and never holds the run's key.
+	if prep.GetSealedStart() != nil {
+		return startSealedRun(ctx, prep)
+	}
+
 	// 5. Start the run as a child and wait for it, so this fire lives exactly
 	// as long as the run and Temporal's overlap policies apply to the run.
 	// The plan was written by stablejson, its durations as nanoseconds.
@@ -209,11 +219,120 @@ func ScheduleFireWorkflow(ctx workflow.Context, rec *orkstackv1.ScheduleRecord) 
 	return fireOutcome(ctx, plan, future.Get(ctx, nil))
 }
 
+// errSealedStartUnusable is a sealed start a fire cannot use: never a start
+// with part of its arguments.
+var errSealedStartUnusable = errors.New("the prepared start of an encrypted run cannot be used")
+
+// startSealedRun starts the run a fire's preparation handed on sealed, as
+// its child, and waits for it (payload-encryption.md §5): each argument is
+// passed as the payload it is, the run's memo is built from what its
+// preparation says of it plus the field that carries its key, and its search
+// attributes likewise. A start that is not the run's four arguments, one
+// that does not parse, or one with no key field is the fire's own refusal,
+// in fixed words, and starts nothing.
+func startSealedRun(ctx workflow.Context, prep *orkstackv1.ScheduledRunPreparation) error {
+	sealed := prep.GetSealedStart()
+	run := prep.GetRun()
+	args, field, err := sealedStartParts(sealed)
+	if err != nil {
+		return refuseFire(ctx, errSealedStartUnusable.Error(), errSealedStartUnusable)
+	}
+	memo := plainMemo(ctx, sealedRunMemo(run, workflow.Now(ctx)))
+	memo[payloadcrypt.MemoField] = field
+	options := workflow.ChildWorkflowOptions{
+		WorkflowID:            run.GetId(),
+		TaskQueue:             workflow.GetInfo(ctx).TaskQueueName,
+		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+		ParentClosePolicy:     enumspb.PARENT_CLOSE_POLICY_ABANDON,
+		WaitForCancellation:   true,
+		Memo:                  memo,
+	}
+	if attrs := sealedRunSearchAttributes(prep); len(attrs) > 0 {
+		options.TypedSearchAttributes = temporal.NewSearchAttributes(attrs...)
+	}
+	future := workflow.ExecuteChildWorkflow(workflow.WithChildOptions(ctx, options), RunWorkflowType, args...)
+	if err := future.GetChildWorkflowExecution().Get(ctx, nil); err != nil {
+		return refuseFire(ctx, fmt.Sprintf("start run %s: %v", run.GetId(), err), err)
+	}
+	return fireOutcomeOf(ctx, prep.GetRunConcurrencyStrategy(), "", future.Get(ctx, nil))
+}
+
+// sealedStartParts are a sealed start's four arguments and its key field,
+// each the payload it was sealed as.
+func sealedStartParts(sealed *orkstackv1.SealedRunStart) ([]any, converter.RawValue, error) {
+	if len(sealed.GetArguments()) != 4 || len(sealed.GetKeyMemo()) == 0 {
+		return nil, converter.RawValue{}, errSealedStartUnusable
+	}
+	args := make([]any, 0, 4)
+	for _, raw := range sealed.GetArguments() {
+		p := &commonpb.Payload{}
+		if err := proto.Unmarshal(raw, p); err != nil || !payloadcrypt.IsSealed(p) {
+			return nil, converter.RawValue{}, errSealedStartUnusable
+		}
+		args = append(args, converter.NewRawValue(p))
+	}
+	field := &commonpb.Payload{}
+	if err := proto.Unmarshal(sealed.GetKeyMemo(), field); err != nil || len(field.GetData()) == 0 {
+		return nil, converter.RawValue{}, errSealedStartUnusable
+	}
+	return args, converter.NewRawValue(field), nil
+}
+
+// sealedRunMemo is RunStartMemoAt for a run whose definition and plan the
+// fire never holds: from what its preparation says of it.
+func sealedRunMemo(run *orkstackv1.Run, createdAt time.Time) map[string]any {
+	memo := map[string]any{
+		MemoOrkflowName:    run.GetOrkflowName(),
+		MemoOrkflowVersion: run.GetOrkflowVersion(),
+		MemoNamespace:      run.GetNamespace(),
+		MemoStartStamp:     createdAt.UTC().Format(time.RFC3339Nano),
+	}
+	if owner := run.GetOrkflowNamespace(); owner != "" {
+		memo[MemoOrkflowOwner] = owner
+	}
+	if run.GetResultsRecorded() {
+		memo[MemoResultsRecorded] = "true"
+	}
+	if slug, ok := artifacts.OriginKindSlug(run.GetOrigin().GetKind()); ok {
+		memo[MemoOriginKind] = slug
+		memo[MemoOriginID] = run.GetOrigin().GetId()
+	}
+	return memo
+}
+
+// sealedRunSearchAttributes is RunStartSearchAttributes for a sealed fire's
+// run: its namespace and origin where the cluster indexes them, and the
+// engines' key id its key is wrapped under.
+func sealedRunSearchAttributes(prep *orkstackv1.ScheduledRunPreparation) []temporal.SearchAttributeUpdate {
+	run := prep.GetRun()
+	var attrs []temporal.SearchAttributeUpdate
+	if prep.GetNamespaceIndexed() {
+		attrs = append(attrs, task.SearchKeyOrkflowNamespace.ValueSet(artifacts.ResolveNamespace(run.GetNamespace())))
+	}
+	if slug, ok := artifacts.OriginKindSlug(run.GetOrigin().GetKind()); ok && prep.GetOriginIndexed() {
+		attrs = append(attrs, task.SearchKeyOrkflowOriginKind.ValueSet(slug), task.SearchKeyOrkflowOriginID.ValueSet(run.GetOrigin().GetId()))
+	}
+	if id := prep.GetSealedStart().GetEngineKeyId(); id != "" {
+		attrs = append(attrs, task.SearchKeyOrkflowPayloadEngineKey.ValueSet(id))
+	}
+	return attrs
+}
+
 // fireOutcome is the fire's ending for its run's (E88 §7.2): a run a limit
 // kept from starting completes the fire with the reason, or refuses it for a
 // refuse limit's full key; anything else is the run's own.
 func fireOutcome(ctx workflow.Context, plan RunPlan, runErr error) error {
-	if runErr == nil || plan.Concurrency == nil || plan.Concurrency.runSlot() == nil {
+	if plan.Concurrency == nil || plan.Concurrency.runSlot() == nil {
+		return runErr
+	}
+	slot := plan.Concurrency.runSlot()
+	return fireOutcomeOf(ctx, slot.Strategy, slot.Key, runErr)
+}
+
+// fireOutcomeOf is fireOutcome for a run whose limit's strategy and key the
+// fire holds: a sealed fire holds the strategy only, and names no key.
+func fireOutcomeOf(ctx workflow.Context, strategy, key string, runErr error) error {
+	if runErr == nil || strategy == "" {
 		return runErr
 	}
 	// Only a run that never started: one that ran and then lost its slot
@@ -222,12 +341,15 @@ func fireOutcome(ctx workflow.Context, plan RunPlan, runErr error) error {
 	if !notStarted {
 		return runErr
 	}
-	slot := plan.Concurrency.runSlot()
 	switch code {
 	case RunConcurrencyLimitCode:
-		if slot.Strategy == ConcurrencyStrategySkip {
+		if strategy == ConcurrencyStrategySkip {
+			full := "its key was full"
+			if key != "" {
+				full = fmt.Sprintf("key %s was full", key)
+			}
 			return completeNotStarted(ctx, FireSkippedConcurrencyCode,
-				fmt.Sprintf("key %s was full; this fire started no run (%s)", slot.Key, message))
+				fmt.Sprintf("%s; this fire started no run (%s)", full, message))
 		}
 		return refuseFire(ctx, message, runErr)
 	case RunQueueTimeoutCode, RunConcurrencyFullCode, RunConcurrencyUnavailableCode,

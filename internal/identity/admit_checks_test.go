@@ -468,11 +468,12 @@ func TestSpecMemberPrefixes(t *testing.T) {
 
 // TestCompleteRootChain: a switch completes a root's chain record by the
 // mint's rule, from the run's current describe: written only for an
-// execution with no parent whose first start names the admission; anything
-// unread is unavailable, and a run that is not executing is not admitted.
+// execution with no parent whose first start names the admission, and only
+// when that admission is this run's own; anything unread is unavailable,
+// and a run that is not executing is not admitted.
 func TestCompleteRootChain(t *testing.T) {
 	ctx := context.Background()
-	_, sha := admitted(t, "ork-1", artifacts.Starter{Kind: artifacts.StarterEngine}, nil)
+	adm, sha := admitted(t, "ork-1", artifacts.Starter{Kind: artifacts.StarterEngine}, nil)
 	current := ExecutionRef{WorkflowID: "ork-1"}
 	root := ExecutionFacts{WorkflowID: "ork-1", Open: true, ExecutionID: "e2", FirstExecutionID: "e1"}
 	for _, c := range []struct {
@@ -500,9 +501,20 @@ func TestCompleteRootChain(t *testing.T) {
 			w.executions[current] = f
 		}, StartUnavailable, false},
 		{"the first start cannot be read", func(w *startWorld) { w.firstErr = errors.New("history gone") }, StartUnavailable, false},
+		// Something else started the id with another run's start: its first
+		// start names that run's admission, which is no admission of this run.
+		{"another run's admission", func(w *startWorld) {
+			delete(w.admissions, "ork-1/"+sha)
+			w.firstStart["ork-1/e1"] = sha
+		}, StartNotAdmitted, false},
+		{"the admission cannot be read", func(w *startWorld) {
+			w.admissions["ork-1/"+sha] = artifacts.RecordRead[artifacts.Admission]{Answer: artifacts.RecordInvalid}
+			w.firstStart["ork-1/e1"] = sha
+		}, StartUnavailable, false},
 	} {
 		w := &startWorld{executions: map[ExecutionRef]ExecutionFacts{current: root},
-			chains: map[string]artifacts.RecordRead[artifacts.Chain]{}, firstStart: map[string]string{}}
+			chains: map[string]artifacts.RecordRead[artifacts.Chain]{}, firstStart: map[string]string{},
+			admissions: map[string]artifacts.RecordRead[artifacts.Admission]{"ork-1/" + sha: found(adm)}}
 		c.world(w)
 		got := CompleteRootChain(ctx, w, "default", "ork-1", sha)
 		if got.Verdict != c.want {

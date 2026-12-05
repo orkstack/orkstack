@@ -84,7 +84,7 @@ func newConcRunHarness(t *testing.T, answers ...AcquireConcurrencyResult) *concR
 		h.mu.Unlock()
 		return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId(), ValuesJson: []byte(`{}`)}, nil
 	}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
-	h.env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, _ int64) (string, error) {
+	h.env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, _ int64, _ string) (string, error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.last = run

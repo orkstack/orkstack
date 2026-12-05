@@ -102,8 +102,12 @@ func (c soakCountingSnapshots) ReadContinuationRange(ctx context.Context, uri st
 // the soak serves reads through it, and nothing else does.
 func (e *eachSoak) countedReader() *engine.TemporalRunReader {
 	e.reads = &readCounter{}
-	return engine.NewTemporalRunReader(soakCountingClient{Client: e.control, reads: e.reads}).
+	r := engine.NewTemporalRunReader(soakCountingClient{Client: e.control, reads: e.reads}).
 		WithSnapshotStore(soakCountingSnapshots{SnapshotStore: e.store, reads: e.reads})
+	if e.runKeys != nil {
+		r = r.WithPayloadKeys(e.runKeys)
+	}
+	return r
 }
 
 // liveGetRuns reads the live run through the API n times, soakGetRunSpacing

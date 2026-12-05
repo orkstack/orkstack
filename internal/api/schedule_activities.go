@@ -118,11 +118,6 @@ func (a *ScheduleActivities) prepareScheduledRun(
 		reason, err := a.fireError(err)
 		return nil, reason, err
 	}
-	// A fire hands its run's start on sealed (sealed_start), which this
-	// build does not yet: a sealed tree is never started in plaintext.
-	if sub.sealing != nil {
-		return nil, connect.CodeFailedPrecondition.String(), refusedFire("the namespace encrypts its runs' payloads, and this engine cannot yet hand a fire its run's start sealed")
-	}
 
 	// The pending run is NOT saved: a scheduled run's pending window is
 	// served from the child's own start event, and a process-memory row
@@ -181,11 +176,22 @@ func (a *ScheduleActivities) prepareScheduledRun(
 			a.svc.deleteAdmissions(ctx, admitted)
 			return nil, fireRefusedInternal, refusedFire(fmt.Sprintf("encode the run plan: %v", err))
 		}
+		if sub.sealing != nil {
+			if reason, err := a.sealPreparation(ctx, prep, sub); err != nil {
+				a.svc.deleteAdmissions(ctx, admitted)
+				return nil, reason, err
+			}
+		}
 		if err := a.svc.writeRunObjects(ctx, run.GetId(), sub); err != nil {
 			a.svc.deleteAdmissions(ctx, admitted)
 			return nil, "", err
 		}
 		return prep, "", nil
+	}
+	// A sealed tree is an admitted tree, so it never comes this way; if it
+	// did, its start would leave here in plaintext.
+	if sub.sealing != nil {
+		return nil, fireRefusedInternal, refusedFire("an encrypted run's fire was prepared without its admission")
 	}
 	// Last, after the run id is minted and after every refusal: a definition
 	// passed by reference is written under that id, so the fire's start
@@ -196,6 +202,31 @@ func (a *ScheduleActivities) prepareScheduledRun(
 		return nil, "", err
 	}
 	return prep, "", nil
+}
+
+// sealPreparation hands the fire its run's start sealed, for a run of an
+// encrypting namespace (payload-encryption.md §5): sealed_start replaces the
+// definition, input and plan, which the fire never holds in plaintext, and
+// the run limit's strategy travels beside it. The whole preparation stays
+// within the payload bound, or the fire is refused, by name.
+func (a *ScheduleActivities) sealPreparation(ctx context.Context, prep *orkstackv1.ScheduledRunPreparation, sub submission) (string, error) {
+	start, err := sub.sealing.sealedStart(ctx, prep.GetRun().GetId(), sub.startDefinition(), sub.input, sub.plan, a.svc.payloadEngineKeyIndexed)
+	if err != nil {
+		return fireRefusedInternal, refusedFire(err.Error())
+	}
+	prep.SealedStart = start
+	prep.Orkflow, prep.Input, prep.Plan = nil, nil, nil
+	prep.RunConcurrencyStrategy = engine.RunConcurrencyStrategy(sub.plan)
+	// The run holds only its id and what its memo says: never its input or
+	// its tasks, which the fire would record in plaintext.
+	run := prep.GetRun()
+	prep.Run = &orkstackv1.Run{Id: run.GetId(), OrkflowName: run.GetOrkflowName(), OrkflowVersion: run.GetOrkflowVersion(),
+		Namespace: run.GetNamespace(), OrkflowNamespace: run.GetOrkflowNamespace(), Origin: run.GetOrigin(),
+		CreatedAt: run.GetCreatedAt(), ResultsRecorded: sub.plan.Identity != nil, PayloadEncrypted: true}
+	if proto.Size(prep) > task.MaxActivityInputBytes {
+		return fireRefusedInternal, refusedFire("prepared run exceeds 256 KiB once encrypted")
+	}
+	return "", nil
 }
 
 // fireRefusedInternal is the reason of a refusal this engine made itself:

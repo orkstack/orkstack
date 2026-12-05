@@ -967,10 +967,12 @@ A run an engine started itself is tied to its record by
 `metadata/snapshots/{ns}/{run-id}/identity/chain.json`, which names the
 first execution of the run's chain and the record's digest. The engine that
 starts the run writes it from the start's answer. If that write is lost, it
-is written when the run carries on into a new generation, after that
-switch's own objects are safe and without ever failing it, or by the first
-mint that needs it: only for an execution with no parent whose first
-start's input names the record's digest. It is create-only: once
+is written when the run stores the snapshot of its first event, when it
+carries on into a new generation, after that switch's own objects are safe
+and without ever failing it, or by the first mint that needs it: only for
+an execution with no parent whose first start's input names the digest of
+a record written for that run id, read from object storage and never taken
+from the run's history. It is create-only: once
 it is there, no other execution of that run id fits it.
 
 **What is left** (accepted in the task identity design). After the run

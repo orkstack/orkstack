@@ -52,8 +52,8 @@ func newTaskConcHarness(t *testing.T, answers ...AcquireConcurrencyResult) *task
 			}
 			return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId(), Attempt: 1, ValuesJson: []byte(`{}`)}, nil
 		}).After(10 * time.Second)
-	h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything).Return(
-		func(_ context.Context, run *orkstackv1.Run, _ int64) (string, error) {
+	h.env.OnActivity(ActivityWriteSnapshot, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, run *orkstackv1.Run, _ int64, _ string) (string, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.last = run

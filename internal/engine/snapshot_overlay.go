@@ -127,12 +127,13 @@ func snapshotLocalActivityOptions() workflow.LocalActivityOptions {
 func (s *runState) writeEventSnapshot(ctx workflow.Context, eventType orkstackv1.EventType) (string, error) {
 	localCtx := workflow.WithLocalActivityOptions(ctx, snapshotLocalActivityOptions())
 	policy, overlay := s.overlayPolicyFor(ctx, eventType)
+	chain := s.firstEventChain()
 	snapshot := s.snapshot()
 	loan := lendRows(snapshot)
 	if overlay {
 		var written SnapshotWritten
 		err := s.getLocal(localCtx, workflow.ExecuteLocalActivity(localCtx, ActivityWriteSnapshotOrOverlay,
-			snapshot, int64(s.eventSeq), s.snapBase, policy), &written)
+			snapshot, int64(s.eventSeq), s.snapBase, policy, chain), &written)
 		loan.takeBack()
 		if err != nil {
 			return "", err
@@ -141,12 +142,26 @@ func (s *runState) writeEventSnapshot(ctx workflow.Context, eventType orkstackv1
 		return written.URI, nil
 	}
 	var uri string
-	err := s.getLocal(localCtx, workflow.ExecuteLocalActivity(localCtx, ActivityWriteSnapshot, snapshot, int64(s.eventSeq)), &uri)
+	err := s.getLocal(localCtx, workflow.ExecuteLocalActivity(localCtx, ActivityWriteSnapshot, snapshot, int64(s.eventSeq), chain), &uri)
 	loan.takeBack()
 	if err != nil {
 		return "", err
 	}
 	return uri, nil
+}
+
+// firstEventChain is the admission a root run completes its chain record
+// for at the snapshot of its first event, before any task of it is
+// dispatched (docs/TASK_IDENTITY.md, "The start"): so that a run whose
+// starting engine was lost in the instant after its start still has one,
+// which a request for its key never writes. "" for every later event, and
+// for a run that has a parent or no admission. A local activity's arguments
+// are not recorded, so it changes no command.
+func (s *runState) firstEventChain() string {
+	if s.eventSeq != 1 {
+		return ""
+	}
+	return s.chainAdmission()
 }
 
 // followSnapshotBase moves s.snapBase by what a write recorded: a full
@@ -193,6 +208,7 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 	sequence int64,
 	base SnapshotBase,
 	policy OverlayPolicy,
+	chainAdmission string,
 ) (SnapshotWritten, error) {
 	if run == nil {
 		return SnapshotWritten{}, fmt.Errorf("engine: write snapshot: run is required")
@@ -222,6 +238,7 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 	}
 	sum := artifacts.ContinuationSHA256(encoded.data)
 	a.bases.put(uri, sum, encoded.data)
+	a.completeChain(ctx, run, chainAdmission)
 	return SnapshotWritten{URI: uri, SHA256: sum, Full: true}, nil
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/orkstack/orkstack/internal/authn"
+	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/telemetry"
 )
@@ -124,6 +125,22 @@ func TestPayloadEncryption_TheEngineDialsWithItsKeys(t *testing.T) {
 			message := got.FailureConverter.ErrorToFailure(errors.New("the task said " + payloadCanary)).GetMessage()
 			if strings.Contains(message, payloadCanary) == tc.withheld {
 				t.Fatalf("an unmarked error is written %q; withheld %t", message, tc.withheld)
+			}
+			// Its activities, PublishEvent first, open a run's sealed
+			// arguments with the run's key: the converter asks the run keys
+			// of this client, never refuses as one that holds none.
+			key, err := payloadcrypt.NewKey(bytes.Repeat([]byte{3}, payloadcrypt.KeySize))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sealed, err := engine.NewDataConverter(nil).ToPayload(payloadcrypt.Seal(payloadcrypt.NewScope(key, payloadcrypt.RunContext("ork-sealed")), payloadCanary))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var opened string
+			err = got.DataConverter.FromPayload(sealed, &opened)
+			if keyed := err != nil && !strings.Contains(err.Error(), "outside a run's workflow code"); keyed != tc.withheld || opened == payloadCanary {
+				t.Fatalf("a run's sealed payload reads %q, %v; opened through the run's key %t", opened, err, tc.withheld)
 			}
 		})
 	}

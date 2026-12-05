@@ -1090,8 +1090,14 @@ func (a *ForceCancelActivities) Publish(ctx context.Context, in FCStep) (FCPubli
 	if err != nil {
 		return FCPublished{}, err
 	}
+	// A sealed run's ending is sealed for it before it is answered: the
+	// answer lies in the force cancel's own history.
+	var scope *payloadcrypt.Scope
 	if sealedStart(first.GetWorkflowExecutionStartedEventAttributes()) {
-		return FCPublished{}, sealedEndingRefused(d.RunID)
+		var cause string
+		if scope, cause, err = a.runScope(ctx, d.RunID); err != nil || cause != "" {
+			return FCPublished{Cause: cause}, err
+		}
 	}
 	status, closed, err := a.closeOf(ctx, d, in.ExecutionRunID)
 	if err != nil {
@@ -1122,7 +1128,11 @@ func (a *ForceCancelActivities) Publish(ctx context.Context, in FCStep) (FCPubli
 		return FCPublished{}, err
 	}
 	if out.Ended {
-		return a.ownEnding(ctx, d, in)
+		ended, err := a.ownEnding(ctx, d, in)
+		if err != nil {
+			return FCPublished{}, err
+		}
+		return ended.sealedFor(scope)
 	}
 	event, err := out.event()
 	if err != nil || event == nil {
@@ -1137,7 +1147,58 @@ func (a *ForceCancelActivities) Publish(ctx context.Context, in FCStep) (FCPubli
 		return FCPublished{}, fmt.Errorf("force cancel: write the ended run %s: %w", d.RunID, err)
 	}
 	out.SnapshotURI = uri
-	return out, nil
+	return out.sealedFor(scope)
+}
+
+// runScope is the scope a sealed run's ending is sealed under, with the
+// run's key from the engine's own key path (RunKeys), or why there is none:
+// a cause for a key no engine can have of it, an error for one that could
+// not be had now, which the force cancel asks again.
+func (a *ForceCancelActivities) runScope(ctx context.Context, runID string) (*payloadcrypt.Scope, string, error) {
+	c := payloadcrypt.RunContext(runID)
+	// A process with no payload keys, or without the engines' key the run's
+	// key is wrapped for, cannot open it, though another replica may: an
+	// error, asked again within the step's attempts, never the run's cause.
+	if a.reader.payloadKeys == nil {
+		return nil, "", fmt.Errorf("force cancel: the key of run %s: this engine holds no payload keys", runID)
+	}
+	held, err := a.reader.payloadKeys.RunKeyFor(ctx, c)
+	switch {
+	case errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+		return nil, "", fmt.Errorf("force cancel: the key of run %s: %w", runID, err)
+	case errors.Is(err, payloadcrypt.ErrKeyless), errors.Is(err, payloadcrypt.ErrUnreadable):
+		fcLogger(ctx).Error("force cancel: an encrypted run's ending is not announced: its key cannot be had", "run_id", runID, "error", err)
+		return nil, FCCauseRunKeyUnavailable, nil
+	case err != nil:
+		return nil, "", fmt.Errorf("force cancel: the key of run %s: %w", runID, err)
+	case held.Key == nil:
+		return nil, "", fmt.Errorf("force cancel: the key of run %s: none was given", runID)
+	}
+	return payloadcrypt.NewScope(held.Key, c), "", nil
+}
+
+// sealedFor is p with its event sealed under scope, and the facts the force
+// cancel checks of it beside it; p itself where scope is nil (a run that is
+// not sealed) or there is no event.
+func (p FCPublished) sealedFor(scope *payloadcrypt.Scope) (FCPublished, error) {
+	if scope == nil || len(p.Event) == 0 {
+		return p, nil
+	}
+	event, err := p.event()
+	if err != nil {
+		return FCPublished{}, err
+	}
+	sealed, err := DataConverter().ToPayload(payloadcrypt.Seal(scope, event))
+	if err != nil {
+		return FCPublished{}, fmt.Errorf("force cancel: seal the ending of %s: %w", event.GetRunId(), err)
+	}
+	if p.Sealed, err = proto.Marshal(sealed); err != nil {
+		return FCPublished{}, fmt.Errorf("force cancel: marshal the sealed ending of %s: %w", event.GetRunId(), err)
+	}
+	p.Facts = &FCEventFacts{RunID: event.GetRunId(), Sequence: event.GetSequence(), Type: event.GetType(),
+		Status: event.GetStatus(), RequestID: event.GetRequestId()}
+	p.Event = nil
+	return p, nil
 }
 
 // ownEnding is the end a run announced before it was terminated, when the
@@ -1163,7 +1224,9 @@ func (a *ForceCancelActivities) ownEnding(ctx context.Context, d ForceCancelDeci
 	if !a.reader.isPublishEvent(last) || finished[last.GetEventId()] || len(payloads) < 3 {
 		return out, nil
 	}
-	event, uri, err := decodePublishEvent(a.reader.converter, d.RunID, last)
+	// A sealed run's publish opens with its key, as its readers' do.
+	dc := a.reader.runConverter(ctx, d.RunID)
+	event, uri, err := decodePublishEvent(dc, d.RunID, last)
 	if err != nil {
 		return FCPublished{}, err
 	}
@@ -1174,7 +1237,7 @@ func (a *ForceCancelActivities) ownEnding(ctx context.Context, d ForceCancelDeci
 		return FCPublished{}, err
 	}
 	out.SnapshotURI = uri
-	return out, a.reader.converter.FromPayload(payloads[2], &out.DedupeKey)
+	return out, dc.FromPayload(payloads[2], &out.DedupeKey)
 }
 
 // forceCancelEnding is the ending the run's readers show for the force cancel
@@ -1243,11 +1306,11 @@ func sealedStart(attrs *historypb.WorkflowExecutionStartedEventAttributes) bool 
 	return keyed || slices.ContainsFunc(attrs.GetInput().GetPayloads(), payloadcrypt.IsSealed)
 }
 
-// sealedEndingRefused is Publish's answer for a sealed run: refused, so it is
-// asked once, since nothing asked again changes it.
-func sealedEndingRefused(runID string) error {
-	return temporal.NewNonRetryableApplicationError("run "+runID+": "+errForceCancelSealed.Error(), forceCancelRefusedType, errForceCancelSealed)
+// fcLogger is the logger a force cancel's activity logs with: its activity's
+// own, which carries the workflow and attempt, or the process's outside one.
+func fcLogger(ctx context.Context) interface{ Error(string, ...any) } {
+	if activity.IsActivity(ctx) {
+		return activity.GetLogger(ctx)
+	}
+	return slog.Default()
 }
-
-// errForceCancelSealed is why a sealed run's ending is not announced.
-var errForceCancelSealed = errors.New("force cancel: the run is encrypted: its ending is not announced, since the force cancel's own history would hold it in plaintext")

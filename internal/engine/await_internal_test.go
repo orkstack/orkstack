@@ -195,7 +195,9 @@ func TestDrainResolutions_RecordsEveryQueuedSignalAsALog(t *testing.T) {
 		events []*orkstackv1.Event
 	)
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, _ int64) (string, error) { return "memory://x", nil },
+		func(_ context.Context, run *orkstackv1.Run, _ int64, _ string) (string, error) {
+			return "memory://x", nil
+		},
 		activity.RegisterOptions{Name: ActivityWriteSnapshot},
 	)
 	env.RegisterActivityWithOptions(

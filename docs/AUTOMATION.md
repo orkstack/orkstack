@@ -143,6 +143,9 @@ identity policy"), written as a unit: a document that sets `identity` sets
 every key below, and one it leaves out is cleared. The server writes the
 policy in an update of its own, so a plan that changes it beside other
 settings has two namespace steps, the settings first and the policy after.
+A plan compares the stored policy, `default`'s included, so a document that
+repeats it has no step; an apply writes a changed policy against the
+revision the plan read, and a policy changed since is refused.
 
 | Key | Value | Absent means |
 | --- | --- | --- |

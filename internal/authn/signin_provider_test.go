@@ -2,6 +2,7 @@ package authn
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -120,11 +121,19 @@ func TestCheckProviderMetadata(t *testing.T) {
 	if _, err := CheckProviderMetadata([]byte(ok), iss); err != nil {
 		t.Fatal(err)
 	}
+	// A URI's scheme is case-insensitive (RFC 3986 §3.1): an endpoint
+	// written httpS is the https URL the client dials.
+	upper := `{"issuer":"https://login.example.test","authorization_endpoint":"HTTPS://login.example.test/a","token_endpoint":"httpS://login.example.test/t"}`
+	if _, err := CheckProviderMetadata([]byte(upper), iss); err != nil {
+		t.Errorf("an https endpoint in another case: %v", err)
+	}
 	for name, doc := range map[string]string{
 		"another issuer":      `{"issuer":"https://evil.test","authorization_endpoint":"https://a/a","token_endpoint":"https://a/t"}`,
 		"no token endpoint":   `{"issuer":"https://login.example.test","authorization_endpoint":"https://a/a"}`,
 		"plain http endpoint": `{"issuer":"https://login.example.test","authorization_endpoint":"http://a/a","token_endpoint":"https://a/t"}`,
 		"userinfo endpoint":   `{"issuer":"https://login.example.test","authorization_endpoint":"https://u:p@a/a","token_endpoint":"https://a/t"}`,
+		"fragment endpoint":   `{"issuer":"https://login.example.test","authorization_endpoint":"https://a/a#f","token_endpoint":"https://a/t"}`,
+		"no host endpoint":    `{"issuer":"https://login.example.test","authorization_endpoint":"https:///a","token_endpoint":"https://a/t"}`,
 		"no S256":             `{"issuer":"https://login.example.test","authorization_endpoint":"https://a/a","token_endpoint":"https://a/t","code_challenge_methods_supported":["plain"]}`,
 		"not JSON":            `{`,
 	} {
@@ -140,8 +149,12 @@ func FuzzCheckProviderMetadata(f *testing.F) {
 	f.Add([]byte(`{"issuer":"https://login.example.test","authorization_endpoint":"http://a/a","token_endpoint":"https://a/t"}`))
 	f.Add([]byte(`{`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		// Properties: what is accepted states the configured issuer and
-		// gives only https endpoints, with S256 when it lists methods.
+		// Properties: what is accepted states the configured issuer, gives
+		// an authorization and a token endpoint, and every endpoint it gives
+		// parses as an https URL with a host and no user information or
+		// fragment, as the client that dials it reads it (a URI's scheme is
+		// case-insensitive, RFC 3986 §3.1); and it lists S256 when it lists
+		// challenge methods.
 		m, err := CheckProviderMetadata(raw, iss)
 		if err != nil {
 			return
@@ -149,10 +162,20 @@ func FuzzCheckProviderMetadata(f *testing.F) {
 		if m.Issuer != iss {
 			t.Fatalf("accepted issuer %q", m.Issuer)
 		}
+		if m.AuthorizationEndpoint == "" || m.TokenEndpoint == "" {
+			t.Fatalf("accepted %+v without an authorization or a token endpoint", m)
+		}
 		for _, e := range []string{m.AuthorizationEndpoint, m.TokenEndpoint, m.EndSessionEndpoint, m.RevocationEndpoint, m.DeviceEndpoint} {
-			if e != "" && !strings.HasPrefix(e, "https://") {
-				t.Fatalf("accepted endpoint %q", e)
+			if e == "" {
+				continue
 			}
+			u, err := url.Parse(e)
+			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+				t.Fatalf("accepted endpoint %q (parse error %v)", e, err)
+			}
+		}
+		if len(m.CodeChallengeMethods) > 0 && !slices.Contains(m.CodeChallengeMethods, "S256") {
+			t.Fatalf("accepted challenge methods %v without S256", m.CodeChallengeMethods)
 		}
 	})
 }

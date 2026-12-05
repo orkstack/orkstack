@@ -28,13 +28,25 @@ the deployment's `payload_encryption.allowed_keys` lists can be selected: each
 entry is a provider, a principal pattern and a key pattern, separated by
 spaces, with `*` as the one wildcard, which never crosses `/`. Empty allows
 none. Clearing the key is always allowed. Once a key is selected, every new
-run of the namespace is started encrypted ("When a run is accepted"), and a
-schedule's fire of the namespace is refused until a fire can start its run
-encrypted; runs already accepted keep running as they started. A schedule
-cannot be created or updated in such a namespace (`SCHEDULE_NOT_ENCRYPTED`):
-its action would hold its runs' input in plaintext. Nor can a namespace that
-holds schedules select a key: the refusal names them (up to ten), and they
-are deleted first.
+run of the namespace is started encrypted ("When a run is accepted"), a
+schedule's fire included; runs already accepted keep running as they started.
+A schedule
+created in such a namespace is saved encrypted under a key of its own, made
+from the namespace's data key for the schedule's id, so its stored input is
+never in plaintext; an update keeps it so, and a save whose describe after it
+does not show the schedule encrypted fails `SCHEDULE_WRITE_NOT_CONFIRMED` (a
+create's schedule is then removed). An update of a schedule saved in
+plaintext is refused once its namespace selects a key, and a create that
+raced the key's selection is removed and refused, both
+`SCHEDULE_NOT_ENCRYPTED`; one whose namespace's key could not be read to
+check it is removed too, and the create is refused as unavailable. A
+namespace that holds schedules saved in plaintext cannot select a key
+(`SCHEDULE_NOT_ENCRYPTED`): the refusal names them (up to ten), and they are
+deleted first. Nor can it select one while an engine process that could take
+its runs cannot read encrypted payloads, or shares no engines' key with the
+others (`ENGINES_NO_PAYLOAD_ENCRYPTION`): every run it started would be
+refused. After an upgrade, select a key once the release before has finished
+its runs.
 
 An engine reaches a namespace's key as the namespace's key user: it signs
 itself a ten-minute token with its issuer, subject
@@ -111,8 +123,11 @@ decide a run's sealing in the same place, before anything is minted:
 - The run is started with its four start arguments sealed for its own id,
   its memo carrying its key wrapped, and, where the cluster indexes it,
   `OrkflowPayloadEngineKey` naming the engines' key. A sealed run is never
-  started in plaintext: a schedule's fire of an encrypting namespace is
-  refused until a fire can hand its run's start on sealed.
+  started in plaintext: a schedule's fire is prepared by an engine, which
+  seals the run's start and hands it on; the fire starts the run with it as
+  it is and never holds the run's key, and a start it cannot use is its own
+  refusal. The fire's memo then holds fixed words, never the run's limit key
+  or failure.
 
 A stored data key is opened only as its namespace's own: the record must
 name the namespace's current id and the provider, principal and key it
@@ -184,9 +199,30 @@ opens it under the run's own key and answers under the caller's
 permissions: nothing in a client changes. A payload sealed for another run,
 copied into this run's history, is never opened through it.
 
+A force-canceled encrypted run's ending is announced as any run's is: its
+`RUN_CANCELED` event reaches the stream, the archive and the webhooks. The
+force cancel never holds it in plaintext: the engine encrypts the event under
+the run's own key, and the engine that publishes it opens it with that key.
+When the run's key cannot be opened at all (the run holds none, or what it
+holds does not open), the force cancel ends with the cause
+`run_key_unavailable` and announces nothing ([REASONS.md](./REASONS.md)). An
+engine that lacks the engines' key the run's key is wrapped for asks again,
+so an engine that has it can announce the ending; if none does within the
+force cancel's attempts, it ends with `event_unpublished`.
+
 A run whose start is not sealed for its own id (one put into the cluster by
 something other than OrkStack) ends at once, `RUN_START_UNREADABLE`, and
 nothing of it is read ([REASONS.md](./REASONS.md)).
+
+A run says whether it is encrypted (`Run.payload_encrypted`) and, on
+`GetRun`, whether the engine that answered can have its key
+(`payload_key_state`): `ADMITS` when it opened the run, since that engine first
+had the key (`payload_key_since`); `REFUSED`, with
+`RUN_START_UNREADABLE`, for a run whose start does not open; and
+`NOT_ANSWERING`, with `PAYLOAD_KEY_UNAVAILABLE` or
+`PAYLOAD_ENGINE_KEY_MISSING`, when this engine could not have the key now.
+Such a run is shown as its listing (its name, status, origin and times),
+never as nothing; another replica, or a later read, may have the key.
 
 ## The archive of a run that does not open
 
@@ -280,8 +316,7 @@ yet".
 
 ## What is still to come
 
-Before payload encryption is ready to turn on: a schedule's fire that
-starts its run encrypted, and the re-wrap of schedules' keys (`orkctl admin payload-keys rewrap-schedules`); signals sealed by the API; whether a live run's key
-can be had, shown on the run; the cluster codec endpoint; and the
+Before payload encryption is ready to turn on: the re-wrap of schedules' keys
+(`orkctl admin payload-keys rewrap-schedules`); signals sealed by the API; the cluster codec endpoint; and the
 task ceiling measured with encryption on, which a deployment that encrypts
 runs above the reduced-ceiling size will be told it runs unmeasured until.

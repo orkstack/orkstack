@@ -313,11 +313,11 @@ func TestSnapshotActivities_RefuseARunTheWorkflowTookBack(t *testing.T) {
 	run := loanRun()
 	lendRows(run).takeBack()
 
-	_, err := a.WriteSnapshot(context.Background(), run, 3)
+	_, err := a.WriteSnapshot(context.Background(), run, 3, "")
 	if !errors.Is(err, errRowsTakenBack) {
 		t.Fatalf("WriteSnapshot = %v, want errRowsTakenBack", err)
 	}
-	_, err = a.WriteSnapshotOrOverlay(context.Background(), run, 4, SnapshotBase{}, DefaultOverlayPolicy())
+	_, err = a.WriteSnapshotOrOverlay(context.Background(), run, 4, SnapshotBase{}, DefaultOverlayPolicy(), "")
 	if !errors.Is(err, errRowsTakenBack) {
 		t.Fatalf("WriteSnapshotOrOverlay = %v, want errRowsTakenBack", err)
 	}

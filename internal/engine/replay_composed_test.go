@@ -212,7 +212,7 @@ func TestComposedHistory_PayloadsMatchWhatCurrentCodeSends(t *testing.T) {
 		stores = stores[1:]
 		return out, err
 	}, activity.RegisterOptions{Name: engine.ActivityStoreComposedValues})
-	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+	env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 		return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	env.RegisterActivityWithOptions(func(context.Context, *orkstackv1.Event, string, string) error { return nil },

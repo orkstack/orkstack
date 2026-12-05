@@ -3391,6 +3391,11 @@ func (s *Service) GetRun(
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("run_id is required"))
 	}
 	run, err := s.LookupRunIn(ctx, runID, req.Msg.GetNamespace())
+	if errors.Is(err, engine.ErrPayloadKeyUnavailable) {
+		// An encrypted run whose key this engine cannot have is shown as its
+		// listing says it, with its key's state, and never as nothing.
+		run, err = s.keyUnavailableRun(ctx, runID, req.Msg.GetNamespace(), err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3404,6 +3409,37 @@ func (s *Service) GetRun(
 		run.ResumeHint = engine.ResumeHintOf(run)
 	}
 	return connect.NewResponse(&orkstackv1.GetRunResponse{Run: run}), nil
+}
+
+// keyUnavailableViewer is a reader that can show a run whose key it cannot
+// have (engine.TemporalRunReader).
+type keyUnavailableViewer interface {
+	KeyUnavailableView(ctx context.Context, runID string, cause error, now time.Time) (*orkstackv1.Run, error)
+}
+
+// keyUnavailableRun is GetRun's answer for a run whose key could not be had:
+// its listing, of the namespace asked for, or the read's own error.
+func (s *Service) keyUnavailableRun(ctx context.Context, runID, namespace string, cause error) (*orkstackv1.Run, error) {
+	ns, err := s.namespace(ctx, namespace)
+	if err != nil {
+		return nil, err
+	}
+	binding, err := s.locate(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	viewer, ok := binding.Reader.(keyUnavailableViewer)
+	if !ok {
+		return nil, cause
+	}
+	run, err := viewer.KeyUnavailableView(ctx, runID, cause, s.now())
+	if err != nil {
+		return nil, cause
+	}
+	if artifacts.ResolveNamespace(run.GetNamespace()) != ns.GetName() {
+		return nil, errRunNotInNamespace(runID, ns.GetName())
+	}
+	return run, nil
 }
 
 // applyCensusPendingReasons sets the fleet-census half of pending_reason

@@ -112,7 +112,7 @@ func TestRunWorkerOptions_CarryAPlansFairnessToItsPinsCreationRequest(t *testing
 		func(context.Context, *orkstackv1.Event, string, string) error { return nil },
 		activity.RegisterOptions{Name: engine.ActivityPublishEvent})
 	env.RegisterActivityWithOptions(
-		func(context.Context, *orkstackv1.Run, int64) (string, error) { return "mem://snapshot", nil },
+		func(context.Context, *orkstackv1.Run, int64, string) (string, error) { return "mem://snapshot", nil },
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	env.RegisterActivityWithOptions(
 		func(_ context.Context, in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {

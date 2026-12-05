@@ -53,8 +53,13 @@ import {
 //   5. The engine restarted with allowed_keys that no longer list the key:
 //      a submit is refused for it, and the panel says "Refused", with the
 //      reason's code.
+//   6. The run header: a run that is not encrypted carries no mark; one that
+//      is carries the "data encrypted" plate, and, when its key cannot be
+//      had, a line with the state, the provider's code and since when.
 //
-// What is real and what is not: everything here is real. A provider that
+// What is real and what is not: everything but 6's encrypted run is real.
+// 6 rewrites the engine's GetRun answer for a real run, because no engine
+// fills a run's key state yet and this deployment's provider is dead. A provider that
 // answers and refuses the key (a Vault that denies the engine's login) is
 // not run: its classification is the Go tests' (internal/api
 // payload_data_keys_test.go); the page's words for every state are held by
@@ -382,4 +387,54 @@ test('5. a key the deployment no longer lists refuses new runs, and the panel sa
 	await panel.getByTestId('ns-key-form-clear').click();
 	await expect(panel.getByTestId(`ns-key-saved-${NS}`)).toHaveText('Cleared: new runs are not encrypted.');
 	await expect(panel.getByTestId(`ns-key-state-${NS}`)).toHaveText('Not encrypted');
+});
+
+test('6. the run header marks an encrypted run, and says when its key cannot be had, with the code and since when', async ({ page }) => {
+	// The key is cleared (5), so this run is admitted and is not encrypted:
+	// its header carries no mark and no key line, as the engine reports it.
+	const submitted = await call<{ run?: { id?: string } }>('RunService/SubmitRun', { namespace: NS, orkflowName: 'plain' });
+	const runId = submitted.run?.id ?? '';
+	expect(runId, 'the admitted run').not.toBe('');
+	note(`plaintext run ${runId}`);
+	await signIn(page, `/runs/${runId}?ns=${NS}`);
+	await expect(page.getByTestId('run-id')).toBeVisible();
+	await expect(page.getByTestId('run-payload-encrypted')).toHaveCount(0);
+	await expect(page.getByTestId('run-payload-key')).toHaveCount(0);
+
+	// An encrypted run needs a key a provider gives, and this deployment's
+	// provider is dead (4); no engine fills a run's key state yet
+	// (docs/PAYLOAD_ENCRYPTION.md, "What is still to come"). So the engine's
+	// own answer is rewritten, as identity-ui.spec.ts rewrites one, to say
+	// what it will say of such a run: encrypted, and its key in each state.
+	const since = new Date(Date.now() - 5 * 60_000).toISOString();
+	let said: Record<string, unknown> = {};
+	await page.route('**/orkstack.v1.RunService/GetRun', async (route) => {
+		const response = await route.fetch();
+		expect(response.headers()['content-type'] ?? '').toContain('json');
+		const body = (await response.json()) as { run?: Record<string, unknown> };
+		if (body.run) Object.assign(body.run, said);
+		await route.fulfill({ response, json: body });
+	});
+
+	said = { payloadEncrypted: true, payloadKeyState: 'PAYLOAD_KEY_STATE_ADMITS' };
+	await page.reload();
+	const mark = page.getByTestId('run-payload-encrypted');
+	await expect(mark).toContainText('data');
+	await expect(mark).toContainText('encrypted');
+	await expect(page.getByTestId('run-payload-key')).toHaveCount(0);
+
+	said = { payloadEncrypted: true, payloadKeyState: 'PAYLOAD_KEY_STATE_NOT_ANSWERING', payloadKeyDetail: 'ServiceUnavailable', payloadKeySince: since };
+	await page.reload();
+	const line = page.getByTestId('run-payload-key');
+	await expect(line.getByTestId('run-payload-key-state')).toHaveText('Key not answering');
+	await expect(line.getByTestId('run-payload-key-sentence')).toHaveText('Its key’s provider is not answering (ServiceUnavailable): this page shows what the run’s last saved state holds.');
+	await expect(line.getByTestId('run-payload-key-since')).toBeVisible();
+	await expect(page.getByTestId('run-payload-encrypted')).toBeVisible();
+	await shot(page, 'run-key-not-answering.png');
+
+	said = { payloadEncrypted: true, payloadKeyState: 'PAYLOAD_KEY_STATE_REFUSED', payloadKeyDetail: 'KeyNotAllowed', payloadKeySince: since };
+	await page.reload();
+	await expect(line.getByTestId('run-payload-key-state')).toHaveText('Key refused');
+	await expect(line.getByTestId('run-payload-key-sentence')).toContainText('refused the key (KeyNotAllowed)');
+	await shot(page, 'run-key-refused.png');
 });

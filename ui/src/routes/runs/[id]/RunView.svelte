@@ -77,6 +77,7 @@
 	import Principal from '#lib/components/Principal.svelte';
 	import ProgressRing from '#lib/components/ProgressRing.svelte';
 	import TimeAgo from '#lib/components/TimeAgo.svelte';
+	import { runKeyLine } from '#lib/payloadKey.ts';
 	import { runProgress } from '#lib/progress.ts';
 	import Select from '#lib/components/Select.svelte';
 	import { defaultCompareTarget } from '#lib/runDiff.ts';
@@ -274,6 +275,8 @@
 	}
 
 	const run = $derived(data.run);
+	// An encrypted run whose key this engine cannot have now says so in its header.
+	const keyLine = $derived(run ? runKeyLine(run) : null);
 
 	// The palette's RECENT group: this browser remembers the run's id, its
 	// namespace and its Orkflow's name — never its inputs — after the page has
@@ -2838,6 +2841,14 @@
 			<a class="plate-open" data-testid="run-version-link" href={withNamespace(`/orkflows/${encodeURIComponent(run.orkflowName)}?version=${encodeURIComponent(run.orkflowVersion)}`, orkflowOwner(run, data.namespace))} aria-label="Version {shortVersion(run.orkflowVersion)}{versionTip(run.orkflowVersion) ? ` (${run.orkflowVersion})` : ''} of {run.orkflowName}" data-tip="Open this version"><Plate key="version" value={run.orkflowVersion} testid="run-version" inLink /></a>
 			{#if run.orkflowNamespace}<Plate key="shared from" value={run.orkflowNamespace} tip="This child run ran an Orkflow of namespace {run.orkflowNamespace}, shared with this one through composition" testid="run-orkflow-namespace" />{/if}
 			{#if run.resultsRecorded}<Plate key="results" value="recorded by the engine" tip="This run, or a run of its tree, holds a task identity: the engine, not an Orker, records each task's result, and a task starts only once the results it follows are on record" testid="run-results-recorded" />{/if}
+			{#if run.payloadEncrypted}<Plate key="data" value="encrypted" tip="This run's data is encrypted in the execution cluster under its namespace's payload key: the engine opens it to show this page" testid="run-payload-encrypted" />{/if}
+			{#if keyLine}
+				<p class="rh-key text-dense text-ink-2" data-testid="run-payload-key">
+					<span class={keyLine.stamp} data-testid="run-payload-key-state">{keyLine.word}</span>
+					<span data-testid="run-payload-key-sentence">{keyLine.sentence}</span>
+					{#if run.payloadKeySince}<span class="text-ink-3">Since <TimeAgo at={run.payloadKeySince} testid="run-payload-key-since" /></span>{/if}
+				</p>
+			{/if}
 		</div>
 		<div class="rh-facts">
 			<FactsStrip
@@ -4302,6 +4313,14 @@
 		flex-wrap: wrap;
 		gap: 6px 12px;
 		margin-top: 8px;
+	}
+	.rh-key {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+		margin: 0;
 	}
 	.rh-facts {
 		grid-column: 1 / -1;

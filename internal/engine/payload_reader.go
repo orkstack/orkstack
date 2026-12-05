@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	commonpb "go.temporal.io/api/common/v1"
@@ -45,7 +46,7 @@ const runKeyRefusalKept = 30 * time.Second
 // it was read for: every execution of a run carries its tree's one key. Asks
 // for one run at once are one ask of the cluster.
 type RunKeys struct {
-	client runKeyClient
+	client atomic.Pointer[boundKeyClient] // nil until Bind
 	keys   *payloadcrypt.EngineKeys
 	asks   singleflight.Group // by run id
 
@@ -60,9 +61,46 @@ type runKeyRefused struct {
 	until time.Time
 }
 
-// NewRunKeys reads runs' keys through c with keys.
+// boundKeyClient is the client a RunKeys asks, once it is given one.
+type boundKeyClient struct{ runKeyClient }
+
+// NewRunKeys reads runs' keys through c with keys. A nil c is given later,
+// by Bind: until then every ask is refused, and kept by nobody.
 func NewRunKeys(c runKeyClient, keys *payloadcrypt.EngineKeys) *RunKeys {
-	return &RunKeys{client: c, keys: keys, cache: map[string]RunKeyHeld{}, refused: map[string]runKeyRefused{}}
+	r := &RunKeys{keys: keys, cache: map[string]RunKeyHeld{}, refused: map[string]runKeyRefused{}}
+	if c != nil {
+		r.Bind(c)
+	}
+	return r
+}
+
+// Bind gives r the client it asks: the one an engine dialed with the
+// converters whose reader keys r is (ReadRunsWith). The first client
+// given stays.
+func (r *RunKeys) Bind(c runKeyClient) {
+	r.client.CompareAndSwap(nil, &boundKeyClient{c})
+}
+
+// errRunKeysUnbound is an ask before the engine's client was dialed.
+var errRunKeysUnbound = errors.New("the engine's client is not dialed yet")
+
+// ReadRunsWith readies options ClientOptions built for an engine process,
+// whose own activities (PublishEvent first) read a sealed run's arguments:
+// with keys, its data converter's root face opens a payload sealed for a run
+// with that run's key (payload-encryption.md §4.1 rule 5), read by the
+// RunKeys it returns, which the caller binds to the client it dials with o
+// (RunKeys reads only a run's memo and start, never through the converter).
+// It changes o's converters only, in place, so the options stay the ones
+// telemetry.ClientOptions built. Without keys o is left as it is, and the
+// RunKeys is nil.
+func ReadRunsWith(o *client.Options, keys *payloadcrypt.EngineKeys) *RunKeys {
+	if keys == nil {
+		return nil
+	}
+	rk := NewRunKeys(nil, keys)
+	dc := NewDataConverter(keys).WithReaderKeys(rk.KeyFor)
+	o.DataConverter, o.FailureConverter = dc, payloadcrypt.NewFailureConverter(dc, true)
+	return rk
 }
 
 // RunKeyHeld is a run's key, and the memo field it was opened from, verified.
@@ -72,6 +110,9 @@ type RunKeyHeld struct {
 	// AdmissionSHA256 is the admission digest the plan of the start that
 	// opened names: what a key's release reads the run's admission by.
 	AdmissionSHA256 string
+	// Since is when this engine had the key, by its own clock: what a run's
+	// key state is dated by while it admits.
+	Since time.Time
 }
 
 // KeyFor is the key of the run c names, for a data converter.
@@ -162,7 +203,11 @@ func (r *RunKeys) makeRoom() {
 
 // ask reads the key of the run c names from the cluster.
 func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, error) {
-	described, err := r.client.DescribeWorkflowExecution(ctx, c.ID, "")
+	bound := r.client.Load()
+	if bound == nil {
+		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, errRunKeysUnbound)
+	}
+	described, err := bound.DescribeWorkflowExecution(ctx, c.ID, "")
 	if err != nil {
 		return RunKeyHeld{}, fmt.Errorf("payload key: describe run %s: %w", c.ID, err)
 	}
@@ -178,7 +223,7 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 	if !st.Sealed() {
 		return RunKeyHeld{}, fmt.Errorf("%w: run %s is not encrypted", payloadcrypt.ErrKeyless, c.ID)
 	}
-	admission, err := r.checkStart(ctx, st, info.GetMemo(), execution)
+	admission, err := r.checkStart(ctx, bound, st, info.GetMemo(), execution)
 	if err != nil {
 		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, err)
 	}
@@ -186,7 +231,7 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 	if err != nil {
 		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, err)
 	}
-	return RunKeyHeld{Key: st.Key(), Field: field, AdmissionSHA256: admission}, nil
+	return RunKeyHeld{Key: st.Key(), Field: field, AdmissionSHA256: admission, Since: time.Now()}, nil
 }
 
 // checkStart is rule 6's test of the described execution's own start: its
@@ -194,8 +239,8 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 // are each sealed and open for the run's own id, and the start names the
 // namespace and Orkflow its memo does. A run that fails it is keyless to
 // every reader.
-func (r *RunKeys) checkStart(ctx context.Context, st payloadcrypt.KeyState, memo *commonpb.Memo, execution *commonpb.WorkflowExecution) (string, error) {
-	events := r.client.GetWorkflowHistory(ctx, execution.GetWorkflowId(), execution.GetRunId(), false,
+func (r *RunKeys) checkStart(ctx context.Context, c runKeyClient, st payloadcrypt.KeyState, memo *commonpb.Memo, execution *commonpb.WorkflowExecution) (string, error) {
+	events := c.GetWorkflowHistory(ctx, execution.GetWorkflowId(), execution.GetRunId(), false,
 		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	if !events.HasNext() {
 		return "", fmt.Errorf("%w: the execution has no start", payloadcrypt.ErrKeyless)

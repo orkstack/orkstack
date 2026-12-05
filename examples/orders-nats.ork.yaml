@@ -1,0 +1,54 @@
+# OrkStack orkflow DSL
+#
+# One run per order a broker delivers. The event source beside it,
+# examples/orders-nats.source.yaml, binds this Orkflow to the first-party NATS
+# source image (`uses: nats`), which reads the JetStream stream ORDERS the
+# local stack seeds, and fills the order input from each created order's id.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Start a run per message"
+#
+#   receive   prints the order the run was started for.
+#
+# Submitted with no inputs, it runs for the order A-0. Started by its source,
+# on a stack that hosts event sources (`make up`), it runs for the order in
+# the message:
+#
+#   orkctl orkflow create examples/orders-nats.ork.yaml
+#   orkctl event-source create orders -f examples/orders-nats.source.yaml
+#
+# (on Linux, after the one-time host step that file's header gives), then
+# publish an order to the stack's NATS, through the pinned nats-box
+# (deploy/nats-box-image.txt):
+#
+#   docker run --rm --network "container:$(docker compose -f deploy/docker-compose.yml ps -q nats)" \
+#     "$(grep -v '^#' deploy/nats-box-image.txt)" \
+#     nats pub orders.created '{"kind":"created","id":"A-1"}'
+#
+# A run for A-1 starts, and `orkctl event-source get orders` counts the
+# message accepted. A message whose kind is not created is filtered and
+# starts nothing.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/orders-nats.ork.yaml --assert-runs receive
+apiVersion: orkstack/v1
+kind: Orkflow
+name: orders-nats
+version: "0.1.0"
+description: "Start one run per created order on a NATS JetStream stream, through an event source."
+
+inputs:
+  # The order's id, which the event source maps from each message's /id.
+  order:
+    type: string
+    default: A-0
+
+tasks:
+  - id: receive
+    uses: shell
+    network: none
+    with:
+      op: exec
+      command:
+        - echo
+        - order
+        - "{{ .inputs.order }}"

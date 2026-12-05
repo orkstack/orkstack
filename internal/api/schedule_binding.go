@@ -327,7 +327,8 @@ func scheduleBindingError(ctx context.Context, err error) error {
 // not one: the schedule may exist, so its record stays.
 func scheduleRefused(err error) bool {
 	return errors.Is(err, engine.ErrScheduleExists) || errors.Is(err, engine.ErrScheduleSpecRefused) ||
-		errors.Is(err, engine.ErrOverlapPolicyUnknown) || errors.Is(err, engine.ErrScheduleNotFound)
+		errors.Is(err, engine.ErrOverlapPolicyUnknown) || errors.Is(err, engine.ErrScheduleNotFound) ||
+		errors.Is(err, engine.ErrScheduleWriteNotConfirmed)
 }
 
 // binderBindingFor is the binding that grants the caller run.submit on

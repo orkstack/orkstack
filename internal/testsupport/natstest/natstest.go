@@ -11,11 +11,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,7 +31,10 @@ const (
 	BoxImageFile = "deploy/nats-box-image.txt"
 )
 
-const monitorPort = "8222"
+const (
+	monitorPort = "8222"
+	clientPort  = "4222"
+)
 
 var (
 	pinnedServer = regexp.MustCompile(`^nats:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$`)
@@ -82,7 +87,10 @@ type NATS struct {
 	IP string
 	// Monitor is its monitoring endpoint's loopback address.
 	Monitor string
-	box     string
+	// Published is where its client port is published on the host, when
+	// StartPublished asked for that: host:port.
+	Published string
+	box       string
 }
 
 // URL is the client URL another container on the default bridge uses.
@@ -93,6 +101,22 @@ func (n *NATS) URL() string { return "nats://" + n.IP + ":4222" }
 // container as a proof's own, so `proofrun clean` stops it once that owner is
 // gone.
 func Start(ctx context.Context, root, proofID, owner string) (*NATS, error) {
+	return start(ctx, root, proofID, owner, "")
+}
+
+// StartPublished is Start with the client port also published on the host
+// address hostAddr, on a port Docker chooses (Published). A container on a
+// network of its own, such as an event source's instance, reaches the server
+// only there: Docker isolates its networks from one another, the default
+// bridge included.
+func StartPublished(ctx context.Context, root, proofID, owner, hostAddr string) (*NATS, error) {
+	if hostAddr == "" {
+		return nil, errors.New("natstest: StartPublished needs a host address")
+	}
+	return start(ctx, root, proofID, owner, hostAddr)
+}
+
+func start(ctx context.Context, root, proofID, owner, hostAddr string) (*NATS, error) {
 	image, err := Image(root)
 	if err != nil {
 		return nil, err
@@ -106,7 +130,11 @@ func Start(ctx context.Context, root, proofID, owner string) (*NATS, error) {
 			return nil, err
 		}
 	}
-	out, err := exec.CommandContext(ctx, "docker", RunArgs(image, proofID, owner)...).Output()
+	args := RunArgs(image, proofID, owner)
+	if hostAddr != "" {
+		args = slices.Insert(args, 2, "-p", hostAddr+"::"+clientPort)
+	}
+	out, err := exec.CommandContext(ctx, "docker", args...).Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -118,6 +146,9 @@ func Start(ctx context.Context, root, proofID, owner string) (*NATS, error) {
 	n.Monitor, err = dockerport.Addr(ctx, n.ID, monitorPort)
 	if err == nil {
 		n.IP, err = bridgeIP(ctx, n.ID)
+	}
+	if err == nil && hostAddr != "" {
+		n.Published, err = published(ctx, n.ID, hostAddr)
 	}
 	if err == nil {
 		err = n.wait(ctx)
@@ -156,6 +187,21 @@ func RunArgs(image, proofID, owner string) []string {
 		args = append(args, "--label", "orkstack.proof="+proofID, "--label", "orkstack.proof.owner="+owner)
 	}
 	return append(args, image, "-js", "-m", monitorPort)
+}
+
+// published is the host:port Docker published the client port on at hostAddr.
+func published(ctx context.Context, id, hostAddr string) (string, error) {
+	out, err := exec.CommandContext(ctx, "docker", "port", id, clientPort+"/tcp").CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("natstest: docker port %s %s: %v: %s", id, clientPort, err, strings.TrimSpace(string(out)))
+	}
+	for line := range strings.Lines(string(out)) {
+		host, port, err := net.SplitHostPort(strings.TrimSpace(line))
+		if err == nil && host == hostAddr {
+			return net.JoinHostPort(host, port), nil
+		}
+	}
+	return "", fmt.Errorf("natstest: %s publishes its client port at %q, not on %s", id, strings.TrimSpace(string(out)), hostAddr)
 }
 
 // bridgeIP is the container's address on the default bridge.

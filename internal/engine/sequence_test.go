@@ -43,7 +43,7 @@ func TestRunWorkflow_NumbersItsOwnEvents(t *testing.T) {
 	var emitted []*orkstackv1.Event
 	var publishedURIs []string
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 		},
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot},
@@ -110,7 +110,7 @@ func TestRunWorkflow_SnapshotCarriesCreatedAt(t *testing.T) {
 
 	var snapshots []*orkstackv1.Run
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			snapshots = append(snapshots, run)
 			return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 		},

@@ -1973,11 +1973,18 @@ func startedRun(
 	if dc.keyless != nil {
 		// Who the run is of is in its memo, in plaintext. Never left empty: an
 		// empty namespace reads as the built-in one. Nothing else of a keyless
-		// run's start is shown.
+		// run's start is shown, and its key is one no read will have.
 		if err := startedFromMemo(run, attrs.GetMemo()); err != nil {
 			return nil, fmt.Errorf("engine: read the start of run %s: %w", runID, err)
 		}
+		run.PayloadEncrypted = true
+		run.PayloadKeyState = orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_REFUSED
+		run.PayloadKeyDetail = "RUN_START_UNREADABLE"
 		return run, nil
+	}
+	if run.PayloadEncrypted && dc.held != nil {
+		run.PayloadKeyState = orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_ADMITS
+		run.PayloadKeySince = timestamppb.New(dc.held.Since)
 	}
 	if len(payloads) > 1 {
 		var wf *orkstackv1.Orkflow
@@ -2576,8 +2583,12 @@ func mergeRunSnapshot(base, next *orkstackv1.Run) *orkstackv1.Run {
 	if next.GetOrigin() == nil {
 		next.Origin = base.GetOrigin()
 	}
-	// A run whose start was sealed stays encrypted whatever a snapshot says.
+	// A run whose start was sealed stays encrypted whatever a snapshot says,
+	// and its key's state is the read's: a snapshot holds none.
 	next.PayloadEncrypted = next.GetPayloadEncrypted() || base.GetPayloadEncrypted()
+	if next.GetPayloadKeyState() == orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED {
+		next.PayloadKeyState, next.PayloadKeyDetail, next.PayloadKeySince = base.GetPayloadKeyState(), base.GetPayloadKeyDetail(), base.GetPayloadKeySince()
+	}
 	return next
 }
 

@@ -91,7 +91,7 @@ func snapshotsFor(t *testing.T, runID string, plan engine.RunPlan) []*orkstackv1
 	var snapshots []*orkstackv1.Run
 	var executed []*orkstackv1.ExecuteTaskInput
 	env.RegisterActivityWithOptions(
-		func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+		func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 			snapshots = append(snapshots, run)
 			return fmt.Sprintf("memory://snapshots/%s/%d.pb", run.GetId(), sequence), nil
 		},

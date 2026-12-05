@@ -429,7 +429,7 @@ func TestConcurrencyRunHistories_PayloadsMatchWhatCurrentCodeSends(t *testing.T)
 				}
 				return result, nil
 			}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
-			env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+			env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 				mu.Lock()
 				defer mu.Unlock()
 				i := writes

@@ -282,3 +282,39 @@ func (c *anyRunClient) DescribeWorkflowExecution(ctx context.Context, id, run st
 	d.GetWorkflowExecutionInfo().Execution.WorkflowId = id
 	return d, err
 }
+
+// An engine's own activities, PublishEvent first, read a sealed run's
+// arguments with the run's key (payload-encryption.md §4.1 rule 5): the
+// converter its client dials with opens a payload sealed for a run through
+// the RunKeys bound to that client. Before it is bound nothing opens, and
+// without keys the options are ClientOptions' own.
+func TestReadRunsWith_OpenARunsSealedPayload(t *testing.T) {
+	keys, own, memo, args := readerFixture(t)
+	kc := &keyRunClient{memo: memo, start: args(own, "ork-read", &orkstackv1.Orkflow{Name: "flow", Namespace: "default"}, &orkstackv1.Payload{}, RunPlan{})}
+	o := ClientOptions(client.Options{Namespace: "kept"}, keys)
+	rk := ReadRunsWith(&o, keys)
+	if o.Namespace != "kept" || rk == nil || len(o.Interceptors) == 0 || o.FailureConverter == nil {
+		t.Fatalf("options = %+v, run keys %v; want ClientOptions' and a RunKeys", o, rk)
+	}
+	sealed := args(own, Canary).GetPayloads()[0]
+	var got string
+	if err := o.DataConverter.FromPayload(sealed, &got); err == nil || got == Canary {
+		t.Fatalf("before the client is bound: %q, %v; want a refusal", got, err)
+	}
+	rk.Bind(kc)
+	must.OK(t, o.DataConverter.FromPayload(sealed, &got))
+	if got != Canary {
+		t.Fatalf("opened %q, want the run's own words", got)
+	}
+	// The run keys read are the ones bound: one describe for the run.
+	held, err := rk.RunKeyFor(context.Background(), payloadcrypt.RunContext("ork-read"))
+	if err != nil || held.Key == nil || kc.describes != 1 {
+		t.Fatalf("RunKeyFor = %v, %v after %d describes; want the run's key from one", held, err, kc.describes)
+	}
+
+	plain := ClientOptions(client.Options{}, nil)
+	none := ReadRunsWith(&plain, nil)
+	if none != nil || plain.DataConverter != DataConverter() || plain.FailureConverter != FailureConverter() {
+		t.Fatalf("without keys: %+v, %v; want ClientOptions' own and no RunKeys", plain, none)
+	}
+}

@@ -76,7 +76,7 @@ func newLeanHarness(t *testing.T, behavior func(context.Context, *orkstackv1.Exe
 	h.env.SetTestTimeout(120 * time.Second)
 	h.env.RegisterWorkflowWithOptions(engine.RunWorkflow, workflow.RegisterOptions{Name: engine.RunWorkflowType})
 	write := engine.NewSnapshotActivities(h.snapshots).WriteSnapshot
-	h.env.RegisterActivityWithOptions(func(ctx context.Context, run *orkstackv1.Run, sequence int64) (string, error) {
+	h.env.RegisterActivityWithOptions(func(ctx context.Context, run *orkstackv1.Run, sequence int64, _ string) (string, error) {
 		h.mu.Lock()
 		h.writes++
 		onWrite := h.onWrite
@@ -84,7 +84,7 @@ func newLeanHarness(t *testing.T, behavior func(context.Context, *orkstackv1.Exe
 		if onWrite != nil {
 			onWrite(run)
 		}
-		return write(ctx, run, sequence)
+		return write(ctx, run, sequence, "")
 	}, activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
 	publish := engine.NewEventActivities(h.bus, h.store).WithSnapshotStore(h.snapshots).PublishEvent
 	h.env.RegisterActivityWithOptions(func(ctx context.Context, event *orkstackv1.Event, uri, key string) error {

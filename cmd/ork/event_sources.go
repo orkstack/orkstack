@@ -10,8 +10,8 @@ import (
 )
 
 // eventSourceCheckLines are what `ork --check` says about event sources
-// beside the settings it prints: whether they are on, what the opt-in lets
-// through, and that no source consumes anything in this release.
+// beside the settings it prints: whether they are on, and what the opt-in
+// lets through.
 func eventSourceCheckLines(s eventsources.Settings) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# event sources: enabled=%t allow_asserted=%t\n", s.Enabled, s.AllowAsserted)
@@ -19,7 +19,6 @@ func eventSourceCheckLines(s eventsources.Settings) string {
 		b.WriteString("# event sources: allow_asserted lets any caller the gateway lets through write, read and evaluate sources;" +
 			" no source's instance runs until authentication is enforced\n")
 	}
-	b.WriteString("# event sources: this release runs no source; a source is written, read and evaluated, and consumes nothing\n")
 	return b.String()
 }
 

@@ -254,7 +254,7 @@ func (r *flatStageRun) stageGeneration(remaining int) *testsuite.TestWorkflowEnv
 	// An event's own snapshot is never read here: a name is enough, and a
 	// flat stage of thousands of rows would otherwise be kept thousands of
 	// times over.
-	env.RegisterActivityWithOptions(func(_ context.Context, _ *orkstackv1.Run, sequence int64) (string, error) {
+	env.RegisterActivityWithOptions(func(_ context.Context, _ *orkstackv1.Run, sequence int64, _ string) (string, error) {
 		return fmt.Sprintf("mem://snapshot/%d", sequence), nil
 	}, activity.RegisterOptions{Name: ActivityWriteSnapshot})
 	env.RegisterActivityWithOptions(activities.WriteFailedRunSnapshot, activity.RegisterOptions{Name: ActivityWriteFailedRunSnapshot})

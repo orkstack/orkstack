@@ -273,7 +273,7 @@ func exportIdentity(ns *orkstackv1.Namespace) *yaml.Node {
 	id := orNoIdentity(ns.GetIdentity())
 	var pairs []*yaml.Node
 	if id.AttemptsExtra != nil {
-		pairs = append(pairs, plainNode("attempts_extra"), plainNode(strconv.Itoa(int(id.GetAttemptsExtra()))))
+		pairs = append(pairs, plainNode("attempts_extra"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(int(id.GetAttemptsExtra()))})
 	}
 	if len(id.GetAudiences()) > 0 {
 		pairs = append(pairs, plainNode("audiences"), listNode(id.GetAudiences()))
@@ -289,7 +289,7 @@ func exportIdentity(ns *orkstackv1.Namespace) *yaml.Node {
 			g := id.GetGrants()[name]
 			var fields []*yaml.Node
 			if g.GetCurrentOnly() {
-				fields = append(fields, plainNode("current_only"), plainNode("true"))
+				fields = append(fields, plainNode("current_only"), trueNode())
 			}
 			if len(g.GetEventSources()) > 0 {
 				var entries []*yaml.Node
@@ -310,7 +310,7 @@ func exportIdentity(ns *orkstackv1.Namespace) *yaml.Node {
 		pairs = append(pairs, plainNode("grants"), mapping(grants...))
 	}
 	if id.GetIdentitiesCurrentOnly() {
-		pairs = append(pairs, plainNode("identities_current_only"), plainNode("true"))
+		pairs = append(pairs, plainNode("identities_current_only"), trueNode())
 	}
 	if pe := id.GetPayloadEncryption(); pe != nil {
 		pairs = append(pairs, plainNode("payload_encryption"), mapping(plainNode("key"), strNode(pe.GetKey()),

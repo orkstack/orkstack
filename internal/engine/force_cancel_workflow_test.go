@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -9,14 +10,18 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/mock"
+	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
+	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
 var errFC = errors.New("not now")
@@ -94,6 +99,7 @@ type fcTarget struct {
 	terminated []string
 	released   map[string]GateReleaseAll
 	published  []string
+	announced  []*commonpb.Payload // what each publish was handed
 }
 
 func newFCTarget() *fcTarget {
@@ -112,6 +118,20 @@ const snapOfRun = "s3://snap/metadata/snapshots/payments/ork-r/9.pb"
 
 func forcedEnd(request string) *orkstackv1.Event {
 	return &orkstackv1.Event{RunId: "ork-r", Sequence: 9, RequestId: request, Type: orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED, Status: orkstackv1.Status_STATUS_CANCELED}
+}
+
+// sealedEnding is the build's answer for a sealed run: request's ending,
+// sealed for the run.
+func sealedEnding(request string) FCPublished {
+	key, err := payloadcrypt.NewKey(bytes.Repeat([]byte{5}, payloadcrypt.KeySize))
+	if err != nil {
+		panic(err)
+	}
+	p, err := FCPublished{Event: eventBytes(forcedEnd(request)), SnapshotURI: snapOfRun}.sealedFor(payloadcrypt.NewScope(key, payloadcrypt.RunContext("ork-r")))
+	if err != nil {
+		panic(err)
+	}
+	return p
 }
 
 func eventBytes(e *orkstackv1.Event) []byte {
@@ -318,8 +338,9 @@ func (f *fcTarget) register(env *testsuite.TestWorkflowEnvironment) {
 		}
 		return f.publish, f.fails(ActivityFCPublish)
 	})
-	reg(ActivityPublishEvent, func(_ context.Context, e *orkstackv1.Event, uri, key string) error {
+	reg(ActivityPublishEvent, func(_ context.Context, e converter.RawValue, uri, key string) error {
 		defer lock()()
+		f.announced = append(f.announced, e.Payload())
 		if f.publishEventFails > 0 {
 			f.publishEventFails--
 			return errFC
@@ -603,17 +624,34 @@ func TestForceCancelWorkflow(t *testing.T) {
 					t.Errorf("the completed record says %+v", f.results[completed])
 				}
 			}},
-		{"a sealed run's ending is asked for once, said unpublished, and everything else done", func(f *fcTarget) { f.publishErr = sealedEndingRefused("ork-r") }, nil,
+		{"a sealed run's ending is published as it came, sealed", func(f *fcTarget) { f.publish = sealedEnding("fc-1") }, nil, done,
+			func(t *testing.T, f *fcTarget) {
+				want := &commonpb.Payload{}
+				must.OK(t, proto.Unmarshal(f.publish.Sealed, want))
+				if len(f.announced) != 1 || !proto.Equal(f.announced[0], want) || !slices.Equal(f.published, []string{snapOfRun + " force-cancel:fc-1"}) {
+					t.Errorf("announced %v as %v; want the sealed ending once", f.announced, f.published)
+				}
+			}},
+		{"a sealed ending whose facts are another request's is not published", func(f *fcTarget) { f.publish = sealedEnding("fc-2") }, nil,
 			func() ForceCancelResult {
 				r := done
 				r.TerminalPublished, r.Cause = false, FCCauseEventUnpublished
 				return r
 			}(), func(t *testing.T, f *fcTarget) {
-				if f.publishCalls != 1 || f.results[completed].Cause != FCCauseEventUnpublished {
-					t.Errorf("asked %d times; the completed record says %+v", f.publishCalls, f.results[completed])
+				if len(f.announced) != 0 {
+					t.Errorf("announced %v", f.announced)
 				}
 			}},
-		{"an ending that is published late is published", func(f *fcTarget) { f.publishEventFails = 7 }, nil, done, nil},
+		{"a sealed run whose key cannot be had is said to be, and everything else done", func(f *fcTarget) { f.publish = FCPublished{Cause: FCCauseRunKeyUnavailable} }, nil,
+			func() ForceCancelResult {
+				r := done
+				r.TerminalPublished, r.Cause = false, FCCauseRunKeyUnavailable
+				return r
+			}(), func(t *testing.T, f *fcTarget) {
+				if f.publishCalls != 1 || len(f.announced) != 0 || f.results[completed].Cause != FCCauseRunKeyUnavailable {
+					t.Errorf("asked %d times, announced %v; the completed record says %+v", f.publishCalls, f.announced, f.results[completed])
+				}
+			}},
 		{"an ending that has no sequence says so", func(f *fcTarget) { f.publish = FCPublished{Cause: FCCauseEventSequence} }, nil,
 			func() ForceCancelResult {
 				r := done
