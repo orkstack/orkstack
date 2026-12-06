@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
+import { BindingRefSchema } from '../src/lib/gen/orkstack/v1/access_pb.ts';
 import {
 	DeliveryClass,
 	EventSourceHandoverRowSchema,
@@ -14,6 +15,7 @@ import {
 	ReceiptSchema
 } from '../src/lib/gen/orkstack/v1/event_source_pb';
 import {
+	binderBindingLine,
 	appendLog,
 	LOG_PARTIAL_MAX,
 	brokerFigure,
@@ -139,4 +141,16 @@ test('Releases lists a source only when something holds it off the current relea
 		row({ id: 'unknown', documentNotKnown: true })
 	];
 	expect(heldOffRelease(rows).map((r) => r.id)).toEqual(['waiting', 'deleting', 'missing', 'unknown']);
+});
+
+// The binding that let the binder bind (EventSource.binder_binding): named
+// beside "Bound by" as it read when recorded, and nothing when none was.
+test('binderBindingLine names the binding, its role, scope and the subject entry that matched', () => {
+	expect(binderBindingLine(undefined)).toBe('');
+	expect(binderBindingLine(create(BindingRefSchema, {}))).toBe('');
+	expect(binderBindingLine(create(BindingRefSchema, { name: 'payments-submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:payments' }))).toBe(
+		'bound through binding payments-submit: role submitter at namespace:payments, matching user:alice@example.test'
+	);
+	expect(binderBindingLine(create(BindingRefSchema, { name: 'ops', role: 'admin', scope: 'deployment' }))).toBe('bound through binding ops: role admin at deployment');
+	expect(binderBindingLine(create(BindingRefSchema, { name: 'ops' }))).toBe('bound through binding ops');
 });

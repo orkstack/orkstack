@@ -856,6 +856,36 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "receive")
 		},
+		"encrypted-run": func(t *testing.T) {
+			// Run in plaintext here, by name: this suite runs no KMS, so its
+			// namespace selects no payload key and the run is not encrypted.
+			// Its encryption is proven on make up IDENTITY=1, which runs Moto,
+			// and through a namespace that selects a key by
+			// TestIntegration_AnEncryptedRunThroughTheRealEngine.
+			run := x.runToEnd("encrypted-run")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "card", "receipt")
+			if run.GetPayloadEncrypted() {
+				t.Fatal("the run is encrypted in a namespace that selects no key")
+			}
+			if got, want := taskOutput(t, run, "card"), mustJSON(t, `{"value":"4242","exitCode":0}`); !reflect.DeepEqual(got, want) {
+				t.Fatalf("card = %v, want %v", got, want)
+			}
+		},
+		"orders-sqs": func(t *testing.T) {
+			// With no inputs it runs for its default order; its event source
+			// is run as shipped elsewhere (sourceExamplesProven).
+			run := x.runToEnd("orders-sqs")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "echo")
+		},
+		"orders-identity": func(t *testing.T) {
+			// As orders-nats: its event source, which holds an identity, is
+			// run as shipped elsewhere (sourceExamplesProven).
+			run := x.runToEnd("orders-identity")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "receive")
+		},
 		"bake-then-verify": func(t *testing.T) {
 			run := x.runToEnd("bake-then-verify")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)

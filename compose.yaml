@@ -63,8 +63,10 @@ services:
       - "8233"
       - --log-level
       - warn
+    # The UI, and the frontend for the Orker, which runs on the host's network.
     ports:
       - "127.0.0.1:${ORKSTACK_TEMPORAL_UI_PORT-8233}:8233"
+      - "127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}:7233"
     healthcheck:
       test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
       interval: 5s
@@ -82,6 +84,9 @@ services:
       AWS_SECRET_ACCESS_KEY: orkstack-secret
     volumes:
       - seaweedfs-data:/data
+    # Its S3 API, for the Orker, which runs on the host's network.
+    ports:
+      - "127.0.0.1:${ORKSTACK_S3_PORT-8333}:8333"
     # Healthy means the engine and the Orker can use the store, not that a port
     # answers. On an empty volume `weed mini` serves S3 for seconds before it
     # creates its -bucket; in that gap the Orker's boot probe is refused 403 and
@@ -202,18 +207,50 @@ services:
     build: images/activity-template
     scale: 0
 
-  # Pushes the six activities to the registry, where they get the digests the
-  # engine pins, and exits; the engine starts only once it has.
+  # The first-party source images (`uses: nats`, `uses: sqs`), built from
+  # images/ and pushed by the activities step, as the activities are.
+  source-nats:
+    image: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-nats:local
+    build:
+      context: images/sources
+      dockerfile: ../source-nats/Dockerfile
+    scale: 0
+  source-sqs:
+    image: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-sqs:local
+    build:
+      context: images/sources
+      dockerfile: ../source-sqs/Dockerfile
+    scale: 0
+
+  # Pushes the six activities and the two source images to the registry,
+  # where they get the digests the engine pins, and exits; the engine starts
+  # only once it has. It also pushes the Orker's own image and writes the
+  # Orker a configuration naming it by digest as its reach probe image
+  # (orker.services.probe_image): an Orker built from source has no release
+  # image to probe with, and hosts no event source without one
+  # (docs/DEPLOY.md, "Source hosts").
   activities:
     image: docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
     entrypoint: ["sh", "-ec"]
+    environment:
+      ORKER_BUILT: ${COMPOSE_PROJECT_NAME}-orker
+      ORKER_PROBE: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/orker
     command:
       - |
         for name in shell http file json git template; do
           docker push --quiet "127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-$$name:local"
         done
+        for name in nats sqs; do
+          docker push --quiet "127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-$$name:local"
+        done
+        docker tag "$$ORKER_BUILT" "$$ORKER_PROBE:local"
+        pushed="$$(docker push "$$ORKER_PROBE:local" 2>&1)" || { echo "$$pushed" >&2; exit 1; }
+        digest="$$(echo "$$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' | tail -n 1)"
+        [ -n "$$digest" ] || { echo "pushing $$ORKER_PROBE:local named no digest: $$pushed" >&2; exit 1; }
+        printf 'orker:\n  services:\n    probe_image: "%s@%s"\n' "$$ORKER_PROBE" "$$digest" >/orker-config/orker.yaml
     volumes:
       - ${ORKSTACK_DOCKER_SOCKET-/var/run/docker.sock}:/var/run/docker.sock
+      - orker-config:/orker-config
     depends_on:
       registry:
         condition: service_healthy
@@ -294,6 +331,14 @@ services:
           json: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-json:local
           git: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-git:local
           template: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-template:local
+      # Event sources (docs/EVENT_SOURCES.md): this stack is a release, its
+      # callers are authenticated, and the Orker below is a source host.
+      ORK_EVENT_SOURCES_ENABLED: "true"
+      ORK_SOURCE_CATALOG: |
+        sources:
+          nats: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-nats:local
+          nats-jetstream: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-nats:local
+          sqs: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-sqs:local
     volumes:
       - identity:/identity:ro
       - dex-tls:/dex:ro
@@ -393,10 +438,8 @@ services:
         condition: service_started
         restart: true
 
-  # The engine's API on the Orker's own 127.0.0.1: an Orker reaches its
-  # engine over https or loopback http only (orker.engine.url), and asks it
-  # at boot. The Orker joins this forwarder's network, so the forward is
-  # listening before the Orker starts.
+  # The engine's API on a loopback of its own, for the release step and
+  # orkctl, which present a token only to https or loopback http.
   engine-forward:
     image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
     command: ["TCP4-LISTEN:8080,bind=127.0.0.1,fork,reuseaddr", "TCP:ork:8080"]
@@ -443,12 +486,22 @@ services:
     build:
       <<: *source
       target: orker
+      # The commit its binary reports and its image is labelled with
+      # (deploy/source/Dockerfile): a reach probe image must carry its
+      # Orker's own commit, and one that says unknown matches none.
+      args:
+        COMMIT: ${ORKSTACK_COMMIT-quickstart}
+    command: ["--config", "/orker-config/orker.yaml"]
     environment:
       <<: [*store, *release]
-      ORK_ORKER_ENGINE_URL: http://127.0.0.1:8080
+      # It runs on the host's network (below), so it reaches the engine, the
+      # cluster and the store where they are published on 127.0.0.1.
+      ORK_S3_ENDPOINT: http://127.0.0.1:${ORKSTACK_S3_PORT-8333}
+      ORK_TEMPORAL_ADDRESS: 127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}
+      ORK_ORKER_ENGINE_URL: http://127.0.0.1:${ORKSTACK_API_PORT-8080}
       ORK_ORKER_ENGINE_AUTH_METHOD: token_file
       ORK_ORKER_ENGINE_AUTH_TOKEN_FILE: /orker/orker.token
-      ORK_ADMIN_ADDR: 127.0.0.1:9465
+      ORK_ADMIN_ADDR: 127.0.0.1:${ORKSTACK_ORKER_ADMIN_PORT-9465}
       ORK_ORKER_ID: ${ORKSTACK_ORKER_ID-quickstart}
       ORK_ORKER_WORKDIR: ${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}
       # A pin host, so examples/pinned-checkout.ork.yaml runs here as shipped:
@@ -466,6 +519,16 @@ services:
       EXAMPLE_AWS_ACCESS_KEY_ID: test
       EXAMPLE_AWS_SECRET_ACCESS_KEY: test
       ORK_ORKER_SECRET_ALLOW: env:EXAMPLE_*
+      # A source host (docs/EVENT_SOURCES.md), for two instances at a time,
+      # its reach probe image named by the activities step. This Temporal
+      # asks its clients for no credential, and a development host's
+      # firewall lets a service's network reach other containers; a source
+      # host refuses both unless told they are accepted, and says so in its
+      # log at every boot. Never in a deployment's configuration
+      # (docs/DEPLOY.md §1).
+      ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES: "2"
+      ORK_ORKER_SERVICES_ALLOW_OPEN_CLUSTER: "true"
+      ORK_ORKER_SERVICES_ALLOW_CONTAINER_REACH: "true"
     # The work directory is under your home, never a shared /tmp: whoever owns
     # it could swap a task's directories for links to the host's, and the
     # daemon would mount them. It is mounted at the same path, because the
@@ -479,18 +542,29 @@ services:
       - ${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}:${ORKSTACK_WORKDIR-${HOME}/.cache/orkstack-quickstart}
       - /dev/shm:/dev/shm
       - orker-token:/orker:ro
+      - orker-config:/orker-config:ro
     init: true
     # The Orker's 60 s stop grace plus the stop's tail (a task's 30 s
     # cancellation grace, a hand-back's report, the longest open poll), so a
     # stop hands back what still runs before the Orker itself is killed.
     stop_grace_period: 15m
-    # engine-forward's network: the engine's API on its 127.0.0.1.
-    network_mode: service:engine-forward
+    # The host's network and process namespace, as an Orker installed on the
+    # host has, and no other service here: a source host opens a service's
+    # answer filesystem through the service's process, and its reach probe
+    # dials a container on a service network, neither of which a container
+    # on this stack's network can do (docs/DEPLOY.md, "Source hosts"). The
+    # containers it starts get neither (AGENTS.md §6). On Docker Desktop for
+    # macOS the host's network is the Linux VM's, where the ports above are
+    # published, not the Mac's.
+    network_mode: host
+    pid: host
     depends_on:
-      engine-forward:
-        condition: service_started
+      ork:
+        condition: service_healthy
         restart: true
       identity:
+        condition: service_completed_successfully
+      activities:
         condition: service_completed_successfully
       temporal:
         condition: service_healthy
@@ -532,4 +606,5 @@ volumes:
   identity:
   admin-token:
   orker-token:
+  orker-config:
   dex-tls:

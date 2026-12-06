@@ -765,10 +765,15 @@ type Service struct {
 	sourceInstances sourceInstances
 	sourceWorkflows SourceWorkflows
 	// newestSave answers, from the memo the held check read, the source's
-	// newest save, which an instance's mint holds a withdraw-now save to;
-	// nil, or a nil answer, is not known, and that mint waits
+	// newest save, which an instance's mint holds a withdraw-now save to
+	// (newestSaveOf); a nil answer is not known, and that mint waits
 	// (held=record-missing) until the memo carries it.
-	newestSave      func(held.Result) *identity.SourceSave
+	newestSave func(held.Result) *identity.SourceSave
+	// sourceAdmit admits a source's spec that declares an identity
+	// (AdmitEventSources); nil refuses such a save. sourceHostsOf lists a
+	// pool's source hosts by whether they serve task identity.
+	sourceAdmit     SourceAdmitStore
+	sourceHostsOf   func(ctx context.Context, channel string) (supporting, lacking []string, err error)
 	sourceRecords   SourceRecords
 	sourceStatusOf  SourceStatusReader
 	sourceConfirms  func(ctx context.Context, a artifacts.InstanceAttempt) (artifacts.ConfirmRecord, bool, error)
@@ -1005,6 +1010,7 @@ type Service struct {
 // NewService builds a Service, filling in defaults for anything omitted.
 func NewService(cfg Config) *Service {
 	svc := &Service{
+		newestSave:               newestSaveOf,
 		reservedAudiences:        cfg.ReservedAudiences,
 		orkflows:                 cfg.Orkflows,
 		namespaces:               cfg.Namespaces,

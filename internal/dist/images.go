@@ -50,18 +50,6 @@ func ActivityNames() []string { return slices.Clone(activityNames) }
 // slice.
 func SourceNames() []string { return slices.Clone(sourceNames) }
 
-// RunImages returns the images the quickstart's compose file runs, sorted:
-// the platform's and the activities'. A source image is published with them
-// and runs only where a source names it. The caller owns the returned slice.
-func RunImages() []string {
-	images := slices.Clone(serviceImages)
-	for _, name := range activityNames {
-		images = append(images, ActivityPrefix+name)
-	}
-	sort.Strings(images)
-	return images
-}
-
 // Images returns every image a release publishes, sorted: the one list the
 // layouts and the digests are checked against. The caller owns the returned
 // slice.

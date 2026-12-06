@@ -130,20 +130,45 @@ func (s *Service) startMessage(ctx context.Context, call *heldCall, req *orkstac
 	if sub.plan.InputArtifacts, answer = s.copyParts(ctx, call, msg.ID, run.runID, req.GetParts()); answer != nil {
 		return answer, nil
 	}
-	if err := s.writeMessageObjects(ctx, run.runID, sub); err != nil {
-		return s.doorUnread(ctx, call, "objects", err), nil
+	// A run that holds an identity is admitted under its id, the engine its
+	// starter, with its definition and run context, before the start that
+	// names them (docs/TASK_IDENTITY.md, "Who started the run"). A next try
+	// admits it again under a fresh nonce; what this one wrote is deleted
+	// on each way out known to have started nothing.
+	admitted, err := s.admitCandidate(ctx, &sub, run.runID)
+	if err != nil {
+		return s.doorUnread(ctx, call, "admission", err), nil
 	}
-	err := startBounded(ctx, run.runID, sub)
+	if admitted == nil {
+		if err := s.writeMessageObjects(ctx, run.runID, sub); err != nil {
+			return s.doorUnread(ctx, call, "objects", err), nil
+		}
+	}
+	if unadmittedPlan(sub.plan) {
+		s.deleteAdmissions(ctx, admitted)
+		return s.doorUnread(ctx, call, "admission", fmt.Errorf("run %s's admission record was never written", run.runID)), nil
+	}
+	executionID, err := startBounded(ctx, run.runID, sub)
 	switch {
 	case err == nil:
+		s.completeChain(ctx, sub, run.runID, executionID)
 		if s.acceptedRuns != nil {
 			s.acceptedRuns.NoteAccepted(run.runID, time.Now())
 		}
 		return s.startedRun(ctx, call, msg.ID, run.runID, orkstackv1.Disposition_DISPOSITION_ACCEPTED), nil
 	case errors.Is(err, engine.ErrRunIDTaken):
+		// The run is there, admitted by an earlier try: this one's record
+		// names no run.
+		s.deleteAdmissions(ctx, admitted)
 		return s.takenRun(ctx, call, req, run.runID), nil
+	case classifyStart(err) == startRefused:
+		// The cluster refused the start: nothing started, so this try's
+		// record names no run.
+		s.deleteAdmissions(ctx, admitted)
 	}
-	// It may have started, or not: the claim names it, and the next try looks.
+	// It may have started, or not: the claim names it, and the next try
+	// looks. A record of a try that never started is left for an operator's
+	// sweep (docs/STORAGE.md).
 	return s.doorUnread(ctx, call, "start", err), nil
 }
 
@@ -192,12 +217,6 @@ func (s *Service) prepareMessage(ctx context.Context, call *heldCall, identity s
 		prepareOptions{received: s.predictParts(call.src, s.newRunID(), req.GetParts()), pools: s.doorPools})
 	if err != nil {
 		return submission{}, s.doorRefusal(ctx, call, "prepare", err)
-	}
-	if sub.admission != nil || unadmittedPlan(sub.plan) {
-		// A run a message starts holds no identity yet, so one that would is
-		// never started.
-		return submission{}, s.doorRefusal(ctx, call, "prepare", refused(refusalPause, eventsources.ReasonOrkflowUnsupported,
-			errors.New("the run would hold task identities, which a message's run is not given")))
 	}
 	return sub, nil
 }
@@ -290,14 +309,23 @@ func (s *Service) writeMessageObjects(ctx context.Context, runID string, sub sub
 	return s.writeRunObjects(ctx, runID, sub)
 }
 
-func startBounded(ctx context.Context, runID string, sub submission) error {
+// The production starter opens the execution a chain record names: were it
+// ever to stop, every identity run's chain would take the deferred path.
+var _ engine.ExecutionStarter = (*engine.TemporalStarter)(nil)
+
+// startBounded starts the message's run and answers the execution it opened
+// where the start names one: always for a run that holds an identity, whose
+// chain record is written from it.
+func startBounded(ctx context.Context, runID string, sub submission) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, runStartTimeout)
 	defer cancel()
 	if sub.sealing != nil {
-		_, err := sub.sealing.start(ctx, sub.binding.Starter, runID, sub.startDefinition(), sub.input, sub.plan)
-		return err
+		return sub.sealing.start(ctx, sub.binding.Starter, runID, sub.startDefinition(), sub.input, sub.plan)
 	}
-	return sub.binding.Starter.StartRun(ctx, runID, sub.startDefinition(), sub.input, sub.plan)
+	if starter, ok := sub.binding.Starter.(engine.ExecutionStarter); ok && sub.plan.Identity != nil {
+		return starter.StartRunExecution(ctx, runID, sub.startDefinition(), sub.input, sub.plan)
+	}
+	return "", sub.binding.Starter.StartRun(ctx, runID, sub.startDefinition(), sub.input, sub.plan)
 }
 
 // atMostOnce is a source whose broker keeps no copy: no delivery comes back

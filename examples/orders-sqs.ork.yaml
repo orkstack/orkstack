@@ -1,0 +1,40 @@
+# OrkStack orkflow DSL
+#
+# The Orkflow an SQS event source starts, one run per message the source receives.
+# The source (examples/orders-sqs.source.yaml) reads each message as JSON and
+# maps its `id` field to this Orkflow's `order` input; the run echoes it into
+# its values. Submitted by hand with no inputs it runs the same, with the
+# default order.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Side effects are at-least-once"
+#
+#   echo   a json task: its values.json is {"result": {"order": <the order id>}}.
+#
+# Store it, then create the source that binds it (the stack must serve the
+# source-sqs image and an SQS broker, docs/EVENT_SOURCES.md):
+#   orkctl orkflow create examples/orders-sqs.ork.yaml
+#   orkctl event-source create orders-sqs -f examples/orders-sqs.source.yaml
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/orders-sqs.ork.yaml --assert-runs echo
+apiVersion: orkstack/v1
+kind: Orkflow
+name: orders-sqs
+version: "0.1.0"
+description: "Started by an SQS event source, one run per message: echoes the order id of the message into its values."
+
+inputs:
+  order:
+    type: string
+    default: "manual"
+
+tasks:
+  - id: echo
+    uses: json
+    network: none
+    with:
+      op: query
+      nullInput: true
+      vars:
+        order: '{{ .inputs.order }}'
+      filter: '{order: $vars.order}'

@@ -1189,11 +1189,25 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			presenceWorker.Stop()
 		}
 	}()
+	// The source worker asks for event-source instances only once a reach probe
+	// has let this Orker host services (docs/DEPLOY.md, "Source hosts"): until
+	// then an instance waits for a host that may, instead of being handed back
+	// to this one once a second. A worker that cannot start then stops the Orker.
+	var sourceGate *orker.SourceWorkerGate
 	if sourceWorker != nil {
-		if err := sourceWorker.Start(); err != nil {
-			return err
-		}
-		stopSources = sync.OnceFunc(sourceWorker.Stop)
+		sourceGate = orker.NewSourceWorkerGate(sourceWorker)
+		stopSources = sourceGate.Stop
+		logger.Info("taking no event-source instance until a reach probe lets this Orker host services")
+		go func() {
+			if err := sourceGate.Run(ctx, activities.SourcesReady()); err != nil {
+				logger.Error("the source worker could not start; this Orker stops", "error", err)
+				stop()
+				return
+			}
+			if sourceGate.Started() {
+				logger.Info("taking event-source instances: a reach probe let this Orker host services")
+			}
+		}()
 	}
 	if err := controlWorker.Start(); err != nil {
 		return err
@@ -1308,8 +1322,30 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if !waitReachProbes(orker.ReachProbeStopBound) {
 		logger.Warn("the reach probe did not finish removing its containers; the next boot reaps them", "waited", orker.ReachProbeStopBound)
 	}
-	logger.Info("stopped", "why", outcome.Ended.String(), "handed_back", outcome.HandedBack)
+	// The gate's own wait: a start that failed, as the stop began or as what
+	// began it, is still this Orker's error. It ends once the stop above ended
+	// a start in hand.
+	var sourceStart error
+	if sourceGate != nil {
+		sourceStart = sourceGate.Wait()
+	}
+	logStopped(logger, outcome, sourceStart)
+	if sourceStart != nil {
+		return fmt.Errorf("start the source worker: %w", sourceStart)
+	}
 	return nil
+}
+
+// logStopped says the Orker has stopped, what stopped it and how its grace
+// ended: a stop signal, at INFO, or a source worker that could not start,
+// at ERROR with that start's error, which stopped it as a signal would.
+func logStopped(logger *slog.Logger, outcome orker.StopOutcome, sourceStart error) {
+	if sourceStart != nil {
+		logger.Error("stopped", "why", "the source worker could not start", "error", sourceStart,
+			"grace", outcome.Ended.String(), "handed_back", outcome.HandedBack)
+		return
+	}
+	logger.Info("stopped", "why", "a stop signal", "grace", outcome.Ended.String(), "handed_back", outcome.HandedBack)
 }
 
 // stopSignalDebounce is how close together two stop signals count as one: a

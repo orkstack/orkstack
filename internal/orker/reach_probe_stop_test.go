@@ -275,6 +275,43 @@ func TestReachProbe_SaysWhereItWas(t *testing.T) {
 	}
 }
 
+// TestReachProbe_TheFirstSaysItsStagesAtInfo: the first probe after a boot
+// holds back every event-source instance until it answers, so how long each of
+// its stages took is said at INFO, where a slow first probe can be explained
+// from an Orker's log; a later probe's stages stay at DEBUG.
+func TestReachProbe_TheFirstSaysItsStagesAtInfo(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		rt := newReachRuntime()
+		reached := make(chan struct{})
+		var once sync.Once
+		rt.atAddress = func(ctx context.Context) error {
+			once.Do(func() { close(reached) })
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		var logs bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		d := &OCIDispatcher{Runtime: rt, OrkerID: "orker-a", Logger: logger}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			d.RunReachProbe(ctx, ReachProbeConfig{Image: "orker@sha256:" + hex64, First: first})
+		}()
+		<-reached
+		cancel()
+		<-done
+		out := logs.String()
+		// The control: the probe's end is at INFO either way.
+		if !strings.Contains(out, "reach probe did not run to an answer") {
+			t.Fatalf("first=%v: the probe's end is not in the INFO log:\n%s", first, out)
+		}
+		if got := strings.Contains(out, "stage=pull"); got != first {
+			t.Errorf("first=%v: the pull stage's timing at INFO is %v, want %v:\n%s", first, got, first, out)
+		}
+	}
+}
+
 // TestReachProbe_MakesWhatIsIndependentAtOnce: the probe's two networks and its
 // default-network canary depend on nothing, so they are made together; each
 // waits here until all three have arrived, which a probe that makes them one

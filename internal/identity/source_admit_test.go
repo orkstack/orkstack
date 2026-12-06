@@ -287,4 +287,114 @@ func TestDeclaredFromSpec_AgreesWithTheSpec(t *testing.T) {
 			t.Errorf("secrets %+v: admitted %t, checked %t", secrets, got, want)
 		}
 	}
+	id := []eventsources.SpecIdentity{{Name: "bus", Audience: "https://bus.example", Refresh: "REFRESH_POLICY_REQUIRED"}}
+	cred := []eventsources.SpecCredential{{Name: "aws", Grant: "sqs-read", Refresh: "REFRESH_POLICY_REQUIRED"}}
+	for name, spec := range map[string]eventsources.ServiceSpec{
+		"identities only":        {Identities: id},
+		"credentials only":       {Credentials: cred},
+		"both":                   {Identities: id, Credentials: cred},
+		"both and an own secret": {Identities: id, Credentials: cred, Secrets: []eventsources.SpecSecret{{Name: "t", Source: "env:TOKEN"}}},
+	} {
+		if got, want := DeclaredFromSpec(spec).Any(), spec.DeclaresIdentity(); got != want || !got {
+			t.Errorf("%s: admitted %t, checked %t; both must be true", name, got, want)
+		}
+	}
+}
+
+// TestDeclaredFromSpec_IdentitiesAndCredentials: a spec's identities and
+// credentials reach AdmitSourceSpec as BuildServiceSpec wrote them, and a
+// refresh word it does not know is BEST_EFFORT, which admission refuses.
+func TestDeclaredFromSpec_IdentitiesAndCredentials(t *testing.T) {
+	spec := eventsources.ServiceSpec{
+		Identities: []eventsources.SpecIdentity{
+			{Name: "bus", Audience: "https://bus.example", TTLSeconds: 900, Refresh: "REFRESH_POLICY_REQUIRED"},
+			{Name: "odd", Audience: "a", Refresh: "sometimes"},
+		},
+		Credentials: []eventsources.SpecCredential{
+			{Name: "aws", Grant: "sqs-read", Path: "p", Refresh: "REFRESH_POLICY_BEST_EFFORT"},
+		},
+	}
+	d := DeclaredFromSpec(spec)
+	want := []SourceIdentityDecl{
+		{Name: "bus", Audience: "https://bus.example", TTLSeconds: 900, Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_REQUIRED},
+		{Name: "odd", Audience: "a", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT},
+	}
+	if len(d.Identities) != 2 || d.Identities[0] != want[0] || d.Identities[1] != want[1] {
+		t.Fatalf("identities = %+v", d.Identities)
+	}
+	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
+		t.Fatalf("credentials = %+v", d.Credentials)
+	}
+	if !d.Any() || !spec.DeclaresIdentity() {
+		t.Fatal("a spec with identities declares nothing")
+	}
+}
+
+// TestDeclaredFromSpec_BuiltSpecRoundTrips: a document's identities and
+// credentials, through BuildServiceSpec and DeclaredFromSpec, are what the
+// document declared.
+func TestDeclaredFromSpec_BuiltSpecRoundTrips(t *testing.T) {
+	src := &orkstackv1.EventSource{Id: "evs-0123456789abcdef", Namespace: "default", Name: "orders", OrkflowName: "ingest",
+		Image: "ghcr.io/acme/source@sha256:" + strings.Repeat("b", 64), Pool: "main",
+		Identities:  []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example", TtlSeconds: 900}},
+		Credentials: []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}}}
+	spec, _, _, err := eventsources.BuildServiceSpec(src, eventsources.Image{Contracts: []int32{1}, Profiles: []int32{1}}, eventsources.Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := DeclaredFromSpec(spec)
+	if len(d.Identities) != 1 || d.Identities[0] != (SourceIdentityDecl{Name: "bus", Audience: "https://bus.example", TTLSeconds: 900,
+		Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_REQUIRED}) {
+		t.Fatalf("identities = %+v", d.Identities)
+	}
+	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
+		t.Fatalf("credentials = %+v", d.Credentials)
+	}
+}
+
+// TestAdmitSourceSpec_ABestEffortCredentialFromASpec: a credential whose
+// spec says BEST_EFFORT is refused for its refresh, as a task's is.
+func TestAdmitSourceSpec_ABestEffortCredentialFromASpec(t *testing.T) {
+	ask := admitAsk()
+	ask.Declared = DeclaredFromSpec(eventsources.ServiceSpec{Credentials: []eventsources.SpecCredential{
+		{Name: "aws", Grant: "sqs-read", Refresh: "REFRESH_POLICY_BEST_EFFORT"}}})
+	got := AdmitSourceSpec(context.Background(), admittingReads(t), ask)
+	if got.Cause != AdmitCauseRefresh {
+		t.Fatalf("answer = %+v, want cause %q", got, AdmitCauseRefresh)
+	}
+}
+
+// TestAdmitSourceSpec_ASpecsTTLReachesTheRecord: an identity's ttlSeconds,
+// as its spec carries it, is the life its admission records, which an
+// instance's token is issued for (TestIssueInstance_ALifeIsItsEntrys).
+func TestAdmitSourceSpec_ASpecsTTLReachesTheRecord(t *testing.T) {
+	reads := admittingReads(t)
+	ask := admitAsk()
+	ask.Declared = DeclaredFromSpec(eventsources.ServiceSpec{Identities: []eventsources.SpecIdentity{
+		{Name: "broker", Audience: "https://broker.example", TTLSeconds: 900, Refresh: "REFRESH_POLICY_REQUIRED"}}})
+	got := AdmitSourceSpec(context.Background(), reads, ask)
+	if got.Verdict != SourceAdmitted || len(reads.written) != 1 {
+		t.Fatalf("answer = %+v, written %d", got, len(reads.written))
+	}
+	if tbl := reads.written[0].Table; len(tbl) != 1 || tbl[0].TTLSeconds != 900 {
+		t.Fatalf("table = %+v, want broker's 900s", tbl)
+	}
+}
+
+// TestAdmitSourceSpec_AReservedAudienceIsRefused: a source's identity never
+// asks for an audience the deployment reserves (the issuer's own, the API's
+// public URL), whatever the namespace's policy allows.
+func TestAdmitSourceSpec_AReservedAudienceIsRefused(t *testing.T) {
+	reads := admittingReads(t)
+	ask := admitAsk()
+	ask.Reserved = []string{"https://broker.example"}
+	got := AdmitSourceSpec(context.Background(), reads, ask)
+	if got.Verdict != SourceAdmitRefused || got.Cause != AdmitCauseAudience || got.Reason != ReasonAudienceReserved ||
+		!strings.Contains(got.Message, "https://broker.example") || len(reads.written) != 0 {
+		t.Fatalf("answer = %+v, written %d; want refused %s naming the audience, nothing written", got, len(reads.written), ReasonAudienceReserved)
+	}
+	ask.Reserved = []string{"https://other.example"}
+	if got := AdmitSourceSpec(context.Background(), admittingReads(t), ask); got.Verdict != SourceAdmitted {
+		t.Fatalf("an audience nobody reserves was refused: %+v", got)
+	}
 }

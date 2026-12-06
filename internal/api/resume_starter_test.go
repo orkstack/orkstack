@@ -103,6 +103,42 @@ func TestJudgeResumedStarter(t *testing.T) {
 			judged(t, s.judgeResumedStarter(ctx, ns, origin, alice, "deploy", "1"), tc.reason, connect.CodeFailedPrecondition)
 		})
 	}
+	const sourceID = "evs-0123456789abcdef"
+	for _, tc := range []struct {
+		name       string
+		binder     string
+		unverified bool
+		id         string
+		consent    string
+		reason     string
+	}{
+		{"its binder may still submit, with its consent", "user:corp:alice", false, sourceID, asks.Digest, ""},
+		{"its consent changed", "user:corp:alice", false, sourceID, other, reasonStarterNotConsented},
+		// Bound since by another: alice's consent is no longer the source's.
+		{"it was bound by another since", "user:corp:bob", false, sourceID, asks.Digest, reasonStarterNotConsented},
+		{"it was bound since by an unverified alice", "user:corp:alice", true, sourceID, asks.Digest, reasonStarterNotConsented},
+		{"another source under its name", "user:corp:alice", false, "evs-fedcba9876543210", asks.Digest, reasonStarterNotConsented},
+		{"a source that binds another Orkflow since", "user:corp:alice", false, sourceID, asks.Digest, reasonStarterNotConsented},
+	} {
+		t.Run("event source: "+tc.name, func(t *testing.T) {
+			s, _ := starterWorld(t, deployers)
+			store, err := artifacts.NewLocalEventSourceStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			bound := "deploy"
+			if strings.HasSuffix(tc.name, "another Orkflow since") {
+				bound = "other"
+			}
+			if _, err := store.Create(ctx, &orkstackv1.EventSource{Namespace: "payments", Name: "orders", Id: tc.id, OrkflowName: bound,
+				BoundBy: tc.binder, BoundByVerified: !tc.unverified, Consented: &orkstackv1.ConsentView{Digest: tc.consent}}); err != nil {
+				t.Fatal(err)
+			}
+			s.eventSources = store
+			origin := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_EVENT_SOURCE, Id: sourceID, Description: "orders"}
+			judged(t, s.judgeResumedStarter(ctx, ns, origin, alice, "deploy", "1"), tc.reason, connect.CodeFailedPrecondition)
+		})
+	}
 }
 
 // judged asserts err is nil when reason is "", and otherwise a refusal of

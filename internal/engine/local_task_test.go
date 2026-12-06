@@ -158,6 +158,10 @@ func parityPlan(wf *orkstackv1.Orkflow) engine.RunPlan {
 		RequireDigest:     true,
 		AllowedRegistries: []string{"registry.parity.example"},
 	}
+	// Submit records every run's origin in its plan (internal/api/service.go),
+	// and a condition that reads .run.origin fails a run that has none
+	// (examples/run-context.ork.yaml): it is a submitted run here.
+	plan.Origin = engine.OriginFromProto(&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT})
 	// Submit pins the run-timeout plan for a definition that declares
 	// timeout: (internal/api/service.go); without it the run would end
 	// RUN_DEFINITION_UNSUPPORTED before scheduling anything.

@@ -104,7 +104,7 @@ func orkflowAnnotations() map[string]annotation {
 		"tasks[].secrets[].name":        {required: true, pattern: secretNamePattern, notEnum: []string{".", ".."}},
 		"tasks[].secrets[].source":      required,
 		"tasks[].secrets[].grant":       {pattern: credentialNamePattern},
-		"tasks[].identities[].name":     {required: true, pattern: identityNamePattern},
+		"tasks[].identities[].name":     {required: true, pattern: credentialNamePattern},
 		"tasks[].identities[].audience": required,
 		"tasks[].identities[].refresh":  {enum: []string{"best_effort", "required"}},
 		"tasks[].credentials[].name":    {required: true, pattern: credentialNamePattern},

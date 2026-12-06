@@ -280,9 +280,13 @@ func TestInstance_ARecurrenceIsCountedAndEverythingHeldIsGivenBack(t *testing.T)
 		go func() { done <- in.Run(ctx) }()
 		var parked bool
 		waitFor(t, "a recurrence", func() bool {
+			// The snapshot is taken before the recorder is locked: the
+			// instance calls its metrics with its own lock held, so holding
+			// the recorder's lock into Snapshot would invert that order and
+			// deadlock the bubble, whose clock a mutex wait does not move.
+			parked = parked || in.Snapshot().OldestInFlight > 0
 			rec.mu.Lock()
 			defer rec.mu.Unlock()
-			parked = parked || in.Snapshot().OldestInFlight > 0
 			return len(rec.recurrences) > 0
 		})
 		cancel()

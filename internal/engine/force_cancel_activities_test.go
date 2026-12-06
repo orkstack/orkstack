@@ -780,6 +780,65 @@ func TestForceCancelPublish_ASealedRunsEndingIsAnnouncedSealed(t *testing.T) {
 	}
 }
 
+// TestForceCancelPublish_ASealedRunsOwnEndingIsAnnouncedSealed: a sealed
+// run that announced its own end, terminated before that announcement
+// finished, has it made again as the run made it: sealed for the run, under
+// the run's own dedupe key, with nothing of the run in plaintext in the
+// answer the force cancel's history holds but the facts it checks, whose
+// type and status are the run's own outcome.
+func TestForceCancelPublish_ASealedRunsOwnEndingIsAnnouncedSealed(t *testing.T) {
+	keys, d := recordKeys(t), sampleDecision()
+	d.Namespace, d.RunID = "default", "ork-read"
+	msg, err := SignForceCancelDecision(keys, d)
+	must.OK(t, err)
+	_, rk, h, seal := sealedRunFixture(t, nil, nil)
+	own := &orkstackv1.Event{RunId: d.RunID, Sequence: 2, Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED,
+		Status: orkstackv1.Status_STATUS_FAILED, Message: "the run said " + Canary}
+	const dedupe = "run-end:ork-read"
+	snapshots := newMemSnapshotStore()
+	snap, err := proto.Marshal(&orkstackv1.Run{Id: d.RunID, Namespace: d.Namespace, Status: orkstackv1.Status_STATUS_FAILED})
+	must.OK(t, err)
+	uri, err := snapshots.WriteSnapshot(context.Background(), d.Namespace, d.RunID, 2, snap)
+	must.OK(t, err)
+	h.events = append(h.events, &historypb.HistoryEvent{EventId: 3, EventTime: timestamppb.Now(), EventType: enumspb.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+		Attributes: &historypb.HistoryEvent_ActivityTaskScheduledEventAttributes{ActivityTaskScheduledEventAttributes: &historypb.ActivityTaskScheduledEventAttributes{
+			ActivityType: &commonpb.ActivityType{Name: ActivityPublishEvent}, Input: seal(own, uri, dedupe)}}})
+	end := terminatedBy(t, keys, d)
+	end.EventId = 4
+	h.events = append(h.events, end)
+	r := newRunReader(describedAs{h, "exec-1"}, nil)
+	r.WithPayloadKeys(rk).WithForceCancelVerifier(keys, func() string { return "enforce" }).WithSnapshotStore(snapshots)
+	a, _ := fcActivities(t, keys, d)
+	cluster := &fcCluster{runID: d.RunID, status: enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED, events: []*historypb.HistoryEvent{end, h.events[2], h.events[1]}}
+	cluster.on(t, a, nil)
+	cluster.start = h.events[0]
+	a.reader, a.snapshots = r, snapshots
+	a.self = func(context.Context) (forceCancelSelf, error) {
+		return forceCancelSelf{WorkflowID: d.WorkflowID(), Type: ForceCancelWorkflowType, StartedAt: time.Now(), TaskQueue: task.DefaultQueue}, nil
+	}
+	got, err := a.Publish(context.Background(), FCStep{Input: ForceCancelInput{Decision: msg, ScanEvents: 100, PageSize: 10}, ExecutionRunID: "exec-1"})
+	must.OK(t, err)
+	if !got.Ended || len(got.Event) != 0 || len(got.Sealed) == 0 || got.Cause != "" || got.DedupeKey != dedupe || got.SnapshotURI != uri {
+		t.Fatalf("= %+v; want the run's own end, sealed, under its dedupe key and snapshot", got)
+	}
+	answer, err := json.Marshal(got)
+	must.OK(t, err)
+	if bytes.Contains(answer, []byte(Canary)) || bytes.Contains(answer, []byte("the run said")) {
+		t.Fatalf("the answer the force cancel's history holds quotes the run: %s", answer)
+	}
+	if f := got.Facts; f == nil || f.RunID != d.RunID || f.Sequence != 2 ||
+		f.Type != orkstackv1.EventType_EVENT_TYPE_RUN_FAILED || f.Status != orkstackv1.Status_STATUS_FAILED {
+		t.Fatalf("facts = %+v; want the run's own end's", got.Facts)
+	}
+	var sealed commonpb.Payload
+	must.OK(t, proto.Unmarshal(got.Sealed, &sealed))
+	var event *orkstackv1.Event
+	must.OK(t, NewDataConverter(nil).WithReaderKeys(rk.KeyFor).FromPayload(&sealed, &event))
+	if !proto.Equal(event, own) {
+		t.Fatalf("the sealed end opens to %v; want the run's own %v", event, own)
+	}
+}
+
 // describedAs is a sealed history whose run is described as the execution
 // exec, the one a force cancel's record names.
 type describedAs struct {

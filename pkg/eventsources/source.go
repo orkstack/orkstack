@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/provider"
 )
 
 // The bounds of a source's document, applied by every write and by every
@@ -35,8 +36,8 @@ const (
 	MaxMapEntries       = 64
 	MaxWithBytes        = 32 << 10
 	MaxSecrets          = 8
-	MaxIdentities       = 8
-	MaxCredentials      = 8
+	MaxIdentities       = provider.MaxIdentities
+	MaxCredentials      = provider.MaxCredentials
 	MaxDescriptionBytes = 256
 	MaxConcurrency      = 64
 	MaxUsesBytes        = 512
@@ -288,25 +289,18 @@ func checkLiteral(v *structpb.Value) error {
 }
 
 // validateGrants holds secrets, identities and credentials to a task's
-// rules. A task holds identities, credentials and grant-backed secrets; a
-// source does not yet, so a source's own are refused by name.
+// rules (provider's shared copy): an instance holds what its spec declares,
+// as a task's attempt does. A secret of the Orker's own source names it here;
+// one read through a grant is held to rule 65.
 func validateGrants(src *orkstackv1.EventSource) error {
 	if len(src.GetSecrets()) > MaxSecrets {
 		return refuse("secrets", "%d; at most %d", len(src.GetSecrets()), MaxSecrets)
 	}
-	if len(src.GetIdentities()) > MaxIdentities {
-		return refuse("identities", "%d; at most %d", len(src.GetIdentities()), MaxIdentities)
+	if r := provider.IdentitiesRefusal(src.GetIdentities()); r != nil {
+		return refuse(refField("identities", r), "%s", r.Message)
 	}
-	if len(src.GetCredentials()) > MaxCredentials {
-		return refuse("credentials", "%d; at most %d", len(src.GetCredentials()), MaxCredentials)
-	}
-	if len(src.GetIdentities()) > 0 {
-		return &Error{Reason: ReasonIdentityUnsupported, Field: "identities",
-			Message: "a source holds no identities of its own yet; a task of its Orkflow does"}
-	}
-	if len(src.GetCredentials()) > 0 {
-		return &Error{Reason: ReasonIdentityUnsupported, Field: "credentials",
-			Message: "a source holds no credentials of its own yet; a task of its Orkflow does"}
+	if r := provider.CredentialsRefusal(src.GetCredentials()); r != nil {
+		return refuse(refField("credentials", r), "%s", r.Message)
 	}
 	names := map[string]bool{}
 	for i, s := range src.GetSecrets() {
@@ -321,12 +315,19 @@ func validateGrants(src *orkstackv1.EventSource) error {
 		if s.GetSource() == "" {
 			return refuse(field, "a secret names its source, such as env:NAME or file:/path")
 		}
-		if s.GetGrant() != "" || s.GetCiphertext() != "" {
-			return &Error{Reason: ReasonIdentityUnsupported, Field: field,
-				Message: "a source reads no secret through a grant yet; a task of its Orkflow does"}
-		}
+	}
+	if r := provider.GrantSecretsRefusal(src.GetSecrets()); r != nil {
+		return refuse(refField("secrets", r), "%s", r.Message)
 	}
 	return nil
+}
+
+// refField is the field of the entry a shared rule refused.
+func refField(list string, r *provider.RefRefusal) string {
+	if r.Index < 0 {
+		return list
+	}
+	return fmt.Sprintf("%s[%d].%s", list, r.Index, r.Field)
 }
 
 // structBytes is a Struct's size as JSON.
@@ -389,11 +390,11 @@ var fieldClass = map[string]string{
 	"rate": classJudging, "reject_breaker": classJudging,
 	"paused": classOutput, "pause": classOutput, "created_at": classOutput, "updated_at": classOutput,
 	"etag": classOutput, "created_by": classOutput, "updated_by": classOutput,
-	"bound_by": classOutput, "bound_by_verified": classOutput, "consent_stale": classOutput,
+	"bound_by": classOutput, "bound_by_verified": classOutput, "binder_binding": classOutput, "consent_stale": classOutput,
 	"asks_for": classOutput, "consented": classOutput,
 	"secrets": classService, "identities": classService, "credentials": classService, "env": classService,
 	"service_revision": classOutput, "judging_revision": classOutput, "deleting_since": classOutput,
-	"resume_seq": classOutput, "trial_code": classOutput, "in_place_revision": classOutput, "service_digest": classOutput, "restart_revision": classOutput,
+	"resume_seq": classOutput, "trial_code": classOutput, "in_place_revision": classOutput, "service_digest": classOutput, "restart_revision": classOutput, "admission_save": classOutput,
 }
 
 // ClearOutputOnly drops every field a write may not set.

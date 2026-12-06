@@ -53,6 +53,42 @@ type serviceHostState struct {
 	// stuck are the services' containers that could not be stopped, each with
 	// what discards its files once it is gone.
 	stuck map[ContainerID]func()
+	// ready is closed once a reach probe has let this Orker host, on a runtime
+	// that makes the answer filesystem: from then it asks for instances.
+	ready     chan struct{}
+	readyDone bool
+}
+
+// readyChan is ready, made on first use.
+func (s *serviceHostState) readyChan() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready == nil {
+		s.ready = make(chan struct{})
+	}
+	return s.ready
+}
+
+// isReady says whether ready is closed.
+func (s *serviceHostState) isReady() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readyDone
+}
+
+// markReadyIfHosting closes ready, once, when the probe's verdict at now
+// lets this Orker host and its runtime makes the answer filesystem.
+func (s *serviceHostState) markReadyIfHosting(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readyDone || s.reach == nil || !s.answerFS || !s.reach.Verdict(now).MayHost {
+		return
+	}
+	if s.ready == nil {
+		s.ready = make(chan struct{})
+	}
+	close(s.ready)
+	s.readyDone = true
 }
 
 // setStorage records where services' files are kept; "" is nowhere.

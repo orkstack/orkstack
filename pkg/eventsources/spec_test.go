@@ -262,3 +262,123 @@ func TestBuildServiceSpec_CarriesASecretsGrant(t *testing.T) {
 		t.Fatalf("secrets = %+v", got)
 	}
 }
+
+// TestBuildServiceSpec_CarriesIdentitiesAndCredentials: what a document
+// declares of its identities and credentials reaches the spec its
+// instances run, each refresh policy written as its resolved name.
+func TestBuildServiceSpec_CarriesIdentitiesAndCredentials(t *testing.T) {
+	ids := specIdentities([]*orkstackv1.IdentityRef{
+		{Name: "bus", Audience: "https://bus.example", TtlSeconds: 900},
+		{Name: "api", Audience: "api", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT},
+	})
+	want := []SpecIdentity{
+		{Name: "bus", Audience: "https://bus.example", TTLSeconds: 900, Refresh: "REFRESH_POLICY_REQUIRED"},
+		{Name: "api", Audience: "api", Refresh: "REFRESH_POLICY_BEST_EFFORT"},
+	}
+	if len(ids) != 2 || ids[0] != want[0] || ids[1] != want[1] {
+		t.Fatalf("identities = %+v", ids)
+	}
+	creds := specCredentials([]*orkstackv1.CredentialRef{
+		{Name: "aws", Grant: "sqs-read"},
+		{Name: "db", Grant: "pg", Path: "database/creds/ro", Params: map[string]string{"ttl": "1h"},
+			Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT},
+	})
+	if len(creds) != 2 || creds[0].Name != "aws" || creds[0].Grant != "sqs-read" || creds[0].Refresh != "REFRESH_POLICY_REQUIRED" ||
+		creds[0].Path != "" || creds[0].Params != nil ||
+		creds[1].Path != "database/creds/ro" || creds[1].Params["ttl"] != "1h" || creds[1].Refresh != "REFRESH_POLICY_BEST_EFFORT" {
+		t.Fatalf("credentials = %+v", creds)
+	}
+	src := specSource()
+	src.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example"}}
+	src.Credentials = []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs-read"}}
+	spec, raw, _, err := BuildServiceSpec(src, specImage, Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := ReadServiceSpec(raw)
+	if err != nil || len(back.Identities) != 1 || back.Identities[0] != spec.Identities[0] ||
+		len(back.Credentials) != 1 || back.Credentials[0].Grant != "sqs-read" || !back.DeclaresIdentity() {
+		t.Fatalf("read back %+v, %v", back, err)
+	}
+}
+
+// TestServiceSpec_NoIdentitiesWritesTheSameBytes: a spec that declares no
+// identity or credential is the bytes it was before they existed, so no
+// running source's digest moves.
+func TestServiceSpec_NoIdentitiesWritesTheSameBytes(t *testing.T) {
+	_, raw, _, err := BuildServiceSpec(specSource(), specImage, Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "identities") || strings.Contains(string(raw), "credentials") {
+		t.Fatalf("a spec with neither writes the keys: %s", raw)
+	}
+}
+
+func TestServiceSpec_DeclaresIdentityReadsIdentitiesAndCredentials(t *testing.T) {
+	for name, tc := range map[string]struct {
+		spec ServiceSpec
+		want bool
+	}{
+		"an identity":  {ServiceSpec{Identities: []SpecIdentity{{Name: "bus", Audience: "a", Refresh: "REFRESH_POLICY_REQUIRED"}}}, true},
+		"a credential": {ServiceSpec{Credentials: []SpecCredential{{Name: "aws", Grant: "g", Refresh: "REFRESH_POLICY_REQUIRED"}}}, true},
+		"neither":      {ServiceSpec{}, false},
+	} {
+		if got := tc.spec.DeclaresIdentity(); got != tc.want {
+			t.Errorf("%s: DeclaresIdentity = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
+// TestReadServiceSpec_AnIdentityOrCredentialItCannotHold: a stored spec
+// whose identity or credential no build would write is not read.
+func TestReadServiceSpec_AnIdentityOrCredentialItCannotHold(t *testing.T) {
+	built, _, _, err := BuildServiceSpec(specSource(), specImage, Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	okID := SpecIdentity{Name: "bus", Audience: "a", Refresh: "REFRESH_POLICY_REQUIRED"}
+	okCred := SpecCredential{Name: "aws", Grant: "g", Refresh: "REFRESH_POLICY_REQUIRED"}
+	for name, mutate := range map[string]func(*ServiceSpec){
+		"no refresh": func(s *ServiceSpec) { id := okID; id.Refresh = ""; s.Identities = []SpecIdentity{id} },
+		"unspecified refresh": func(s *ServiceSpec) {
+			id := okID
+			id.Refresh = "REFRESH_POLICY_UNSPECIFIED"
+			s.Identities = []SpecIdentity{id}
+		},
+		"an unknown refresh":    func(s *ServiceSpec) { c := okCred; c.Refresh = "sometimes"; s.Credentials = []SpecCredential{c} },
+		"an identity no name":   func(s *ServiceSpec) { id := okID; id.Name = ""; s.Identities = []SpecIdentity{id} },
+		"an identity no aud":    func(s *ServiceSpec) { id := okID; id.Audience = ""; s.Identities = []SpecIdentity{id} },
+		"a negative ttl":        func(s *ServiceSpec) { id := okID; id.TTLSeconds = -1; s.Identities = []SpecIdentity{id} },
+		"a credential no grant": func(s *ServiceSpec) { c := okCred; c.Grant = ""; s.Credentials = []SpecCredential{c} },
+		"a credential bad name": func(s *ServiceSpec) { c := okCred; c.Name = "Bad"; s.Credentials = []SpecCredential{c} },
+		"an identity twice":     func(s *ServiceSpec) { s.Identities = []SpecIdentity{okID, okID} },
+		"a credential twice":    func(s *ServiceSpec) { s.Credentials = []SpecCredential{okCred, okCred} },
+		"too many identities": func(s *ServiceSpec) {
+			for i := range MaxIdentities + 1 {
+				id := okID
+				id.Name = "id-" + string(rune('a'+i))
+				s.Identities = append(s.Identities, id)
+			}
+		},
+	} {
+		spec := built
+		mutate(&spec)
+		raw, _, err := EncodeServiceSpec(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReadServiceSpec(raw); !errors.Is(err, ErrSpecUnreadable) {
+			t.Errorf("%s: read = %v, want ErrSpecUnreadable", name, err)
+		}
+	}
+	spec := built
+	spec.Identities, spec.Credentials = []SpecIdentity{okID}, []SpecCredential{okCred}
+	raw, _, err := EncodeServiceSpec(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadServiceSpec(raw); err != nil {
+		t.Fatalf("a well-formed spec was refused: %v", err)
+	}
+}

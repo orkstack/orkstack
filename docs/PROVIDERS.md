@@ -137,10 +137,10 @@ A grant may also list event sources whose instances may use it, each by its
 name and the Orkflow it binds (`event_sources:`; `orkctl namespace update
 --grant-event-source NAME=SOURCE:ORKFLOW`). An entry of `orkflows:` never
 admits a source, and a source rebound to another Orkflow is admitted only by
-an entry that names that one. A source's save still refuses a secret read
-through a grant (`EVENT_SOURCE_IDENTITY_UNSUPPORTED`,
-[EVENT_SOURCES.md](./EVENT_SOURCES.md#secrets-and-resources)); what its
-instances are issued once it may is in
+an entry that names that one. A source declares a secret read through a
+grant as a task does
+([EVENT_SOURCES.md](./EVENT_SOURCES.md#secrets-and-resources)); what its
+instances are issued is in
 [TASK_IDENTITY.md](./TASK_IDENTITY.md#an-event-sources-instance), "An event
 source's instance".
 

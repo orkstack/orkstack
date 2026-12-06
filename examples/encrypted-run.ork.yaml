@@ -1,0 +1,72 @@
+# OrkStack orkflow DSL
+#
+# A run whose data the cluster's history holds only encrypted. Submitted
+# in a namespace that selects a payload key, its input, its tasks' values and its events are
+# encrypted before they reach the cluster's history, and the engine and the
+# Orker open them with the run's own key (docs/PAYLOAD_ENCRYPTION.md). The
+# Orkflow itself says nothing about it: the same file runs in plaintext in
+# any other namespace.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Pass values as data, never as code"
+#
+#   card     reads the card number it was given and keeps its last four
+#            digits as its value.
+#   receipt  prints a receipt from card's value.
+#
+# Submitted with no inputs, it runs for a test card number. On the local
+# stack (`make up`), the automation document beside it,
+# examples/automation/encrypted.ork.yaml, creates the namespace encrypted and
+# selects the stack's KMS key, on Moto, for it:
+#
+#   orkctl automation apply examples/automation/encrypted.ork.yaml
+#   orkctl -n encrypted orkflow create examples/encrypted-run.ork.yaml
+#   orkctl -n encrypted run submit encrypted-run -w
+#
+# The run's page says it is encrypted and that the engine holds its key, as
+# does its record:
+#
+#   orkctl -n encrypted -j run get <run id> | jq '{payloadEncrypted, payloadKeyState}'
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/encrypted-run.ork.yaml --assert-runs card --assert-runs receipt
+apiVersion: orkstack/v1
+kind: Orkflow
+name: encrypted-run
+version: "0.1.0"
+description: "A card payment whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key."
+
+inputs:
+  card:
+    type: string
+    # A test card number, never a real one.
+    default: "4242424242424242"
+
+tasks:
+  # 1. Keeps the last four digits as its value.
+  - id: card
+    uses: shell
+    network: none
+    with:
+      op: eval
+      command:
+        - sh
+        - -c
+        - printf '%s' "$1" | tail -c 4
+        - sh
+        - "{{ .inputs.card }}"
+
+  # 2. Reads card's value as "$1".
+  - id: receipt
+    uses: shell
+    network: none
+    needs:
+      - card
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - "{{ .tasks.card.output.value }}"
+      script: |
+        set -eu
+        test "${#1}" -eq 4
+        printf 'charged the card ending %s\n' "$1"

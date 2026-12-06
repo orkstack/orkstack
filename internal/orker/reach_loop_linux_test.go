@@ -2,6 +2,9 @@ package orker
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -181,7 +184,47 @@ func TestNewActivities_NoReachProbeHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if a := NewActivitiesWithOptions(store, Options{WorkRoot: t.TempDir(), OrkerID: "orker-a"}); a.reachProbe != nil {
+	if a := NewActivitiesWithOptions(store, Options{WorkRoot: t.TempDir(), OrkerID: "orker-a"}); a.reachProbe != nil || a.reachImageResolve != nil {
 		t.Fatal("the constructor set a reach probe hook")
 	}
+}
+
+// TestReachLoop_AnImageFaultIsSaidAndAskedAgain: resolving the probe's image
+// fails for a reason that is not the loop's own end. The loop does not end
+// quietly: it says so at ERROR, the Orker takes no service, and the image is
+// asked for again after the retry a probe that could not run gets, exactly.
+// The injected fault is the resolver's error, which no registry gives on
+// demand; its control is the second ask, without which the loop has ended.
+func TestReachLoop_AnImageFaultIsSaidAndAskedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newHostRig(t)
+		logs := &lockedLog{}
+		r.a.dispatcher.Logger = slog.New(slog.NewTextHandler(logs, nil))
+		var mu sync.Mutex
+		var asked []time.Time
+		r.a.reachImageResolve = func(context.Context) (string, string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, time.Now())
+			return "", "", errors.New("the image source broke")
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); r.a.RunReachProbes(ctx, "", "cluster:7233") }()
+		defer func() { cancel(); <-done }()
+		synctest.Wait()
+		if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "the image source broke") {
+			t.Errorf("the image fault is not said at ERROR:\n%s", logs.String())
+		}
+		if f := r.a.mayHost(); f == nil || f.Reason != "SERVICE_HOST_UNFIT" {
+			t.Errorf("an Orker whose probe image could not be resolved takes a service: %v", f)
+		}
+		time.Sleep(servicehost.ReachRetry)
+		synctest.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(asked) != 2 || asked[1].Sub(asked[0]) != servicehost.ReachRetry {
+			t.Fatalf("the image was asked for at %v; want twice, %s apart", asked, servicehost.ReachRetry)
+		}
+	})
 }

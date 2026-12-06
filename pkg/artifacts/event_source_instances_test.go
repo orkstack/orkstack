@@ -230,9 +230,10 @@ func TestInstanceAttempt_OutlivesACrashLoop(t *testing.T) {
 	}
 }
 
-// TestPurge: what was kept under a source's id is removed, its specs last,
-// a batch at a time, and nothing that is another's: not another source's, not
-// a run's, not the tombstone, not a receipt.
+// TestPurge: what was kept under a source's id is removed, its identity
+// records included, its specs last, a batch at a time, and nothing that is
+// another's: not another source's, not one of another namespace, not a run's,
+// not the tombstone, not a receipt.
 func TestPurge(t *testing.T) {
 	for name, s := range instanceStores(t) {
 		t.Run(name, func(t *testing.T) { purges(t, s) })
@@ -261,6 +262,8 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 			put(SourceAttemptKey(a))
 			put(confirmKey(a))
 		}
+		put(SourceAdmissionKey("team", id, digest, "sv-0123456789abcdefghjkmnpqrs"))
+		put(IdentityPrefix+"/event-sources/team/"+id+"/issued/0000000001-0001800000000000000/00001/x.json", nil)
 		put(eventSourceSpecKey(id, digest))
 	}
 	of(id)
@@ -271,6 +274,7 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 	kept = nil
 	of(other)
 	put(tombstoneKey(id))
+	put(SourceAdmissionKey("other-team", id, digest, "sv-0123456789abcdefghjkmnpqrs"))
 	put(LogPrefix+"/"+id+"-2/_source/00001/1", nil)
 	put(LogPrefix+"/ork-0/"+id+"/1", nil)
 	put(ReceiptKey(ReceiptKeyParts{Namespace: "team", SourceID: id, Taken: time.Unix(1, 0), Outcome: ReceiptAccepted, Identity: "x"}))
@@ -279,7 +283,7 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 		if found, err := s.KeepsSpecs(ctx, id); !found || err != nil {
 			t.Fatalf("after %d of %d its specs are gone: %v, %v", n, mine, found, err)
 		}
-		left, err := s.Purge(ctx, id, 3)
+		left, err := s.Purge(ctx, "team", id, 3)
 		if err != nil || left != (n+3 < mine) {
 			t.Fatalf("after %d of %d: left %v, %v", n, mine, left, err)
 		}
@@ -287,7 +291,7 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 	if found, err := s.KeepsSpecs(ctx, id); found || err != nil {
 		t.Fatalf("after the purge: %v, %v", found, err)
 	}
-	if left, err := s.Purge(ctx, id, 3); left || err != nil {
+	if left, err := s.Purge(ctx, "team", id, 3); left || err != nil {
 		t.Fatalf("a purge of nothing: %v, %v", left, err)
 	}
 	for _, key := range kept {
@@ -296,14 +300,17 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 		}
 	}
 	for _, bad := range []string{"", "evs-", "../evs-0123456789abcdef", id + "/x"} {
-		if _, err := s.Purge(ctx, bad, 3); err == nil {
+		if _, err := s.Purge(ctx, "team", bad, 3); err == nil {
 			t.Errorf("%q was purged", bad)
 		}
 		if _, err := s.KeepsSpecs(ctx, bad); err == nil {
 			t.Errorf("%q was asked for", bad)
 		}
 	}
-	if _, err := s.Purge(ctx, id, 0); err == nil {
+	if _, err := s.Purge(ctx, "../x", id, 3); err == nil {
+		t.Error("a namespace that is not one was purged")
+	}
+	if _, err := s.Purge(ctx, "team", id, 0); err == nil {
 		t.Error("a purge of no object at a time never ends")
 	}
 }

@@ -467,6 +467,9 @@ func renderSource(out io.Writer, src *orkstackv1.EventSource, st *orkstackv1.Eve
 		row("Paused", terminalSafe(p.GetReason())+" — orkctl event-source resume "+src.GetName())
 	}
 	row("Bound by", terminalSafe(orDash(src.GetBoundBy()))+verifiedNote(src.GetBoundByVerified()))
+	if b := src.GetBinderBinding(); b != nil {
+		row("Binding", terminalSafe(fmt.Sprintf("%s (%s at %s, by %s)", b.GetName(), b.GetRole(), b.GetScope(), b.GetSelector())))
+	}
 	row("Created", formatTime(src.GetCreatedAt()))
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)

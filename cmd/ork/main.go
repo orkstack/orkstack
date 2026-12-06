@@ -1812,9 +1812,12 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	sourcePin := eventsource.Pin(eventSourceSettings.InstanceMaxAge, eventSourceSettings.RestartMaxInterval, eventSourceSettings.Readmit)
 	sourceStarter := &engine.SourceStarter{Client: temporalClient, Tombstoned: eventSourceInstances.Tombstoned, Namespaces: namespaces, DefaultQueue: cfg.orkerQueue,
 		Pin: sourcePin, Versioned: cfg.deployment.BuildID != "", Runs: sourcesRun(eventSourceSettings, cfg), Logger: logger}
-	engine.RegisterSourceActivities(runWorker, &engine.SourceWorker{Documents: eventSourceStore, Records: eventSourceInstances, Namespaces: namespaces,
+	// Its hold-down check is set below, once the instance mint is wired,
+	// before the worker starts.
+	sourceWorker := &engine.SourceWorker{Documents: eventSourceStore, Records: eventSourceInstances, Namespaces: namespaces,
 		DefaultQueue: cfg.orkerQueue, MaxEvents: cfg.historyMaxEvents, MaxBytes: cfg.historyMaxBytes, Now: time.Now, Logger: logger,
-		Pin: sourcePin, Observer: eventSourceMetrics})
+		Pin: sourcePin, Observer: eventSourceMetrics}
+	engine.RegisterSourceActivities(runWorker, sourceWorker)
 	concurrencyGauges := telemetry.NewConcurrencyGauges(sinks.Default(), cfg.censusSettings.Interval,
 		cfg.censusSettings.Timeout, !index.Limits(), logger)
 	engine.RegisterCensusActivities(runWorker, engine.NewCensusActivities(temporalClient, censusSink{gauges: concurrencyGauges}))
@@ -2463,8 +2466,19 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// An event source's instance's mint reads what a task's does not: wired
 	// here, where the access document's cache exists, before the API serves.
 	if auth.access != nil {
-		wireInstanceMint(logger, minter, cfg, eventSourceSettings.Enabled, sourceStillReads{specs: eventSourceStore, records: issuedRecords, namespaces: namespaces,
-			policies: incarnations, access: auth.access.Policies})
+		stillReads := sourceStillReads{specs: eventSourceStore, records: issuedRecords, namespaces: namespaces,
+			policies: incarnations, access: auth.access.Policies, now: time.Now}
+		wireInstanceMint(logger, minter, cfg, eventSourceSettings.Enabled, stillReads)
+		// A save of a source that declares an identity is admitted on the
+		// same reads, before its document names the spec.
+		if issuedRecords != nil {
+			svc.AdmitEventSources(sourceAdmitStore{stillReads})
+		}
+		// The hold-down asks the checker the mint asks: one copy of what was
+		// verified, and the same reads.
+		if minter != nil && minter.Sources != nil {
+			sourceWorker.Check = holdDownCheck(minter.Sources, eventSourceStore, time.Now)
+		}
 	}
 	if cfg.auth.orkerAttestation == authz.AttestationEnforce && cfg.auth.attestMember != nil {
 		// §5 step 7: name each Orker of an attested pool that is not

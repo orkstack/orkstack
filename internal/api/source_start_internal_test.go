@@ -210,6 +210,18 @@ func TestStartMessageRun_ARefusalLeavesNothing(t *testing.T) {
 		"the plan over its bound": {func(_ *testing.T, w *startWorld, _ *orkstackv1.StartMessageRunRequest) {
 			w.s.staged = longRefs{w.objects}
 		}, stop, eventsources.ReasonPaused, "", "PLAN_TOO_LARGE"},
+		// A run that would hold an identity is judged by the rules a
+		// submit's is, and what they refuse pauses the source.
+		"an Orkflow that holds an identity its namespace does not allow": {func(t *testing.T, w *startWorld, _ *orkstackv1.StartMessageRunRequest) {
+			wf, err := w.s.orkflows.Get(context.Background(), "default", "deploy", "1.0.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wf = proto.Clone(wf).(*orkstackv1.Orkflow)
+			wf.Version, wf.Tasks[0].Identities = "2.0.0", []*orkstackv1.IdentityRef{{Name: "reg", Audience: "registry"}}
+			w.put(t, wf)
+			w.save(t, func(src *orkstackv1.EventSource) { src.OrkflowVersion = "2.0.0" })
+		}, stop, eventsources.ReasonPaused, "", "IDENTITY_NOT_PERMITTED"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newStartWorld(t)

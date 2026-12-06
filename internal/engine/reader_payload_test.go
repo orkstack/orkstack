@@ -60,6 +60,14 @@ func (i *eventsIterator) Next() (*historypb.HistoryEvent, error) {
 // close, in that order.
 func sealedReaderFixture(t *testing.T, publish *payloadcrypt.Scope, close func(own *payloadcrypt.Scope) *failurepb.Failure) (*TemporalRunReader, *RunKeys, *sealedHistory) {
 	t.Helper()
+	r, rk, h, _ := sealedRunFixture(t, publish, close)
+	return r, rk, h
+}
+
+// sealedRunFixture is sealedReaderFixture with the sealer of the run's own
+// payloads, for a test that writes more of its history.
+func sealedRunFixture(t *testing.T, publish *payloadcrypt.Scope, close func(own *payloadcrypt.Scope) *failurepb.Failure) (*TemporalRunReader, *RunKeys, *sealedHistory, func(...any) *commonpb.Payloads) {
+	t.Helper()
 	keys, own, memo, args := readerFixture(t)
 	if publish == nil {
 		publish = own
@@ -83,7 +91,7 @@ func sealedReaderFixture(t *testing.T, publish *payloadcrypt.Scope, close func(o
 				WorkflowExecutionFailedEventAttributes: &historypb.WorkflowExecutionFailedEventAttributes{Failure: close(own)}}})
 	}
 	rk := NewRunKeys(kc, keys)
-	return newRunReader(h, nil), rk, h
+	return newRunReader(h, nil), rk, h, func(v ...any) *commonpb.Payloads { return args(own, v...) }
 }
 
 // A sealed run reads through an engine that holds its key: its start, its

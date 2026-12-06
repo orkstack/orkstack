@@ -212,6 +212,9 @@ type instanceHost struct {
 	// is taken, routed by its first accepted confirmation. routed is run's alone.
 	metrics sourcehost.InstanceMetrics
 	routed  bool
+	// heldEnds hears why what the instance holds (its tokens, its credentials)
+	// cannot be kept, which ends its conversation; run's alone, nil before.
+	heldEnds chan *instanceFailure
 }
 
 func (a *Activities) newInstanceHost(in *orkstackv1.HostEventSourceInput, attempt int32, earlier eventsources.HeartbeatDetails) *instanceHost {
@@ -452,12 +455,28 @@ func (h *instanceHost) run(ctx context.Context) instanceEnding {
 	defer h.log.Close()
 	// What it reads through its grants, logged in to as the engine's answer
 	// names them, within the setup budget.
-	granted, f := h.a.dispatcher.holdInstanceGrants(ctx, h.door.Instance, spec, h.logger())
+	name := instanceName(h.ref().SourceID, h.in.GetIndex(), h.in.GetEpoch(), h.attempt)
+	root, f := h.a.serviceRoot(name)
 	if f != nil {
 		return failed(f)
 	}
-	c, f := h.a.startService(ctx, serviceStart{name: instanceName(h.ref().SourceID, h.in.GetIndex(), h.in.GetEpoch(), h.attempt), spec: spec,
-		context: serviceContext, image: spec.Image, log: h.log, openAnswer: h.a.openAnswer(), granted: granted})
+	granted, f := h.a.dispatcher.holdInstanceGrants(ctx, h.door.Instance, spec, root, h.logger())
+	if f != nil {
+		return failed(f)
+	}
+	// Its logins, tokens and credentials end with the attempt, whichever way
+	// it ends; the container's own cleanup ends them first where it can.
+	defer granted.close()
+	// What it holds cannot be kept: the conversation ends with its reason.
+	h.heldEnds = make(chan *instanceFailure, 1)
+	c, f := h.a.startService(ctx, serviceStart{name: name, spec: spec,
+		context: serviceContext, image: spec.Image, log: h.log, openAnswer: h.a.openAnswer(), granted: granted,
+		onHeldEnds: func(f *instanceFailure) {
+			select {
+			case h.heldEnds <- f:
+			default:
+			}
+		}})
 	if f != nil {
 		return failed(f)
 	}
@@ -758,6 +777,8 @@ func (h *instanceHost) converse(ctx context.Context, c *serviceContainer, instan
 		case <-ctx.Done():
 			return stop(h.endedBy(ctx))
 		case f := <-refused:
+			return stop(instanceEnding{instanceFailure: *f})
+		case f := <-h.heldEnds:
 			return stop(instanceEnding{instanceFailure: *f})
 		case <-tick.C:
 		}

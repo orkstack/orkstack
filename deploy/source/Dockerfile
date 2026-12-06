@@ -39,8 +39,11 @@ COPY --from=ui-build /src/ui/build/ /
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS binaries
 ARG TARGETARCH
 ARG VERSION=dev
-# The context holds no .git, so a build reports a commit only when told one;
-# the quickstart tells it none, and its binaries say `commit: unknown`.
+# The context holds no .git, so a build reports a commit only when told one:
+# with none its binaries say `commit: unknown`. The quickstart tells it one
+# (compose.yaml, ORKSTACK_COMMIT, `quickstart` by default), because an Orker
+# hosts event sources only with a reach probe image of its own commit, which
+# the orker stage below is labelled with (docs/DEPLOY.md, "Source hosts").
 ARG COMMIT=
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -72,6 +75,10 @@ ENTRYPOINT ["/usr/local/bin/orkctl"]
 FROM docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1 AS docker-cli
 
 FROM gcr.io/distroless/static-debian13:latest@sha256:1a64f46364620465ef9e9a8f5413757dfdf22695e050bbfd7303eeaf17a59383 AS orker
+ARG COMMIT=
+# The commit its binary reports, which a reach probe image must carry to be
+# this Orker's own (deploy/Dockerfile labels a release's the same way).
+LABEL org.orkstack.build="${COMMIT}"
 COPY LICENSE /usr/share/doc/orkstack/LICENSE
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=binaries /out/orker /usr/local/bin/orker

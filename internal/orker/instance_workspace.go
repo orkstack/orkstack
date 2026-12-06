@@ -21,10 +21,22 @@ type serviceWorkspace struct {
 	ask   string
 	// secrets are the values its container was given, for its log's mask.
 	secrets []secretValue
+	// identity and credentials are the directories an instance's tokens and
+	// credentials are kept in, "" for none declared.
+	identity, credentials string
 }
 
 func (w *serviceWorkspace) mounts() []Mount {
-	return []Mount{{Source: w.input, Destination: "/orkstack/input", ReadOnly: true}, {Source: w.ask, Destination: servicehost.PathAsk, ReadOnly: true}}
+	mounts := []Mount{{Source: w.input, Destination: "/orkstack/input", ReadOnly: true}, {Source: w.ask, Destination: servicehost.PathAsk, ReadOnly: true}}
+	// Each of its own, as a task's are, so a refresh is seen inside the
+	// container and the sealed input never changes.
+	if w.identity != "" {
+		mounts = append(mounts, Mount{Source: w.identity, Destination: identityMountPath, ReadOnly: true})
+	}
+	if w.credentials != "" {
+		mounts = append(mounts, Mount{Source: w.credentials, Destination: credentialsMountPath, ReadOnly: true})
+	}
+	return mounts
 }
 
 func (w *serviceWorkspace) remove() error {
@@ -34,33 +46,45 @@ func (w *serviceWorkspace) remove() error {
 	return removeSealedTree(w.root)
 }
 
-// newServiceWorkspace makes the tree of one start of an instance, with its
-// context, its configuration and its secrets, sealed. Nothing of it is left when
-// it fails.
-func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost.Context, spec *eventsources.ServiceSpec, granted *instanceGrants) (_ *serviceWorkspace, failure *instanceFailure) {
+// serviceRoot is where one start's tree is, under this Orker's own directory
+// of memory: the directory itself is made by the workspace, and what a hold
+// keeps under it (its credentials) is named from here before that.
+func (a *Activities) serviceRoot(name string) (string, *instanceFailure) {
 	d := a.dispatcher
 	if !singlePathElement(name) {
-		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "a start cannot be named %q", sourcehost.SafeWord(name, 64))
+		return "", instanceFail(eventsources.ReasonServiceHostStalled, "a start cannot be named %q", sourcehost.SafeWord(name, 64))
 	}
 	storage := a.services.storageDir()
 	if storage == "" {
-		return nil, instanceFail(eventsources.ReasonServiceHostUnfit, "%s", unfitNoStorage)
+		return "", instanceFail(eventsources.ReasonServiceHostUnfit, "%s", unfitNoStorage)
 	}
 	d.identityDirMu.Lock()
 	if err := d.remakeStorage(a.services.storageChoice()); err != nil {
 		d.identityDirMu.Unlock()
 		d.logger().Warn("this Orker's storage for services is not usable", "error", err)
-		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's storage is not usable: %s", errorKind(err))
+		return "", instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's storage is not usable: %s", errorKind(err))
 	}
 	own, made, err := ensureOwnIdentityDir(storage, d.OrkerID, false)
 	d.identityDirMu.Unlock()
 	if err != nil {
-		return nil, instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's own directory is not usable: %s", errorKind(err))
+		return "", instanceFail(eventsources.ReasonServiceHostStalled, "this Orker's own directory is not usable: %s", errorKind(err))
 	}
 	if made {
 		d.logger().Warn("this Orker's own directory of identity and service files was gone and was made again; something on the host cleared it", "dir", own)
 	}
-	w := &serviceWorkspace{root: filepath.Join(own, name)}
+	return filepath.Join(own, name), nil
+}
+
+// newServiceWorkspace makes the tree of one start of an instance, with its
+// context, its configuration and its secrets, sealed. Nothing of it is left when
+// it fails.
+func (a *Activities) newServiceWorkspace(name string, serviceContext servicehost.Context, spec *eventsources.ServiceSpec, granted *instanceGrants) (_ *serviceWorkspace, failure *instanceFailure) {
+	d := a.dispatcher
+	root, f := a.serviceRoot(name)
+	if f != nil {
+		return nil, f
+	}
+	w := &serviceWorkspace{root: root}
 	w.input, w.ask = filepath.Join(w.root, "input"), filepath.Join(w.root, "ask")
 	defer func() {
 		if failure != nil {

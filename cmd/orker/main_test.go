@@ -767,3 +767,31 @@ func TestSourceHosting(t *testing.T) {
 		t.Error("an attempt store that keeps no instance's record is accepted")
 	}
 }
+
+// TestLogStopped_SaysWhy: the "stopped" line says what stopped the Orker. A
+// stop signal is the ordinary stop, at INFO. A source worker that could not
+// start stops the Orker too, and the line says so at ERROR with the start's
+// error, not as though a signal had come. Both say how the grace ended.
+func TestLogStopped_SaysWhy(t *testing.T) {
+	outcome := orker.StopOutcome{Ended: orker.GraceEndedIdle, HandedBack: 2}
+	cases := []struct {
+		name  string
+		start error
+		says  []string
+	}{
+		{"a stop signal", nil, []string{"level=INFO", `why="a stop signal"`, "grace=" + orker.GraceEndedIdle.String(), "handed_back=2"}},
+		{"a source worker that could not start", errors.New("the source channel refused"), []string{"level=ERROR",
+			`why="the source worker could not start"`, `error="the source channel refused"`, "grace=" + orker.GraceEndedIdle.String()}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var buf strings.Builder
+			logStopped(slog.New(slog.NewTextHandler(&buf, nil)), outcome, c.start)
+			for _, want := range c.says {
+				if !strings.Contains(buf.String(), want) {
+					t.Errorf("the stopped line lacks %s:\n%s", want, buf.String())
+				}
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,4 +110,48 @@ func TestIntegration_EventSourceStack_HostsAreFit(t *testing.T) {
 		v1 := sourcestack.ReleaseNamed(r, sourcestack.Release)
 		return v1 != nil && v1.GetRole() == orkstackv1.ReleaseRole_RELEASE_ROLE_CURRENT
 	})
+}
+
+// isSourceHostRow: a row that says whether its Orker may host services, so an
+// unfit row is the probe's answer and not a field left unset.
+func isSourceHostRow(o *orkstackv1.Orker) bool { return o.GetServiceHost() != nil }
+
+// TestIntegration_EventSourceStack_AnInstanceWaitsForTheFirstProbe: a source
+// created while its only source host is still running its first reach probe
+// is not handed back to that host once a second. Its instance waits until the
+// probe lets the host take it, and then starts once: ACTIVE at its first
+// attempt, with no failure behind it. The Orker's log says how long each of
+// the first probe's stages took, at INFO (docs/DEPLOY.md, "Source hosts").
+func TestIntegration_EventSourceStack_AnInstanceWaitsForTheFirstProbe(t *testing.T) {
+	s := newEventSourceStack(t, "first-probe", sourceStackSpec{orkers: []sourcestack.OrkerSpec{{Name: "orker-a", NoWait: true}}})
+	s.ApplyEcho("on-message")
+	// The control: the only host has not yet been let host when the source is
+	// written, or the case proves nothing.
+	row := s.AwaitOrker("orker-a", "reporting itself a source host", isSourceHostRow)
+	if row.GetServiceHost().GetFit() {
+		t.Fatal("orker-a's first reach probe answered before the source was written; the case proves nothing")
+	}
+	if _, stderr, code := s.SourceCLI("create", "orders", "on-message", "instances: 1\n", "--no-wait"); code != 0 {
+		t.Fatalf("create: exit %d: %s", code, stderr)
+	}
+	if row = s.AwaitOrker("orker-a", "reporting itself a source host", isSourceHostRow); row.GetServiceHost().GetFit() {
+		t.Fatal("orker-a's first reach probe answered while the source was written; the case proves nothing")
+	}
+	var inst *orkstackv1.EventSourceInstance
+	s.AwaitWithin("orders' instance ACTIVE", 6*time.Minute, func() (bool, string) {
+		got := s.Source("orders").GetStatus()
+		for _, i := range got.GetInstances() {
+			if i.GetState() == orkstackv1.InstanceState_INSTANCE_STATE_ACTIVE {
+				inst = i
+				return true, ""
+			}
+		}
+		return false, got.String()
+	})
+	if inst.GetAttempt() != 1 || inst.GetLastFailure() != "" {
+		t.Fatalf("the instance came ACTIVE at attempt %d after %q; want its first attempt, with no failure", inst.GetAttempt(), inst.GetLastFailure())
+	}
+	if log := s.Log("orker-a"); !strings.Contains(log, "reach probe: stage ended") || !strings.Contains(log, "taking event-source instances") {
+		t.Fatalf("orker-a's log does not say its first probe's stages and when it began taking instances:\n%s", log)
+	}
 }

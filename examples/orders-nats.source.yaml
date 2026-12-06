@@ -2,7 +2,7 @@
 #
 # Starts examples/orders-nats.ork.yaml once for each created order on the
 # local stack's NATS JetStream stream ORDERS (subjects orders.>), which `make
-# up` seeds and hosts sources for. Create the Orkflow first, then:
+# up` and the quickstart seed. Create the Orkflow first, then:
 #
 #   orkctl event-source create orders -f examples/orders-nats.source.yaml
 #
@@ -15,9 +15,11 @@
 #
 #   echo '172.17.0.1 host.docker.internal' | sudo tee -a /etc/hosts
 #
-# (CONTRIBUTING.md, "Linux hosts"); `make up` publishes NATS on the Docker
-# bridge's address itself. Without it the source cannot reach NATS and says
-# so: its state reads UNREACHABLE, and no run starts.
+# (CONTRIBUTING.md, "Linux hosts"), and for the quickstart also put
+# ORK_DEV_BRIDGE_ADDR=172.17.0.1 in .env beside compose.yaml, so NATS is
+# published on the Docker bridge's address; `make up` does that itself.
+# Without them the source cannot reach NATS and says so: its state reads
+# UNREACHABLE, and no run starts.
 apiVersion: orkstack/v1
 kind: EventSource
 name: orders
