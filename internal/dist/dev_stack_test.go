@@ -286,6 +286,58 @@ func TestDevStack_IdentityEnforces(t *testing.T) {
 	}
 }
 
+// TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn: make up turns
+// payload encryption on with an engine key of its own under .data and admits
+// exactly the key the encrypted example's namespace selects, at Moto's KMS
+// through the aws provider. It holds the configuration only; that a
+// namespace which selects no key runs in plaintext is the examples suite's
+// encrypted-run case (examples/encrypted-run.ork.yaml).
+func TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn(t *testing.T) {
+	t.Parallel()
+	s := newStackRepo(t)
+
+	code, out := s.up()
+
+	if code != 0 {
+		t.Fatalf("scripts/stack.sh up exited %d; want 0:\n%s", code, out)
+	}
+	s.await("ork")
+	for _, bin := range []config.Binary{config.BinaryOrk, config.BinaryOrker} {
+		doc, err := config.Load(filepath.Join(s.root, ".run", "orkstack.yaml"), bin)
+		must.OK(t, err)
+		env := map[string]string{}
+		unset := func(string) (string, bool) { return "", false }
+		if _, err := doc.Apply(unset, func(name, value string) error { env[name] = value; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		// Both declare the provider: the engine logs in at it for the
+		// namespace's data keys, and every Orker of a pool declares the same.
+		providers := env["ORK_PROVIDERS"]
+		for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: http://127.0.0.1:4566", "endpoint: http://127.0.0.1:4566"} {
+			if !strings.Contains(providers, want) {
+				t.Fatalf("%v's providers lack %q:\n%s", bin, want, providers)
+			}
+		}
+		if bin != config.BinaryOrk {
+			continue
+		}
+		if env["ORK_PAYLOAD_ENCRYPTION_ENABLED"] != "true" ||
+			env["ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES"] != filepath.Join(s.root, ".data", "identity", "engine-payload.key") {
+			t.Fatalf("the engine's payload encryption settings = %v", env)
+		}
+		example := readRepoFile(t, "examples/automation/encrypted.ork.yaml")
+		const key = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev"
+		if env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"] != key ||
+			!strings.Contains(string(example), "principal: arn:aws:iam::123456789012:role/orkstack-dev-payload-keys") ||
+			!strings.Contains(string(example), "key: alias/orkstack-dev") {
+			t.Fatalf("the engine admits %q; the example selects:\n%s", env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"], example)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(s.root, ".data", "identity", "engine-payload.key")); err != nil || info.Size() != 32 || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the engine's payload key: %v %v", info, err)
+	}
+}
+
 // storeGrant is the s3.configure make up gives the store for its Orker: one
 // identity named for the worktree, whose access key is its name, a secret of
 // 24 random bytes and the documented Orker policy on the stack's bucket.

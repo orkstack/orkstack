@@ -751,7 +751,9 @@ the commit the binary was built from and reads no configuration
 (`docker run --rm ghcr.io/orkstack/ork:<version> --version`, and the same for
 `orker`; `orkctl version` is the CLI's). A release names its whole commit. A
 development build names the revision version control recorded, and a build
-with neither, such as the quickstart's source build, says `commit: unknown`.
+with neither, such as a build from a source archive, says `commit: unknown`;
+the quickstart's source build is told one (`ORKSTACK_COMMIT`, `quickstart` by
+default), so that its Orker can host event sources.
 
 Two subtrees are documents rather than scalars: `activities:` and
 `telemetry.sinks:` carry their own nested schema — the same shapes
@@ -782,7 +784,7 @@ then the variable it becomes.
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.3` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
 | `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats-jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.3` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats-jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
 | `engine.registry_auth_file` | `ORK_REGISTRY_AUTH_FILE` | *(empty)* | `ork` | a docker `config.json` used only for manifest GETs during create-time resolution; grants no push and no execution |
-| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `false` | `ork` | turns event sources on (docs/EVENT_SOURCES.md). Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` runs one |
+| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `false` | `ork` | turns event sources on (docs/EVENT_SOURCES.md). Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
 | `event_sources.allow_asserted` | `ORK_EVENT_SOURCES_ALLOW_ASSERTED` | `false` | `ork` | `true` lets the event-source API answer where callers are not authenticated (`auth.mode` `asserted` or `observe`), so sources can be written, read and evaluated by whoever the gateway lets through. Logged as a warning at every boot. It never lets a source's instance run: none runs until authentication is enforced. Set the same on every replica |
 | `event_sources.max_message_bytes` | `ORK_EVENT_SOURCE_MAX_MESSAGE_BYTES` | `1048576` | `ork` | the largest message body a source accepts; a source's own `max_bytes` may only lower it. Above 64 MiB is refused at boot |
 | `event_sources.max_input_bytes` | `ORK_EVENT_SOURCE_MAX_INPUT_BYTES` | `16384` | `ork` | the most a source's constants, and the run input a message maps, may be, as JSON. Above 262144 is refused at boot |
@@ -5569,12 +5571,19 @@ none of these holds:
 | it cannot make a service's bounded answer filesystem on this runtime | run Docker or Podman with tmpfs mounts that take a size, an inode count, a uid and a gid |
 | it has no memory-backed directory for a service's secrets and conversation | give it a writable `$XDG_RUNTIME_DIR` or `/dev/shm`, or set `orker.identity.dir` to a memory-backed directory of its own |
 | no reach probe has run, or the reach probe is not clean | see below |
+| it runs in a container with a network or process namespace of its own | run it on the host, or give its container the host's network and process namespace (the quickstart's `compose.yaml` does): it opens a service's answer filesystem through the service's process, and its reach probe dials a container on a service's network. The containers it starts get neither |
 | a service container it stopped is not gone | the stuck-service cordon, below |
 | it has no engine to call | set `orker.engine.url`: a source host without it refuses to boot, naming both settings |
 | the engine refused it `SOURCE_HOST_NOT_PERMITTED` three attempts in a row | bind its principal to the `orker` role at its pool, with a credential that names its Orker. It keeps what it hosts, asks the engine every two minutes what its credential holds, and is fit again when that is everything hosting asks |
 
-An unfit Orker takes no instance: one that reaches it is handed back
-`SERVICE_HOST_UNFIT` and offered to another source host a second later.
+An Orker asks for no instance until a reach probe has let it host: from
+its boot until its first probe answers clean, which can take a minute or more,
+an instance waits for another source host of the pool, or for this one, with no
+attempt spent and no failure recorded. That first probe says how long each of
+its stages took at INFO (`reach probe: stage ended`); later probes say it at
+DEBUG. Once it has been fit, an Orker that becomes unfit takes no instance: one
+that reaches it is handed back `SERVICE_HOST_UNFIT` and offered to another
+source host a second later.
 
 **What moves an instance.** A cordon leaves everything in flight alone, but
 an instance takes new work for as long as it runs, so three things stop the

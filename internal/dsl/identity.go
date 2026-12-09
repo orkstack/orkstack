@@ -2,11 +2,10 @@ package dsl
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
-	"unicode"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/provider"
 )
 
 // A task's identities (docs/DSL.md, "Task identity"): each a token for one
@@ -14,19 +13,17 @@ import (
 // in the awaited, sleeping and composed tasks' own lists.
 
 // MaxIdentitiesPerTask is how many identities one task may declare.
-const MaxIdentitiesPerTask = 8
+const MaxIdentitiesPerTask = provider.MaxIdentities
 
 // MinIdentityTTLSeconds is the shortest life a task may ask for (rule 59);
 // the deployment's identity.token.min_ttl may hold it higher.
-const MinIdentityTTLSeconds = 600
+const MinIdentityTTLSeconds = provider.MinIdentityTTLSeconds
 
 // MaxAudienceBytes bounds an identity's audience.
-const MaxAudienceBytes = 255
+const MaxAudienceBytes = provider.MaxAudienceBytes
 
 // MaxIdentityNameBytes bounds an identity's name.
-const MaxIdentityNameBytes = 63
-
-var identityNamePattern = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]{0,%d}$`, MaxIdentityNameBytes-1))
+const MaxIdentityNameBytes = provider.MaxIdentityNameBytes
 
 // identityDocument is one entry of a task's identities.
 type identityDocument struct {
@@ -61,62 +58,39 @@ func compileIdentities(taskIndex int, td taskDocument) ([]*orkstackv1.IdentityRe
 	return out, nil
 }
 
-// validateIdentities holds a container task's identities to rules 59 and
-// 61, then refuses them while this build has no task identity.
+// validateIdentities holds a container task's identities to rule 59, which
+// an event source's identities share (provider.IdentitiesRefusal), and to
+// rule 61.
 func validateIdentities(taskIndex int, task *orkstackv1.Task) error {
 	ids := task.GetIdentities()
 	if len(ids) == 0 {
 		return nil
 	}
-	at := func(i int, field string) string {
-		return fmt.Sprintf("tasks[%d].identities[%d].%s", taskIndex, i, field)
-	}
-	if len(ids) > MaxIdentitiesPerTask {
-		return validationError(fmt.Sprintf("tasks[%d].identities", taskIndex), fmt.Errorf(
-			"task %q declares %d identities; at most %d", task.GetId(), len(ids), MaxIdentitiesPerTask))
-	}
 	// Rule 59: each identity's name, audience, life and refresh policy.
-	seen := map[string]bool{}
+	if r := provider.IdentitiesRefusal(ids); r != nil {
+		return validationError(refPath(taskIndex, "identities", r), fmt.Errorf("task %q: %s", task.GetId(), r.Message))
+	}
+	// Rule 61: every item of a fan-out holds the same identities.
+	if task.GetEach() == nil {
+		return nil
+	}
 	for i, id := range ids {
-		switch {
-		case !identityNamePattern.MatchString(id.GetName()):
-			return validationError(at(i, "name"), fmt.Errorf("task %q: identity name %q must match %s", task.GetId(), id.GetName(), identityNamePattern))
-		case seen[id.GetName()]:
-			return validationError(at(i, "name"), fmt.Errorf("task %q declares identity %q twice", task.GetId(), id.GetName()))
-		}
-		seen[id.GetName()] = true
-		if reason := audienceRefusal(id.GetAudience()); reason != "" {
-			return validationError(at(i, "audience"), fmt.Errorf("task %q: identity %q's audience %s", task.GetId(), id.GetName(), reason))
-		}
-		if t := id.GetTtlSeconds(); t != 0 && t < MinIdentityTTLSeconds {
-			return validationError(at(i, "ttl_seconds"), fmt.Errorf(
-				"task %q: identity %q's ttl_seconds %d is under %d", task.GetId(), id.GetName(), t, MinIdentityTTLSeconds))
-		}
-		// Rule 61: every item of a fan-out holds the same identities.
-		if task.GetEach() != nil {
-			for _, f := range [...]struct{ field, v string }{{"name", id.GetName()}, {"audience", id.GetAudience()}} {
-				field, v := f.field, f.v
-				if strings.Contains(v, "{{") {
-					return validationError(at(i, field), fmt.Errorf(
-						"task %q: a fan-out's identities are the same for every item, so identity %q's %s is not a template", task.GetId(), id.GetName(), field))
-				}
+		for _, f := range [...]struct{ field, v string }{{"name", id.GetName()}, {"audience", id.GetAudience()}} {
+			if strings.Contains(f.v, "{{") {
+				return validationError(fmt.Sprintf("tasks[%d].identities[%d].%s", taskIndex, i, f.field), fmt.Errorf(
+					"task %q: a fan-out's identities are the same for every item, so identity %q's %s is not a template", task.GetId(), id.GetName(), f.field))
 			}
 		}
 	}
 	return nil
 }
 
-// audienceRefusal says why audience cannot be a token's aud, or "".
-func audienceRefusal(audience string) string {
-	switch {
-	case audience == "":
-		return "is required"
-	case len(audience) > MaxAudienceBytes:
-		return fmt.Sprintf("is %d bytes; at most %d", len(audience), MaxAudienceBytes)
-	case strings.IndexFunc(audience, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0:
-		return "holds whitespace or a control character"
+// refPath is the path of the entry a shared rule refused, under a task's list.
+func refPath(taskIndex int, list string, r *provider.RefRefusal) string {
+	if r.Index < 0 {
+		return fmt.Sprintf("tasks[%d].%s", taskIndex, list)
 	}
-	return ""
+	return fmt.Sprintf("tasks[%d].%s[%d].%s", taskIndex, list, r.Index, r.Field)
 }
 
 // canonicalIdentities is a task's identities as its canonical form holds

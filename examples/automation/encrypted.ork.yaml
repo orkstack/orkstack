@@ -1,0 +1,30 @@
+# OrkStack automation document (docs/AUTOMATION.md)
+#
+# A namespace whose runs are encrypted: it selects the local stack's KMS key,
+# alias/orkstack-dev on Moto, as its payload key (docs/PAYLOAD_ENCRYPTION.md).
+# Applying it creates the namespace encrypted and changes no other: every
+# other namespace's runs stay in plaintext.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Declare what surrounds your Orkflows"
+#
+# It needs the local stack with identity on (`make up`, the default), which
+# declares Moto as the provider aws, turns payload encryption on and allows
+# that one key (scripts/stack.sh). Moto stands in for AWS and checks no role,
+# so this shows the mechanism, never a deployment's trust. Then run
+# examples/encrypted-run.ork.yaml in it, as that file's header says:
+#   orkctl automation apply examples/automation/encrypted.ork.yaml --dry-run
+#   orkctl automation apply examples/automation/encrypted.ork.yaml
+apiVersion: orkstack/v1
+kind: Automation
+namespace: encrypted
+
+settings:
+  description: "Runs whose data the cluster holds only encrypted (examples/encrypted-run.ork.yaml)"
+  identity:
+    # The audience the engine's token for the key carries: STS's own.
+    audiences:
+      - sts.amazonaws.com
+    payload_encryption:
+      provider: aws
+      principal: arn:aws:iam::123456789012:role/orkstack-dev-payload-keys
+      key: alias/orkstack-dev

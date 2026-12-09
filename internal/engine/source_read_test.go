@@ -48,7 +48,7 @@ func sourceDescribe(edit func(*workflowservice.DescribeWorkflowExecutionResponse
 			Memo: &commonpb.Memo{Fields: map[string]*commonpb.Payload{
 				"now": jsonPayload(`{"load":"ok","slot":{"0":{"current":{"epoch":7,"digest":"d7","admissionSave":"s1"},"replacement":{"epoch":8,"digest":"d8"}},` +
 					`"3":{"current":{"epoch":6,"digest":"d7"}}}}`),
-				"carry": jsonPayload(`{"next_epoch":9,"revoke":{"save":"s1","cause":"x"}}`),
+				"carry": jsonPayload(`{"next_epoch":9,"revoke":{"save":"s1","cause":"x"},"target":{"revision":3,"digest":"d9","admissionSave":"s9"}}`),
 			}},
 		},
 		PendingActivities: []*workflowpb.PendingActivityInfo{
@@ -64,7 +64,8 @@ func sourceDescribe(edit func(*workflowservice.DescribeWorkflowExecutionResponse
 }
 
 // TestSourceReads_Describe: what the held check reads of a source's workflow,
-// and nothing that is not its own.
+// its newest save among it (its carry's target), and nothing that is not its
+// own.
 func TestSourceReads_Describe(t *testing.T) {
 	got, err := SourceReads{Client: sourceDescribe(nil)}.Describe(context.Background(), "evs-0123456789abcdef")
 	want := held.Workflow{Open: true,
@@ -75,7 +76,7 @@ func TestSourceReads_Describe(t *testing.T) {
 		Memo: held.Memo{Slots: map[int32]held.Slot{
 			0: {Current: held.SlotEpoch{Epoch: 7, Digest: "d7", AdmissionSave: "s1"}, Replacement: &held.SlotEpoch{Epoch: 8, Digest: "d8"}},
 			3: {Current: held.SlotEpoch{Epoch: 6, Digest: "d7"}}},
-			Revoke: &held.Revoke{Save: "s1"}}}
+			Revoke: &held.Revoke{Save: "s1"}, Newest: &held.Save{Digest: "d9", AdmissionSave: "s9"}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; want %+v", got, err, want)
 	}
@@ -105,7 +106,7 @@ func TestSourceReads_AMemoThatIsNotThereOrNotReadable(t *testing.T) {
 	got, err := SourceReads{Client: sourceDescribe(func(r *workflowservice.DescribeWorkflowExecutionResponse) {
 		r.WorkflowExecutionInfo.Memo = nil
 	})}.Describe(context.Background(), "evs-0123456789abcdef")
-	if err != nil || !got.Open || len(got.Memo.Slots) != 0 || got.Memo.Revoke != nil {
+	if err != nil || !got.Open || len(got.Memo.Slots) != 0 || got.Memo.Revoke != nil || got.Memo.Newest != nil {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	for _, field := range []string{"now", "carry"} {

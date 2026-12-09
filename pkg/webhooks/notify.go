@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"sync"
 	"time"
+
+	"github.com/orkstack/orkstack/internal/stablejson"
 )
 
 // DeliveryIDLayout renders the instant a delivery was queued inside its id:
@@ -145,6 +147,12 @@ func (n *Notifier) Observe(observer func(Result)) {
 	n.mu.Unlock()
 }
 
+// RunBody renders the run a delivery carries (Delivery.Run). It is the costly
+// part of a delivery, the whole run with every task row, so NotifyRun calls it
+// only once a subscription is to be sent the event, and then once, for every
+// such subscription. It may run on another goroutine after NotifyRun returns.
+type RunBody func() (stablejson.RawJSON, error)
+
 // Notify queues delivery to every matching subscription and returns how many
 // it queued for an in-memory registry. For a durable registry lookup happens
 // asynchronously, so it returns zero because the count is not yet known.
@@ -153,6 +161,16 @@ func (n *Notifier) Observe(observer func(Result)) {
 // cancellation, because the activity that observed the transition returns
 // before the delivery is queued.
 func (n *Notifier) Notify(ctx context.Context, delivery Delivery) int {
+	return n.NotifyRun(ctx, delivery, nil)
+}
+
+// NotifyRun is Notify for a delivery whose run is rendered by body: body is
+// called at most once, and only when at least one subscription matches the
+// event and is not withheld it (Withheld); the bytes it returns are the
+// delivery's Run for every such subscription. With no such subscription
+// nothing is encoded. A body that fails is logged and nothing is queued. A
+// nil body sends delivery as it is.
+func (n *Notifier) NotifyRun(ctx context.Context, delivery Delivery, body RunBody) int {
 	if n == nil || n.registry == nil {
 		return 0
 	}
@@ -163,35 +181,63 @@ func (n *Notifier) Notify(ctx context.Context, delivery Delivery) int {
 		n.wg.Add(1)
 		go func() {
 			defer n.wg.Done()
-			lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			hooks, err := n.registry.MatchingContext(lookupCtx, delivery.match())
-			cancel()
-			if err != nil {
-				n.logger.Error("webhook lookup failed", "event", delivery.Event, "run_id", delivery.RunID, "error", err)
+			hooks, ok := n.lookup(ctx, delivery)
+			if !ok {
 				return
 			}
-			n.queue(ctx, delivery, hooks)
+			n.queueRun(ctx, delivery, hooks, body)
 		}()
 		return 0
 	}
-	// Registry lookup is deliberately bounded and detached from the workflow
-	// transition. A shared-store outage loses only this best-effort fanout; it
-	// cannot delay or fail a run.
-	lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	hooks, err := n.registry.MatchingContext(lookupCtx, delivery.match())
-	cancel()
-	if err != nil {
-		n.logger.Error("webhook lookup failed", "event", delivery.Event, "run_id", delivery.RunID, "error", err)
+	hooks, ok := n.lookup(ctx, delivery)
+	if !ok {
 		return 0
 	}
-	if len(hooks) == 0 {
-		return 0
-	}
-	return n.queue(ctx, delivery, hooks)
+	return n.queueRun(ctx, delivery, hooks, body)
 }
 
-// queue starts one delivery per supplied hook. Lookup has already completed;
-// this routine has no storage operation and returns immediately.
+// lookup reads the subscriptions that match delivery. It is deliberately
+// bounded and detached from the workflow transition: a shared-store outage
+// loses only this best-effort fanout; it cannot delay or fail a run.
+func (n *Notifier) lookup(ctx context.Context, delivery Delivery) ([]Webhook, bool) {
+	lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	hooks, err := n.registry.MatchingContext(lookupCtx, delivery.match())
+	if err != nil {
+		n.logger.Error("webhook lookup failed", "event", delivery.Event, "run_id", delivery.RunID, "error", err)
+		return nil, false
+	}
+	return hooks, true
+}
+
+// queueRun drops the subscriptions delivery is withheld from, renders the run
+// once for those left, and queues one delivery to each.
+func (n *Notifier) queueRun(ctx context.Context, delivery Delivery, hooks []Webhook, body RunBody) int {
+	detached := context.WithoutCancel(ctx)
+	sent := make([]Webhook, 0, len(hooks))
+	for _, hook := range hooks {
+		if n.withhold(detached, hook, delivery) {
+			continue
+		}
+		sent = append(sent, hook)
+	}
+	if len(sent) == 0 {
+		return 0
+	}
+	if body != nil {
+		run, err := body()
+		if err != nil {
+			n.logger.Error("webhook encode run", "event", string(delivery.Event), "run_id", delivery.RunID, "error", err)
+			return 0
+		}
+		delivery.Run = run
+	}
+	return n.queue(ctx, delivery, sent)
+}
+
+// queue starts one delivery per supplied hook, each one it may be sent
+// (queueRun withheld the others). Lookup has already completed; this routine
+// has no storage operation and returns immediately.
 func (n *Notifier) queue(ctx context.Context, delivery Delivery, hooks []Webhook) int {
 	if delivery.Timestamp.IsZero() {
 		delivery.Timestamp = time.Now().UTC()
@@ -203,9 +249,6 @@ func (n *Notifier) queue(ctx context.Context, delivery Delivery, hooks []Webhook
 	now := time.Now().UTC()
 	queued := 0
 	for _, hook := range hooks {
-		if n.withhold(detached, hook, delivery) {
-			continue
-		}
 		if hook.Secret == "" {
 			// A stored subscription always has a secret (registration
 			// generates one), so this can only mean the read path lost it.

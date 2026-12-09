@@ -140,7 +140,15 @@ the OrkStack sign-in, and Dex's own login form asks again at the next. Sign in t
 a terminal with `./bin/orkctl --server http://127.0.0.1:8080 login --issuer
 people --issuer-ca-file .data/identity/dex/tls/ca.pem`. `make down` stops
 Dex and SPIRE with the rest. The sign-in key is
-`.data/identity/signin.key`, made once. `make up IDENTITY=0` runs the stack
+`.data/identity/signin.key`, made once. Payload encryption is on, with the
+engine's payload key `.data/identity/engine-payload.key`, made once, Moto
+declared as the provider `aws`, and one key allowed, `alias/orkstack-dev`.
+Moto checks no role, so anything that reaches `127.0.0.1:4566` opens the
+data keys: it shows the mechanism, never a deployment's trust;
+no namespace selects it until
+[examples/automation/encrypted.ork.yaml](./examples/automation/encrypted.ork.yaml)
+is applied, so every other run stays in plaintext
+(docs/PAYLOAD_ENCRYPTION.md). `make up IDENTITY=0` runs the stack
 in `asserted` mode instead: no Dex, no SPIRE, no sign-in, and nothing verified; stop the
 stack first (`make down`), since an engine refuses to start below the mode a
 deployment's bucket records, and lowering it is `orkctl admin auth lower`

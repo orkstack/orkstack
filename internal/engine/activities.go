@@ -21,6 +21,11 @@ import (
 // Implementations must not block: this is called from the projection activity,
 // which a run's progress waits on. Task outcome events arrive too, so an
 // implementation sees up to four more calls per task than per run.
+//
+// The caller hands run over: neither it nor anything else it gives run to may
+// change run after the call, because an implementation may read it after
+// NotifyRunEvent returns, off the caller's goroutine (the webhook notifier
+// encodes it only once a subscription matches). Readers may share it.
 type RunNotifier interface {
 	NotifyRunEvent(ctx context.Context, event *orkstackv1.Event, run *orkstackv1.Run)
 }
@@ -405,7 +410,13 @@ func (a *EventActivities) mergedSnapshot(runID string, fallback *orkstackv1.Run)
 	if snapshot, ok := a.store.Get(runID); ok {
 		return snapshot
 	}
-	return fallback
+	// A copy, as the store's answer is: the notifier and the observer are
+	// handed this run, and the notifier may read it after this activity
+	// returns (RunNotifier).
+	if fallback == nil {
+		return nil
+	}
+	return proto.Clone(fallback).(*orkstackv1.Run)
 }
 
 // IsSubscribableEvent reports whether an event is one an external subscriber

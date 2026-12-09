@@ -439,3 +439,59 @@ func TestWebhookNotifier_QueueEndingOnceAcrossSweeps(t *testing.T) {
 		}
 	}
 }
+
+// A delivery's run is rendered only once a subscription matches (the
+// notifier's NotifyRun), and that changes nothing a subscriber receives: the
+// body's run is byte-for-byte the run without its fan-out items, its
+// force-cancel record and the trace context it was started in.
+func TestWebhookNotifier_DeliveredRunIsTheRunAsEncodedForSubscribers(t *testing.T) {
+	f := newNotifierFixture(t)
+	_, err := f.registry.Register(webhooks.Registration{URL: f.server.URL, Secret: "s"})
+	must.OKf(t, err, "Register")
+
+	finished := time.Unix(1755302400, 0).UTC()
+	input, err := structpb.NewStruct(map[string]any{"rows": 3.0})
+	must.OKf(t, err, "build input")
+	run := func(withHidden bool) *orkstackv1.Run {
+		r := &orkstackv1.Run{
+			Id:             "ork-lazy-body-1",
+			OrkflowName:    "etl",
+			OrkflowVersion: "0.1.0",
+			Namespace:      "default",
+			Status:         orkstackv1.Status_STATUS_SUCCEEDED,
+			Input:          &orkstackv1.Payload{Data: input},
+			FinishedAt:     timestamppb.New(finished),
+			TaskRuns: []*orkstackv1.TaskRun{
+				{TaskId: "split", Status: orkstackv1.Status_STATUS_SUCCEEDED},
+				{TaskId: "convert", Status: orkstackv1.Status_STATUS_SUCCEEDED},
+			},
+		}
+		if withHidden {
+			r.Traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+			r.ForceCancelRecord = "record"
+			r.TaskRuns[1].Items = []*orkstackv1.TaskRun{{TaskId: "convert", Status: orkstackv1.Status_STATUS_SUCCEEDED}}
+		}
+		return r
+	}
+	want, err := api.MarshalJSON(run(false))
+	must.OKf(t, err, "encode the expected run")
+
+	f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{
+		RunId:     "ork-lazy-body-1",
+		Sequence:  9,
+		Type:      orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
+		Status:    orkstackv1.Status_STATUS_SUCCEEDED,
+		Timestamp: timestamppb.New(finished),
+	}, run(true))
+
+	body, _ := f.awaitDelivery(t)
+	var payload struct {
+		Run stablejson.RawJSON `json:"run"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatalf("decode payload: %v (%s)", err, body)
+	}
+	if !bytes.Equal(payload.Run, want) {
+		t.Errorf("delivered run =\n%s\nwant\n%s", payload.Run, want)
+	}
+}

@@ -78,3 +78,21 @@ func lineWith(text, fragment string) string {
 	}
 	return ""
 }
+
+// TestRenderSource_ShowsTheBindingThatLetItBind: event-source get names the
+// binding its binder bound it through, and shows none where it records none.
+func TestRenderSource_ShowsTheBindingThatLetItBind(t *testing.T) {
+	src := &orkstackv1.EventSource{Namespace: "default", Name: "orders", OrkflowName: "deploy", BoundBy: "user:corp:alice", BoundByVerified: true,
+		CreatedAt: timestamppb.New(fixedNow)}
+	var out bytes.Buffer
+	must.OKf(t, renderSource(&out, src, nil), "renderSource")
+	if strings.Contains(out.String(), "Binding") {
+		t.Fatalf("a binding where none is recorded:\n%s", out.String())
+	}
+	src.BinderBinding = &orkstackv1.BindingRef{Name: "deployers", Selector: "group:corp:deployers", Role: "submitter", Scope: "namespace:default"}
+	out.Reset()
+	must.OKf(t, renderSource(&out, src, nil), "renderSource")
+	if line := lineWith(out.String(), "Binding"); !strings.Contains(line, "deployers (submitter at namespace:default, by group:corp:deployers)") {
+		t.Fatalf("Binding line = %q\n%s", line, out.String())
+	}
+}

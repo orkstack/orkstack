@@ -14,6 +14,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import ListFilter from '#lib/components/ListFilter.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import Principal from '#lib/components/Principal.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import TimeAgo from '#lib/components/TimeAgo.svelte';
 	import { listHref, readPageStack, writePageStack, pageStackKey } from '#lib/browsing.ts';
@@ -22,6 +23,7 @@
 	import { instantSeconds } from '#lib/deliveries.ts';
 	import {
 		RECEIPT_FILTER_PARAM,
+		binderBindingLine,
 		brokerFigure,
 		deliveryWord,
 		eventSourceCommands,
@@ -279,10 +281,17 @@
 		{/if}
 	</div>
 
+	<!-- Who bound it, from its binding record and never from whoever reads it: verified only where the record says so, with the binding that let them bind. -->
+	{#snippet boundBy()}
+		{#if source?.boundBy}<Principal name={source.boundBy} verified={source.boundByVerified} />{:else}—{/if}
+		{@const line = binderBindingLine(source?.binderBinding)}
+		{#if line}<span class="block text-sm text-ink-2" data-testid="event-source-binder-binding">{line}</span>{/if}
+	{/snippet}
 	<FactsStrip
 		label="This source"
 		facts={[
 			{ label: 'Orkflow', value: `${source.orkflowName}@${source.orkflowVersion || 'current'}` },
+			{ label: 'Bound by', value: boundBy, testid: 'event-source-bound-by' },
 			{ label: 'Image', value: source.uses, testid: 'event-source-image' },
 			{ label: 'Pool', value: source.pool || '-' },
 			{ label: 'Instances', value: `${status?.instancesReady ?? 0} of ${source.instances} consuming`, testid: 'event-source-instances-ready' },

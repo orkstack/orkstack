@@ -293,13 +293,14 @@ func TestSubmit_AnOriginNobodyNamesHoldsNoIdentity(t *testing.T) {
 		}
 	}
 	// An event source's is a start it names, whose binder is asked for: one
-	// that records none is refused, and never admitted as a person's.
+	// that records none is refused, and never admitted as a person's; a
+	// rebind by someone who may submit the Orkflow is what helps.
 	{
 		w := newAdmissionWorld(t, admissionOptions{definitions: []*orkstackv1.Orkflow{identityOrkflow()}})
 		err := api.SubmitFrom(ctx, w.svc, msg, &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_EVENT_SOURCE,
 			Id: "evs-0123456789abcdef", Description: "orders"})
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "IDENTITY_STARTER_NOT_RECORDED") ||
-			!strings.Contains(err.Error(), "event source orders") || strings.Contains(err.Error(), "rebind") {
+			!strings.Contains(err.Error(), "event-source orders") || !strings.Contains(err.Error(), "orkctl event-source update orders --rebind") {
 			t.Errorf("an event source's start: %v", err)
 		}
 		if files := w.admissionFiles(t); len(files) != 0 || len(w.starter.startedRuns()) != 0 {

@@ -75,10 +75,6 @@ const (
 	// ReasonContinued notes, for a day, that OrkStack stopped and started a
 	// source's instances itself.
 	ReasonContinued = "EVENT_SOURCE_CONTINUED"
-	// ReasonIdentityUnsupported refuses identities, credentials and
-	// grant-backed secrets on a source: a task holds them, and a source
-	// does not yet.
-	ReasonIdentityUnsupported = "EVENT_SOURCE_IDENTITY_UNSUPPORTED"
 )
 
 // The codes OrkStack pauses a source with.

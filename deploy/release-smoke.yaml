@@ -17,36 +17,29 @@ services:
           json: ${SMOKE_ACTIVITY_JSON_IMAGE:?}
           git: ${SMOKE_ACTIVITY_GIT_IMAGE:?}
           template: ${SMOKE_ACTIVITY_TEMPLATE_IMAGE:?}
+      ORK_SOURCE_CATALOG: |
+        sources:
+          nats: ${SMOKE_SOURCE_NATS_IMAGE:?}
+          nats-jetstream: ${SMOKE_SOURCE_NATS_IMAGE:?}
+          sqs: ${SMOKE_SOURCE_SQS_IMAGE:?}
   orker:
     build: !reset null
     image: ${SMOKE_ORKER_IMAGE:?}
 
-  # The Orker verifies a signature itself, with its own registry client
-  # (docs/DEPLOY.md, "Image supply-chain policy"), so the smoke's run under
-  # require_signed_by needs the registry on the Orker's 127.0.0.1 as well,
-  # served exactly as registry-forward serves it on the engine's, by
-  # compose.yaml's own pinned forwarder.
-  registry-forward-orker:
-    image: ${SMOKE_FORWARD_IMAGE:?}
-    network_mode: service:orker
-    command:
-      - TCP4-LISTEN:${ORKSTACK_REGISTRY_PORT-5002},bind=127.0.0.1,fork,reuseaddr
-      - TCP:registry:5000
-    depends_on:
-      registry:
-        condition: service_healthy
-      orker:
-        condition: service_started
-        restart: true
   orkctl:
     build: !reset null
     image: ${SMOKE_ORKCTL_IMAGE:?}
 
   # The activities are the release's, already in the registry: nothing is
-  # built, and the push step has nothing to push.
+  # built, and the push step has nothing to push. It only names the
+  # release's own orker image, already there by digest, as the Orker's reach
+  # probe image.
   activities:
+    environment:
+      ORKER_PINNED: ${SMOKE_ORKER_IMAGE:?}
     command:
-      - "true"
+      - |
+        printf 'orker:\n  services:\n    probe_image: "%s"\n' "$$ORKER_PINNED" >/orker-config/orker.yaml
   activity-shell:
     build: !reset null
     image: ${SMOKE_ACTIVITY_SHELL_IMAGE:?}
@@ -65,3 +58,9 @@ services:
   activity-template:
     build: !reset null
     image: ${SMOKE_ACTIVITY_TEMPLATE_IMAGE:?}
+  source-nats:
+    build: !reset null
+    image: ${SMOKE_SOURCE_NATS_IMAGE:?}
+  source-sqs:
+    build: !reset null
+    image: ${SMOKE_SOURCE_SQS_IMAGE:?}

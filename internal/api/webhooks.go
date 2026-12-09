@@ -347,11 +347,18 @@ func (n *WebhookNotifier) NotifyRunEvent(
 	event *orkstackv1.Event,
 	run *orkstackv1.Run,
 ) {
-	delivery, ok := n.deliveryOf(event, run)
+	delivery, ok := n.deliveryHead(event, run)
 	if !ok {
 		return
 	}
-	n.notifier.Notify(ctx, delivery)
+	// The run is encoded only once a subscription is to be sent this event,
+	// and once for all of them: most transitions match no subscription, and
+	// a large run's body is the costly part of a delivery. The engine hands
+	// over a run it no longer changes (engine.EventNotifier), so encoding it
+	// later, off this goroutine, reads what it reads now.
+	n.notifier.NotifyRun(ctx, delivery, func() (stablejson.RawJSON, error) {
+		return encodeDeliveryRun(run)
+	})
 }
 
 // Compile-time proof that the adapter queues the endings the archive sweep
@@ -399,6 +406,30 @@ func (e endingNotQueued) Record(ctx context.Context) { e.n.RecordNotQueued(ctx, 
 // wants it is sent it; false for an event no subscription can want, or one
 // that cannot be encoded.
 func (n *WebhookNotifier) deliveryOf(event *orkstackv1.Event, run *orkstackv1.Run) (webhooks.Delivery, bool) {
+	delivery, ok := n.deliveryHead(event, run)
+	if !ok {
+		return webhooks.Delivery{}, false
+	}
+	encoded, err := encodeDeliveryRun(run)
+	if err != nil {
+		n.logger.Error("webhook encode run", "run_id", event.GetRunId(), "error", err)
+		return webhooks.Delivery{}, false
+	}
+	delivery.Run = encoded
+	return delivery, true
+}
+
+// encodeDeliveryRun is the run a delivery body carries. A delivery body never
+// carries a fan-out's items: it stays small, and a subscriber reads items
+// with GetRun. Nor the trace context the run was started in, which is for a
+// reader of the run.
+func encodeDeliveryRun(run *orkstackv1.Run) (stablejson.RawJSON, error) {
+	return MarshalJSON(withoutTraceparent(engine.WithoutItems(run)))
+}
+
+// deliveryHead is deliveryOf without the run's body, which the caller
+// supplies; false for an event no subscription can want.
+func (n *WebhookNotifier) deliveryHead(event *orkstackv1.Event, run *orkstackv1.Run) (webhooks.Delivery, bool) {
 	// The engine already gates on this; the same check here is the boundary
 	// where the event turns into wire JSON, and it must hold on its own.
 	if n == nil || !engine.IsSubscribableEvent(event) {
@@ -409,15 +440,6 @@ func (n *WebhookNotifier) deliveryOf(event *orkstackv1.Event, run *orkstackv1.Ru
 		n.logger.Error("webhook transition", "run_id", event.GetRunId(), "error", err)
 		return webhooks.Delivery{}, false
 	}
-	// A delivery body never carries a fan-out's items: it stays small, and
-	// a subscriber reads items with GetRun. Nor the trace context the run was
-	// started in, which is for a reader of the run.
-	encoded, err := MarshalJSON(withoutTraceparent(engine.WithoutItems(run)))
-	if err != nil {
-		n.logger.Error("webhook encode run", "run_id", event.GetRunId(), "error", err)
-		return webhooks.Delivery{}, false
-	}
-
 	timestamp := n.now().UTC()
 	if ts := event.GetTimestamp(); ts.IsValid() {
 		timestamp = ts.AsTime().UTC()
@@ -442,7 +464,6 @@ func (n *WebhookNotifier) deliveryOf(event *orkstackv1.Event, run *orkstackv1.Ru
 		ResultsKept:     resultsKept(event.GetResultsKept()),
 		TaskID:          event.GetTaskId(),
 		Attempt:         taskAttempt(run, event.GetTaskId()),
-		Run:             encoded,
 		// Its body would carry the run's data in plaintext: the notifier
 		// withholds it from a subscription that has not accepted that.
 		PayloadEncrypted: run.GetPayloadEncrypted(),

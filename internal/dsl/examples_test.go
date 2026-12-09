@@ -577,6 +577,7 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 // up`, the quickstart) sets up beyond an Orker, and what that is.
 var needsTheStack = map[string]string{
 	"secret-on-memory": "the local stack's `EXAMPLE_SECRET`",
+	"encrypted-run":    "`make up` with `IDENTITY=1` (the default), and the `encrypted` namespace",
 }
 
 // exampleNeeds is what a reader needs for a compiled example, in the words both

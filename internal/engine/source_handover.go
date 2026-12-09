@@ -91,7 +91,7 @@ func (w *passWalk) see(ctx context.Context, src *orkstackv1.EventSource, e *sour
 	ns, err := w.namespace(ctx, src.GetNamespace())
 	doc := eventsources.Effective(src, eventsources.Limits{})
 	if err == nil {
-		_, s.Pool, err = sourcePool(doc.GetPool(), ns, w.Starter.DefaultQueue)
+		_, s.Pool, err = SourcePool(doc.GetPool(), ns, w.Starter.DefaultQueue)
 	}
 	if err != nil {
 		w.blind, w.blindErr = append(w.blind, src.GetId()), err

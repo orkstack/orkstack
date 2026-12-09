@@ -119,6 +119,11 @@ func (m *Minter) IssueInstance(ctx context.Context, req InstanceMintRequest, cal
 		if !ok {
 			return InstanceIssued{}, heldWait(HeldRequestNotDeclared, true, "save %s declares no %q for audience %q", req.Save, ask.Name, ask.Audience)
 		}
+		// The task mint's seam 7: a reserved audience is never issued,
+		// whatever the save admitted before it was reserved.
+		if AudienceReserved(m.ReservedAudiences, e.audience) {
+			return InstanceIssued{}, refuse(ReasonAudienceReserved, true, "audience %q is reserved for this deployment", e.audience)
+		}
 		entries = append(entries, e)
 	}
 	// 2i's last rule: a newer save that withdraws now holds this one to its

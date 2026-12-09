@@ -16,6 +16,7 @@ import {
 	type EventSourceStatus,
 	type Receipt
 } from '#lib/gen/orkstack/v1/event_source_pb.ts';
+import type { BindingRef } from '#lib/gen/orkstack/v1/access_pb.ts';
 import { NAMESPACE_PARAM, namespaceLabel } from '#lib/namespace.ts';
 import { shellQuote } from '#lib/runDetail.ts';
 
@@ -197,4 +198,17 @@ export function appendLog(held: LogLines, text: string, cap: number): LogLines {
 	const lines = [...held.lines, ...parts];
 	const over = Math.max(0, lines.length - cap);
 	return { lines: over ? lines.slice(over) : lines, partial, trimmed: held.trimmed + over };
+}
+
+/**
+ * binderBindingLine names the binding that granted the source's binder
+ * run.submit when it bound the source (EventSource.binder_binding), as it
+ * read when recorded: its name, role and scope, and the subject entry that
+ * matched. Empty when none was recorded (an asserted binder, or none grants).
+ */
+export function binderBindingLine(ref: BindingRef | undefined): string {
+	if (!ref?.name) return '';
+	const grant = ref.role && ref.scope ? `: role ${ref.role} at ${ref.scope}` : '';
+	const matching = ref.selector ? `, matching ${ref.selector}` : '';
+	return `bound through binding ${ref.name}${grant}${matching}`;
 }

@@ -10,15 +10,19 @@
 #   receive   prints the order the run was started for.
 #
 # Submitted with no inputs, it runs for the order A-0. Started by its source,
-# on a stack that hosts event sources (`make up`), it runs for the order in
-# the message:
+# on a stack that hosts event sources (`make up`, or the quickstart), it runs
+# for the order in the message:
 #
 #   orkctl orkflow create examples/orders-nats.ork.yaml
 #   orkctl event-source create orders -f examples/orders-nats.source.yaml
 #
 # (on Linux, after the one-time host step that file's header gives), then
-# publish an order to the stack's NATS, through the pinned nats-box
-# (deploy/nats-box-image.txt):
+# publish an order to the stack's NATS. On the quickstart:
+#
+#   docker compose run --rm --no-deps --entrypoint nats seed \
+#     -s nats://nats:4222 pub orders.created '{"kind":"created","id":"A-1"}'
+#
+# and on `make up`, through the pinned nats-box (deploy/nats-box-image.txt):
 #
 #   docker run --rm --network "container:$(docker compose -f deploy/docker-compose.yml ps -q nats)" \
 #     "$(grep -v '^#' deploy/nats-box-image.txt)" \

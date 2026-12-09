@@ -5,6 +5,7 @@ package orkstack.v1;
 import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "orkstack/v1/access.proto";
 import "orkstack/v1/activity.proto";
 import "orkstack/v1/activity_service.proto";
 import "orkstack/v1/common.proto";
@@ -102,6 +103,11 @@ message EventSource {
   // bound_by_verified is output only: whether the binder was a verified
   // principal rather than an asserted one.
   bool bound_by_verified = 37;
+  // binder_binding is output only: the binding that granted the binder
+  // run.submit on the Orkflow when it bound the source, set whenever
+  // bound_by is by a verified binder who holds one. A run a message starts
+  // holds an identity only while that binding still grants it.
+  BindingRef binder_binding = 53;
   reserved 38;
   // consent_stale is output only: what the Orkflow asks for now differs
   // from what was consented to.
@@ -113,8 +119,8 @@ message EventSource {
   ConsentView consented = 41;
   // secrets are files the instance's container receives, as a task's.
   repeated SecretRef secrets = 42;
-  // identities and credentials are as a task's; refused on a source, which
-  // holds none yet.
+  // identities and credentials are as a task's, admitted when the source
+  // is saved.
   repeated IdentityRef identities = 43;
   repeated CredentialRef credentials = 44;
   // env is environment for the container; configuration, never a secret.
@@ -146,6 +152,11 @@ message EventSource {
   // restart_revision is output only: the service revision the last restart
   // raised, 0 for none.
   int64 restart_revision = 58;
+  // admission_save is output only: the id of the save that admitted what
+  // service_digest's spec declares an identity covers, which its instances
+  // are issued under; empty for a spec that declares nothing. Set by the
+  // engine at each save and restart, never from a request.
+  string admission_save = 59;
 }
 
 // DeliveryClass is what a source's image promises about a message that

@@ -35,10 +35,9 @@ written:
    through, is logged as a warning at every boot, and never lets an
    instance run.
 
-`make up` meets all three, runs its Orker as a source host and pushes the
-first-party source images (`uses: nats`, `uses: sqs`) to its registry, with a
-NATS server and an SQS endpoint (Moto) seeded beside them. The quickstart runs
-the same brokers, and its Orker hosts no event source.
+`make up` and the quickstart meet all three, run their Orker as a source host
+and push the first-party source images (`uses: nats`, `uses: sqs`) to their
+registry, with a NATS server and an SQS endpoint (Moto) seeded beside them.
 A source's container reads those brokers as `host.docker.internal`, which
 plain Docker Engine on Linux resolves only after a one-time host step
 ([GETTING_STARTED.md](GETTING_STARTED.md); CONTRIBUTING.md, "Linux hosts").
@@ -50,6 +49,12 @@ Each runs on the local stack as its header says:
 - [orders-nats](../examples/orders-nats.ork.yaml): one run per created order
   on the stack's NATS JetStream stream `ORDERS`, started by
   [its event source](../examples/orders-nats.source.yaml).
+- [orders-sqs](../examples/orders-sqs.ork.yaml): one run per created order
+  on the stack's Moto SQS queue `orders`, started by
+  [its event source](../examples/orders-sqs.source.yaml).
+- [orders-identity](../examples/orders-identity.ork.yaml): the same, from
+  [a source whose instance holds an identity](../examples/orders-identity.source.yaml),
+  its token listed by `orkctl event-source tokens`.
 
 ## The object
 
@@ -96,7 +101,11 @@ raises the source's service revision: it changes what the source's
 containers are. A change to a **judging** field (`version`, `format`,
 `max_bytes`, `match`, `input`, `map`, `artifacts`, `rate`,
 `reject_breaker`) raises its judging revision: it changes only how a message
-is judged. `description` and `instances` raise neither.
+is judged. `description` and `instances` raise neither. The one exception is
+a source that declares its own identities, credentials or grant secrets: a
+change to what it submits (`version`, `input`, `map`, `artifacts`) by
+someone other than the writer its save was admitted under also raises its
+service revision ([Who bound a source](#who-bound-a-source)).
 
 ### The image
 
@@ -141,9 +150,14 @@ declares.
 ### Secrets and resources
 
 `secrets:` are declared as a task's (`name`, `source`), held to the
-namespace's `allowed_secrets`. A source's own `identities:`, `credentials:`
-and secrets through a grant are refused `EVENT_SOURCE_IDENTITY_UNSUPPORTED`:
-a task holds them, and a source does not yet. `env:` is configuration, never a secret.
+namespace's `allowed_secrets`. A source may also declare its own
+`identities:`, `credentials:` and secrets through a grant, written and
+checked exactly as a task's ([DSL.md](DSL.md), rules 59, 62, 63 and 65):
+its instances hold them, not its Orkflow's tasks. Each save that declares
+any is admitted then and there against the namespace's identity policy,
+its grants and the saver's `eventsource.write`, or refused with nothing
+changed ([TASK_IDENTITY.md](TASK_IDENTITY.md#an-event-sources-instance)).
+`env:` is configuration, never a secret.
 
 `resources.memory` must cover a message in hand on every lane:
 `2 × concurrency × max_bytes + 32 MiB`. Less is refused, with the arithmetic.
@@ -180,9 +194,11 @@ would change, one a double does not hold exactly, such as an integer past
 2^53: send it as a string (`MESSAGE_FIELD_TYPE`).
 
 A source cannot bind an Orkflow with an await whose callback nobody would
-receive, nor, yet, one with a task, in it or in an Orkflow it composes, that
-holds an identity, a credential or a secret through a grant:
-`EVENT_SOURCE_ORKFLOW_UNSUPPORTED`.
+receive: `EVENT_SOURCE_ORKFLOW_UNSUPPORTED`. One whose tasks, or those of an
+Orkflow it composes, hold an identity, a credential or a secret through a
+grant needs a consent when it is saved, and a run a message starts holds
+them only while the source's binder may still submit the Orkflow
+([TASK_IDENTITY.md](./TASK_IDENTITY.md#consent)).
 
 ## Filtering
 
@@ -355,8 +371,11 @@ could not be read or is not there.
   reads `STARTING` with `SOURCE_HOST_UNAVAILABLE` (no Orker of the pool is a
   source host, or none is fit to be one) or `SOURCE_HOST_FULL` (the pool's
   source hosts have no room). The wait is not a failure and pauses nothing:
-  an instance starts as soon as a source host takes it. `orkctl orker get`
-  says why an Orker of the pool is not fit to host.
+  an instance starts as soon as a source host takes it. A source host that
+  has just started takes none until its first reach probe has answered
+  clean, so an instance created then waits too, and starts once, with no
+  `SERVICE_HOST_UNFIT` behind it. `orkctl orker get` says why an Orker of the
+  pool is not fit to host.
 - **A failing instance** is started again after 1 s, then 2 s, up to
   `event_sources.restart_max_interval`, for as long as it takes. A reason
   that trying again cannot change pauses the source
@@ -468,5 +487,14 @@ that changes what it submits (`version`, `input`, `map`, `artifacts`) or
 says `--rebind`. A change of `uses:`, `with:` or a secret changes neither the
 binder nor the consent, and a resume does neither. `--rebind` keeps the
 consent, and `--consent=DIGEST` records one without changing the binder
-([TASK_IDENTITY.md](./TASK_IDENTITY.md#consent)). A source's binder, and
+([TASK_IDENTITY.md](./TASK_IDENTITY.md#consent)). A resume lifts a pause on trial
+and judges no consent: a source paused because its consent is stale
+(`EVENT_SOURCE_REFUSED`, with `IDENTITY_STARTER_NOT_CONSENTED` as its
+`refusal_code`) starts its instances again, and its next message pauses it
+again the same way, rejecting no message, until `orkctl event-source update
+NAME --consent=DIGEST` records a consent to what the Orkflow asks for now. A source's binder, and
 whether it was verified or asserted, are shown by `orkctl event-source get`.
+For a source that declares its own identities, credentials or grant
+secrets, a save that binds someone other than the writer its save was
+admitted under admits it again under their name, and its instances are
+replaced one at a time ([TASK_IDENTITY.md](./TASK_IDENTITY.md#an-event-sources-instance)).

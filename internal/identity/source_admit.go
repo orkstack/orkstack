@@ -75,6 +75,10 @@ type SourceAdmitAsk struct {
 	Restarter   string
 	WithdrawNow bool
 	Declared    SourceDeclared
+	// Reserved are the audiences the deployment reserves (the issuer's own
+	// and the API's public URL): no identity asks for one, whatever the
+	// namespace's policy allows.
+	Reserved []string
 	// AllowedSecrets is the namespace's allowed_secrets, which judges every
 	// secret's source, and a grant secret's by its provider's policy string.
 	AllowedSecrets []string
@@ -219,6 +223,12 @@ func AdmitSourceSpec(ctx context.Context, r SourceAdmitReads, ask SourceAdmitAsk
 		if entry, ok := subsetOf(table, ask.SaveRecord); !ok {
 			return admitRefused(AdmitCauseWidened, ReasonNotAdmitted, false,
 				"the spec this %s builds holds %q, which the save it derives from did not admit; re-save the source", ask.BuiltBy, entry)
+		}
+	}
+	for _, e := range table {
+		if e.Audience != "" && AudienceReserved(ask.Reserved, e.Audience) {
+			return admitRefused(AdmitCauseAudience, ReasonAudienceReserved, false,
+				"identity %q asks for audience %q, which this deployment reserves", e.Name, e.Audience)
 		}
 	}
 	for _, e := range table {
@@ -424,10 +434,28 @@ func grantListsSource(g artifacts.Grant, source, orkflow string) bool {
 // two agree on every spec (TestDeclaredFromSpec_AgreesWithTheSpec).
 func DeclaredFromSpec(spec eventsources.ServiceSpec) SourceDeclared {
 	var d SourceDeclared
+	for _, id := range spec.Identities {
+		d.Identities = append(d.Identities, SourceIdentityDecl{Name: id.Name, Audience: id.Audience,
+			TTLSeconds: int64(id.TTLSeconds), Refresh: refreshOfSpec(id.Refresh)})
+	}
+	for _, c := range spec.Credentials {
+		d.Credentials = append(d.Credentials, SourceGrantDecl{Name: c.Name, Grant: c.Grant, Refresh: refreshOfSpec(c.Refresh)})
+	}
 	for _, s := range spec.Secrets {
 		d.Secrets = append(d.Secrets, SourceSecretDecl{Name: s.Name, Source: s.Source, Grant: s.Grant, Ciphertext: s.Ciphertext})
 	}
 	return d
+}
+
+// refreshOfSpec is a spec's refresh word as a policy. A word this release
+// does not know is BEST_EFFORT, which admission refuses: it never admits a
+// policy it cannot name.
+func refreshOfSpec(word string) orkstackv1.RefreshPolicy {
+	v, ok := orkstackv1.RefreshPolicy_value[word]
+	if !ok || orkstackv1.RefreshPolicy(v) == orkstackv1.RefreshPolicy_REFRESH_POLICY_UNSPECIFIED {
+		return orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT
+	}
+	return orkstackv1.RefreshPolicy(v)
 }
 
 // checkSourceGrantSecret judges one secret read through a grant as a task's

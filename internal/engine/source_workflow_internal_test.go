@@ -317,12 +317,14 @@ func TestEventSourceWorkflow_Runs(t *testing.T) {
 		t.Errorf("the last memo's carry says %+v", carry.Continued)
 	}
 
-	// What the held check reads of that memo.
+	// What the held check reads of that memo, the newest save (its carry's
+	// target) among it.
 	resp := &workflowservice.DescribeWorkflowExecutionResponse{WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
 		Status: enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, Type: &commonpb.WorkflowType{Name: SourceWorkflowType}, Memo: &commonpb.Memo{Fields: w.payloads(during)}}}
 	wf, err := SourceReads{Client: describeAnswer{resp: resp}}.Describe(t.Context(), ref.ID)
 	want := held.Memo{Slots: map[int32]held.Slot{0: {Current: held.SlotEpoch{Epoch: w.order[0], Digest: "d1", AdmissionSave: "s1"}},
-		1: {Current: held.SlotEpoch{Epoch: w.order[1], Digest: "d1", AdmissionSave: "s1"}}}}
+		1: {Current: held.SlotEpoch{Epoch: w.order[1], Digest: "d1", AdmissionSave: "s1"}}},
+		Newest: &held.Save{Digest: "d1", AdmissionSave: "s1"}}
 	if err != nil || !wf.Open || !reflect.DeepEqual(wf.Memo, want) {
 		t.Errorf("the held check reads %+v, %v; want %+v", wf, err, want)
 	}

@@ -97,6 +97,8 @@ func TestSourceWorker_LoadsWhatTheDocumentAsks(t *testing.T) {
 			l.Pool, l.Target.Queue = "arm", "ork-source-arm"
 		}},
 		"restarted before": {edit: func(s *orkstackv1.EventSource) { s.RestartRevision = 4 }},
+		"admitted by a save": {edit: func(s *orkstackv1.EventSource) { s.AdmissionSave = "sv-9" },
+			want: func(l *eventsource.Load) { l.Target.AdmissionSave = "sv-9" }},
 		"the defaults": {edit: func(s *orkstackv1.EventSource) { s.Pool, s.Instances, s.Resources = "", 0, nil }, want: func(l *eventsource.Load) {
 			l.Pool, l.Instances = "main", 1
 			l.Target.Queue, l.Target.CPU, l.Target.Memory = "ork-source-main", "", ""

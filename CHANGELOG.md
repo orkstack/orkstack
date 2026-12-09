@@ -46,6 +46,8 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - A grant can list the event sources whose instances may use it, each with the Orkflow it binds: `event_sources:` in an automation document, or `orkctl namespace update --grant-event-source` ([PROVIDERS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROVIDERS.md#grants))
 - `orkctl event-source tokens NAME [--instance N]` lists the identity tokens a source's instances were issued, fifty records a page, never a token ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#an-event-sources-instance))
 - New setting `identity.token.instance_max_ttl` (2h) caps an event source instance's identity token; boot refuses one below `identity.token.min_ttl` ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration))
+- An event source may declare its own `identities:`, `credentials:` and secrets through a grant, checked as a task's and admitted at each save; its instances hold them ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#an-event-sources-instance))
+- An event source may bind an Orkflow whose tasks hold identities, with a consent; its runs hold them while its binder may still submit it, else the source pauses ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#consent))
 - `auth.orker_attestation: enforce` lets only attested Orkers mint, commit or host sources at an `attested:` pool (`observe` reports first); no task may ask for the engine's or Orkers' audience ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#attested-orkers)).
 - An Orker the engine refuses at its pool stops taking tasks until the engine accepts its credential again, and does not start if refused at boot; `orker.engine.auth.attestor` checks it is attested ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#attested-orkers)).
 - Child runs continue their parent's trace, each run has an `ork.run` span, and task.json's `trace` key is now part of the activity contract ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#traces)).
@@ -216,6 +218,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - A `5xx` answer to a trigger's or an await callback's sender now says only what to do and any reason code; the cause is in the engine's log ([ORKFLOW_TRIGGERS.md](https://github.com/orkstack/orkstack/blob/main/docs/ORKFLOW_TRIGGERS.md#invoking-a-trigger)).
 - A trusted issuer's `jwks_file` is read again when it changes, so a rotated key set needs no engine restart ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#what-the-api-accepts)).
 - `TASK_NOT_AS_ADMITTED` now names the parts of the task that differ from what was admitted, with the admitting engine's build ([REASONS.md](https://github.com/orkstack/orkstack/blob/main/docs/REASONS.md))
+- A source host takes event-source instances only once its first reach probe has passed, so an instance created during it starts once, with no `SERVICE_HOST_UNFIT` in its LAST FAILURE ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md))
 
 ### Fixed
 

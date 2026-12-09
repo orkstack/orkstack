@@ -8,12 +8,14 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/stablejson"
 )
 
@@ -105,6 +107,29 @@ type SpecSecret struct {
 	Unmasked   bool   `json:"unmasked,omitzero"`
 }
 
+// SpecIdentity is one declared identity as a task's (IdentityRef): the
+// token's name and audience, the life asked for (0 is the deployment's
+// default) and its refresh policy, always the resolved RefreshPolicy name.
+// The Orker writes its token to /orkstack/identity/<name>/.
+type SpecIdentity struct {
+	Name       string `json:"name"`
+	Audience   string `json:"audience"`
+	TTLSeconds int32  `json:"ttlSeconds,omitzero"`
+	Refresh    string `json:"refresh"`
+}
+
+// SpecCredential is one declared credential as a task's (CredentialRef):
+// its name, the grant it is issued under, the provider path and literal
+// params, and its refresh policy, always the resolved RefreshPolicy name.
+// Its provider keeps /orkstack/credentials/<name>/ fresh.
+type SpecCredential struct {
+	Name    string            `json:"name"`
+	Grant   string            `json:"grant"`
+	Path    string            `json:"path,omitzero"`
+	Params  map[string]string `json:"params,omitzero"`
+	Refresh string            `json:"refresh"`
+}
+
 // SpecResources is a source's per-instance request.
 type SpecResources struct {
 	CPU    string `json:"cpu,omitzero"`
@@ -126,6 +151,8 @@ type ServiceSpec struct {
 	With        jsontext.Value    `json:"with,omitzero"`
 	Env         map[string]string `json:"env,omitzero"`
 	Secrets     []SpecSecret      `json:"secrets,omitzero"`
+	Identities  []SpecIdentity    `json:"identities,omitzero"`
+	Credentials []SpecCredential  `json:"credentials,omitzero"`
 	Resources   SpecResources     `json:"resources"`
 	Limits      SpecLimits        `json:"limits"`
 }
@@ -164,6 +191,8 @@ func BuildServiceSpec(src *orkstackv1.EventSource, img Image, l Limits, parkSeco
 		},
 	}
 	spec.Secrets = specSecrets(e.GetSecrets())
+	spec.Identities = specIdentities(e.GetIdentities())
+	spec.Credentials = specCredentials(e.GetCredentials())
 	if w := e.GetWith(); w != nil {
 		raw, err := protojson.Marshal(w)
 		if err != nil {
@@ -208,7 +237,63 @@ func ReadServiceSpec(body []byte) (ServiceSpec, error) {
 		max(l.StatusSeconds, l.StartupSeconds, l.AliveSeconds, l.OrphanSeconds, l.PollWaitSeconds, l.AnswerSeconds, l.SettleSeconds) > maxStepSeconds {
 		return ServiceSpec{}, fmt.Errorf("%w: a lane count or a limit out of range", ErrSpecUnreadable)
 	}
+	if err := readableGrants(spec); err != nil {
+		return ServiceSpec{}, fmt.Errorf("%w: %v", ErrSpecUnreadable, err)
+	}
 	return spec, nil
+}
+
+// readableGrants holds a stored spec's identities and credentials to what
+// BuildServiceSpec writes: a resolved refresh policy, a name each, unique,
+// an audience or a grant, and no more than a source may declare. The
+// document's own rules were applied when it was saved.
+func readableGrants(spec ServiceSpec) error {
+	if len(spec.Identities) > MaxIdentities || len(spec.Credentials) > MaxCredentials {
+		return fmt.Errorf("more identities or credentials than a source declares")
+	}
+	ids := map[string]bool{}
+	for _, id := range spec.Identities {
+		switch {
+		case id.Name == "" || ids[id.Name]:
+			return fmt.Errorf("identity %q is unnamed or declared twice", id.Name)
+		case id.Audience == "":
+			return fmt.Errorf("identity %q names no audience", id.Name)
+		case id.TTLSeconds < 0:
+			return fmt.Errorf("identity %q asks a negative life", id.Name)
+		case !resolvedRefresh(id.Refresh):
+			return fmt.Errorf("identity %q's refresh %q is no policy", id.Name, id.Refresh)
+		}
+		ids[id.Name] = true
+	}
+	creds := map[string]bool{}
+	for _, c := range spec.Credentials {
+		switch {
+		case provider.ValidCredentialName(c.Name) != nil || creds[c.Name]:
+			return fmt.Errorf("credential %q is misnamed or declared twice", c.Name)
+		case provider.ValidGrantName(c.Grant) != nil:
+			return fmt.Errorf("credential %q names no valid grant", c.Name)
+		case !resolvedRefresh(c.Refresh):
+			return fmt.Errorf("credential %q's refresh %q is no policy", c.Name, c.Refresh)
+		}
+		creds[c.Name] = true
+	}
+	return nil
+}
+
+// resolvedRefresh is whether word is a RefreshPolicy name a spec carries:
+// never the unspecified one, which BuildServiceSpec resolves.
+func resolvedRefresh(word string) bool {
+	v, ok := orkstackv1.RefreshPolicy_value[word]
+	return ok && orkstackv1.RefreshPolicy(v) != orkstackv1.RefreshPolicy_REFRESH_POLICY_UNSPECIFIED
+}
+
+// RefreshWord is p as a spec carries it: the unspecified policy is
+// REFRESH_POLICY_REQUIRED, as a task's is.
+func RefreshWord(p orkstackv1.RefreshPolicy) string {
+	if p == orkstackv1.RefreshPolicy_REFRESH_POLICY_UNSPECIFIED {
+		p = orkstackv1.RefreshPolicy_REFRESH_POLICY_REQUIRED
+	}
+	return p.String()
 }
 
 // JudgingSpec is how a source's messages are judged at one judging
@@ -327,12 +412,38 @@ func specSecrets(refs []*orkstackv1.SecretRef) []SpecSecret {
 	return out
 }
 
+// specIdentities is a document's identities as its spec carries them.
+func specIdentities(refs []*orkstackv1.IdentityRef) []SpecIdentity {
+	var out []SpecIdentity
+	for _, id := range refs {
+		out = append(out, SpecIdentity{Name: id.GetName(), Audience: id.GetAudience(), TTLSeconds: id.GetTtlSeconds(),
+			Refresh: RefreshWord(id.GetRefresh())})
+	}
+	return out
+}
+
+// specCredentials is a document's credentials as its spec carries them.
+func specCredentials(refs []*orkstackv1.CredentialRef) []SpecCredential {
+	var out []SpecCredential
+	for _, c := range refs {
+		sc := SpecCredential{Name: c.GetName(), Grant: c.GetGrant(), Path: c.GetPath(), Refresh: RefreshWord(c.GetRefresh())}
+		if len(c.GetParams()) > 0 {
+			sc.Params = maps.Clone(c.GetParams())
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
 // DeclaresIdentity reports whether the spec declares anything an instance's
-// identity covers (docs/TASK_IDENTITY.md, "An event source's instance"): a
-// secret read through a grant, which its grant field says, never its
-// source. A spec that declares nothing needs no admission record, and an
+// identity covers (docs/TASK_IDENTITY.md, "An event source's instance"): an
+// identity, a credential, or a secret read through a grant, which its grant
+// field says, never its source. A spec that declares nothing needs no admission record, and an
 // instance of it mints nothing.
 func (s ServiceSpec) DeclaresIdentity() bool {
+	if len(s.Identities) > 0 || len(s.Credentials) > 0 {
+		return true
+	}
 	for _, sec := range s.Secrets {
 		if sec.Grant != "" {
 			return true

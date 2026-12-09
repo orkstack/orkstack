@@ -55,6 +55,9 @@ type ReachProbeConfig struct {
 	AdminPort int
 	// Cluster is the address this Orker reaches the cluster's frontend at.
 	Cluster string
+	// First: the first probe since boot, which every event-source instance
+	// waits for, says its stages' timings at INFO; later ones at DEBUG.
+	First bool
 }
 
 // ReachProbeRun is one run's result: the verdict, and whether the runtime
@@ -117,8 +120,12 @@ func (r *reachRun) begin(name string) func() {
 	r.mu.Lock()
 	r.stage = name
 	r.mu.Unlock()
+	level := slog.LevelDebug
+	if r.cfg.First {
+		level = slog.LevelInfo
+	}
 	return func() {
-		r.d.logger().Debug("reach probe: stage ended", "stage", name, "took", time.Since(start).Round(time.Millisecond))
+		r.d.logger().Log(context.Background(), level, "reach probe: stage ended", "stage", name, "took", time.Since(start).Round(time.Millisecond))
 	}
 }
 
@@ -775,6 +782,7 @@ func (s *serviceHostState) refusedByPolicy(image string, byDigest bool) string {
 // is found unfit to.
 func (a *Activities) probed(r servicehost.ProbeResult, at time.Time) {
 	a.services.setProbe(r, at)
+	a.services.markReadyIfHosting(at)
 	verdict, log := a.services.reachVerdict(at), a.dispatcher.logger()
 	switch {
 	case verdict.Evict:
@@ -783,8 +791,18 @@ func (a *Activities) probed(r servicehost.ProbeResult, at time.Time) {
 		log.Error("reach probe: this Orker is unfit to host services and evicts what it hosts (SERVICE_HOST_UNFIT)", "reasons", why, "instances_evicted", evicted)
 	case !verdict.MayHost:
 		log.Warn("reach probe: this Orker takes no new service", "reasons", strings.Join(verdict.Reasons, "; "))
+	case !a.services.isReady():
+		// A clean answer on a runtime that makes no answer filesystem: the
+		// source channel is still not polled, which nothing else would say.
+		log.Warn("reach probe: clean, but this Orker takes no event-source instance", "reasons", unfitNoAnswerFS)
 	}
 }
+
+// SourcesReady is closed once a reach probe has let this Orker host services on
+// a runtime that makes their answer filesystem. Until then it asks for no
+// event-source instance (SourceWorkerGate); a later unfit answer does not
+// reopen it.
+func (a *Activities) SourcesReady() <-chan struct{} { return a.services.readyChan() }
 
 // StartReachProbes runs RunReachProbes on a goroutine of its own and returns
 // what waits for it: wait(bound) is true once the loop has ended, which is
@@ -839,13 +857,25 @@ func (a *Activities) RunReachProbes(ctx context.Context, adminAddr, cluster stri
 	first := true
 	for {
 		var run ReachProbeRun
+		cfg.First = first
 		if a.reachProbe != nil {
 			run = a.reachProbe(ctx, cfg)
 		} else {
-			image, refused, err := a.resolveReachImage(ctx)
+			resolve := a.resolveReachImage
+			if a.reachImageResolve != nil {
+				resolve = a.reachImageResolve
+			}
+			image, refused, err := resolve(ctx)
 			switch {
-			case err != nil:
+			case err != nil && ctx.Err() != nil:
 				return
+			case err != nil:
+				// Not the loop's own end: said, and recorded as a probe that
+				// could not run, so the Orker hosts nothing new and asks again
+				// at the retry such a probe gets, never ending quietly.
+				log.Error("reach probe: its image could not be resolved; this Orker takes no new service until a probe runs",
+					"error", err)
+				run.Result = servicehost.ProbeResult{Err: "the probe image could not be resolved: " + err.Error()}
 			case refused != "":
 				run.Result = servicehost.ProbeResult{ImageRefused: true, Err: refused}
 			default:
