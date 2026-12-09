@@ -19,6 +19,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/bootwait"
 	"github.com/orkstack/orkstack/internal/testsupport/dextest"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/internal/testsupport/portreserve"
 	"github.com/orkstack/orkstack/internal/testsupport/spiretest"
 )
 
@@ -356,7 +357,9 @@ func TestIntegration_OrkerAttestation(t *testing.T) {
 		// The move from observe to enforce is a restart of the engine; the
 		// next takes the address the first had, so the Orkers already
 		// running reach it.
-		observing := s.startEngine(t, "ork-observe", engineSpec{mode: "enforce", rung: "observe", orkers: entries})
+		// Reserved, so the restart below binds it again: a port found free on
+		// :0 could be handed to another :0 bind while no engine holds it.
+		observing := s.startEngine(t, "ork-observe", engineSpec{mode: "enforce", rung: "observe", orkers: entries, addr: portreserve.Addr(t)})
 		addr := observing.addr
 		staticProc := s.startOrker(t, "orker-static", s.staticID, "gpu", s.staticFile, "", addr)
 		s.awaitOrker(t, addr, staticProc, s.staticID, func(o *orkstackv1.Orker) bool { return o.GetIdentitySupported() })

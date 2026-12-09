@@ -113,6 +113,9 @@ const (
 	ReasonObjectMissing            = "object_missing"
 	ReasonCommitMissing            = "commit_missing"
 	ReasonAttemptRecordMissing     = "attempt_record_missing"
+	// No record left for any attempt of the task, and its run was retired:
+	// cleanup reclaimed the records with the run's logs and commits.
+	ReasonAttemptRecordReclaimed = "attempt_record_reclaimed"
 	// An attempt record the store holds that a read does not serve: over the
 	// bounds a read holds it to, or not decodable. Its bytes are not copied.
 	ReasonAttemptRecordOverBound  = "attempt_record_over_bound"
@@ -134,7 +137,8 @@ var reasonSentences = map[string]string{
 	ReasonDefinitionNotReadable:    "the exporter may not read the shared Orkflow in its owner's namespace; the run's definition digest still attests it",
 	ReasonCommitMissing:            "the commit record was reclaimed by cleanup; its recorded digest is preserved",
 	ReasonObjectMissing:            "the object was removed from the store by a lifecycle rule or cleanup; its recorded digest is preserved",
-	ReasonAttemptRecordMissing:     "no record: the orker died before filing one, or it was reclaimed",
+	ReasonAttemptRecordMissing:     "no record: the Orker never filed one, and the run was not retired, so cleanup did not reclaim it",
+	ReasonAttemptRecordReclaimed:   "the run was retired, and its attempt records went with its logs and commits at cleanup",
 	ReasonAttemptRecordOverBound:   "the store holds a record for this attempt that is over the bounds a read holds it to; its bytes are not copied",
 	ReasonAttemptRecordUnreadable:  "the store holds a record for this attempt that does not decode; its bytes are not copied",
 	ReasonAttemptRecordsOverLimit:  "the store holds more records for this task than a read takes; from this attempt on none is read or copied",

@@ -76,6 +76,9 @@ type TemporalStarter struct {
 	cancelWait  func(interval time.Duration) <-chan time.Time
 	// payloads opens a run's history for the resume seam; nil reads it plain.
 	payloads func(context.Context, string, *historypb.HistoryEvent) (converter.DataConverter, error)
+	// signalKeys is where a signal to a run finds the run's key
+	// (WithSignalKeys).
+	signalKeys RunKeySource
 }
 
 // NewTemporalStarter returns a starter that dispatches RunWorkflow onto queue.
@@ -140,6 +143,17 @@ func (s *TemporalStarter) ConcurrencyIndexAnswer() bool { return s.concurrencyIn
 // values it dialed the client with.
 func (s *TemporalStarter) WithClusterIdentity(namespace, identity string) *TemporalStarter {
 	s.clusterNamespace, s.clusterIdentity = namespace, identity
+	return s
+}
+
+// WithSignalKeys is where the starter finds a run's key to seal what it
+// signals the run: the engine's own RunKeys, which the client it signals
+// through was dialed with (ReadRunsWith).
+//
+// Pass a nil interface, never a nil *RunKeys, when the engine has no payload
+// keys: the starter then reads each run with no engines' key.
+func (s *TemporalStarter) WithSignalKeys(keys RunKeySource) *TemporalStarter {
+	s.signalKeys = keys
 	return s
 }
 
@@ -485,7 +499,11 @@ func (s *TemporalStarter) SignalPause(ctx context.Context, runID string, signal 
 	if s.clusterNamespace == "" {
 		return fmt.Errorf("signal run %s: %w", runID, ErrPauseNotWired)
 	}
-	input, err := converter.GetDefaultDataConverter().ToPayloads(signal)
+	scope, err := s.signalScope(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("signal run %s: %w", runID, err)
+	}
+	input, err := DataConverter().ToPayloads(payloadcrypt.Seal(scope, signal))
 	if err != nil {
 		return fmt.Errorf("signal run %s: encode the pause request: %w", runID, err)
 	}
@@ -531,6 +549,46 @@ const (
 	cancelRetryBudget      = 10 * time.Second
 )
 
+// signalScope is what a signal to runID is sealed under: the run's own key
+// for a run that is encrypted, Unsealed for one that is not. A run whose key
+// cannot be had now is ErrSignalNotSent, and nothing is sent: an encrypted
+// run's signal never reaches the cluster in plaintext. A key this engine can
+// never have of the run is ErrSignalKeyRefused too. A run the cluster no
+// longer has is ErrRunEnded. Without WithSignalKeys the run is read with no
+// engines' key, so an encrypted run is refused and a plain one is not.
+func (s *TemporalStarter) signalScope(ctx context.Context, runID string) (*payloadcrypt.Scope, error) {
+	keys := s.signalKeys
+	if keys == nil {
+		keys = NewRunKeys(s.client, nil)
+	}
+	c := payloadcrypt.RunContext(runID)
+	held, err := keys.RunKeyFor(ctx, c)
+	var notFound *serviceerror.NotFound
+	switch {
+	case errors.Is(err, ErrRunNotEncrypted):
+		return payloadcrypt.Unsealed(), nil
+	case errors.As(err, &notFound):
+		return nil, errors.Join(ErrRunEnded, err)
+	case errors.Is(err, payloadcrypt.ErrKeyless), errors.Is(err, payloadcrypt.ErrUnreadable),
+		errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+		return nil, fmt.Errorf("%w: %w: the run's payload key: %w", ErrSignalNotSent, ErrSignalKeyRefused, err)
+	case err != nil:
+		return nil, fmt.Errorf("%w: the run's payload key: %w", ErrSignalNotSent, err)
+	case held.Key == nil:
+		return nil, fmt.Errorf("%w: %w: the run's payload key: none was given", ErrSignalNotSent, ErrSignalKeyRefused)
+	}
+	return payloadcrypt.NewScope(held.Key, c), nil
+}
+
+// ErrSignalNotSent reports that a signal was refused before it was sent:
+// the run is encrypted and its key could not be had to seal it.
+var ErrSignalNotSent = errors.New("the signal was not sent: the run's payload key could not be had to encrypt it")
+
+// ErrSignalKeyRefused is ErrSignalNotSent for a key this engine cannot have
+// of the run however often it asks: it lacks the engines' key the run's memo
+// names, or the run's key field does not open.
+var ErrSignalKeyRefused = errors.New("this engine cannot have the run's payload key")
+
 // ErrRunEnded reports that a run's execution has already closed, so nothing
 // can be delivered to it.
 var ErrRunEnded = errors.New("run has ended")
@@ -543,8 +601,13 @@ var ErrRunEnded = errors.New("run has ended")
 //
 // It queues nothing and retries nothing: the caller is answered with the
 // outcome of this one call (docs/DSL.md "Awaited tasks").
+// An encrypted run's resolution is sealed under its key (signalScope).
 func (s *TemporalStarter) SignalAwait(ctx context.Context, runID string, signal *orkstackv1.AwaitSignal) error {
-	if err := s.client.SignalWorkflow(ctx, runID, "", ResolveAwaitSignal, signal); err != nil {
+	scope, err := s.signalScope(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("signal run %s: %w", runID, err)
+	}
+	if err := s.client.SignalWorkflow(ctx, runID, "", ResolveAwaitSignal, payloadcrypt.Seal(scope, signal)); err != nil {
 		var notFound *serviceerror.NotFound
 		if errors.As(err, &notFound) {
 			return fmt.Errorf("signal run %s: %w", runID, errors.Join(ErrRunEnded, err))

@@ -61,6 +61,13 @@ type runKeyRefused struct {
 	until time.Time
 }
 
+// ErrRunNotEncrypted is RunKeyFor's answer for a run whose memo holds no key
+// field: a run that is not encrypted, which has no key to give. It is
+// payloadcrypt.ErrKeyless too, so every reader that cannot open a run without
+// a key reads it as before; a sender tells it apart, and sends that run's
+// payloads plain.
+var ErrRunNotEncrypted = errors.New("the run is not encrypted")
+
 // boundKeyClient is the client a RunKeys asks, once it is given one.
 type boundKeyClient struct{ runKeyClient }
 
@@ -221,7 +228,7 @@ func (r *RunKeys) ask(ctx context.Context, c payloadcrypt.Context) (RunKeyHeld, 
 		return RunKeyHeld{}, fmt.Errorf("payload key: run %s: %w", c.ID, st.Err())
 	}
 	if !st.Sealed() {
-		return RunKeyHeld{}, fmt.Errorf("%w: run %s is not encrypted", payloadcrypt.ErrKeyless, c.ID)
+		return RunKeyHeld{}, fmt.Errorf("%w: %w: run %s", payloadcrypt.ErrKeyless, ErrRunNotEncrypted, c.ID)
 	}
 	admission, err := r.checkStart(ctx, bound, st, info.GetMemo(), execution)
 	if err != nil {

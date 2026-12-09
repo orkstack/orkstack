@@ -860,7 +860,8 @@ func mustRunObjectRefKey(t *testing.T, objectID, runID string) string {
 // A real run on a live cluster, archived to a private MinIO bucket, with a
 // real commit record, a real attempt record and a real uploaded stdout.log.
 // The cleanup pass retires it; the evidence manifest then lists commit.json
-// commit_missing and the attempt record unrecorded, while the outcome
+// commit_missing and the attempt record reclaimed (attempt_record_reclaimed,
+// not an Orker that never filed one), while the outcome
 // attempt's stdout.log — an artifact object, which cleanup never deletes —
 // and run.jsonl are still present, and a fresh export verifies.
 func TestIntegration_RunEvidenceReflectsCleanupAsReclaimed(t *testing.T) {
@@ -1078,7 +1079,7 @@ func TestIntegration_RunEvidenceReflectsCleanupAsReclaimed(t *testing.T) {
 		commit.SHA256 != state(before, "tasks/completed/commit.json").SHA256 {
 		t.Fatalf("commit after cleanup = %+v", commit)
 	}
-	if record.State != evidence.StateUnrecorded || record.Reason != evidence.ReasonAttemptRecordMissing {
+	if record.State != evidence.StateReclaimed || record.Reason != evidence.ReasonAttemptRecordReclaimed || record.SHA256 != "" {
 		t.Fatalf("attempt record after cleanup = %+v", record)
 	}
 	if stdout.State != evidence.StatePresent || runBody.State != evidence.StatePresent {

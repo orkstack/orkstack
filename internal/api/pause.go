@@ -293,6 +293,9 @@ func (s *Service) sendPause(ctx context.Context, binding engine.Binding, runID s
 		if errors.Is(err, engine.ErrRunEnded) {
 			return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("run %q has ended: %w", runID, err))
 		}
+		if errors.Is(err, engine.ErrSignalNotSent) {
+			return "", connect.NewError(connect.CodeUnavailable, fmt.Errorf("request %s was not sent to run %q: %w", requestID, runID, err))
+		}
 		// The cluster may have recorded the request before its answer was
 		// lost: the caller is told its id, so the run's events, or the
 		// audit record, can say whether it applied.

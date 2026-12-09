@@ -24,7 +24,14 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # busybox, busybox-binsh and ssl_client: 1.37.0-r32 fixes CVE-2026-140044, and
 # the same base still ships 1.37.0-r31. Drop them once the pinned base carries
 # 1.37.0-r32.
-RUN apk add --no-cache 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' 'jq~1.8' tzdata
+# The Alpine mirrors apk reads, as one: see the note in
+# images/activity-shell/Dockerfile.
+ARG ALPINE_MIRRORS="https://dl-cdn.alpinelinux.org/alpine https://mirrors.edge.kernel.org/alpine"
+RUN set -f -- --no-cache --repositories-file /dev/null; \
+    release="$(cut -d. -f1,2 /etc/alpine-release)"; \
+    for m in $ALPINE_MIRRORS; do set -- "$@" -X "$m/v$release/main" -X "$m/v$release/community"; done; \
+    apk add "$@" 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' 'jq~1.8' tzdata \
+    || { echo "apk could not install this image's packages from the Alpine mirrors of ALPINE_MIRRORS ($ALPINE_MIRRORS). If it says breaks: world[NAME>=VERSION] above, none of them carries that security fix yet, and a mirror catches up within hours: build again later, or name a current one with --build-arg ALPINE_MIRRORS=https://<mirror>/alpine" >&2; exit 1; }
 
 COPY entry.sh /usr/local/bin/entry.sh
 RUN chmod 0555 /usr/local/bin/entry.sh

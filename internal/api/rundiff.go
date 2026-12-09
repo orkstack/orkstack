@@ -43,6 +43,9 @@ const (
 	reasonNoAttemptStore        = "no_attempt_store"
 	reasonNoOutcomeAttempt      = "no_outcome_attempt"
 	reasonAttemptRecordMissing  = "attempt_record_missing"
+	// The task has no record left at all, and its run was retired: cleanup
+	// reclaimed its records with its logs and commits.
+	reasonAttemptRecordReclaimed = "attempt_record_reclaimed"
 	// The outcome attempt's stored record is one a read does not serve.
 	reasonAttemptRecordOverBound  = "attempt_record_over_bound"
 	reasonAttemptRecordUnreadable = "attempt_record_unreadable"
@@ -78,6 +81,9 @@ type diffSide struct {
 	run        *orkstackv1.Run
 	definition pinnedDefinition
 	records    map[string][]*orkstackv1.TaskAttempt
+	// retired is whether the run was retired, once asked (askedRetired): at
+	// most once a side, and only for a task with no record left.
+	retired, askedRetired bool
 }
 
 // DiffRuns compares two runs of one namespace field by field.
@@ -622,7 +628,8 @@ func (s *Service) outcomeAttempt(ctx context.Context, side *diffSide, task *orks
 	}
 	record, ok := outcomeRecord(records, task.GetAttempt())
 	if !ok {
-		return nil, reasonAttemptRecordMissing, nil
+		reason, err := s.unrecordedReason(ctx, side, records)
+		return nil, reason, err
 	}
 	switch artifacts.AttemptRecordProblem(record) {
 	case artifacts.ReasonAttemptRecordOverBound:
@@ -633,6 +640,29 @@ func (s *Service) outcomeAttempt(ctx context.Context, side *diffSide, task *orks
 		return nil, reasonAttemptRecordsOverLimit, nil
 	}
 	return record, "", nil
+}
+
+// unrecordedReason says why a task that reached an Orker has no record of its
+// outcome, as ListTaskAttempts tells RECLAIMED from NO_RECORD: a task with no
+// record left at all in a retired run lost them to cleanup; a gap beside a
+// record that is still there, or in a run not retired or not finished, is an
+// attempt whose Orker never filed one. An answer that cannot be read fails the
+// diff: it never blames retention's work on an Orker.
+func (s *Service) unrecordedReason(ctx context.Context, side *diffSide, records []*orkstackv1.TaskAttempt) (string, error) {
+	if len(records) > 0 || !statusIsTerminal(side.run.GetStatus()) {
+		return reasonAttemptRecordMissing, nil
+	}
+	if !side.askedRetired {
+		retired, err := s.retired(ctx, side.run.GetId())
+		if err != nil {
+			return "", err
+		}
+		side.retired, side.askedRetired = retired, true
+	}
+	if side.retired {
+		return reasonAttemptRecordReclaimed, nil
+	}
+	return reasonAttemptRecordMissing, nil
 }
 
 // outcomeRecord picks the record that describes the bytes behind a task's

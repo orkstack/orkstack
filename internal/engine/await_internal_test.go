@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -143,17 +144,26 @@ func (c *signalClient) SignalWorkflow(_ context.Context, workflowID, _ string, s
 	return c.err
 }
 
+// plainRun is RunKeys' answer for a run that is not encrypted, so the
+// signal goes plain (TestTemporalStarter_SignalsAreSealedForAnEncryptedRun
+// covers the sealed one).
+type plainRun struct{}
+
+func (plainRun) RunKeyFor(_ context.Context, c payloadcrypt.Context) (RunKeyHeld, error) {
+	return RunKeyHeld{}, fmt.Errorf("%w: %w: run %s", payloadcrypt.ErrKeyless, ErrRunNotEncrypted, c.ID)
+}
+
 func TestTemporalStarter_SignalAwaitMapsAClosedRunToErrRunEnded(t *testing.T) {
 	sig := &orkstackv1.AwaitSignal{TaskId: "gate"}
 
 	ok := &signalClient{}
-	must.OKf(t, (&TemporalStarter{client: ok}).SignalAwait(context.Background(), "ork-1", sig), "SignalAwait")
+	must.OKf(t, (&TemporalStarter{client: ok, signalKeys: plainRun{}}).SignalAwait(context.Background(), "ork-1", sig), "SignalAwait")
 	if ok.workflow != "ork-1" || ok.name != ResolveAwaitSignal || ok.arg != sig {
 		t.Fatalf("signalled %q/%q with %v", ok.workflow, ok.name, ok.arg)
 	}
 
 	closed := &signalClient{err: serviceerror.NewNotFound("workflow execution already completed")}
-	err := (&TemporalStarter{client: closed}).SignalAwait(context.Background(), "ork-1", sig)
+	err := (&TemporalStarter{client: closed, signalKeys: plainRun{}}).SignalAwait(context.Background(), "ork-1", sig)
 	if !errors.Is(err, ErrRunEnded) {
 		t.Fatalf("closed run: error = %v, want ErrRunEnded", err)
 	}
@@ -163,7 +173,7 @@ func TestTemporalStarter_SignalAwaitMapsAClosedRunToErrRunEnded(t *testing.T) {
 	}
 
 	down := &signalClient{err: serviceerror.NewUnavailable("cluster is down")}
-	err = (&TemporalStarter{client: down}).SignalAwait(context.Background(), "ork-1", sig)
+	err = (&TemporalStarter{client: down, signalKeys: plainRun{}}).SignalAwait(context.Background(), "ork-1", sig)
 	if err == nil || errors.Is(err, ErrRunEnded) {
 		t.Fatalf("unavailable cluster: error = %v, want a wrapped error that is not ErrRunEnded", err)
 	}

@@ -33,6 +33,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/orkstack/orkstack/internal/testsupport/portreserve"
 )
 
 // Publish is a `docker run -p` value that publishes containerPort on
@@ -112,12 +114,14 @@ func RunPinned(ctx context.Context, tries int, run func(addr string) ([]byte, er
 	return "", out, fmt.Errorf("dockerport: every try lost its port to another process: %w: %s", err, bytes.TrimSpace(out))
 }
 
-// free is a loopback address nothing held a moment ago.
+// free is a loopback address reserved for the rest of the process
+// (internal/testsupport/portreserve): outside the kernel's ephemeral range, so
+// no :0 bind on the host is handed it before Docker publishes it, or while a
+// stopped container leaves it closed.
 func free() (string, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	p, err := portreserve.Port()
 	if err != nil {
-		return "", fmt.Errorf("dockerport: pick a port: %w", err)
+		return "", fmt.Errorf("dockerport: %w", err)
 	}
-	defer ln.Close()
-	return ln.Addr().String(), nil
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(p)), nil
 }

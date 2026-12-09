@@ -133,7 +133,7 @@ func TestTransformImages_EnvironmentDefaults(t *testing.T) {
 			if !slices.Equal(got, want[image]) {
 				t.Fatalf("ENV defaults = %v, want exactly %v", got, want[image])
 			}
-			if image != "activity-git" && !regexp.MustCompile(`(?m)^RUN apk add .*\btzdata\b`).MatchString(dockerfile) {
+			if install := apkInstall.FindStringSubmatch(dockerfile); image != "activity-git" && (install == nil || !slices.Contains(strings.Fields(install[1]), "tzdata")) {
 				t.Error("the image does not install tzdata, so a task's TZ would silently read as UTC")
 			}
 			environment := markdownSection(t, readImageFile(t, image, "README.md"), "Environment")
@@ -623,5 +623,81 @@ func TestFirstPartyImages_EveryDirectoryIsAnImage(t *testing.T) {
 	sort.Strings(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("images/ holds %v, this test names %v", got, want)
+	}
+}
+
+// apkImages are the Dockerfiles that install Alpine packages: the first-party
+// activity images, and the contract fixtures a proof builds.
+var apkImages = []string{
+	"images/activity-shell", "images/activity-http", "images/activity-file", "images/activity-json", "images/activity-git", "images/activity-template",
+	"test/fixtures/provider-bash", "test/fixtures/source-bash", "test/fixtures/source-hostile",
+}
+
+// alpineMirrors are the mirrors every image reads by default.
+const alpineMirrors = "https://dl-cdn.alpinelinux.org/alpine https://mirrors.edge.kernel.org/alpine"
+
+// apkMirrors is the ARG naming the Alpine mirrors apk reads as one.
+var apkMirrors = regexp.MustCompile(`(?m)^ARG ALPINE_MIRRORS="([^"]+)"$`)
+
+// apkInstall is the apk add instruction's fixed part: every mirror of
+// ALPINE_MIRRORS, and nothing else, as the repositories of the image's own
+// release, then the packages, then what to do when none carries a pinned fix.
+var apkInstall = regexp.MustCompile(`RUN set -f -- --no-cache --repositories-file /dev/null; \\\n` +
+	`    release="\$\(cut -d\. -f1,2 /etc/alpine-release\)"; \\\n` +
+	`    for m in \$ALPINE_MIRRORS; do set -- "\$@" -X "\$m/v\$release/main" -X "\$m/v\$release/community"; done; \\\n` +
+	`    apk add "\$@" ([^\n]+) \\\n` +
+	`    \|\| \{ echo "([^"]+)" >&2; exit 1; \}`)
+
+// TestAlpineImages_ReadEveryMirrorAsOne: a package pinned to a fixed version
+// installs while any one mirror of ALPINE_MIRRORS carries it, so a mirror
+// that lags (each has, by hours) or cannot be reached breaks no build; and when
+// none carries it yet, the build says so and what to do. apk merges every
+// repository it is given and takes the newest version that satisfies a pin:
+// that is the whole mechanism, and nothing retries.
+func TestAlpineImages_ReadEveryMirrorAsOne(t *testing.T) {
+	for _, dir := range apkImages {
+		t.Run(dir, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", dir, "Dockerfile"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dockerfile := string(raw)
+			m := apkMirrors.FindStringSubmatch(dockerfile)
+			if m == nil {
+				t.Fatal(`no ARG ALPINE_MIRRORS="<mirror> <mirror> ...": apk reads only the base's one repository, so a lagging mirror fails the build`)
+			}
+			hosts := map[string]bool{}
+			for _, mirror := range strings.Fields(m[1]) {
+				if !strings.HasPrefix(mirror, "https://") || strings.HasSuffix(mirror, "/") {
+					t.Errorf("mirror %q: want https://<host>/<path>, no trailing slash", mirror)
+				}
+				host, _, _ := strings.Cut(strings.TrimPrefix(mirror, "https://"), "/")
+				hosts[host] = true
+			}
+			if len(hosts) < 2 {
+				t.Errorf("ALPINE_MIRRORS names %d host(s); want at least two, so one that lags is not the build's only source", len(hosts))
+			}
+			if m[1] != alpineMirrors {
+				t.Errorf("ALPINE_MIRRORS = %q; want %q", m[1], alpineMirrors)
+			}
+			runs := regexp.MustCompile(`(?m)^[^#\n]*\bapk add\b`).FindAllStringIndex(dockerfile, -1)
+			install := apkInstall.FindAllStringSubmatch(dockerfile, -1)
+			if len(runs) != 1 || len(install) != 1 {
+				t.Fatalf("%d apk add instructions, %d of the merged-mirror form; want one, of that form", len(runs), len(install))
+			}
+			// An ARG is in scope only in the stage that declares it, and only
+			// after it: elsewhere apk would be given no repository at all.
+			froms := regexp.MustCompile(`(?m)^FROM `).FindAllStringIndex(dockerfile, -1)
+			arg, run := apkMirrors.FindStringIndex(dockerfile)[0], apkInstall.FindStringIndex(dockerfile)[0]
+			if len(froms) == 0 || arg < froms[len(froms)-1][0] || arg > run {
+				t.Error("ARG ALPINE_MIRRORS is not declared in the final stage before the apk add that reads it")
+			}
+			if !strings.Contains(install[0][2], "ALPINE_MIRRORS") || !strings.Contains(install[0][2], "breaks: world") {
+				t.Errorf("the failure says %q; want it to name ALPINE_MIRRORS and what apk's breaks: world[...] means", install[0][2])
+			}
+			if strings.Contains(strings.Join(dockerInstructions(dockerfile), "\n"), "/etc/apk/repositories") {
+				t.Error("an instruction touches /etc/apk/repositories; the image keeps the one its base wrote")
+			}
+		})
 	}
 }

@@ -27,7 +27,25 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # busybox, busybox-binsh and ssl_client: 1.37.0-r32 fixes CVE-2026-140044, and
 # the same base still ships 1.37.0-r31. Drop them once the pinned base carries
 # 1.37.0-r32.
-RUN apk add --no-cache 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' jq
+# ALPINE_MIRRORS are the Alpine mirrors apk reads, as one repository: apk
+# merges every repository it is given and takes each package's newest version,
+# so a version pinned below installs while any one mirror carries it, and a
+# mirror that lags (each does, by hours) or cannot be reached breaks nothing.
+# The image's own /etc/apk/repositories is left as the base wrote it. When no
+# mirror carries a pinned fix yet, the build fails saying so and what to do;
+# nothing retries, since a lag lasts hours and a retry would only hide it.
+# Weighed (ecc:search-first) and not taken: a base digest that already carries
+# the fixes (the best, used whenever Docker Hub has one; alpine:3.24 still has
+# none), one pinned mirror (every mirror lags at times, dl-cdn's CDN included),
+# apko/melange lockfiles (they resolve against the same mirrors and replace the
+# Dockerfile toolchain), and retrying apk add (forbidden: it hides a refusal).
+# A build arg, so a builder that reaches only its own mirror names it.
+ARG ALPINE_MIRRORS="https://dl-cdn.alpinelinux.org/alpine https://mirrors.edge.kernel.org/alpine"
+RUN set -f -- --no-cache --repositories-file /dev/null; \
+    release="$(cut -d. -f1,2 /etc/alpine-release)"; \
+    for m in $ALPINE_MIRRORS; do set -- "$@" -X "$m/v$release/main" -X "$m/v$release/community"; done; \
+    apk add "$@" 'zlib~1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' jq \
+    || { echo "apk could not install this image's packages from the Alpine mirrors of ALPINE_MIRRORS ($ALPINE_MIRRORS). If it says breaks: world[NAME>=VERSION] above, none of them carries that security fix yet, and a mirror catches up within hours: build again later, or name a current one with --build-arg ALPINE_MIRRORS=https://<mirror>/alpine" >&2; exit 1; }
 
 COPY entry.sh /usr/local/bin/entry.sh
 RUN chmod 0555 /usr/local/bin/entry.sh

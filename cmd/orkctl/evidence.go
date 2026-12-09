@@ -464,7 +464,7 @@ func renderVerifyReport(r *evidence.Report) string {
 		row(label, ended, e.Path)
 	}
 	if len(r.Reclaimed) > 0 {
-		row("reclaimed", pluralForms(len(r.Reclaimed), "member", "members")+", recorded sha256 preserved:", "")
+		row("reclaimed", pluralForms(len(r.Reclaimed), "member", "members")+", recorded sha256 preserved where one was recorded:", "")
 		width := 0
 		for _, member := range r.Reclaimed {
 			width = max(width, len(member.Path))

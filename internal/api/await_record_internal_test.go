@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -25,6 +27,44 @@ type toldStarter struct {
 func (s *toldStarter) SignalAwait(_ context.Context, _ string, sig *orkstackv1.AwaitSignal) error {
 	s.told = append(s.told, sig)
 	return nil
+}
+
+// refusingStarter refuses every resolution with err, counting the tries.
+type refusingStarter struct {
+	engine.RunStarter
+	err   error
+	tries int
+}
+
+func (s *refusingStarter) SignalAwait(context.Context, string, *orkstackv1.AwaitSignal) error {
+	s.tries++
+	return s.err
+}
+
+// An encrypted run whose key this engine can never have is not asked again:
+// one try, where a cluster that did not answer is tried awaitTellTries times.
+func TestAwaitDoor_TellStopsAtAKeyItCanNeverHave(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"key refused", fmt.Errorf("%w: %w: no engines' key", engine.ErrSignalNotSent, engine.ErrSignalKeyRefused), 1},
+		{"cluster down", fmt.Errorf("%w: the run's payload key: unavailable", engine.ErrSignalNotSent), awaitTellTries},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			starter := &refusingStarter{err: tc.err}
+			d := &awaitDoor{s: &Service{logger: slog.New(slog.DiscardHandler)},
+				r: awaitResolution{binding: engine.Binding{Starter: starter}, run: &orkstackv1.Run{Id: "ork-r"}}}
+			told, err := d.tell(context.Background(), &orkstackv1.AwaitSignal{TaskId: "approve"})
+			if told || !errors.Is(err, engine.ErrSignalNotSent) {
+				t.Fatalf("tell = %v, %v; want not told, ErrSignalNotSent", told, err)
+			}
+			if starter.tries != tc.want {
+				t.Fatalf("tried %d times, want %d", starter.tries, tc.want)
+			}
+		})
+	}
 }
 
 // TestAwaitDoor_WhoMayLearnAResolution: where callers are authenticated, a

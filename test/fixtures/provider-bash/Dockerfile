@@ -2,7 +2,14 @@
 # in Bash"): bash, jq and coreutils, and nothing of OrkStack's. It runs as
 # whatever non-root uid the Orker gives it.
 FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-RUN apk add --no-cache 'zlib~1.4' bash jq coreutils
+# The Alpine mirrors apk reads, as one: see the note in
+# images/activity-shell/Dockerfile.
+ARG ALPINE_MIRRORS="https://dl-cdn.alpinelinux.org/alpine https://mirrors.edge.kernel.org/alpine"
+RUN set -f -- --no-cache --repositories-file /dev/null; \
+    release="$(cut -d. -f1,2 /etc/alpine-release)"; \
+    for m in $ALPINE_MIRRORS; do set -- "$@" -X "$m/v$release/main" -X "$m/v$release/community"; done; \
+    apk add "$@" 'zlib~1.4' bash jq coreutils \
+    || { echo "apk could not install this image's packages from the Alpine mirrors of ALPINE_MIRRORS ($ALPINE_MIRRORS). If it says breaks: world[NAME>=VERSION] above, none of them carries that security fix yet, and a mirror catches up within hours: build again later, or name a current one with --build-arg ALPINE_MIRRORS=https://<mirror>/alpine" >&2; exit 1; }
 COPY entry.sh /usr/local/bin/entry.sh
 RUN chmod 0555 /usr/local/bin/entry.sh
 USER 65532:65532

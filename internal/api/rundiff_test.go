@@ -797,6 +797,68 @@ func d9Runs(bDiffers bool) (*orkstackv1.Run, *orkstackv1.Run) {
 	return from, to
 }
 
+// TestDiffRuns_ReclaimedRecordsAreToldFromUnfiled: a task of a finished run
+// with no attempt record left is attempt_record_reclaimed only when its run
+// was retired (the cluster no longer holds its execution; with no archive
+// wired there is no retirement record to read). A run not retired, or a gap
+// beside a record that is still there, is attempt_record_missing: the Orker
+// never filed one. Retirement is asked at most once a run however many of its
+// tasks have no record, never for a side with every record, and an answer
+// that cannot be read fails the diff rather than blame an Orker.
+func TestDiffRuns_ReclaimedRecordsAreToldFromUnfiled(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		gone       bool  // the cluster no longer holds the from run
+		beside     bool  // the from run keeps a record of a failed earlier attempt
+		live       bool  // the from run has not finished
+		clusterErr error // the cluster cannot be read
+		want       string
+		wantAsks   int
+		wantCode   connect.Code
+	}{
+		{name: "retired", gone: true, want: "!attempt_record_reclaimed", wantAsks: 1},
+		{name: "not retired: its Orker never filed one", want: "!attempt_record_missing", wantAsks: 1},
+		{name: "a gap beside a record that is still there", gone: true, beside: true, want: "!attempt_record_missing"},
+		{name: "a run still going is never asked", live: true, want: "!attempt_record_missing"},
+		{name: "the cluster cannot be read", clusterErr: errors.New("frontend unavailable"), wantCode: connect.CodeUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempt2 := func(task *orkstackv1.TaskRun) { task.Attempt = 2 }
+			from := diffRun("ork-mon", func(run *orkstackv1.Run) {
+				if tc.live {
+					run.Status = orkstackv1.Status_STATUS_RUNNING
+				}
+			}, diffTask("load", attempt2), diffTask("ship", attempt2))
+			to := diffRun("ork-tue", nil, diffTask("load"), diffTask("ship"))
+			f := newDiffFixture(t, []*orkstackv1.Run{from, to})
+			for _, task := range []string{"load", "ship"} {
+				f.record(t, to.GetId(), task, 1, func(r *orkstackv1.TaskAttempt) { r.Image.PlatformDigest = diffPlatE })
+				if tc.beside {
+					f.record(t, from.GetId(), task, 1, func(r *orkstackv1.TaskAttempt) {
+						r.Outcome = orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED
+					})
+				}
+			}
+			f.reader.startless = map[string]bool{from.GetId(): tc.gone}
+			f.reader.startErr = tc.clusterErr
+			res, err := f.diff(from.GetId(), to.GetId(), "", "platform_digest")
+			if tc.wantCode != 0 {
+				if connect.CodeOf(err) != tc.wantCode {
+					t.Fatalf("err = %v, want %v", err, tc.wantCode)
+				}
+				return
+			}
+			must.OK(t, err)
+			requireRows(t, res,
+				"load platform_digest "+tc.want+" | "+diffPlatE,
+				"ship platform_digest "+tc.want+" | "+diffPlatE)
+			if got := f.reader.runStartCount; got != tc.wantAsks {
+				t.Errorf("the cluster was asked %d times, want %d", got, tc.wantAsks)
+			}
+		})
+	}
+}
+
 func TestDiffRuns_DifferentOrkflowsAreComparedAndFlagged(t *testing.T) {
 	from, to := d9Runs(true)
 	f := fullyRecordedFixture(t, from, to)

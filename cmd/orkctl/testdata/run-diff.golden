@@ -26,4 +26,4 @@ transform  image            ghcr.io/acme/transform@sha256:ab12ab12ab12ab12ab12ab
 load       platform_digest  unavailable                                                                                     sha256:c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff
 
 3 of 4 tasks differ; 1 identical; 1 field unavailable.
-load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one)
+load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one)

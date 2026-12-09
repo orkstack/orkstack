@@ -50,7 +50,8 @@ func (c *pauseClient) WorkflowService() workflowservice.WorkflowServiceClient { 
 func pauseStarter(service *pauseService) *engine.TemporalStarter {
 	clock := &cancelClock{}
 	return engine.NewTemporalStarter(&pauseClient{service: service}, "").
-		WithClusterIdentity("ork-main", "engine-a").WithCancelClockForTest(clock.bound, clock.wait)
+		WithClusterIdentity("ork-main", "engine-a").WithCancelClockForTest(clock.bound, clock.wait).
+		WithSignalKeys(&signalKeys{err: engine.ErrRunNotEncrypted})
 }
 
 func pauseSignal() *orkstackv1.RunPauseSignal {

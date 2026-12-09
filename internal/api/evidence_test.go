@@ -117,6 +117,9 @@ type evidenceFixture struct {
 	client   orkstackv1connect.RunServiceClient
 	reader   *fakeReader
 	archiver *engine.RunArchiver
+	// runs is the store under archiver, where cleanup's retirement record
+	// is written.
+	runs     *artifacts.LocalRunArchive
 	local    *artifacts.LocalStore
 	store    *countingStore
 	attempts *artifacts.MemoryAttemptStore
@@ -146,6 +149,7 @@ func newEvidenceFixture(t *testing.T, opts ...func(*evidenceOptions)) *evidenceF
 		t:        t,
 		reader:   &fakeReader{},
 		archiver: engine.NewRunArchiver(archive),
+		runs:     archive,
 		local:    local,
 		store:    &countingStore{Store: local, vanished: map[string]bool{}},
 		attempts: artifacts.NewMemoryAttemptStore(),
@@ -522,6 +526,98 @@ func TestExportRunEvidence_ReclaimedMembersKeepTheirRecordedDigest(t *testing.T)
 	report := verifyBundle(t, r.data)
 	if len(report.Reclaimed) != 3 || r.manifest.Counts.Reclaimed != 3 {
 		t.Fatalf("reclaimed = %d (counts %d), want 3", len(report.Reclaimed), r.manifest.Counts.Reclaimed)
+	}
+}
+
+// TestExportRunEvidence_ReclaimedAttemptRecordsAreToldFromUnfiled: a task
+// with no attempt record left is reclaimed (attempt_record_reclaimed) only
+// when its run was retired: its retirement record is in the store, or the
+// cluster no longer holds its execution, which cleanup removes before it
+// reclaims the records. A run not retired whose task has no record lost it to
+// an Orker that never filed one (attempt_record_missing), as does a gap
+// beside records that are still there. Retirement is asked once an export,
+// however many tasks have no record, and never for a run with every record;
+// an answer that cannot be read fails the export rather than blame an Orker.
+// Task u has no record in every case but the last; task t has those listed.
+func TestExportRunEvidence_ReclaimedAttemptRecordsAreToldFromUnfiled(t *testing.T) {
+	const runID = "ork-ev-retired"
+	for _, tc := range []struct {
+		name       string
+		recorded   []int32        // attempts of task t whose record is in the store
+		everyU     bool           // task u's record is in the store
+		retired    bool           // the run's retirement record is in the store
+		gone       bool           // the cluster no longer holds the run's execution
+		fail       error          // the retirement read fails
+		clusterErr error          // the cluster cannot be read
+		want       evidence.State // task t's attempt 2
+		wantReason string
+		wantU      evidence.State // task u's attempt 1
+		wantCode   connect.Code
+		wantReads  int32
+	}{
+		{name: "retired", retired: true, gone: true,
+			want: evidence.StateReclaimed, wantReason: evidence.ReasonAttemptRecordReclaimed, wantU: evidence.StateReclaimed, wantReads: 1},
+		{name: "retired, its retirement record not written yet", gone: true,
+			want: evidence.StateReclaimed, wantReason: evidence.ReasonAttemptRecordReclaimed, wantU: evidence.StateReclaimed, wantReads: 1},
+		{name: "not retired: its Orker never filed one",
+			want: evidence.StateUnrecorded, wantReason: evidence.ReasonAttemptRecordMissing, wantU: evidence.StateUnrecorded, wantReads: 1},
+		{name: "a gap beside a record that is still there", recorded: []int32{1}, retired: true, gone: true,
+			want: evidence.StateUnrecorded, wantReason: evidence.ReasonAttemptRecordMissing, wantU: evidence.StateReclaimed, wantReads: 1},
+		{name: "a run with every record is never asked", recorded: []int32{1, 2}, everyU: true, retired: true, gone: true,
+			want: evidence.StatePresent, wantU: evidence.StatePresent, wantReads: 0},
+		{name: "the retirement record cannot be read",
+			fail: errors.New("store unavailable"), wantCode: connect.CodeUnavailable, wantReads: 1},
+		{name: "the cluster cannot be read",
+			clusterErr: errors.New("frontend unavailable"), wantCode: connect.CodeUnavailable, wantReads: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var probe *retirementProbe
+			f := newEvidenceFixture(t, withConfig(func(cfg *api.Config) {
+				probe = &retirementProbe{RunArchiver: cfg.Archive.(*engine.RunArchiver), fail: tc.fail}
+				cfg.Archive = probe
+			}))
+			for _, n := range tc.recorded {
+				f.record(runID, "t", n, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED, false)
+			}
+			if tc.everyU {
+				f.record(runID, "u", 1, orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_FAILED, false)
+			}
+			f.finish(&orkstackv1.Run{Id: runID, Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: []*orkstackv1.TaskRun{
+				{TaskId: "t", Status: orkstackv1.Status_STATUS_FAILED, Attempt: 2},
+				{TaskId: "u", Status: orkstackv1.Status_STATUS_FAILED, Attempt: 1},
+			}})
+			if tc.retired {
+				must.OK(t, f.runs.MarkArtifactsCleaned(context.Background(), runID, time.Now()))
+			}
+			f.reader.startless = map[string]bool{runID: tc.gone}
+			f.reader.startErr = tc.clusterErr
+			r := f.collectEvidence(&orkstackv1.ExportRunEvidenceRequest{RunId: runID})
+			err := r.err
+			if got := probe.reads.Load(); got != tc.wantReads {
+				t.Errorf("the retirement record was read %d times, want %d", got, tc.wantReads)
+			}
+			if tc.wantCode != 0 {
+				if connect.CodeOf(err) != tc.wantCode {
+					t.Fatalf("err = %v, want %v", err, tc.wantCode)
+				}
+				return
+			}
+			must.OK(t, err)
+			m := memberAt(t, r.manifest, "tasks/t/attempts/2.json")
+			if m.State != tc.want || m.Reason != tc.wantReason {
+				t.Fatalf("attempt 2 = %+v, want %s (%s)", m, tc.want, tc.wantReason)
+			}
+			if m.State != evidence.StatePresent && m.SHA256 != "" {
+				t.Errorf("attempt 2 carries a digest %s the run never recorded", m.SHA256)
+			}
+			if u := memberAt(t, r.manifest, "tasks/u/attempts/1.json"); u.State != tc.wantU {
+				t.Errorf("task u attempt 1 = %+v, want %s", u, tc.wantU)
+			}
+			if got := r.manifest.Tasks[0].Attempts; len(got) != 2 || got[1].State != tc.want {
+				t.Fatalf("tasks[0].attempts = %+v, want attempt 2 %s", got, tc.want)
+			}
+			verifyBundle(t, r.data)
+		})
 	}
 }
 

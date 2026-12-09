@@ -227,7 +227,8 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 ### Fixed
 
 - The `ork.concurrency.queued_runs` gauge is reported on Temporal clusters whose visibility cannot group by OrkStack's own attributes, the quickstart's among them; it was missing there ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#the-concurrency-census)).
-- `orkctl run attempts`, `run timing` and the run page say a retired run's attempt records were reclaimed with its retention, not that its Orker crashed; a lost Orker is no longer read as reclaimed ([UI_CLI_PARITY.md](https://github.com/orkstack/orkstack/blob/main/docs/UI_CLI_PARITY.md))
+- Attempt timings, run diffs and evidence bundles, in `orkctl` and the UI, say a retired run's attempt records were reclaimed by retention (`attempt_record_reclaimed`), not that its Orker crashed ([UI_CLI_PARITY.md](https://github.com/orkstack/orkstack/blob/main/docs/UI_CLI_PARITY.md))
+- The activity images' builds, and `docker compose up --build`, no longer fail when one Alpine mirror lags; `--build-arg ALPINE_MIRRORS` names others ([TROUBLESHOOTING.md](https://github.com/orkstack/orkstack/blob/main/docs/TROUBLESHOOTING.md#an-activitys-build-fails-with-breaks-world))
 - Orkers of one host that boot at the same moment no longer remove or refuse each other's identity and secrets storage ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#1-configuration))
 - An identity task that names no `ttl_seconds` can be submitted again, taking `identity.token.ttl`; a run whose identities cannot be admitted is refused `IDENTITY_NOT_ADMISSIBLE`, not an internal error ([REASONS.md](https://github.com/orkstack/orkstack/blob/main/docs/REASONS.md)).
 - When the container runtime cannot say whether the kernel killed a task's container for memory, the failure and its usage say it is unknown, instead of "not killed" ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md)).
@@ -252,6 +253,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Security
 
+- An approval, a rejection or a pause request sent to an encrypted run is now encrypted too; an engine that cannot get the run's key refuses it rather than send it in plaintext ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#what-is-encrypted-and-what-stays-plaintext))
 - A schedule is no longer saved in a namespace that selects a payload key, nor a key selected over its schedules: their stored input stayed in plaintext (`SCHEDULE_NOT_ENCRYPTED`) ([PAYLOAD_ENCRYPTION.md](https://github.com/orkstack/orkstack/blob/main/docs/PAYLOAD_ENCRYPTION.md#when-a-run-is-accepted))
 - **BREAKING:** webhooks now refuse loopback, link-local (cloud metadata), private and other non-public addresses, at registration and delivery; list receivers' networks in `webhooks.allowed_networks` ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#where-a-delivery-may-go)).
 - Webhooks send an encrypted run's data, in plaintext, only to a subscription that accepts it for its URL and scope (`--acknowledge-plaintext-runs`, or in automation); others are withheld ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md#a-run-whose-data-is-encrypted)).

@@ -9,7 +9,9 @@
 // holds, and its boot log names it: `ork` logs "api listener ready" and both
 // binaries log "admin listener ready", each with addr=<host:port>. A test
 // that reads the address from the log of the process it started can only
-// ever reach that process.
+// ever reach that process. A child that must be given its address before it
+// starts, or bind the same one again after a restart, is given a reserved one
+// (internal/testsupport/portreserve).
 package listenaddr
 
 import (

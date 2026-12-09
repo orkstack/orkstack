@@ -20,7 +20,8 @@ import (
 // TestIntegration_PayloadEncryption_PlaintextCanary (payload-encryption.md
 // section 2): a sealed run whose input, with: values, task outputs, an
 // artifact name its container chose, a template that fails to render, an
-// approval's values and a rejection's reason each hold the canary, run through
+// approval's values, a rejection's reason and a pause request's reason, each
+// sent through the engine's starter as the API sends it, hold the canary, run through
 // a fan-out, awaits, failure handlers that fail and a switch to a new
 // history, leaves
 // none of it in plaintext in any of its histories, read raw with their memos
@@ -35,15 +36,25 @@ func TestIntegration_PayloadEncryption_PlaintextCanary(t *testing.T) {
 	s := startSealedE2E(t)
 	for _, sealed := range []bool{true, false} {
 		t.Run(fmt.Sprintf("sealed %v", sealed), func(t *testing.T) {
-			runID, scope, run := s.startCanaryRun(sealed)
+			runID, _, run := s.startCanaryRun(sealed)
 			// The approval is resolved once the run has carried on, so its
 			// values and the rejection land in a later history.
 			s.awaitSwitch(runID, run.GetRunID())
+			// What the API sends the run goes through the engine's own
+			// starter, as the API sends it: a pause request whose reason is
+			// the canary, its unpause, an approval and a rejection.
+			starter := engine.NewTemporalStarter(s.temporal, "").WithClusterIdentity(s.namespace, "canary").
+				WithSignalKeys(s.runKeys)
+			for i, pause := range []bool{true, false} {
+				must.OKf(t, starter.SignalPause(s.ctx, runID, &orkstackv1.RunPauseSignal{Format: 1, Pause: pause,
+					Principal: "user:ada", Reason: "hold, " + engine.Canary, TimeoutSeconds: 600,
+					RequestId: fmt.Sprintf("pause-canary-%d", i)}), "pause %v", pause)
+			}
 			approve := completion("approve", `{"said":"`+engine.Canary+`"}`, "user:ada")
-			must.OKf(t, s.temporal.SignalWorkflow(s.ctx, runID, "", engine.ResolveAwaitSignal, payloadcrypt.Seal(scope, approve)), "approve")
+			must.OKf(t, starter.SignalAwait(s.ctx, runID, approve), "approve")
 			deny := &orkstackv1.AwaitSignal{TaskId: "deny", Reject: true, Reason: "no, " + engine.Canary,
 				Via: orkstackv1.AwaitResolvedVia_AWAIT_RESOLVED_VIA_API, Principal: "user:ada"}
-			must.OKf(t, s.temporal.SignalWorkflow(s.ctx, runID, "", engine.ResolveAwaitSignal, payloadcrypt.Seal(scope, deny)), "deny")
+			must.OKf(t, starter.SignalAwait(s.ctx, runID, deny), "deny")
 			if err := run.Get(s.ctx, nil); err == nil {
 				t.Fatal("the run did not fail")
 			}
@@ -110,6 +121,8 @@ func (s *sealedE2E) startCanaryRun(sealed bool) (string, *payloadcrypt.Scope, cl
 	plan.Continuation = &budget
 	limit := engine.DefaultInFlightLimit(16)
 	plan.InFlight = &limit
+	pause := engine.DefaultPausePlan(600, 3600)
+	plan.Pause = &pause
 	return s.startRunAsync(wf, plan, sealed)
 }
 

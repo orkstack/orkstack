@@ -125,6 +125,24 @@ type evidenceExport struct {
 	earlier map[string]uint64
 	bodies  runEndingReader
 	runID   string
+	// retiredRun is whether the run was retired, once asked (askedRetired):
+	// asked at most once, and only for a task with no record left.
+	retiredRun, askedRetired bool
+}
+
+// retired says whether the run was retired, which tells a task whose records
+// cleanup reclaimed from one whose Orker never filed one, as ListTaskAttempts
+// tells RECLAIMED from NO_RECORD. An answer that cannot be read fails the
+// export: it never blames retention's work on an Orker.
+func (e *evidenceExport) retired(ctx context.Context) (bool, error) {
+	if !e.askedRetired {
+		retired, err := e.s.retired(ctx, e.runID)
+		if err != nil {
+			return false, err
+		}
+		e.retiredRun, e.askedRetired = retired, true
+	}
+	return e.retiredRun, nil
 }
 
 // build is steps 6 to 9: every member, from the archived snapshot.
@@ -432,6 +450,20 @@ func (e *evidenceExport) row(
 		}
 	}
 	slices.Sort(numbers[fill:])
+	// A task with no record left at all, in a retired run, lost its records
+	// to cleanup; a gap beside a record that is still there, or in a run not
+	// retired, is an attempt whose Orker never filed one.
+	unrecorded := evidence.ReasonAttemptRecordMissing
+	unrecordedState := evidence.StateUnrecorded
+	if len(byAttempt) == 0 && len(numbers) > 0 {
+		retired, err := e.retired(ctx)
+		if err != nil {
+			return err
+		}
+		if retired {
+			unrecorded, unrecordedState = evidence.ReasonAttemptRecordReclaimed, evidence.StateReclaimed
+		}
+	}
 	for _, n := range numbers {
 		recordPath := fmt.Sprintf("%sattempts/%d.json", prefix, n)
 		doc, recorded := byAttempt[n]
@@ -460,8 +492,8 @@ func (e *evidenceExport) row(
 				return connect.NewError(connect.CodeInternal, err)
 			}
 			m.Members = append(m.Members, evidence.Member{Path: recordPath, Kind: evidence.KindAttempt, TaskID: id,
-				Attempt: n, Origin: key, State: evidence.StateUnrecorded, Reason: evidence.ReasonAttemptRecordMissing})
-			entry.Attempts = append(entry.Attempts, evidence.AttemptEntry{Attempt: n, State: evidence.StateUnrecorded})
+				Attempt: n, Origin: key, State: unrecordedState, Reason: unrecorded})
+			entry.Attempts = append(entry.Attempts, evidence.AttemptEntry{Attempt: n, State: unrecordedState})
 		}
 		if msg.GetExcludeLogs() {
 			continue

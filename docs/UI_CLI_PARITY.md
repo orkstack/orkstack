@@ -1051,7 +1051,7 @@ list.
 | `error` | `{code} ({category})` or `{code}`; message and details never compared | no error | never |
 | `duration` | `finished − started`, Go spelling (`1m3s`) | not terminal; SKIPPED; never reached an Orker | `timestamps_missing`, `timestamps_inverted` |
 | `image` | the pinned definition's `Task.image.pinned`, else the outcome attempt record's | never | definition unavailable and no record answers; `task_not_in_definition` |
-| `platform_digest` | the outcome attempt record's `image.platform_digest` | never reached an Orker; the container never ran | `no_attempt_store`, `no_outcome_attempt`, `attempt_record_missing`, `attempt_record_over_bound`, `attempt_record_unreadable`, `attempt_records_over_limit` |
+| `platform_digest` | the outcome attempt record's `image.platform_digest` | never reached an Orker; the container never ran | `no_attempt_store`, `no_outcome_attempt`, `attempt_record_missing`, `attempt_record_reclaimed`, `attempt_record_over_bound`, `attempt_record_unreadable`, `attempt_records_over_limit` |
 | `cached` | `hit <source run>`, `miss`, `bypassed` | no cache | never |
 
 **The outcome attempt record** — for `image` (fallback) and
@@ -1060,6 +1060,11 @@ committing attempt, for an adopted commit). When that record is gone, the
 newest record with `commit_adopted` and outcome SUCCEEDED answers instead: an
 adopting retry files its record under its own number, carrying the committing
 attempt's image from `commit.json`. A failed or canceled record is never used.
+A task of a finished run with no record left at all is `attempt_record_reclaimed`
+when its run was retired (its retirement record is in the store, or the cluster
+no longer holds its execution), asked at most once a run; any other missing
+outcome record is `attempt_record_missing`. An answer that cannot be read fails
+the call `Unavailable`.
 A definition is read in the namespace that owns it. One whose digest differs
 from the run's pinned digest cannot answer, nor can another namespace's that
 the caller may not read (`orkflow.read`); the run's own attempt records still
@@ -1074,7 +1079,8 @@ not grant it, the call fails `Unavailable`.
 | `task_not_in_definition` | the pinned definition has no task of this id |
 | `no_attempt_store` | this engine has no task attempt store configured |
 | `no_outcome_attempt` | the snapshot names no outcome attempt |
-| `attempt_record_missing` | no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one |
+| `attempt_record_missing` | no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one |
+| `attempt_record_reclaimed` | the run was retired, and the task's attempt records went with its logs and commits at cleanup |
 | `attempt_record_over_bound` | the stored record of the outcome attempt is over the bounds a read holds it to |
 | `attempt_record_unreadable` | the stored record of the outcome attempt does not decode |
 | `attempt_records_over_limit` | more records of the task are stored than a read takes; the outcome attempt is not among those read |

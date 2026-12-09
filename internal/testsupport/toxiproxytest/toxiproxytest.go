@@ -29,6 +29,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/orkstack/orkstack/internal/testsupport/portreserve"
 )
 
 // ImageFile is the file of the repository that pins the image.
@@ -229,13 +231,14 @@ func (p *Toxiproxy) wait(ctx context.Context) error {
 	}
 }
 
-// freePort is a loopback port nothing listens on now. Another process may
-// take it before Toxiproxy does; that start then fails, explicitly.
+// freePort is a loopback port reserved for the rest of the process
+// (internal/testsupport/portreserve): outside the kernel's ephemeral range, so
+// no :0 bind on the host is handed it before Toxiproxy binds it, or while a
+// disabled proxy leaves it closed.
 func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	p, err := portreserve.Port()
 	if err != nil {
-		return 0, fmt.Errorf("toxiproxytest: find a free port: %w", err)
+		return 0, fmt.Errorf("toxiproxytest: %w", err)
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	return p, nil
 }

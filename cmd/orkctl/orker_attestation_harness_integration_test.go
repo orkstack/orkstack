@@ -224,8 +224,10 @@ type engineSpec struct {
 	mode   string // auth.mode
 	rung   string // auth.orker_attestation; empty is off
 	orkers []orkerEntry
-	// addr is the API's address; empty is a free port. A restart on an
-	// address an engine had is how Orkers already running reach the next.
+	// addr is the API's address; empty is a port the engine's own :0 bind
+	// chose. A restart on an address an engine had is how Orkers already
+	// running reach the next, so an engine that will restart is started on
+	// a reserved address (internal/testsupport/portreserve).
 	addr string
 }
 
@@ -390,27 +392,26 @@ func (s *attestStack) startEngine(t *testing.T, name string, spec engineSpec) *a
 }
 
 // restartEngineAt starts an engine on spec.addr, the address a stopped
-// engine had, so the Orkers already running reach it. Another process may
-// take that freed port first: a start that exits for it is tried again, at
-// most five times, and any other exit fails the test.
+// engine had, so the Orkers already running reach it. spec.addr is a reserved
+// address (internal/testsupport/portreserve), which no other process is
+// handed while it is unbound, so a start that does not bind it fails the
+// test.
 func (s *attestStack) restartEngineAt(t *testing.T, name string, spec engineSpec) *attestEngine {
 	t.Helper()
-	for try := 1; ; try++ {
-		p := s.launchEngine(t, fmt.Sprintf("%s-%d", name, try), spec)
-		addr, err := p.log.Addr(s.ctx, p.name, listenaddr.API, p.exited, bootwait.Deadline)
-		if err == nil {
-			e := &attestEngine{launched: p, addr: addr}
-			s.await(t, name+" to answer its admin", func() (bool, string) {
-				out, stderr, code := s.try(e.addr, "whoami")
-				return code == 0, out + stderr
-			})
-			return e
-		}
-		if try == 5 || !strings.Contains(p.log.String(), "address already in use") {
-			t.Fatalf("%s did not start on %s: %v; log:\n%s", name, spec.addr, err, p.log.String())
-		}
-		time.Sleep(time.Second) // the port's holder is another process; nothing here to wait on
+	p := s.launchEngine(t, name, spec)
+	addr, err := p.log.Addr(s.ctx, p.name, listenaddr.API, p.exited, bootwait.Deadline)
+	if err != nil {
+		t.Fatalf("%s did not start on %s: %v; log:\n%s", name, spec.addr, err, p.log.String())
 	}
+	if addr != spec.addr {
+		t.Fatalf("%s bound %s, not its address %s", name, addr, spec.addr)
+	}
+	e := &attestEngine{launched: p, addr: addr}
+	s.await(t, name+" to answer its admin", func() (bool, string) {
+		out, stderr, code := s.try(e.addr, "whoami")
+		return code == 0, out + stderr
+	})
+	return e
 }
 
 // stop ends the engine and waits for its exit.

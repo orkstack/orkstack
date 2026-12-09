@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,7 @@ func TestPauseRun_SendFailures(t *testing.T) {
 	}{
 		{errors.Join(engine.ErrRunEnded, errors.New("closed")), connect.CodeFailedPrecondition},
 		{errors.New("frontend down"), connect.CodeUnavailable},
+		{fmt.Errorf("%w: the run's payload key: unavailable", engine.ErrSignalNotSent), connect.CodeUnavailable},
 	} {
 		f := pauseFixture(t, &fakeCapabilities{})
 		f.starter.pauseErr = tc.err
@@ -159,6 +161,12 @@ func TestPauseRun_SendFailures(t *testing.T) {
 		}
 		if tc.code == connect.CodeUnavailable && !strings.Contains(err.Error(), "request pause-") {
 			t.Errorf("an unanswered request does not name its id: %v", err)
+		}
+		// A request refused before it was sent says so, never that it may
+		// have reached the run.
+		if sent := !errors.Is(tc.err, engine.ErrSignalNotSent); tc.code == connect.CodeUnavailable &&
+			strings.Contains(err.Error(), "may or may not have reached") != sent {
+			t.Errorf("send error %v: PauseRun says %v", tc.err, err)
 		}
 	}
 }

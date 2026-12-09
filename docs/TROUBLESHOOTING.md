@@ -574,6 +574,25 @@ cache, `docker builder prune` and run it again. For a clone that does not
 build, `git status` shows what changed; `git stash` or a fresh clone gets back
 to the committed code.
 
+### An activity's build fails with `breaks: world[…>=…]`
+
+**Cause.** The first-party activity images install Alpine packages at versions
+that fix known vulnerabilities, from every mirror their `ALPINE_MIRRORS` build
+argument names (by default `dl-cdn.alpinelinux.org` and
+`mirrors.edge.kernel.org`), taking each package's newest version across them.
+A mirror that lags or cannot be reached breaks nothing while another carries
+the fix. The build fails only when none of them carries it yet, a lag of hours
+([images/activity-shell/Dockerfile](../images/activity-shell/Dockerfile)).
+
+**Confirm.** The output names the package and version none of them has, as
+`breaks: world[libssl3>=3.5.9-r1]`, followed by `apk could not install this
+image's packages from the Alpine mirrors of ALPINE_MIRRORS`.
+
+**Fix.** Run the same command again later, or name a mirror that carries the
+fix: `docker compose build --build-arg ALPINE_MIRRORS=https://<mirror>/alpine`,
+then `docker compose up --build -d --wait`. A builder that can reach only its
+own mirror names that one the same way.
+
 ### `docker compose up` stops with "port is already allocated"
 
 **Cause.** The quickstart publishes the engine, and the UI it serves, on 8080,

@@ -159,7 +159,7 @@ func TestGoldenRunDiff_HumanOutput(t *testing.T) {
 		"Definition:  differs: nightly-etl@1.2.0 " + cliDigestMon + " -> nightly-etl@1.2.1 " + cliDigestTue,
 		"Input:       differs (2 lines)",
 		"load       platform_digest  unavailable",
-		"load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one)",
+		"load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one)",
 	} {
 		if !strings.Contains(out.stdout, want) {
 			t.Errorf("output lacks %q:\n%s", want, out.stdout)

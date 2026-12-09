@@ -676,7 +676,9 @@ func (d *awaitDoor) tell(ctx context.Context, signal *orkstackv1.AwaitSignal) (b
 		if err = d.r.binding.Starter.SignalAwait(ctx, d.r.run.GetId(), signal); err == nil {
 			return true, nil
 		}
-		if errors.Is(err, engine.ErrRunEnded) || ctx.Err() != nil {
+		// A run that ended, or whose key this engine can never have, is
+		// not told by asking again.
+		if errors.Is(err, engine.ErrRunEnded) || errors.Is(err, engine.ErrSignalKeyRefused) || ctx.Err() != nil {
 			break
 		}
 	}

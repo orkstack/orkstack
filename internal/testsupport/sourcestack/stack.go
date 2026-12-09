@@ -46,6 +46,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/faultproxy"
 	"github.com/orkstack/orkstack/internal/testsupport/listenaddr"
 	"github.com/orkstack/orkstack/internal/testsupport/localcatalog"
+	"github.com/orkstack/orkstack/internal/testsupport/portreserve"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
 	"github.com/orkstack/orkstack/internal/testsupport/testbin"
 )
@@ -113,8 +114,8 @@ type Options struct {
 	// (the default) or FixtureGo.
 	Fixture string
 	// Engines names the engines; nil means ork-a and ork-b. EngineAPI fixes
-	// an engine's API address; one not named takes a free loopback port,
-	// kept across its restarts.
+	// an engine's API address; one not named takes a reserved loopback
+	// port (internal/testsupport/portreserve), kept across its restarts.
 	Engines   []string
 	EngineAPI map[string]string
 	// Orkers are the source hosts; nil means orker-a and orker-b.
@@ -321,7 +322,10 @@ func New(ctx context.Context, t TB, opts Options) *Stack {
 	for _, e := range opts.Engines {
 		addr := opts.EngineAPI[e]
 		if addr == "" {
-			addr = freeLoopbackAddr(t)
+			// Reserved, not found free on :0 and closed: the engine binds it
+			// at every start, and between them no :0 bind (another engine's
+			// admin listener) can be handed it.
+			addr = portreserve.Addr(t)
 		}
 		s.engines[e] = &Engine{Name: e, API: addr}
 		s.engineOrder = append(s.engineOrder, e)
@@ -347,19 +351,6 @@ func ReleaseNamed(resp *orkstackv1.ListReleasesResponse, build string) *orkstack
 		}
 	}
 	return nil
-}
-
-// freeLoopbackAddr is a loopback port free now, which an engine then binds
-// at every start: the kernel's choice, never a fixed number.
-func freeLoopbackAddr(t TB) string {
-	t.Helper()
-	l, err := net.Listen("tcp", listenaddr.Loopback)
-	if err != nil {
-		t.Fatalf("a free port: %v", err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	return addr
 }
 
 // Fixture is the source fixture the stack's sources run.

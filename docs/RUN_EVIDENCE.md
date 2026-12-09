@@ -278,8 +278,8 @@ neither is a resume that never began, and no ending. One that does not decode is
 | State | Meaning | `sha256` | In the tar |
 |---|---|---|---|
 | `present` | the bytes were read from the store and hashed; for a member with a recorded reference the hash and size **equal** the reference — a mismatch aborts the export | of the bytes | yes |
-| `reclaimed` | the store answered NotFound for an object the run recorded: the cleanup worker (commits, attempt-linked logs), a bucket lifecycle rule or `DeleteUnreferencedObjects` (artifact objects), or `DeleteOrkflow` (the definition) | the **recorded** digest, preserved; empty for `source` and `ending` | no |
-| `unrecorded` | an attempt number between 1 and the highest known attempt for which the attempt store holds no record — the Orker died before filing one, or it was reclaimed | empty | no |
+| `reclaimed` | the store answered NotFound for an object the run recorded: the cleanup worker (commits, attempt-linked logs, and the attempt records of a retired run's task that has none left), a bucket lifecycle rule or `DeleteUnreferencedObjects` (artifact objects), or `DeleteOrkflow` (the definition) | the **recorded** digest, preserved; empty for `source`, `ending`, a record and an attempt record, for which the run recorded none | no |
+| `unrecorded` | an attempt number between 1 and the highest known attempt for which the attempt store holds no record, and that cleanup did not reclaim: the Orker never filed one. A task with no record left at all is `reclaimed` instead when its run was retired (its retirement record is in the store, or the cluster no longer holds its execution); a store or cluster that cannot answer that fails the export `Unavailable` | empty | no |
 | `rejected` | an object exists at the coordinates but is not what it should be: the definition, when the stored document does not hash to the run's definition digest, or an earlier ending's body that does not decode, or an attempt record over the bounds a read holds it to or that does not decode (its bytes are not copied) | empty; `definition.stored_definition_digest` carries the document's | no |
 | `withheld` | the exporter may not read the object: the definition of a shared Orkflow's child run, when the caller lacks `orkflow.read` on it in its owner's namespace, or a record ("Records"), when the caller holds neither `run.artifacts.read` on the run's Orkflow nor `orker.read`. While the access document cannot be read and configuration's bindings do not grant it, the export fails `Unavailable` instead | empty | no |
 | `missing` | a record the engine should have made of a run whose results it records: the run's state says its task succeeded, the run was not retired, and the store said twice it is not there ("Records") | empty | no |
@@ -306,7 +306,8 @@ are two members.
 | `definition_digest_mismatch` | a document exists at the pinned coordinates but does not hash to the digest this run pinned |
 | `commit_missing` | the commit record was reclaimed by cleanup; its recorded digest is preserved |
 | `object_missing` | the object was removed from the store by a lifecycle rule or cleanup; its recorded digest is preserved |
-| `attempt_record_missing` | no record: the orker died before filing one, or it was reclaimed |
+| `attempt_record_missing` | no record: the Orker never filed one, and the run was not retired, so cleanup did not reclaim it |
+| `attempt_record_reclaimed` | the run was retired, and its attempt records went with its logs and commits at cleanup |
 | `attempt_record_over_bound` | the store holds a record for this attempt that is over the bounds a read holds it to; its bytes are not copied |
 | `attempt_records_over_limit` | the store holds more records for this task than a read takes; from this attempt on none is read or copied |
 | `attempt_record_unreadable` | the store holds a record for this attempt that does not decode; its bytes are not copied |
@@ -435,12 +436,12 @@ verified 41 present members against MANIFEST.json
   definition      sha256:9f2c…            payments-reconcile@1.4.0 (source.yaml present)
   status          SUCCEEDED               exported 2026-09-22T10:51:49Z by engine v0.9.3 (build 2026.09.22-1)
   tasks           6: 5 succeeded, 1 succeeded after 2 failed attempts
-  reclaimed       2 members, recorded sha256 preserved:
+  reclaimed       2 members, recorded sha256 preserved where one was recorded:
                     tasks/extract/attempts/1/stdout.log  (object_missing)
                     tasks/extract/attempts/1/stderr.log  (object_missing)
   unrecorded      1 attempt: extract attempt 2 (attempt_record_missing)
   reasons         object_missing: the object was removed from the store by a lifecycle rule or cleanup; its recorded digest is preserved
-                  attempt_record_missing: no record: the orker died before filing one, or it was reclaimed
+                  attempt_record_missing: no record: the Orker never filed one, and the run was not retired, so cleanup did not reclaim it
 FAILED: 1 member does not match MANIFEST.json
   tasks/reconcile/artifacts/rates.parquet   digest mismatch   want ab12…   got 77e0…
 ```

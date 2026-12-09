@@ -2145,7 +2145,11 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		WithClusterIdentity(cfg.temporalNamespace, clusterIdentity).
 		// A resume reads a run's history with the run's own payloads, so a
 		// sealed run's start opens with its key.
-		WithPayloads(reader.PayloadsOf)
+		WithPayloads(reader.PayloadsOf).
+		// What the API signals an encrypted run (an await's resolution, a
+		// pause request) is sealed under the run's key; with no keys, the
+		// starter reads an encrypted run as one it cannot signal.
+		WithSignalKeys(runKeys)
 	forceCancelDeps := engine.ForceCancelDeps{
 		Counter: forceCancelInstruments,
 		Client:  temporalClient, ClusterNamespace: cfg.temporalNamespace, Starter: starter, Reader: reader,

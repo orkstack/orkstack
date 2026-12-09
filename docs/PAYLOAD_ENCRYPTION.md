@@ -193,8 +193,18 @@ attempt in the run's tree ends (an hour).
 | a failure's type, whether it may be retried, and its reason code | plaintext: the cluster matches retry policies against them |
 | memos and search attributes: names, ids, versions, states, times | plaintext: every list and count is answered from them |
 | a concurrency limit's rendered key, its template and its gate's id | plaintext: do not render a secret or personal data into a key |
+| who asked for a cancel (its principal, and whether it was verified) | plaintext: the cluster records a cancel's reason as text |
 | run, workflow, activity and timer ids, pool names | plaintext |
 | sizes, counts and times | visible |
+
+**What the API sends a running run is encrypted too.** An approval or a
+rejection, with its values and reason, and a pause or unpause request, with
+its reason, are encrypted under the run's key before they reach the cluster,
+as what a run sends its own child runs is. An engine that cannot have the
+run's key now (it lacks the engines' key the run's memo names, or the cluster
+does not answer) sends nothing and answers `UNAVAILABLE`; another engine, or
+the same one later, may send it. Nothing reaches an encrypted run in
+plaintext.
 
 Encryption adds at most 512 bytes to one payload. Every size bound
 (the 256 KiB payload bound, the 128 KiB chunk bound, the 4096-byte inline
@@ -338,6 +348,6 @@ yet".
 ## What is still to come
 
 Not yet covered: the re-wrap of schedules' keys
-(`orkctl admin payload-keys rewrap-schedules`); signals sealed by the API; the cluster codec endpoint; and the
+(`orkctl admin payload-keys rewrap-schedules`); the cluster codec endpoint; and the
 task ceiling measured with encryption on, which a deployment that encrypts
 runs above the reduced-ceiling size will be told it runs unmeasured until.

@@ -61,7 +61,9 @@ test('reason sentences, the summary and the footnotes are the CLI golden strings
 		no_attempt_store: 'this engine has no task attempt store configured',
 		no_outcome_attempt: 'the snapshot names no outcome attempt',
 		attempt_record_missing:
-			'no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one',
+			'no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one',
+		attempt_record_reclaimed:
+			"the run was retired, and the task's attempt records went with its logs and commits at cleanup",
 		timestamps_missing: 'the snapshot lacks a start or finish time',
 		timestamps_inverted: 'the finish time precedes the start time'
 	};
@@ -91,7 +93,7 @@ test('reason sentences, the summary and the footnotes are the CLI golden strings
 	});
 	expect(diffSummary(resp)).toBe('3 of 4 tasks differ; 1 identical; 1 field unavailable.');
 	expect(unavailableLines(resp)).toEqual([
-		'load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit: reclaimed, or the Orker never filed one)'
+		'load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one)'
 	]);
 
 	const identical = create(DiffRunsResponseSchema, { tasksCompared: 4, tasksIdentical: 4 });

@@ -143,8 +143,15 @@ func (s *Service) runRetired(ctx context.Context, run *orkstackv1.Run, attempts 
 	if !missing {
 		return false, nil
 	}
+	return s.retired(ctx, run.GetId())
+}
+
+// retired says whether the finished run runID was retired: its retirement
+// record is in the store, or the cluster no longer holds its execution
+// (runRetired says why both). An answer that cannot be read is an error.
+func (s *Service) retired(ctx context.Context, runID string) (bool, error) {
 	if index, ok := s.archive.(ObjectReferenceReader); ok {
-		_, err := index.CleanupState(ctx, run.GetId())
+		_, err := index.CleanupState(ctx, runID)
 		switch {
 		case err == nil:
 			return true, nil
@@ -152,10 +159,10 @@ func (s *Service) runRetired(ctx context.Context, run *orkstackv1.Run, attempts 
 			// No record, or no archive to hold one: ask the cluster.
 		default:
 			return false, connect.NewError(connect.CodeUnavailable,
-				fmt.Errorf("read the retirement record of run %q: %w", run.GetId(), err))
+				fmt.Errorf("read the retirement record of run %q: %w", runID, err))
 		}
 	}
-	return s.executionRetired(ctx, run.GetId())
+	return s.executionRetired(ctx, runID)
 }
 
 // executionRetired says whether the cluster no longer holds runID's execution,
