@@ -79,7 +79,7 @@ keeps polling until its retries run out.
 | [concurrency-limit](concurrency-limit.ork.yaml) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | `shell` | nothing |
 | [config-from-git](config-from-git.ork.yaml) | resolve a branch to a commit, render one config per service, cached while the commit holds | `git`, `file`, `shell`, `json`, `template` | internet access to `github.com` |
 | [decide-and-route](decide-and-route.ork.yaml) | decide in a json task, branch three ways, re-join | `json`, `shell` | nothing |
-| [encrypted-run](encrypted-run.ork.yaml) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key, at Moto's KMS: the local stack's Vault speaks plain http, which a payload key provider is refused; the run ends `SUCCEEDED`, and `run get` shows its key state `ADMITS` | `shell` | `make up` with `IDENTITY=1` (the default), and the `encrypted` namespace |
+| [encrypted-run](encrypted-run.ork.yaml) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key, at Moto's KMS: the local stack's Vault speaks plain http, which a payload key provider is refused; the run ends `SUCCEEDED`, and `run get` shows its key state `ADMITS` | `shell` | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace |
 | [each-fan-out](each-fan-out.ork.yaml) | a fan-out over a list a json task computes | `json`, `shell` | nothing |
 | [each-lines](each-lines.ork.yaml) | a fan-out over the lines of an artifact, one item per line and one per batch of three; the run ends `SUCCEEDED` | `shell` | nothing |
 | [hand-off-artifacts](hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `shell`, `checksum-block` | `checksum-block` created first |
@@ -94,9 +94,10 @@ keeps polling until its retries run out.
 | [poll-until-ready](poll-until-ready.ork.yaml) | polling through a retry policy, with no loop | `shell`, `http`, `json` | internet access to `httpbin.org` |
 | [resume-after-failure](resume-after-failure.ork.yaml) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | `shell` | nothing |
 | [run-context](run-context.ork.yaml) | read what started the run and which attempt this is; a fallback on the last attempt; a task only a schedule runs | `shell` | nothing |
+| [run-retention](run-retention.ork.yaml) | a run kept for its namespace's run retention, then retired: its log and records removed, its record kept | `shell` | nothing |
 | [run-timeout](run-timeout.ork.yaml) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | `shell` | nothing |
 | [secret-on-memory](secret-on-memory.ork.yaml) | a secret the Orker writes to a file on memory, its value masked in the log | `shell` | the local stack's `EXAMPLE_SECRET` |
-| [automation/examples.ork.yaml](automation/examples.ork.yaml) | the namespace's settings, a schedule and a trigger, declared | an automation document | the recipe below |
+| [automation/examples.ork.yaml](automation/examples.ork.yaml) | the namespace's settings, a schedule, a trigger and a webhook, declared | an automation document | the recipe below |
 | [automation/encrypted.ork.yaml](automation/encrypted.ork.yaml) | a namespace whose runs are encrypted: it selects the local stack's payload key | an automation document | `make up` with `IDENTITY=1` (the default) |
 | [custom-image/](custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | the recipe, your own images, `json`, `file` | Docker, to build it; the recipe below |
 | [custom-image-shell/](custom-image-shell/) | the same activity in POSIX shell | — | Docker, to build it |

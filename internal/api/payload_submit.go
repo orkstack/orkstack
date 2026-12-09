@@ -208,8 +208,8 @@ func (s *Service) payloadKeyOfNamespace(ctx context.Context, ns *orkstackv1.Name
 		}
 		if policy.PayloadKey != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, refused(refusalPause, reasonPayloadEncryptionOff, fmt.Errorf(
-				"%s: namespace %q selects a payload key, and this engine cannot encrypt a run: payload encryption is off, or it has no identity issuer or key store",
-				reasonPayloadEncryptionOff, namespace)))
+				"%s: namespace %q selects a payload key, and this engine cannot encrypt a run: %s",
+				reasonPayloadEncryptionOff, namespace, s.payloadUnavailable())))
 		}
 		return nil, nil
 	}

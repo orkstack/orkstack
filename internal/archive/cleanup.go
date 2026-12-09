@@ -670,6 +670,14 @@ func (c *Cleaner) passDetailed(ctx context.Context, startAfter string) (p Cleanu
 	// missing, with when each fell due. They are retired at the end of the
 	// pass, unless it holds them.
 	var missingDue []dueRun
+	// deleted are the due runs whose execution this pass asked the cluster to
+	// delete. The cluster deletes asynchronously, and until it no longer
+	// holds an execution a reader finds the run there with its records gone
+	// and blames a lost Orker; so their storage is reclaimed only at the end
+	// of the pass, for those the cluster then reports gone. One still held is
+	// left for a later pass, which reclaims it as an execution the cluster
+	// does not hold.
+	var deleted []dueRun
 	if startAfter == "" {
 		c.walkOverShare = false
 		c.walkLag = nil
@@ -753,10 +761,10 @@ func (c *Cleaner) passDetailed(ctx context.Context, startAfter string) (p Cleanu
 			if err == nil {
 				stats.LookedUp++
 			}
-			// dueAt is when the run fell due, once known; retired says it was
-			// retired. A due run left unretired is the walk's lag.
+			// dueAt is when the run fell due, once known: a due run the walk
+			// leaves is its lag. A run whose execution it deleted is decided
+			// at the end of the pass instead.
 			var dueAt time.Time
-			retired := false
 			switch {
 			case err != nil:
 				fail(entry, CleanupStepLookup, fmt.Errorf("look up execution: %w", err), "artifact cleanup workflow lookup failed")
@@ -829,9 +837,10 @@ func (c *Cleaner) passDetailed(ctx context.Context, startAfter string) (p Cleanu
 					fail(entry, CleanupStepRetire, fmt.Errorf("retire execution: %w", err), "artifact cleanup retire failed")
 					break
 				}
-				retired = c.reclaim(ctx, entry, now, &p, fail)
+				deleted = append(deleted, dueRun{entry: entry, dueAt: dueAt})
+				dueAt = time.Time{}
 			}
-			if !dueAt.IsZero() && !retired {
+			if !dueAt.IsZero() {
 				overdue(entry, dueAt)
 			}
 			if processed >= c.config.BatchSize {
@@ -887,6 +896,25 @@ func (c *Cleaner) passDetailed(ctx context.Context, startAfter string) (p Cleanu
 			if !c.reclaim(ctx, due.entry, now, &p, fail) {
 				overdue(due.entry, due.dueAt)
 			}
+		}
+	}
+	for _, due := range deleted {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, fmt.Errorf("archive cleanup: canceled: %w", err))
+			return failed(errors.Join(errs...))
+		}
+		stillHeld, _, err := c.cluster.LookupWorkflow(ctx, c.config.TemporalNamespace, due.entry.RunID)
+		switch {
+		case err != nil:
+			fail(due.entry, CleanupStepLookup, fmt.Errorf("confirm its execution is gone: %w", err), "artifact cleanup could not confirm a deleted execution is gone")
+			c.walkLagUnknown = true
+			overdue(due.entry, due.dueAt)
+		case stillHeld:
+			c.logger.Info("artifact cleanup left a run whose execution the cluster is still deleting",
+				"run_id", due.entry.RunID, "namespace", due.entry.Namespace)
+			overdue(due.entry, due.dueAt)
+		case !c.reclaim(ctx, due.entry, now, &p, fail):
+			overdue(due.entry, due.dueAt)
 		}
 	}
 	if reachedEnd {

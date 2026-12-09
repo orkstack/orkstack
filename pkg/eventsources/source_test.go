@@ -401,3 +401,17 @@ func TestSettings_Durations(t *testing.T) {
 		}
 	}
 }
+
+// TestSettings_OnByDefault: a deployment that sets nothing has event sources
+// on (DF-2) and the asserted opt-in off (DF-6); either is turned by its
+// setting.
+func TestSettings_OnByDefault(t *testing.T) {
+	unset, err := SettingsFromEnv(func(string) (string, bool) { return "", false })
+	if err != nil || !unset.Enabled || unset.AllowAsserted || !DefaultSettings().Enabled {
+		t.Fatalf("unset = enabled %v, allow_asserted %v, %v; want on, and the opt-in off", unset.Enabled, unset.AllowAsserted, err)
+	}
+	off, err := SettingsFromEnv(func(k string) (string, bool) { return "false", k == EnvEnabled })
+	if err != nil || off.Enabled {
+		t.Fatalf("%s=false = %v, %v; want off", EnvEnabled, off.Enabled, err)
+	}
+}

@@ -2879,8 +2879,10 @@ neither links a broker's client library. A source image is an OCI image
 under a public contract, as an activity image is; it is not a plugin, and
 there is no loading, registration or marketplace. The set of service
 profiles an Orker hosts is closed when it is built. Event sources are
-optional and off by default (`ORK_EVENT_SOURCES_ENABLED`); NATS, SQS or any
-other broker is never an OrkStack requirement.
+optional: on by default (`ORK_EVENT_SOURCES_ENABLED`), they run nothing until
+a deployment meets their prerequisites and declares a source, and say which
+prerequisite is missing; NATS, SQS or any other broker is never an OrkStack
+requirement.
 
 A concurrency limit's line orders when accepted runs begin; it is Temporal
 workflow state, dispatches nothing, and is not a task queue.

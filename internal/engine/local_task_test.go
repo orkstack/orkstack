@@ -1,13 +1,19 @@
 package engine_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"go.temporal.io/sdk/activity"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -21,6 +27,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/internal/eachlines"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
 
@@ -162,6 +169,12 @@ func parityPlan(wf *orkstackv1.Orkflow) engine.RunPlan {
 	// and a condition that reads .run.origin fails a run that has none
 	// (examples/run-context.ork.yaml): it is a submitted run here.
 	plan.Origin = engine.OriginFromProto(&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT})
+	// Submit pins the line policy for a definition with a fan-out over an
+	// artifact's lines (internal/api/each.go); without it the run fails before
+	// that fan-out schedules an item.
+	if engine.DeclaresEachLines(wf) {
+		plan.EachLines = engine.DefaultEachLinesPolicy()
+	}
 	// Submit pins the run-timeout plan for a definition that declares
 	// timeout: (internal/api/service.go); without it the run would end
 	// RUN_DEFINITION_UNSUPPORTED before scheduling anything.
@@ -329,7 +342,11 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 		// They are real objects of a store, since a composed task claims
 		// what it passes its child.
 		for _, name := range parityExampleArtifacts[c.name][in.GetTaskId()] {
-			ref, err := objects.Put(context.Background(), name, strings.NewReader(name), artifacts.PutOptions{})
+			content, ok := parityArtifactBytes[name]
+			if !ok {
+				content = name
+			}
+			ref, err := objects.Put(context.Background(), name, strings.NewReader(content), artifacts.PutOptions{})
 			if err != nil {
 				return nil, err
 			}
@@ -346,6 +363,12 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 	} else {
 		h = newHarness(t, &suite, behavior)
 	}
+	// A fan-out over an artifact's lines is expanded from the line index an
+	// Orker builds; here eachlines.Index builds it over the bytes the
+	// producer really wrote, so the items' count and spans are real.
+	h.env.RegisterActivityWithOptions(func(ctx context.Context, in *orkstackv1.IndexEachLinesInput) (*orkstackv1.IndexEachLinesResult, error) {
+		return parityIndexLines(ctx, objects, in)
+	}, activity.RegisterOptions{Name: task.ActivityIndexEachLines})
 	// A composed task that passes artifacts stats and claims them first
 	// (examples/hand-off-artifacts.ork.yaml); the store here accepts all.
 	rec := &artifactClaimLog{}
@@ -465,12 +488,23 @@ func parityChildren(t *testing.T, wf *orkstackv1.Orkflow) map[string]*engine.Chi
 
 // TestLocalTaskInput_AgreesWithTheInterpreter: for every task the
 // interpreter schedules, LocalTaskInput reproduces the recorded input
-// byte-for-byte except the four named, deliberate differences.
+// byte-for-byte except the named, deliberate differences
+// (docs/OCI_ACTIVITY_CONTRACT.md, "What differs, deliberately").
 func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
 	for _, c := range parityCorpus(t) {
 		t.Run(c.name, func(t *testing.T) {
 			runID := "ork-parity-" + strings.TrimSuffix(c.name, ".ork.yaml")
 			recorded, run := runParity(t, c, runID)
+			// A run that fails stops what it has not scheduled yet, and its
+			// tasks go uncompared without a word; only the runs named may.
+			why, may := parityMayFail[c.name]
+			switch failed := run.GetStatus() == orkstackv1.Status_STATUS_FAILED; {
+			case failed && !may:
+				t.Fatalf("%s: the run ended FAILED (%s: %s), so what it did not schedule was never compared; "+
+					"only %v may end FAILED", c.name, run.GetError().GetCode(), run.GetError().GetMessage(), slices.Sorted(maps.Keys(parityMayFail)))
+			case !failed && may:
+				t.Fatalf("%s: parityMayFail says it ends FAILED (%s), but it ended %v", c.name, why, run.GetStatus())
+			}
 			handlers := 0
 			if len(recorded) == 0 {
 				t.Fatalf("%s: the interpreter scheduled nothing; nothing was compared", c.name)
@@ -526,6 +560,9 @@ func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
 				if each := want.GetEach(); each != nil {
 					index, count := each.GetIndex(), taskRunOf(t, run, want.GetTaskId()).GetEach().GetCount()
 					local.Item, local.ItemCount = &index, &count
+					// Over an artifact's lines: the run's recorded expansion
+					// (orkctl task run --from-run reads the same).
+					local.Lines = taskRunOf(t, run, want.GetTaskId()).GetEach().GetLines()
 				}
 				// A direct dependent of a fan-out is refused locally: its
 				// items are read from their commits.
@@ -554,6 +591,9 @@ func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
 				cleared.Pin = nil
 				cleared.Telemetry = nil
 				cleared.ImagePolicy = nil
+				// The line indexes a producer builds as it commits serve its
+				// run's own fan-out; a local run has none.
+				cleared.IndexLines = nil
 				if !proto.Equal(got, cleared) {
 					t.Errorf("%s/%s: LocalTaskInput differs from the interpreter's input\n got: %v\nwant: %v",
 						c.name, want.GetTaskId(), got, cleared)
@@ -915,6 +955,13 @@ func needsAComposedTask(wf *orkstackv1.Orkflow) bool {
 // what a condition or a composed task's engine-rendered with: reads, so every
 // fan-out expands, every condition evaluates and every composed task renders
 // in the corpus, and their tasks' inputs are compared too.
+// parityMayFail names each corpus run that ends FAILED here, and why. Every
+// other corpus run must not: a failed run stops what it has not scheduled.
+var parityMayFail = map[string]string{
+	"failure-handler":           "its deploy fails by design, so its failure handlers run",
+	"awaited-approval.ork.yaml": "nothing resolves its await, which times out on the test clock",
+}
+
 // parityStartedByAParent names each example that only a composed task
 // starts (an artifact input has no default and is refused at submit), with
 // the example whose run compares its tasks.
@@ -926,10 +973,61 @@ var parityStartedByAParent = map[string]string{
 // write, beyond the stub every task writes, where a later binding or a
 // child's outputs name them. Keyed like parityExampleValues.
 var parityExampleArtifacts = map[string]map[string][]string{
+	"each-lines.ork.yaml": {
+		"rows": {"rows.jsonl"},
+	},
 	"hand-off-artifacts.ork.yaml": {
 		"build": {"data.csv"},
 		"sum":   {"report.txt"},
 	},
+}
+
+// parityArtifactBytes is the content of each named artifact that a fan-out
+// reads the lines of; any other artifact holds its own name.
+var parityArtifactBytes = map[string]string{
+	// examples/each-lines.ork.yaml's rows: seven JSON lines.
+	"rows.jsonl": `{"id": 1, "name": "row-1"}
+{"id": 2, "name": "row-2"}
+{"id": 3, "name": "row-3"}
+{"id": 4, "name": "row-4"}
+{"id": 5, "name": "row-5"}
+{"id": 6, "name": "row-6"}
+{"id": 7, "name": "row-7"}
+`,
+}
+
+// parityIndexLines indexes a fan-out's source as an Orker does: its bytes
+// read from the store, held to the committed size and digest, the encoded
+// table written beside it.
+func parityIndexLines(ctx context.Context, objects *artifacts.LocalStore, in *orkstackv1.IndexEachLinesInput) (*orkstackv1.IndexEachLinesResult, error) {
+	format := eachlines.FormatLines
+	if in.GetFormat() == orkstackv1.EachLineFormat_EACH_LINE_FORMAT_JSONL {
+		format = eachlines.FormatJSONL
+	}
+	digest, err := hex.DecodeString(in.GetSource().GetSha256())
+	if err != nil || len(digest) != sha256.Size {
+		return nil, fmt.Errorf("source digest %q: %v", in.GetSource().GetSha256(), err)
+	}
+	sum := [sha256.Size]byte(digest)
+	r, err := objects.Get(ctx, in.GetSource().GetUri())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }()
+	table, err := eachlines.Index(ctx, r, in.GetReadCap(), max(int(in.GetBatch()), 1), eachlines.Options{
+		Format: format, MaxItems: int(in.GetMaxItems()), ValuesMaxBytes: in.GetValuesMaxBytes(),
+		SliceMaxBytes: in.GetSliceMaxBytes(), SourceSize: in.GetSource().GetSizeBytes(), SourceSHA256: &sum,
+	})
+	if err != nil {
+		return nil, err
+	}
+	encoded := table.Encode()
+	ref, err := objects.Put(ctx, "each-lines/"+in.GetTaskId()+".idx", bytes.NewReader(encoded), artifacts.PutOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return &orkstackv1.IndexEachLinesResult{Count: int32(table.Count), TotalLines: int64(table.TotalLines),
+		Index: &orkstackv1.ArtifactRef{Name: path.Base(ref.URI), Uri: ref.URI, Sha256: ref.SHA256, SizeBytes: ref.SizeBytes}}, nil
 }
 
 var parityExampleValues = map[string]map[string]map[string]any{

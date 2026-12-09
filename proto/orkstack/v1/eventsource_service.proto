@@ -152,6 +152,13 @@ message ListEventSourcesRequest {
 
 message ListEventSourcesResponse {
   repeated EventSource event_sources = 1;
+  // unavailable_reason says why sources cannot run on this deployment, or is
+  // empty when they can: EVENT_SOURCES_DISABLED, EVENT_SOURCES_REQUIRE_VERSIONING,
+  // EVENT_SOURCES_REQUIRE_AUTHENTICATION, or EVENT_SOURCES_IDENTITY_UNAVAILABLE
+  // for sources that declare identities alone.
+  string unavailable_reason = 2;
+  // unavailable_message is unavailable_reason's sentence, naming what to set.
+  string unavailable_message = 3;
 }
 
 message UpdateEventSourceRequest {

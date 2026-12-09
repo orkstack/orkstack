@@ -6,6 +6,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import ListFilter from '#lib/components/ListFilter.svelte';
 	import ScopeNote from '#lib/components/ScopeNote.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
@@ -49,6 +50,17 @@
 <div class="mb-3">
 	<ListFilter request={ListEventSourcesRequestSchema} applied={data.filters} testid="event-sources" onapply={applyFilters} clearHref={here([])} />
 </div>
+
+{#if data.unavailable && !loading}
+	<div class="alert mb-4" role="status" data-testid="event-sources-unavailable">
+		<span class="alert-ic"><Icon name="info" /></span>
+		<div class="min-w-0 flex-1">
+			<p class="font-semibold">Event sources cannot run on this deployment</p>
+			<p class="mt-1 break-words text-ink-2">{data.unavailable.message}</p>
+			<p class="mt-1 font-mono text-xs text-ink-3" data-testid="event-sources-unavailable-reason">{data.unavailable.reason}</p>
+		</div>
+	</div>
+{/if}
 
 {#if loading}
 	<p class="text-sm text-ink-muted" data-testid="event-sources-loading">Reading the sources…</p>

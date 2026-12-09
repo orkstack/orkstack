@@ -1,0 +1,45 @@
+# OrkStack orkflow DSL
+#
+# A finished run is kept for its namespace's run retention, then retired:
+# its logs, attempt records and commits are removed, its record stays
+# readable, and the artifact GC later deletes the files no kept run holds.
+# Retention is a namespace's setting, not an Orkflow's, so this example runs
+# in a namespace that keeps its runs a minute.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Keep finished runs only as long as you need them"
+#
+#   report   prints a line and writes report.txt, both of which retirement
+#            removes or releases.
+#
+# With no inputs the run succeeds, and in a namespace that sets no retention
+# it is kept for the deployment's maximum: a day on the local stack and the
+# quickstart, which run retention cleanup every minute. To see one retired:
+#   orkctl namespace create short-lived --run-retention 1m
+#   orkctl -n short-lived orkflow create examples/run-retention.ork.yaml
+#   orkctl -n short-lived run submit run-retention -w
+# Two or three minutes later (the retention, then the next cleanup pass, or
+# the one after it while the cluster is still deleting the run):
+#   orkctl -n short-lived run get <run>                 # still SUCCEEDED, with its values
+#   orkctl -n short-lived run logs <run> -t report      # nothing: the log was removed
+#   orkctl -n short-lived -j run attempts <run>         # "reclaimed": true
+# A deployment turns this on with engine.cleanup.enabled (docs/DEPLOY.md §1).
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/run-retention.ork.yaml --assert-runs report
+apiVersion: orkstack/v1
+kind: Orkflow
+name: run-retention
+version: "0.1.0"
+description: "A run kept for its namespace's run retention, then retired: its logs and records removed, its record kept."
+
+tasks:
+  - id: report
+    uses: shell
+    network: none
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        echo "this line is removed when the run is retired"
+        date -u +%Y-%m-%dT%H:%M:%SZ > /orkstack/output/artifacts/report.txt

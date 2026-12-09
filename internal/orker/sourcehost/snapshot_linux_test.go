@@ -97,16 +97,12 @@ func TestSnapshot_ReadyInARow(t *testing.T) {
 		if s := in.Snapshot(); s.ReadySince != first.ReadySince || s.Since != first.Since {
 			t.Fatalf("%+v, then %+v", first, s)
 		}
-		src.mu.Lock()
-		src.status = `{"schemaVersion":1,"ready":false,"check":{"ok":false,"reason":"UNREACHABLE"}}`
-		src.mu.Unlock()
+		src.setStatus(`{"schemaVersion":1,"ready":false,"check":{"ok":false,"reason":"UNREACHABLE"}}`)
 		waitFor(t, "unreachable", func() bool { return in.Snapshot().State == StateUnreachable })
 		if s := in.Snapshot(); !s.ReadySince.IsZero() || !s.Since.After(first.Since) {
 			t.Fatalf("%+v", s)
 		}
-		src.mu.Lock()
-		src.status = readyStatus
-		src.mu.Unlock()
+		src.setStatus(readyStatus)
 		waitFor(t, "ready again", func() bool { return in.Snapshot().State == StateActive })
 		if s := in.Snapshot(); !s.ReadySince.After(first.ReadySince.Add(time.Minute)) {
 			t.Fatalf("%+v", s)
@@ -301,9 +297,7 @@ func TestInstance_HeldBackJudgesNothing(t *testing.T) {
 		r := runInstance(in)
 		time.Sleep(3 * time.Second)
 		hold.Store(true)
-		src.mu.Lock()
-		src.queue = append(src.queue, `{"status":"PAID","id":"1"}`)
-		src.mu.Unlock()
+		src.push(`{"status":"PAID","id":"1"}`)
 		src.longPolls.Store(false)
 		time.Sleep(5 * time.Second)
 		if s := in.Snapshot(); s.State != StateWaiting || s.Reason != "outage" || s.Lanes.Parked != 1 || src.settled.Load() != 0 {
@@ -316,11 +310,10 @@ func TestInstance_HeldBackJudgesNothing(t *testing.T) {
 		door.mu.Unlock()
 		hold.Store(false)
 		time.Sleep(50 * time.Second)
-		src.mu.Lock()
-		if src.verdicts[ActionAck] != 1 || src.verdicts[ActionRelease] != 0 {
-			t.Errorf("verdicts %v", src.verdicts)
+		v := src.verdictsSeen()
+		if v[ActionAck] != 1 || v[ActionRelease] != 0 {
+			t.Errorf("verdicts %v", v)
 		}
-		src.mu.Unlock()
 		r.stopped()
 	})
 }

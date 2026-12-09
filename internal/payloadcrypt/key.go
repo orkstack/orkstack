@@ -28,6 +28,11 @@ import (
 // KeySize is the size of every key of this package: 256 bits.
 const KeySize = 32
 
+// DefaultEnabled is payload_encryption.enabled's default: enabled, in force
+// once what it rests on is configured, and encrypting only the runs of a
+// namespace that selects a key.
+const DefaultEnabled = true
+
 // DefaultDataKeyRotation is payload_encryption.rotate_every's default: how
 // long an engine derives new runs' keys from one data key of a namespace
 // before it makes another.

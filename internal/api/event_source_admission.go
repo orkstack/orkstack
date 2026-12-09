@@ -65,6 +65,11 @@ func (s *Service) admitSource(ctx context.Context, src *orkstackv1.EventSource, 
 		src.AdmissionSave = ""
 		return "", nil
 	}
+	if s.sourceIdentityUnavailable != "" {
+		return "", sourceRefusal(connect.CodeFailedPrecondition, eventsources.ReasonSourceIdentityUnavailable, fmt.Sprintf(
+			"event source %q declares an identity, a credential or a secret through a grant, and this engine's identity settings cannot hold its instances' tokens: %s; the source was not changed",
+			src.GetName(), s.sourceIdentityUnavailable))
+	}
 	if s.sourceAdmit == nil || s.issuer == nil {
 		return "", sourceRefusal(connect.CodeFailedPrecondition, identity.ReasonNotAdmitted, fmt.Sprintf(
 			"event source %q declares an identity, a credential or a secret through a grant, and this engine issues none: it needs identity.issuer and auth.mode enforce; the source was not changed",

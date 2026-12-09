@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -421,7 +422,7 @@ func (a *CensusActivities) RunConcurrencyCensus(ctx context.Context, in CensusSe
 	}
 	snap := agg.finish()
 	snap.Gates, snap.Unanswered, snap.Truncated = len(ids)-closed, unanswered, truncated
-	queued, err := a.queuedRuns(ctx)
+	queued, err := a.queuedRuns(ctx, namespaces)
 	if err != nil {
 		logger.Warn("the census could not count queued runs; it reports them unknown", "error", err)
 		snap.QueuedRuns, snap.QueuedRunsUnknown = nil, true
@@ -479,25 +480,52 @@ func (a *CensusActivities) listGates(ctx context.Context, maxGates int) (ids, na
 	}
 }
 
-// queuedRuns counts each namespace's queued runs (§7.1's predicate).
-func (a *CensusActivities) queuedRuns(ctx context.Context) (map[string]int, error) {
-	resp, err := a.client.CountWorkflow(ctx, &workflowservice.CountWorkflowExecutionsRequest{
-		Query: fmt.Sprintf(`WorkflowType = %q AND %s = "true" AND ExecutionStatus = "Running" GROUP BY %s`,
-			RunWorkflowType, task.SearchAttrOrkflowRunQueued, task.SearchAttrOrkflowNamespace),
+// queuedRuns counts each namespace's queued runs (§7.1's predicate), for the
+// namespaces the running gates name.
+func (a *CensusActivities) queuedRuns(ctx context.Context, namespaces []string) (map[string]int, error) {
+	return countQueuedRuns(ctx, namespaces, func(ctx context.Context, query string) (int64, error) {
+		resp, err := a.client.CountWorkflow(ctx, &workflowservice.CountWorkflowExecutionsRequest{Query: query})
+		if err != nil {
+			return 0, err
+		}
+		return resp.GetCount(), nil
 	})
+}
+
+// censusNamespaceRule is the rule a namespace's name is held to (AGENTS.md
+// §7): one that breaks it is never put into a query.
+var censusNamespaceRule = regexp.MustCompile(`^[a-z][a-z0-9-]{0,199}$`)
+
+// countQueuedRuns counts the queued runs without GROUP BY, which SQL
+// visibility (the dev server's SQLite among it) offers on ExecutionStatus
+// alone: one count of them all, then one for each namespace a running gate
+// names. Nothing guarantees a queued run a running gate of its namespace: one
+// terminated, or failing, while its runs wait to re-assert leaves them queued
+// with none. What the namespaces counted do not hold is counted under the
+// unknown namespace, never dropped as zero. A count that fails fails the
+// whole, which the census reports unknown.
+func countQueuedRuns(ctx context.Context, namespaces []string, count func(context.Context, string) (int64, error)) (map[string]int, error) {
+	base := fmt.Sprintf(`WorkflowType = %q AND %s = "true" AND ExecutionStatus = "Running"`, RunWorkflowType, task.SearchAttrOrkflowRunQueued)
+	total, err := count(ctx, base)
 	if err != nil {
 		return nil, fmt.Errorf("count the queued runs: %w", err)
 	}
 	out := map[string]int{}
-	for _, g := range resp.GetGroups() {
-		ns := censusUnknownNamespace
-		if vals := g.GetGroupValues(); len(vals) == 1 {
-			var v string
-			if err := DataConverter().FromPayload(vals[0], &v); err == nil && v != "" {
-				ns = v
-			}
+	var named int64
+	for _, ns := range namespaces {
+		if _, done := out[ns]; done || ns == censusUnknownNamespace || !censusNamespaceRule.MatchString(ns) {
+			continue
 		}
-		out[ns] += int(g.GetCount())
+		n, err := count(ctx, fmt.Sprintf(`%s AND %s = %q`, base, task.SearchAttrOrkflowNamespace, ns))
+		if err != nil {
+			return nil, fmt.Errorf("count the queued runs of namespace %q: %w", ns, err)
+		}
+		out[ns], named = int(n), named+n
+	}
+	// Counts read a moment apart may disagree; a namespace counted after the
+	// total can hold more than it did then, which leaves no remainder.
+	if rest := total - named; rest > 0 {
+		out[censusUnknownNamespace] += int(rest)
 	}
 	return out, nil
 }

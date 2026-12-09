@@ -20,12 +20,16 @@ import (
 // the two tokens signed afresh at every `docker compose up`.
 
 const (
-	signinKeyFile  = "signin.key"
+	signinKeyFile = "signin.key"
+	// payloadKeyFile is the engine's payload key
+	// (payload_encryption.engine_key_files), as `make up` makes it.
+	payloadKeyFile = "engine-payload.key"
 	adminTokenFile = "admin.token"
 	orkerTokenFile = "orker.token"
 	webSecretFile  = "web-client.secret"
-	// signinKeyBytes is the sign-in key's length (auth.signin.key_files).
-	signinKeyBytes = 32
+	// randomKeyBytes is the length of the sign-in key
+	// (auth.signin.key_files) and of the engine's payload key.
+	randomKeyBytes = 32
 	// tokenTTL is how long each token lives: a stack left up longer signs
 	// new ones at its next `up`.
 	tokenTTL = 720 * time.Hour
@@ -57,8 +61,10 @@ func quickstart(o quickstartOptions, out io.Writer) error {
 	if err := initKeysOwned(o.dir, o.uid); err != nil {
 		return err
 	}
-	if err := ensureRandomFile(filepath.Join(o.dir, signinKeyFile), signinKeyBytes, o.uid); err != nil {
-		return err
+	for _, f := range []string{signinKeyFile, payloadKeyFile} {
+		if err := ensureRandomFile(filepath.Join(o.dir, f), randomKeyBytes, o.uid); err != nil {
+			return err
+		}
 	}
 	if _, err := dextest.EnsureTLS(o.dexDir); err != nil {
 		return err
@@ -125,10 +131,19 @@ func ownDir(dir string, uid int) error {
 	return nil
 }
 
-// ensureRandomFile writes n random bytes to path, 0600, unless a file of
-// exactly n bytes is there already: one cut short is written again.
+// ensureRandomFile writes n random bytes to path, 0600, unless a regular file
+// of exactly n bytes is there already, which it keeps and makes 0600 and
+// uid's: one cut short, or a link, is written again.
 func ensureRandomFile(path string, n, uid int) error {
-	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == int64(n) {
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == int64(n) {
+		// Kept, so what was sealed under it stays readable, and made its
+		// reader's alone: the engine refuses a key file others may read.
+		if err := os.Chmod(path, 0o600); err != nil {
+			return err
+		}
+		if uid >= 0 {
+			return os.Lchown(path, uid, uid)
+		}
 		return nil
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

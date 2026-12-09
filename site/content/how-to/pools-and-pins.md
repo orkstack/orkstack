@@ -33,7 +33,7 @@ pins:
 
 `validate`, `merge` and `package` also name `pin: workspace`. `checksum` runs outside the pin. It reads the one artifact the pin wrote.
 
-Run it. The pool needs a pin host, which an operator starts with `ORK_ORKER_MAX_PINS` above zero. The quickstart's Orker is one, and so is `make up`'s. The default repository is small and public, so the run needs no input:
+Run it. The pool needs a pin host: an Orker whose `ORK_ORKER_MAX_PINS` is above zero, which it is by default. The quickstart's Orker is one, and so is `make up`'s. The default repository is small and public, so the run needs no input:
 
 ```bash
 orkctl orkflow create examples/pinned-checkout.ork.yaml
@@ -78,7 +78,7 @@ A pool is a set of Orkers. Orkers join a pool with `ORK_ORKER_POOL=gpu`. A task 
 ## Limits
 
 - A pool with no pin host refuses a pinned task at submit.
-- The default for `ORK_ORKER_MAX_PINS` is `0`, which hosts no pins. Set it on every Orker of the pool. Mixed settings make the submit check unreliable.
+- The default for `ORK_ORKER_MAX_PINS` is `1`, one pin at a time; `0` hosts none. Set the same value on every Orker of the pool. Mixed settings make the submit check unreliable.
 
 ## See also
 

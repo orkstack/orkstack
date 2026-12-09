@@ -827,8 +827,17 @@ on the log stream.
   has outcome `UNSPECIFIED` and stands for a stored record that is not
   shown: clients present its error, and never read it as an attempt that
   is still running. Clients present it as missing evidence ("no
-  record from the orker — it crashed or lost its heartbeat"), never as a
-  failure, and invent no timing, error or retry schedule for it.
+  record from the orker — it crashed or lost its heartbeat", or, when its
+  timing says `RECLAIMED`, "record reclaimed with the run under its
+  namespace's run retention"), never as a failure, and invent no timing,
+  error or retry schedule for it. `RECLAIMED` is said only of a run that
+  was retired: its retirement record is in the store, or the cluster no
+  longer holds its execution. A record is written when an attempt ends, so
+  a lost Orker leaves none either, and that is `NO_RECORD`. Cleanup removes
+  the execution before the records and writes the retirement record last,
+  so the cluster answers for a retired run whose record is not written yet.
+  A retirement record or a cluster that cannot be read fails the read
+  `Unavailable`.
 - `TaskRun.attempt` alone is not the attempt count: it is 0 for a task
   Temporal timed out and is the committing attempt for an adopted commit.
 - An unattempted task returns an empty list, which is not an error. Records

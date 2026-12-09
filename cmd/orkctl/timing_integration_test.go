@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -19,6 +20,7 @@ import (
 
 	"connectrpc.com/connect"
 	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
@@ -496,35 +498,64 @@ tasks:
 	}
 
 	// The cleanup pass, as internal/archive.Cleaner performs it for one run:
-	// reclaim the run-scoped objects, then retire the execution.
+	// retire the execution; reclaim the run-scoped objects only once the
+	// cluster reports the execution gone, which it does asynchronously (the
+	// Cleaner leaves the run for a later pass until then). It stops before
+	// the Cleaner's last step, the retirement record, so after the reclaim
+	// nothing in the store says why the records are gone: the cluster's
+	// answer alone must keep the reason "reclaimed", never a lost Orker.
 	archive, err := artifacts.NewRunArchive(s.artifactCfg)
 	must.OKf(t, err, "open run archive")
 	namespace := finished.GetNamespace()
 	if namespace == "" {
 		namespace = "default"
 	}
-	reclaimed, err := archive.DeleteRunArtifacts(ctx, namespace, runID)
-	must.OKf(t, err, "DeleteRunArtifacts")
-	t.Logf("reclaimed %d objects (%d bytes) of run %s", reclaimed.ObjectsDeleted, reclaimed.BytesReclaimed, runID)
 	if _, err := s.temporal.WorkflowService().DeleteWorkflowExecution(ctx, &workflowservice.DeleteWorkflowExecutionRequest{
 		Namespace:         s.namespace,
 		WorkflowExecution: &commonpb.WorkflowExecution{WorkflowId: runID},
 	}); err != nil {
 		t.Fatalf("retire the execution: %v", err)
 	}
-
-	var after string
-	deadline := time.Now().Add(90 * time.Second)
+	// While the cluster deletes it, the record is still there and is what
+	// every read shows.
+	held, deadline := 0, time.Now().Add(90*time.Second)
 	for {
-		stdout, _, code := s.cli(0, "run", "timing", runID)
-		if code == 0 && strings.Contains(stdout, reasonReclaimed) {
-			after = stdout
+		_, err := s.temporal.WorkflowService().DescribeWorkflowExecution(ctx, &workflowservice.DescribeWorkflowExecutionRequest{
+			Namespace: s.namespace,
+			Execution: &commonpb.WorkflowExecution{WorkflowId: runID},
+		})
+		var notFound *serviceerror.NotFound
+		if errors.As(err, &notFound) {
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("run timing never reported reclaimed records (exit %d):\n%s", code, stdout)
+		must.OKf(t, err, "ask the cluster whether the execution is gone")
+		held++
+		if out := s.mustCLI(0, "run", "timing", runID); !strings.Contains(out, "only  attempt 1  SUCCEEDED") {
+			t.Fatalf("while the cluster deletes the execution, the record is not shown:\n%s", out)
 		}
-		time.Sleep(time.Second)
+		if time.Now().After(deadline) {
+			t.Fatal("the cluster still reports the execution 90s after its delete")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Logf("the cluster reported the execution for %d reads after its delete", held)
+	reclaimed, err := archive.DeleteRunArtifacts(ctx, namespace, runID)
+	must.OKf(t, err, "DeleteRunArtifacts")
+	t.Logf("reclaimed %d objects (%d bytes) of run %s", reclaimed.ObjectsDeleted, reclaimed.BytesReclaimed, runID)
+
+	// From the first read after the reclaim, every read says the records
+	// were reclaimed and none says an Orker was lost. Each read answering in
+	// full is the progress this window observes.
+	var after string
+	for read := 1; read <= 5; read++ {
+		stdout := s.mustCLI(0, "run", "timing", runID)
+		if strings.Contains(stdout, reasonNoRecord) {
+			t.Fatalf("read %d after the reclaim blames a lost Orker:\n%s", read, stdout)
+		}
+		if !strings.Contains(stdout, "only  attempt 1  unavailable ("+reasonReclaimed+")") {
+			t.Fatalf("read %d after the reclaim does not say the records were reclaimed:\n%s", read, stdout)
+		}
+		after = stdout
 	}
 	if !strings.Contains(after, "only  attempt 1  unavailable (attempt records reclaimed)") {
 		t.Errorf("attempts block:\n%s", after)

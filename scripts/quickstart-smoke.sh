@@ -143,6 +143,10 @@ export ORKSTACK_TEMPORAL_PORT ORKSTACK_S3_PORT ORKSTACK_ORKER_ADMIN_PORT
 ORKSTACK_TEMPORAL_PORT="$(free_port)"
 ORKSTACK_S3_PORT="$(free_port)"
 ORKSTACK_ORKER_ADMIN_PORT="$(free_port)"
+# The observability kit: the Collector the Orker pushes to, and Grafana.
+export ORKSTACK_OTLP_PORT ORKSTACK_GRAFANA_PORT
+ORKSTACK_OTLP_PORT="$(free_port)"
+ORKSTACK_GRAFANA_PORT="$(free_port)"
 # The brokers, where an event source's instance reads them: on Linux on the
 # Docker bridge's address (ORK_DEV_BRIDGE_ADDR, as examples/orders-nats.source.yaml
 # tells a reader to set), elsewhere on loopback, which Docker Desktop reaches
@@ -368,15 +372,20 @@ if [ -n "$EXAMPLES" ]; then
 	say "== every shipped example, with no inputs"
 	# check_example NAME STATUS 'TASK=WANT ...' [submit flags ...]: a run of NAME
 	# ends STATUS and each TASK ends WANT, where HIT means it succeeded from a memo.
+	# With ns set, the run is submitted and read in that namespace: only a
+	# call's own ns= sets it, never the caller's environment.
+	unset ns
 	check_example() {
 		local name="$1" want="$2" tasks="$3" log run
 		shift 3
 		log="$WORK/example-$name.log"
 		# -w exits non-zero for a failed run, which one of these means to be.
-		orkctl run submit "$name" "$@" -w >"$log" 2>&1 || true
+		orkctl ${ns:+-n "$ns"} run submit "$name" "$@" -w >"$log" 2>&1 || true
 		run="$(submitted_run "$log")"
 		[ -n "$run" ] || { cat "$log" >&2; fail "$name: no run id"; }
-		orkctl -j run get "$run" >"$WORK/example-$name.json" || fail "$name: run get $run"
+		# The usage step reads the run's attempts where it ran.
+		printf '%s\n' "${ns:-default}" >"$WORK/example-$name.ns"
+		orkctl ${ns:+-n "$ns"} -j run get "$run" >"$WORK/example-$name.json" || fail "$name: run get $run"
 		python3 - "$WORK/example-$name.json" "$want" "$tasks" <<'PY' || { tail -40 "$log" >&2; fail "$name: run $run"; }
 import json
 import sys
@@ -434,11 +443,15 @@ PY
 			;;
 		decide-and-route) check_example "$name" "$S" "decide=$S direct=$S canary=SKIPPED hold=SKIPPED notify-owner=SKIPPED report=$S" ;;
 		encrypted-run)
-			# Run in plaintext here, by name: the quickstart declares no KMS and
-			# no key, so nothing selects one. Its encryption is proven on
-			# `make up IDENTITY=1`, which runs Moto, and by
-			# TestIntegration_AnEncryptedRunThroughTheRealEngine.
-			check_example "$name" "$S" "card=$S receipt=$S"
+			# As its header says: in the namespace the automation document
+			# beside it declares, which selects the quickstart's key on Moto
+			# (compose.yaml). The run must be encrypted, not only succeed.
+			orkctl automation apply examples/automation/encrypted.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/encrypted.ork.yaml"; }
+			orkctl -n encrypted orkflow create examples/encrypted-run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted"; }
+			ns=encrypted check_example "$name" "$S" "card=$S receipt=$S"
+			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(d.get("run", d).get("payloadEncrypted") is not True)' \
+				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted is not encrypted"
+			say "  $name: encrypted"
 			;;
 		each-fan-out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
 		each-lines) check_example "$name" "$S" "rows=$S per-row=$S per-batch=$S report=$S" ;;
@@ -467,6 +480,19 @@ PY
 			say "  $name: resumed, SUCCEEDED"
 			;;
 		run-context) check_example "$name" "$S" "describe=$S last-attempt=$S only-scheduled=SKIPPED" ;;
+		run-retention)
+			check_example "$name" "$S" "report=$S"
+			# The steps its header names: a run in a namespace that keeps its
+			# runs a minute, checked for retirement once the rest is done.
+			orkctl namespace create short-lived --run-retention 1m >"$WORK/retire-namespace.log" 2>&1 ||
+				{ cat "$WORK/retire-namespace.log" >&2; fail "$name: namespace create short-lived"; }
+			orkctl -n short-lived orkflow create "examples/$name.ork.yaml" >"$WORK/apply.log" 2>&1 ||
+				{ cat "$WORK/apply.log" >&2; fail "$name: create in short-lived"; }
+			orkctl -n short-lived run submit "$name" -w >"$WORK/retire-run.log" 2>&1 ||
+				{ cat "$WORK/retire-run.log" >&2; fail "$name: the run in short-lived did not succeed"; }
+			retire_run="$(submitted_run "$WORK/retire-run.log")"
+			[ -n "$retire_run" ] || fail "$name: no run id in short-lived"
+			;;
 		run-timeout) check_example "$name" "$S" "work=$S tidy=$S" ;;
 		secret-on-memory)
 			check_example "$name" "$S" "check=$S"
@@ -477,6 +503,41 @@ PY
 		*) fail "$name has no stated result here: add it, so a new example runs with no inputs too" ;;
 		esac
 	done
+
+	say "== usage"
+	# The Orker sees its tasks' cgroups (compose.yaml's orker: pid and cgroup
+	# host), so an attempt's record says what its container used. Most tasks
+	# here end within the first reading's 100 ms (ENDED_BEFORE_FIRST_SAMPLE),
+	# so at least one attempt of all the examples' runs must be measured. Each
+	# run is read in the namespace check_example ran it in (encrypted-run's is
+	# its own). run-retention's run in short-lived is not read here: it is
+	# retired within minutes, and its records are checked as reclaimed below.
+	: >"$WORK/attempts.jsonl"
+	for log in "$WORK"/example-*.log; do
+		run="$(submitted_run "$log")"
+		[ -n "$run" ] || continue
+		run_ns="$(cat "${log%.log}.ns" 2>/dev/null || echo default)"
+		orkctl -n "$run_ns" -j run attempts "$run" | tr -d '\n' >>"$WORK/attempts.jsonl" || fail "run attempts $run"
+		echo >>"$WORK/attempts.jsonl"
+	done
+	measured="$(python3 -c 'import collections, json, sys
+seen, why = [], collections.Counter()
+for line in open(sys.argv[1]):
+    if not line.strip():
+        continue
+    for a in json.loads(line).get("attempts", []):
+        u = a.get("measured") or {}
+        if u.get("method", "").removeprefix("MEASUREMENT_METHOD_") in ("CGROUP_V2", "CGROUP_V1"):
+            seen.append(a.get("taskId", "?"))
+        else:
+            why[u.get("unmeasuredReason") or u.get("method") or "unset"] += 1
+reasons = ", ".join(str(n) + " " + r for r, n in sorted(why.items()))
+print(str(len(seen)) + " measured (" + " ".join(sorted(set(seen))) + "); unmeasured: " + reasons if seen else "none: " + reasons)' "$WORK/attempts.jsonl")" ||
+		fail "the examples' attempts: unreadable"
+	case "$measured" in
+	none*) fail "no attempt of the examples has measured usage ($measured)" ;;
+	esac
+	say "  $measured"
 
 	say "== the event source"
 	# examples/orders-nats.source.yaml as its header says: created as shipped,
@@ -528,6 +589,65 @@ sys.exit(0 if ok else 1)' "$WORK/sourced.json" || { cat "$WORK/sourced.json" >&2
 	orkctl run watch "$scheduled" >"$WORK/scheduled.log" 2>&1 || { tail -40 "$WORK/scheduled.log" >&2; fail "the scheduled run $scheduled did not succeed"; }
 	orkctl schedule delete poll-exports >/dev/null
 	say "  applied with no namespace to create; the fired schedule's run $scheduled SUCCEEDED"
+	# The document's webhook delivers that run's RUN_SUCCEEDED to the stack's
+	# receiver, which prints each delivery's headers and body.
+	delivered=""
+	for _ in $(seq 1 60); do
+		dc logs --no-color --no-log-prefix webhook-receiver >"$WORK/receiver.log" 2>&1 || true
+		# It prints each delivery's headers, one to a line, then its body.
+		if grep -qF "\"x-ork-run-id\": \"$scheduled\"" "$WORK/receiver.log" &&
+			grep -qF '"x-ork-event": "RUN_SUCCEEDED"' "$WORK/receiver.log"; then
+			delivered=1
+			break
+		fi
+		sleep 2
+	done
+	[ -n "$delivered" ] || { tail -40 "$WORK/receiver.log" >&2; fail "the webhook delivered no RUN_SUCCEEDED of $scheduled to the receiver"; }
+	say "  the webhook delivered $scheduled's RUN_SUCCEEDED to the receiver"
+
+	say "== telemetry"
+	# The engine and the Orker push metrics to the Collector, which writes
+	# them to Prometheus: both services' series are there.
+	exported=""
+	for _ in $(seq 1 60); do
+		dc exec -T prometheus wget -q -O - 'http://127.0.0.1:9090/api/v1/query?query=count%20by%20(job)%20(target_info)' \
+			>"$WORK/prometheus.json" 2>/dev/null || true
+		if python3 -c 'import json, sys
+jobs = {r["metric"].get("job") for r in json.load(open(sys.argv[1]))["data"]["result"]}
+sys.exit(0 if {"ork", "orker"} <= jobs else 1)' "$WORK/prometheus.json" 2>/dev/null; then
+			exported=1
+			break
+		fi
+		sleep 2
+	done
+	[ -n "$exported" ] || { cat "$WORK/prometheus.json" >&2; fail "Prometheus holds no metrics of both ork and orker"; }
+	[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ORKSTACK_GRAFANA_PORT/api/health")" = 200 ] ||
+		fail "Grafana does not answer on 127.0.0.1:$ORKSTACK_GRAFANA_PORT"
+	say "  Prometheus holds ork's and orker's metrics; Grafana answers"
+
+	say "== run retention"
+	# examples/run-retention.ork.yaml's run in short-lived: retired a minute
+	# after it finished, at the next minutely cleanup pass, or the one after
+	# it while the cluster is still deleting its execution. Its record stays;
+	# its attempt records and its log are removed.
+	retired=""
+	for _ in $(seq 1 60); do
+		orkctl -n short-lived -j run attempts "$retire_run" >"$WORK/retire-attempts.json" 2>"$WORK/retire-attempts.err" || true
+		if python3 -c 'import json, sys
+timings = json.load(open(sys.argv[1])).get("timings", [])
+sys.exit(0 if timings and all(t.get("reclaimed") for t in timings) else 1)' "$WORK/retire-attempts.json" 2>/dev/null; then
+			retired=1
+			break
+		fi
+		sleep 5
+	done
+	[ -n "$retired" ] || { cat "$WORK/retire-attempts.json" "$WORK/retire-attempts.err" >&2; fail "run-retention's run $retire_run in short-lived was not retired within five minutes"; }
+	orkctl -n short-lived -j run get "$retire_run" >"$WORK/retire-get.json" || fail "run get $retire_run after its retirement"
+	python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); r = d.get("run", d); sys.exit(r.get("status", "").removeprefix("STATUS_") != "SUCCEEDED")' \
+		"$WORK/retire-get.json" || fail "the retired run $retire_run no longer reads SUCCEEDED"
+	orkctl -n short-lived run logs "$retire_run" -t report >"$WORK/retire-logs.log" 2>&1 || true
+	if grep -q "removed when the run is retired" "$WORK/retire-logs.log"; then fail "the retired run $retire_run still has its log"; fi
+	say "  $retire_run retired: its record reads SUCCEEDED, its log and attempt records are gone"
 fi
 
 if [ -n "$VERSION" ]; then

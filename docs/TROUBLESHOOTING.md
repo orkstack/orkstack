@@ -49,11 +49,11 @@ orkctl orker list           # the Orkers that are polling, with their pool and c
 
 ### "has live Orkers but none of them hosts pins"
 
-**Cause.** The pool has live Orkers, but none of them has `ORK_ORKER_MAX_PINS` above zero, so no pin can open. The engine asks every uncordoned Orker of the pool, each on its own channel, and refuses with `failed_precondition` (`internal/engine/pools.go`, `PoolNoPinHostError`). Pin hosting is a pool-wide setting ([DEPLOY.md](./DEPLOY.md), "Pin hosting is a pool-wide setting").
+**Cause.** The pool has live Orkers, but every one of them sets `ORK_ORKER_MAX_PINS=0` (the default is 1), so no pin can open. The engine asks every uncordoned Orker of the pool, each on its own channel, and refuses with `failed_precondition` (`internal/engine/pools.go`, `PoolNoPinHostError`). Pin hosting is a pool-wide setting ([DEPLOY.md](./DEPLOY.md), "Pin hosting is a pool-wide setting").
 
 **Confirm.** `orkctl orker list` shows `open/max` in the PINS column for a pin host and `-` for any other Orker ([CLI.md](./CLI.md), "`orkctl orker list`").
 
-**Fix.** Set `ORK_ORKER_MAX_PINS=1` on every Orker of that pool, then restart them. With `--allow-empty-pool` the submit is accepted, but if no host can open the pin, the task that asked for it fails `PIN_UNAVAILABLE` after the pin creation timeout, five minutes by default ([DSL.md](./DSL.md), "Pins").
+**Fix.** Set `ORK_ORKER_MAX_PINS=1` on every Orker of that pool, or remove the setting, then restart them. With `--allow-empty-pool` the submit is accepted, but if no host can open the pin, the task that asked for it fails `PIN_UNAVAILABLE` after the pin creation timeout, five minutes by default ([DSL.md](./DSL.md), "Pins").
 
 ### The pool's Orkers are too old for `each:`, `cache:` or `join:`
 

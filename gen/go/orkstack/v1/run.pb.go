@@ -39,8 +39,8 @@ const (
 	// "recorded before scheduled time existed": a snapshot with started_at and
 	// no scheduled_at, whose started_at holds the dispatch instant.
 	TimingReason_TIMING_REASON_PRE_CONTRACT TimingReason = 3
-	// "attempt records reclaimed": the snapshot proves an Orker reported on the
-	// task, and no record it filed is left.
+	// "attempt records reclaimed": the run was retired, and its records went
+	// with it at its namespace's run retention.
 	TimingReason_TIMING_REASON_RECLAIMED TimingReason = 4
 	// "no attempt record": this attempt has no record (UNREPORTED, or a phase
 	// with an end missing).
@@ -2383,8 +2383,8 @@ type AttemptTiming struct {
 	// unset.
 	InProgress bool `protobuf:"varint,1,opt,name=in_progress,json=inProgress,proto3" json:"in_progress,omitempty"`
 	// phases_reason is set when this attempt's phases cannot be listed:
-	// NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, and the task's records
-	// were reclaimed), NO_PHASES (a record with none). Each PhaseSpan
+	// NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, in a run that was
+	// retired), NO_PHASES (a record with none). Each PhaseSpan
 	// otherwise carries its own duration.
 	PhasesReason  TimingReason `protobuf:"varint,2,opt,name=phases_reason,json=phasesReason,proto3,enum=orkstack.v1.TimingReason" json:"phases_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields

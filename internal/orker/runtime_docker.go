@@ -1509,19 +1509,47 @@ func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost) func(conte
 		}
 		ctx, cancel := context.WithTimeout(ctx, usageLocateTimeout)
 		defer cancel()
-		answer, err := d.control(ctx, "inspect", "--format", "{{.State.Pid}}", string(id))
+		pid, err := d.containerPid(ctx, id)
 		if err != nil {
-			return nil, usageUnmeasured, fmt.Errorf("%w: the engine gave no pid for %s: %v", errCgroupRead, id, err)
+			return nil, usageUnmeasured, err
 		}
-		if answer.code != 0 {
-			return nil, usageUnmeasured, fmt.Errorf("%w: the engine gave no pid for %s (exit %d)", errCgroupRead, id, answer.code)
+		read, method, err := host.locate(pid, spoken, string(id))
+		if !errors.Is(err, errCgroupNotFound) || pid <= 0 {
+			return read, method, err
 		}
-		pid, err := strconv.Atoi(strings.TrimSpace(answer.stdout))
-		if err != nil || pid < 0 {
-			return nil, usageUnmeasured, fmt.Errorf("%w: the engine gave pid %q", errCgroupRead, strings.TrimSpace(answer.stdout))
+		// No cgroup of this container's under that pid here: either the
+		// container ended between the two reads (its pid freed, or another
+		// process's now), or it runs where this Orker cannot see it. Only
+		// the second is CGROUP_NOT_VISIBLE, which an operator reads as a
+		// namespace fault, so the engine is asked once more which it is.
+		again, askErr := d.containerPid(ctx, id)
+		switch {
+		case askErr != nil:
+			return nil, usageUnmeasured, askErr
+		case again != pid:
+			return nil, usageUnmeasured, fmt.Errorf("pid %d of %s ended before its cgroup was read (the engine now gives %d): %w: %v",
+				pid, id, again, errCgroupGone, err)
 		}
-		return host.locate(pid, spoken, string(id))
+		return nil, usageUnmeasured, err
 	}
+}
+
+// containerPid is the engine's pid for container id, 0 when it is not
+// running; an engine that does not answer, or answers nonsense, is
+// errCgroupRead.
+func (d *DockerRuntime) containerPid(ctx context.Context, id ContainerID) (int, error) {
+	answer, err := d.control(ctx, "inspect", "--format", "{{.State.Pid}}", string(id))
+	if err != nil {
+		return 0, fmt.Errorf("%w: the engine gave no pid for %s: %v", errCgroupRead, id, err)
+	}
+	if answer.code != 0 {
+		return 0, fmt.Errorf("%w: the engine gave no pid for %s (exit %d)", errCgroupRead, id, answer.code)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(answer.stdout))
+	if err != nil || pid < 0 {
+		return 0, fmt.Errorf("%w: the engine gave pid %q", errCgroupRead, strings.TrimSpace(answer.stdout))
+	}
+	return pid, nil
 }
 
 func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) (killed bool, unknown string) {

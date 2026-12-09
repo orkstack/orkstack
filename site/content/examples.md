@@ -23,7 +23,7 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 | [concurrency-limit](/docs/examples/concurrency-limit/) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | nothing |
 | [config-from-git](/docs/examples/config-from-git/) | resolve a branch to a commit, render one config per service, cached while the commit holds | internet access to `github.com` |
 | [decide-and-route](/docs/examples/decide-and-route/) | decide in a json task, branch three ways, re-join | nothing |
-| [encrypted-run](/docs/examples/encrypted-run/) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key | `make up` with `IDENTITY=1` (the default), and the `encrypted` namespace |
+| [encrypted-run](/docs/examples/encrypted-run/) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace |
 | [each-fan-out](/docs/examples/each-fan-out/) | a fan-out over a list a json task computes | nothing |
 | [each-lines](/docs/examples/each-lines/) | a fan-out over the lines of an artifact, one item per line and one per batch of three | nothing |
 | [hand-off-artifacts](/docs/examples/hand-off-artifacts/) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `checksum-block` created first |
@@ -38,6 +38,7 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 | [poll-until-ready](/docs/examples/poll-until-ready/) | polling through a retry policy, with no loop | internet access to `httpbin.org` |
 | [resume-after-failure](/docs/examples/resume-after-failure/) | a run that fails on purpose, then `orkctl run resume`: the failed task and what follows run again, the rest is kept | nothing |
 | [run-context](/docs/examples/run-context/) | read what started the run and which attempt this is; a fallback on the last attempt; a task only a schedule runs | nothing |
+| [run-retention](/docs/examples/run-retention/) | a run kept for its namespace's run retention, then retired: its log and records removed, its record kept | nothing |
 | [run-timeout](/docs/examples/run-timeout/) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | nothing |
 | [secret-on-memory](/docs/examples/secret-on-memory/) | a secret the Orker writes to a file on memory, its value masked in the log | the local stack's `EXAMPLE_SECRET` |
 | [automation/examples](/docs/examples/automation-examples/) | a namespace's settings, a schedule and a trigger, declared in one automation document | the Orkflows it names, created first |

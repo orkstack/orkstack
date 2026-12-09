@@ -233,8 +233,7 @@ func TestIntegration_CleanupRetiresARunAtItsNamespaceRetention(t *testing.T) {
 		// 999h inherited one.
 		return time.Now().UTC().Add(2 * shortRetention)
 	})
-	stats, err := cleaner.RunOnce(ctx)
-	must.OKf(t, err, "RunOnce")
+	stats := cleanupUntilRetired(t, ctx, cleaner)
 	if stats.RunsCleaned != 1 || stats.ObjectsDeleted < 3 {
 		t.Fatalf("cleanup metrics = %+v, want one run and at least log+commit+snapshot", stats)
 	}
@@ -354,6 +353,33 @@ func awaitArchivedRun(t *testing.T, ctx context.Context, archive artifacts.RunAr
 		case <-ctx.Done():
 			t.Fatalf("run %q was not archived: %v", runID, ctx.Err())
 		case <-ticker.C:
+		}
+	}
+}
+
+// cleanupUntilRetired runs cleanup passes until one retires a run, and
+// returns that pass's figures. The cluster deletes an execution
+// asynchronously, and cleanup reclaims a run's storage only once the cluster
+// reports its execution gone, so a pass whose end comes before the cluster's
+// delete leaves the run for the next. A pass that fails is a failure here;
+// a run never retired fails at the deadline with the last pass's figures.
+func cleanupUntilRetired(t *testing.T, ctx context.Context, cleaner *archivecleanup.Cleaner) archivecleanup.CleanupStats {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	for pass := 1; ; pass++ {
+		stats, err := cleaner.RunOnce(ctx)
+		must.OKf(t, err, "cleanup pass %d", pass)
+		if stats.RunsCleaned > 0 {
+			t.Logf("cleanup retired the run on pass %d", pass)
+			return stats
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("cleanup retired nothing in %d passes: %+v", pass, stats)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("cleanup retired nothing before the test's deadline: %v", ctx.Err())
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
 }
@@ -792,8 +818,7 @@ func TestIntegration_ArtifactProvenanceReportsReleasedAfterCleanup(t *testing.T)
 	}, runArchive, reader, staticNamespaceLister{docs: []*orkstackv1.Namespace{nsDoc}}, retentionCtrl, logger).WithFinishReader(engine.NewRunArchiver(runArchive)).WithClock(func() time.Time {
 		return time.Now().UTC().Add(2 * shortRetention)
 	})
-	stats, err := cleaner.RunOnce(ctx)
-	must.OKf(t, err, "RunOnce")
+	stats := cleanupUntilRetired(t, ctx, cleaner)
 	if stats.RunsCleaned != 1 {
 		t.Fatalf("cleanup metrics = %+v, want the one run retired", stats)
 	}
@@ -1038,8 +1063,7 @@ func TestIntegration_RunEvidenceReflectsCleanupAsReclaimed(t *testing.T) {
 	}, runArchive, reader, staticNamespaceLister{docs: []*orkstackv1.Namespace{nsDoc}}, retentionCtrl, logger).WithFinishReader(engine.NewRunArchiver(runArchive)).WithClock(func() time.Time {
 		return time.Now().UTC().Add(2 * shortRetention)
 	})
-	stats, err := cleaner.RunOnce(ctx)
-	must.OKf(t, err, "RunOnce")
+	stats := cleanupUntilRetired(t, ctx, cleaner)
 	if stats.RunsCleaned != 1 {
 		t.Fatalf("cleanup metrics = %+v, want the one run retired", stats)
 	}

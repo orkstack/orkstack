@@ -16,12 +16,16 @@ and [`source-sqs`](../images/source-sqs/README.md) (Amazon SQS)
 
 ## Before you start
 
-Event sources are off by default. Three things must hold for a source to be
-written:
+Event sources are on by default, and nothing runs until a source is
+created, so an upgraded deployment changes no behaviour. An engine boots
+whatever it lacks of the three things below; until all three hold, its
+sources cannot run, and `orkctl event-source list` and the Admin page's
+Event sources say why, naming the first one missing (its reason, and in
+`-j` output `unavailable_reason` and `unavailable_message`):
 
-1. `event_sources.enabled: true` on every engine
-   ([DEPLOY.md](DEPLOY.md), §1). Off, every write but a delete is refused
-   `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`.
+1. `event_sources.enabled` left on, as it is by default
+   ([DEPLOY.md](DEPLOY.md), §1). Set to `false`, every write but a delete is
+   refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`.
 2. The deployment runs as a release: `ORK_BUILD_ID` set on `ork` and
    `orker`, and the release promoted (`orkctl release promote`). Without
    it every write, a delete too, is refused
@@ -34,6 +38,15 @@ written:
    sources be written, read and evaluated by whoever the gateway lets
    through, is logged as a warning at every boot, and never lets an
    instance run.
+
+An engine whose identity settings leave an instance's token too little
+room for `event_sources.readmit` (the readmit plus 93 s above two thirds of
+`identity.token.min_ttl`) still boots and logs that at error level; its
+list says `EVENT_SOURCES_IDENTITY_UNAVAILABLE`. That concerns only a source
+that declares its own identities, credentials or grant secrets: its save, and
+the restart of one saved before, are refused with that reason, an instance
+of one admitted before is minted no token (`IDENTITY_ENGINE_REFUSED`), and
+every other source runs.
 
 `make up` and the quickstart meet all three, run their Orker as a source host
 and push the first-party source images (`uses: nats`, `uses: sqs`) to their

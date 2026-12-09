@@ -24,6 +24,7 @@ type deriveOptions struct {
 	Task         string
 	Item         *int32
 	AttemptStore bool // false: ListTaskAttempts answered FailedPrecondition
+	Retired      bool // the run's retirement record is in the store
 	Now          time.Time
 }
 
@@ -42,7 +43,7 @@ func computeRunTiming(run *orkstackv1.Run, attempts []*orkstackv1.TaskAttempt, o
 		}
 		answered = &orkstackv1.ListTaskAttemptsResponse{
 			Attempts: rows,
-			Timings:  api.AttemptTimings(run, opts.Task, opts.Item, rows),
+			Timings:  api.AttemptTimings(run, opts.Task, opts.Item, rows, opts.Retired),
 		}
 	}
 	return buildRunTiming(run, answered, timingOptions{Task: opts.Task, Item: opts.Item})
@@ -161,7 +162,8 @@ func scenarioNightly() (*orkstackv1.Run, []*orkstackv1.TaskAttempt) {
 			ms(3), ms(41), ms(2), ms(118), ms(1200), ms(4), ms(210), ms(50100), ms(1), ms(9), ms(700)),
 		record(runID, "load", 1, succeeded, loadB, successPhases,
 			ms(3), ms(39), ms(2), ms(110), ms(800), ms(4), ms(200), ms(148400), ms(1), ms(8), ms(500)),
-		// verify: an empty timeline — its records were reclaimed.
+		// verify: an empty timeline — its Orker was lost before it filed a
+		// record, in a run not retired.
 		// report: never scheduled, so nothing.
 	}
 	return run, attempts
@@ -435,6 +437,8 @@ func TestRunTiming_EveryReasonStringIsPrintedByAScenario(t *testing.T) {
 		render(oneTaskRun("s", task), records, deriveOptions{AttemptStore: true})
 	}
 	render(oneTaskRun("n", scenarioNoStore()), nil, deriveOptions{}) // C6
+	render(oneTaskRun("gone", scenarioNoStore()), []*orkstackv1.TaskAttempt{unreported("gone", "plain", 1)},
+		deriveOptions{AttemptStore: true, Retired: true}) // a retired run
 
 	union := strings.Join(outputs, "\n")
 	for _, reason := range timingReasons {
@@ -456,7 +460,7 @@ func TestRunTiming_ReclaimedRecordsOfAReportedTaskReadAsReclaimed(t *testing.T) 
 	task := scenarioNoStore()
 	timing := computeRunTiming(oneTaskRun("gone", task),
 		[]*orkstackv1.TaskAttempt{unreported("gone", "plain", 1)},
-		deriveOptions{AttemptStore: true, Now: timingNow})
+		deriveOptions{AttemptStore: true, Retired: true, Now: timingNow})
 	got := renderHuman(t, timing, false)
 	if !strings.Contains(got, "plain  attempt 1  unavailable (attempt records reclaimed)") {
 		t.Errorf("reclaimed records did not read as reclaimed:\n%s", got)

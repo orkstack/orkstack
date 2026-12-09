@@ -1453,9 +1453,11 @@ export type TaskAttemptsTiming = Message<"orkstack.v1.TaskAttemptsTiming"> & {
   queueWait?: TimingQuantity | undefined;
 
   /**
-   * reclaimed is true when every record of this timeline was reclaimed: the
-   * task ended with no row at all, or an Orker reported its start and every
-   * row is UNREPORTED.
+   * reclaimed is true when the run was retired and no record of this
+   * timeline is left: the run's retirement record is in the store, or the
+   * cluster no longer holds its execution, and every row is UNREPORTED, or
+   * there is none. A record is written when an attempt ends, so a run not
+   * retired whose rows are UNREPORTED is NO_RECORD.
    *
    * @generated from field: bool reclaimed = 4;
    */

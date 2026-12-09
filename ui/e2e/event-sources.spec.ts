@@ -108,7 +108,6 @@ test.beforeAll(async () => {
 		...catalogEnv,
 		...uiEnv(),
 		ORK_HTTP_ADDR: `127.0.0.1:${PORT}`,
-		ORK_EVENT_SOURCES_ENABLED: 'true',
 		ORK_EVENT_SOURCES_ALLOW_ASSERTED: 'true'
 	});
 	await waitForEngine(ENGINE);
@@ -143,6 +142,10 @@ test('the list shows the source, and its page shows its state and empty receipts
 	const row = page.locator(`[data-testid="event-source-row"][data-name="${SOURCE}"]`);
 	await expect(row).toBeVisible();
 	await expect(row).toContainText(ORKFLOW);
+	// This engine answers asserted callers (allow_asserted), so its sources
+	// cannot run, and the list says so beside its rows.
+	await expect(page.getByTestId('event-sources-unavailable-reason')).toHaveText('EVENT_SOURCES_REQUIRE_AUTHENTICATION');
+	await expect(page.getByTestId('event-sources-unavailable')).toContainText('auth.mode: enforce');
 	await shot(page, 'event-sources-list.png');
 	await row.getByRole('link', { name: SOURCE }).click();
 	await expect(page).toHaveURL(new RegExp(`/admin/event-sources/${SOURCE}\\?`));

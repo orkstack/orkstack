@@ -126,7 +126,7 @@ func TestLoadConfig_OrkflowMaxTasksWithoutContinuation(t *testing.T) {
 }
 
 // TestLoadConfig_OrkflowMaxTasksWithPayloadEncryption: with payload
-// encryption on, X is the sealed bound (engine.ShapeMaxTasksSealed, 2,706 at
+// encryption on, everything it rests on set, X is the sealed bound (engine.ShapeMaxTasksSealed, 2,706 at
 // the defaults), so the default N warns, naming payload encryption; and a
 // ceiling above the size measured encrypted warns that the deployment runs
 // unmeasured until the task soak has run encrypted. At or below both,
@@ -134,6 +134,10 @@ func TestLoadConfig_OrkflowMaxTasksWithoutContinuation(t *testing.T) {
 func TestLoadConfig_OrkflowMaxTasksWithPayloadEncryption(t *testing.T) {
 	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENABLED", "true")
 	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", writePayloadKey(t, 7))
+	t.Setenv("ORK_BUILD_ID", "b1")
+	t.Setenv("ORK_DEPLOYMENT_NAME", "ork")
+	t.Setenv("ORK_AUTH_MODE", "enforce")
+	t.Setenv("ORK_IDENTITY_ISSUER", "https://ork.example")
 	cfg := loadConfig()
 	if cfg.limitsErr != nil || cfg.taskCeiling.flatBound != 2706 {
 		t.Fatalf("encrypted defaults: X = %d (%v), want 2,706", cfg.taskCeiling.flatBound, cfg.limitsErr)
@@ -144,5 +148,21 @@ func TestLoadConfig_OrkflowMaxTasksWithPayloadEncryption(t *testing.T) {
 	cfg = loadConfig()
 	if cfg.limitsErr != nil || len(cfg.taskCeiling.warnings) != 0 {
 		t.Fatalf("at the encrypted measured size: %q (%v), want no warning", cfg.taskCeiling.warnings, cfg.limitsErr)
+	}
+}
+
+// TestLoadConfig_OrkflowMaxTasksWithEncryptionUnavailable: encryption is
+// enabled by default, and while what it rests on is missing (here an engine
+// key, a build id and enforce) the ceiling is the plain one: an upgrade
+// changes no deployment's bound.
+func TestLoadConfig_OrkflowMaxTasksWithEncryptionUnavailable(t *testing.T) {
+	t.Setenv("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", writePayloadKey(t, 7))
+	t.Setenv("ORK_BUILD_ID", "")
+	cfg := loadConfig()
+	if cfg.limitsErr != nil || cfg.payload.on() || cfg.taskCeiling.flatBound == 2706 {
+		t.Fatalf("X = %d (%v), encryption on %t; want the plain bound and encryption unavailable", cfg.taskCeiling.flatBound, cfg.limitsErr, cfg.payload.on())
+	}
+	if !strings.Contains(cfg.payload.status(), "ORK_BUILD_ID") {
+		t.Fatalf("status %q, want it to name ORK_BUILD_ID", cfg.payload.status())
 	}
 }

@@ -184,6 +184,13 @@ message GetSystemInfoResponse {
   // hold the engines' payload keys, so a namespace may select a payload key
   // (docs/PAYLOAD_ENCRYPTION.md).
   bool payload_encryption_enabled = 12;
+
+  // payload_encryption_unavailable says why no namespace may select a payload
+  // key, naming what is missing and the setting that supplies it: encryption
+  // turned off, an engine key, ORK_BUILD_ID, auth.mode enforce or
+  // identity.issuer missing, or no key allowed. Empty when a namespace may
+  // select one (docs/PAYLOAD_ENCRYPTION.md).
+  string payload_encryption_unavailable = 13;
 }
 
 message GetRetentionPolicyRequest {}

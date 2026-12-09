@@ -248,15 +248,18 @@ func TestSourceHostsOn(t *testing.T) {
 func TestAdmitSource_Refusals(t *testing.T) {
 	ns := &orkstackv1.Namespace{Name: "payments"}
 	for name, tc := range map[string]struct {
-		ctx    context.Context
-		spec   eventsources.ServiceSpec
-		edit   func(*Service)
-		reason string
+		ctx     context.Context
+		spec    eventsources.ServiceSpec
+		edit    func(*Service)
+		restart bool
+		reason  string
 	}{
-		"a reserved audience":         {ctx: admitCtx(), spec: identitySpec("https://reserved.example"), reason: "IDENTITY_AUDIENCE_RESERVED"},
-		"an audience not allowed":     {ctx: admitCtx(), spec: identitySpec("https://elsewhere.example"), reason: "IDENTITY_NOT_PERMITTED"},
-		"an asserted writer":          {ctx: authn.WithMode(context.Background(), authn.ModeAsserted), spec: identitySpec("https://bus.example"), reason: "IDENTITY_NOT_ADMITTED"},
-		"no admission on this engine": {ctx: admitCtx(), spec: identitySpec("https://bus.example"), edit: func(s *Service) { s.sourceAdmit = nil }, reason: "IDENTITY_NOT_ADMITTED"},
+		"a reserved audience":              {ctx: admitCtx(), spec: identitySpec("https://reserved.example"), reason: "IDENTITY_AUDIENCE_RESERVED"},
+		"an audience not allowed":          {ctx: admitCtx(), spec: identitySpec("https://elsewhere.example"), reason: "IDENTITY_NOT_PERMITTED"},
+		"an asserted writer":               {ctx: authn.WithMode(context.Background(), authn.ModeAsserted), spec: identitySpec("https://bus.example"), reason: "IDENTITY_NOT_ADMITTED"},
+		"no admission on this engine":      {ctx: admitCtx(), spec: identitySpec("https://bus.example"), edit: func(s *Service) { s.sourceAdmit = nil }, reason: "IDENTITY_NOT_ADMITTED"},
+		"tokens too short for the readmit": {ctx: admitCtx(), spec: identitySpec("https://bus.example"), edit: func(s *Service) { s.sourceIdentityUnavailable = "too short" }, reason: eventsources.ReasonSourceIdentityUnavailable},
+		"a restart, tokens too short":      {ctx: admitCtx(), spec: identitySpec("https://bus.example"), edit: func(s *Service) { s.sourceIdentityUnavailable = "too short" }, restart: true, reason: eventsources.ReasonSourceIdentityUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, store := admitWorld(t)
@@ -264,7 +267,13 @@ func TestAdmitSource_Refusals(t *testing.T) {
 				tc.edit(s)
 			}
 			src := admitSrc()
-			_, err := s.admitSource(tc.ctx, src, ns, tc.spec, strings.Repeat("a", 64), saveBuild)
+			b := saveBuild
+			if tc.restart {
+				stored := admitSrc()
+				stored.AdmissionSave = "sv-stored"
+				b = sourceBuild{builtBy: artifacts.SourceBuiltByRestart, restarter: "user:corp:alice", stored: stored}
+			}
+			_, err := s.admitSource(tc.ctx, src, ns, tc.spec, strings.Repeat("a", 64), b)
 			if err == nil || !strings.Contains(err.Error(), tc.reason) || src.GetAdmissionSave() != "" || len(store.written) != 0 {
 				t.Fatalf("err = %v, save %q, written %d; want %s and nothing written", err, src.GetAdmissionSave(), len(store.written), tc.reason)
 			}

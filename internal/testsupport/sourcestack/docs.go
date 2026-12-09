@@ -20,7 +20,6 @@ const Reconcile = "15s"
 // EngineEnv is an engine's event-source settings.
 func EngineEnv() []string {
 	return []string{
-		eventsources.EnvEnabled + "=true",
 		eventsources.EnvReconcile + "=" + Reconcile,
 	}
 }

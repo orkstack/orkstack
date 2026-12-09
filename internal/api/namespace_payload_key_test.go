@@ -153,9 +153,12 @@ func TestUpdateNamespace_SelectsAPayloadKey(t *testing.T) {
 		t.Fatalf("cleared, it reads back %v", got)
 	}
 
+	// Off, the refusal carries the engine's own reason, which names what is
+	// missing and its setting (docs/REASONS.md).
 	s.payloadEncryptionEnabled = false
-	if _, err := update(key); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "payload_encryption.enabled") {
-		t.Fatalf("with encryption off = %v, want FailedPrecondition naming payload_encryption.enabled", err)
+	s.system.PayloadEncryptionUnavailable = "PAYLOAD_ENCRYPTION_NO_BUILD_ID: ORK_BUILD_ID is not set"
+	if _, err := update(key); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "PAYLOAD_ENCRYPTION_NO_BUILD_ID: ORK_BUILD_ID is not set") {
+		t.Fatalf("with encryption unavailable = %v, want FailedPrecondition with the engine's reason", err)
 	}
 }
 

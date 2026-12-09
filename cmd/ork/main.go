@@ -248,8 +248,13 @@ func loadConfig() config {
 	gateTunables, censusSettings, concurrencySettings, concurrencyErr := concurrencySettingsFromEnv()
 	forceCancel, forceCancelErr := forceCancelSettingsFromEnv()
 	bulkCancel, bulkCancelErr := bulkCancelSettingsFromEnv()
+	// Encryption is settled first: the task ceiling follows whether it is in
+	// force, which rests on the build id, the auth mode and the issuer.
+	auth, authErr := authFromEnv(os.LookupEnv)
+	ident, identErr := identityFromEnv(os.LookupEnv)
 	payload, payloadErr := payloadEncryptionFromEnv(os.LookupEnv)
-	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight, payload.enabled)
+	payload = payload.settle(task.DeploymentFromEnv().BuildID, auth.mode, ident.issuer)
+	tasks, tasksErr := taskCeilingFromEnv(historyMaxEvents, historyMaxBytes, continuation, runMaxInFlight, payload.on())
 	snapshotOverlays, overlaysErr := snapshotOverlaysFromEnv()
 	cacheMaxTTL, cacheErr := envPositiveDuration("ORK_CACHE_MAX_TTL", engine.DefaultCacheMaxTTL)
 
@@ -340,7 +345,7 @@ func loadConfig() config {
 	if origins := env("ORK_WS_ALLOWED_ORIGINS", ""); origins != "" {
 		cfg.allowedOrigins = strings.Split(origins, ",")
 	}
-	cfg.auth, cfg.authErr = authFromEnv(os.LookupEnv)
+	cfg.auth, cfg.authErr = auth, authErr
 	cfg.providers, cfg.providersErr = provider.FromEnv(os.LookupEnv, types.All())
 	if cfg.providersErr == nil {
 		cfg.sessionTags, cfg.providersErr = identity.SessionTagSettings(cfg.providers)
@@ -348,7 +353,7 @@ func loadConfig() config {
 			cfg.providersErr = fmt.Errorf("%s (%s): %w", provider.Setting, provider.Var, cfg.providersErr)
 		}
 	}
-	cfg.identity, cfg.identityErr = identityFromEnv(os.LookupEnv)
+	cfg.identity, cfg.identityErr = ident, identErr
 	cfg.payload, cfg.payloadErr = payload, payloadErr
 	cfg.ui, cfg.uiErr = uiFromEnv()
 	cfg.listener, cfg.listenerErr = listenerFromEnv(tasks.value)
@@ -717,14 +722,15 @@ func engineVersion() string {
 // disagree.
 func systemInfo(cfg config, artifactCfg artifacts.Config) api.SystemInfo {
 	return api.SystemInfo{
-		EngineVersion:            engineVersion(),
-		GoVersion:                runtime.Version(),
-		DeploymentName:           cfg.deployment.Name,
-		BuildID:                  cfg.deployment.BuildID,
-		PayloadEncryptionEnabled: cfg.payload.enabled,
-		ArtifactBackend:          artifactCfg.Backend,
-		ArtifactLocation:         artifactLocation(artifactCfg),
-		TemporalAddress:          cfg.temporalAddress,
+		EngineVersion:                engineVersion(),
+		GoVersion:                    runtime.Version(),
+		DeploymentName:               cfg.deployment.Name,
+		BuildID:                      cfg.deployment.BuildID,
+		PayloadEncryptionEnabled:     cfg.payload.on(),
+		PayloadEncryptionUnavailable: cfg.payload.status(),
+		ArtifactBackend:              artifactCfg.Backend,
+		ArtifactLocation:             artifactLocation(artifactCfg),
+		TemporalAddress:              cfg.temporalAddress,
 	}
 }
 
@@ -1299,9 +1305,6 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if cfg.payloadErr != nil {
 		return cfg.payloadErr
 	}
-	if err := cfg.payload.checkBoot(cfg.deployment.BuildID, cfg.auth.mode, cfg.identity.issuer); err != nil {
-		return err
-	}
 	if keys := cfg.payload.engineKeys(); keys != nil {
 		logger.Info("payload encryption is enabled: this engine holds the engines' payload keys", "key_ids", keys.IDs())
 		// The text of an error withheld from the cluster stays on this host.
@@ -1334,6 +1337,15 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	}
 	if cfg.listenerErr != nil {
 		return cfg.listenerErr
+	}
+	switch why := cfg.payload.status(); {
+	case !cfg.payload.enabled || why == "":
+	case cfg.payload.on():
+		logger.Info("payload encryption is on, and no namespace may select a key", "reason", why)
+	case cfg.payload.engineKeys() != nil:
+		logger.Warn("payload encryption is unavailable: no run starts encrypted and no namespace may select a key; this engine holds its keys only to read runs already encrypted", "reason", why)
+	default:
+		logger.Warn("payload encryption is unavailable: no run starts encrypted and no namespace may select a key", "reason", why)
 	}
 	ui, uiSource, err := uiHandler(cfg.ui)
 	if err != nil {
@@ -1398,7 +1410,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// is wired (E105); until then no engine needs it.
 	// With payload encryption on, the engines' key attribute is required:
 	// open sealed runs are counted by it (docs/PAYLOAD_ENCRYPTION.md).
-	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{PayloadEncryption: cfg.payload.enabled})
+	index, err := ensureIndex(indexCtx, temporalClient, cfg.temporalNamespace, logger, task.IndexOptions{PayloadEncryption: cfg.payload.engineKeys() != nil})
 	if err != nil {
 		return err
 	}
@@ -1507,10 +1519,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	warnEventSourceOptIn(logger, eventSourceSettings)
-	if cfg.identity.enabled() && eventSourceSettings.Enabled {
-		if err := checkInstanceTokenBounds(cfg.identity, eventSourceSettings.Readmit); err != nil {
-			return err
-		}
+	sourceIdentityWhy := sourceIdentityUnavailable(cfg.identity, eventSourceSettings)
+	if sourceIdentityWhy != "" {
+		logger.Error("event sources that declare identities cannot run on this deployment; every other source runs",
+			"reason", eventsources.ReasonSourceIdentityUnavailable, "why", sourceIdentityWhy)
 	}
 	eventSourceStore, err := artifacts.NewEventSourceStore(ctx, artifacts.ConfigFromEnv())
 	if err != nil {
@@ -2308,37 +2320,38 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		Resolver:      resolver,
 		// The image policy store and the signature verifier, over the same
 		// resolver: one registry client, one credential file.
-		ImagePolicies:            imagePolicies,
-		Signatures:               &dsl.SignatureVerifier{Resolver: resolver},
-		Activities:               activities,
-		RawQueue:                 cfg.defaultRouteOverride,
-		Archive:                  archive,
-		Logs:                     logStore,
-		ArtifactStore:            artifactStore,
-		InputClaims:              claims,
-		Attempts:                 attemptStore,
-		Commits:                  commitStore,
-		Idempotency:              idempotency,
-		OnLegacyPending:          idempotencyInstruments.CountLegacyPending,
-		Webhooks:                 webhookRegistry,
-		Redelivery:               webhookDispatcher,
-		Deliveries:               deliveryStore,
-		Triggers:                 triggerStore,
-		EventSources:             eventSourceStore,
-		EventSourceSettings:      eventSourceSettings,
-		SourceWorkflows:          sourceStarter,
-		SourceRecords:            eventSourceInstances,
-		SourceStatus:             sourceStarter,
-		SourceConfirms:           eventSourceInstances.Confirmed,
-		SourceReceipts:           eventSourceRecords,
-		SourceHandovers:          sourcePass,
-		Schedules:                scheduler,
-		ScheduleBindings:         scheduleBindings,
-		Incarnations:             incarnations,
-		NamespacePolicies:        incarnations,
-		IdentityAttemptsMaxExtra: cfg.identity.attemptsMaxExtra,
-		PayloadEncryptionEnabled: cfg.payload.enabled,
-		AllowedPayloadKeys:       cfg.payload.allowedKeys,
+		ImagePolicies:             imagePolicies,
+		Signatures:                &dsl.SignatureVerifier{Resolver: resolver},
+		Activities:                activities,
+		RawQueue:                  cfg.defaultRouteOverride,
+		Archive:                   archive,
+		Logs:                      logStore,
+		ArtifactStore:             artifactStore,
+		InputClaims:               claims,
+		Attempts:                  attemptStore,
+		Commits:                   commitStore,
+		Idempotency:               idempotency,
+		OnLegacyPending:           idempotencyInstruments.CountLegacyPending,
+		Webhooks:                  webhookRegistry,
+		Redelivery:                webhookDispatcher,
+		Deliveries:                deliveryStore,
+		Triggers:                  triggerStore,
+		EventSources:              eventSourceStore,
+		EventSourceSettings:       eventSourceSettings,
+		SourceIdentityUnavailable: sourceIdentityWhy,
+		SourceWorkflows:           sourceStarter,
+		SourceRecords:             eventSourceInstances,
+		SourceStatus:              sourceStarter,
+		SourceConfirms:            eventSourceInstances.Confirmed,
+		SourceReceipts:            eventSourceRecords,
+		SourceHandovers:           sourcePass,
+		Schedules:                 scheduler,
+		ScheduleBindings:          scheduleBindings,
+		Incarnations:              incarnations,
+		NamespacePolicies:         incarnations,
+		IdentityAttemptsMaxExtra:  cfg.identity.attemptsMaxExtra,
+		PayloadEncryptionEnabled:  cfg.payload.on(),
+		AllowedPayloadKeys:        cfg.payload.allowedKeys,
 		// The namespaces' wrapped data keys, beside the other identity
 		// records (metadata/identity/payload-keys).
 		PayloadKeyStore:    resumeRecords,

@@ -133,6 +133,14 @@ func attemptsError(err error) error {
 	return rpcError("list task attempts", err)
 }
 
+// unreportedCaption and reclaimedCaption are the sentences
+// docs/UI_CLI_PARITY.md requires of both clients for an UNREPORTED row
+// (ui/src/lib/attempts.ts holds the same two).
+const (
+	unreportedCaption = "no record from the orker — it crashed or lost its heartbeat"
+	reclaimedCaption  = "record reclaimed with the run under its namespace's run retention"
+)
+
 // renderAttemptList prints the attempt timeline as a table.
 //
 // The order is the server's contract (tasks in run order, then attempt
@@ -181,10 +189,16 @@ func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error 
 	} else {
 		fmt.Fprintln(table, "TASK\tATTEMPT\tOUTCOME\tPHASE\tEXIT\tSTARTED\tDURATION\tORKER"+extraHeader+"\tERROR")
 	}
-	unreported := false
+	unreported, reclaimed := false, false
 	for _, attempt := range attempts {
 		if attempt.GetOutcome() == orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_UNREPORTED {
-			unreported = true
+			// RECLAIMED: the record existed and went with the run's retention,
+			// which says nothing about its Orker.
+			if attempt.GetTiming().GetPhasesReason() == orkstackv1.TimingReason_TIMING_REASON_RECLAIMED {
+				reclaimed = true
+			} else {
+				unreported = true
+			}
 		}
 		task := attempt.GetTaskId()
 		if withItems {
@@ -215,13 +229,19 @@ func renderAttemptList(out io.Writer, attempts []*orkstackv1.TaskAttempt) error 
 	if err := table.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
 	}
+	// The legend is printed once, under the table, rather than in the ERROR
+	// cell of each unreported row: an UNREPORTED attempt is a MISSING record,
+	// and text in the error column would read as the failure the attempt is
+	// not known to have had.
+	var legend []string
 	if unreported {
-		// The legend is printed once, under the table, rather than in the ERROR
-		// cell of each unreported row: an UNREPORTED attempt is a MISSING
-		// record, and text in the error column would read as the failure the
-		// attempt is not known to have had.
-		if _, err := fmt.Fprintln(out,
-			"\nUNREPORTED: no record from the orker — it crashed or lost its heartbeat."); err != nil {
+		legend = append(legend, "UNREPORTED: "+unreportedCaption+".")
+	}
+	if reclaimed {
+		legend = append(legend, "UNREPORTED: "+reclaimedCaption+".")
+	}
+	if len(legend) > 0 {
+		if _, err := fmt.Fprintln(out, "\n"+strings.Join(legend, "\n")); err != nil {
 			return fmt.Errorf("write output: %w", err)
 		}
 	}

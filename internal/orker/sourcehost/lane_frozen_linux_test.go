@@ -31,9 +31,7 @@ func TestInstance_ALaneThatStopsAmongLanesThatWork(t *testing.T) {
 		}
 		in, src, _ := newInstanceFixture(t, acceptingDoor(), lanes, readyStatus, queue...)
 		// The fake container already runs: the map is handed over under its lock.
-		src.mu.Lock()
-		src.frozen = map[int]bool{frozen: true}
-		src.mu.Unlock()
+		src.freeze(frozen)
 		in.Config.Limits.StatusSeconds = 30
 		began := time.Now()
 		r := runInstance(in)
@@ -73,9 +71,7 @@ func TestInstance_ALaneThatStopsAmongLanesThatWork(t *testing.T) {
 			t.Errorf("ended after %s; want the hold bound, %s, and soon after", took, hold)
 		}
 		// No message was left without its verdict: each one a lane took was settled.
-		src.mu.Lock()
-		left := len(src.queue)
-		src.mu.Unlock()
+		left := src.left()
 		if taken := int64(messages - left); src.settled.Load() != taken {
 			t.Errorf("%d messages taken, %d settled", taken, src.settled.Load())
 		}

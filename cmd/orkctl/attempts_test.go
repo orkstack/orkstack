@@ -482,3 +482,67 @@ func TestAttemptErrorLine_LeadsWithTheCategory(t *testing.T) {
 		t.Errorf("attemptErrorLine(nil) = %q, want %q", got, dash)
 	}
 }
+
+// TestRenderAttemptList_ReclaimedIsRetentionNotACrash holds the legend to what
+// the engine said: an UNREPORTED row whose timing says RECLAIMED lost its record
+// to the run's retention, and nothing about it says its Orker crashed. A row
+// with no record at all keeps the crash legend, and a table holding both says
+// both.
+func TestRenderAttemptList_ReclaimedIsRetentionNotACrash(t *testing.T) {
+	row := func(task string, reason orkstackv1.TimingReason) *orkstackv1.TaskAttempt {
+		return &orkstackv1.TaskAttempt{
+			RunId:   "ork-1",
+			TaskId:  task,
+			Attempt: 1,
+			Outcome: orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_UNREPORTED,
+			Timing:  &orkstackv1.AttemptTiming{PhasesReason: reason},
+		}
+	}
+	const crashed = "it crashed or lost its heartbeat"
+	const reclaimed = "reclaimed with the run under its namespace's run retention"
+	tests := []struct {
+		name     string
+		attempts []*orkstackv1.TaskAttempt
+		want     []string
+		wantNot  []string
+	}{
+		{
+			name:     "reclaimed",
+			attempts: []*orkstackv1.TaskAttempt{row("report", orkstackv1.TimingReason_TIMING_REASON_RECLAIMED)},
+			want:     []string{reclaimed},
+			wantNot:  []string{crashed},
+		},
+		{
+			name:     "no record",
+			attempts: []*orkstackv1.TaskAttempt{row("build", orkstackv1.TimingReason_TIMING_REASON_NO_RECORD)},
+			want:     []string{crashed},
+			wantNot:  []string{reclaimed},
+		},
+		{
+			name: "both",
+			attempts: []*orkstackv1.TaskAttempt{
+				row("build", orkstackv1.TimingReason_TIMING_REASON_NO_RECORD),
+				row("report", orkstackv1.TimingReason_TIMING_REASON_RECLAIMED),
+			},
+			want: []string{crashed, reclaimed},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			if err := renderAttemptList(&out, tt.attempts); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("the table does not say %q:\n%s", want, out.String())
+				}
+			}
+			for _, not := range tt.wantNot {
+				if strings.Contains(out.String(), not) {
+					t.Errorf("the table says %q:\n%s", not, out.String())
+				}
+			}
+		})
+	}
+}

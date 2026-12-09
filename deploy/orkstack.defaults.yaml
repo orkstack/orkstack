@@ -202,7 +202,7 @@ engine:
     artifact_gc_batch: 1000  # ork
 
 event_sources:
-  enabled: false  # ork
+  enabled: true  # ork
   allow_asserted: false  # ork
   max_message_bytes: 1048576  # ork
   max_input_bytes: 16384  # ork
@@ -238,6 +238,7 @@ orker:
   task_log_export: false  # orker
   heartbeat_interval: 5s  # orker
   usage_sample_interval: 5s  # orker
+  usage_engine_cgroup: ""  # orker
   usage_log_interval: 30s  # orker
   stop:
     grace: 24h  # orker
@@ -253,7 +254,7 @@ orker:
     cpu: ""  # orker
     memory: ""  # orker
   event_sources:
-    max_instances: 0  # orker
+    max_instances: 2  # orker
     max_request:
       cpu: 500m  # orker
       memory: 256Mi  # orker
@@ -268,7 +269,7 @@ orker:
     probe_addresses: []  # orker
     # probe_image: ""  # orker; this release's ghcr.io/orkstack/orker:<version>, signature- and build-checked
   pins:
-    max_concurrent: 0  # orker
+    max_concurrent: 1  # orker
   log:
     flush_bytes: 65536  # 64 KiB; orker
     flush_interval: 500ms  # orker
@@ -409,7 +410,7 @@ identity:
   unscoped_orkers: refuse  # ork
 
 payload_encryption:
-  enabled: false  # ork
+  enabled: true  # ork
   engine_key_files: []  # ork; no engines' payload key
   rotate_every: 24h  # ork
   allowed_keys: []  # ork; no namespace may select a key

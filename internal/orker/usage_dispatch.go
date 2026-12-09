@@ -3,6 +3,8 @@ package orker
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +21,22 @@ const DefaultUsageSampleInterval = 5 * time.Second
 // MaxUsageSampleInterval bounds orker.usage_sample_interval: a slower read
 // leaves the live figures stale for most of a task.
 const MaxUsageSampleInterval = time.Hour
+
+// UsageEngineCgroupVar is orker.usage_engine_cgroup's variable.
+const UsageEngineCgroupVar = "ORK_ORKER_USAGE_ENGINE_CGROUP"
+
+// ParseUsageEngineCgroup reads orker.usage_engine_cgroup: unset is this
+// host's own cgroup view, and anything else must be a clean absolute path
+// other than "/", refused at boot naming the variable.
+func ParseUsageEngineCgroup(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(raw) || filepath.Clean(raw) != raw || raw == "/" || strings.ContainsRune(raw, 0) {
+		return "", fmt.Errorf("%s=%q is not a clean absolute path to the engine's cgroup parent", UsageEngineCgroupVar, raw)
+	}
+	return raw, nil
+}
 
 // UsageLogIntervalVar is orker.usage_log_interval's variable.
 const UsageLogIntervalVar = "ORK_ORKER_USAGE_LOG_INTERVAL"
@@ -75,7 +93,7 @@ func (d *OCIDispatcher) startUsage(ctx context.Context, in *orkstackv1.ExecuteTa
 		return nil, usageUnmeasured, fmt.Errorf("%w: the runtime %T cannot locate a container's cgroup", errCgroupNotFound, d.Runtime)
 	}
 	if runtime, ok := d.Runtime.(usageLocating); ok {
-		locate = runtime.usageLocator(id, hostCgroups())
+		locate = runtime.usageLocator(id, hostCgroups(d.UsageEngineCgroup))
 	}
 	deps := samplerDeps{
 		locate:   locate,

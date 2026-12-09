@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { Status } from '../src/lib/gen/orkstack/v1/common_pb';
-import { AttemptOutcome, RetryState, TaskAttemptSchema } from '../src/lib/gen/orkstack/v1/run_pb';
+import {
+	AttemptOutcome,
+	AttemptTimingSchema,
+	RetryState,
+	TaskAttemptSchema,
+	TimingReason
+} from '../src/lib/gen/orkstack/v1/run_pb';
 import type { TaskAttempt } from '../src/lib/gen/orkstack/v1/run_pb';
 import {
 	attemptOutcomeClasses,
@@ -9,6 +15,9 @@ import {
 	attemptsSeen,
 	groupAttemptsByTask,
 	isUnreported,
+	RECLAIMED_CAPTION,
+	UNREPORTED_CAPTION,
+	unreportedCaption,
 	retryBadgeLabel,
 	retryCount,
 	retryStateLabel,
@@ -272,4 +281,17 @@ test('attemptCredentialLabels names what each credential was issued, in the CLI 
 		'bg-failed-bg text-failed-fg'
 	]);
 	expect(attemptCredentialLabels(create(TaskAttemptSchema, {}))).toEqual([]);
+});
+
+test('a reclaimed record says retention, never that its Orker crashed', () => {
+	const withReason = (reason: TimingReason) => {
+		const row = unreported('report', 1);
+		row.timing = create(AttemptTimingSchema, { phasesReason: reason });
+		return row;
+	};
+	expect(unreportedCaption(withReason(TimingReason.RECLAIMED))).toBe(RECLAIMED_CAPTION);
+	// The CLI's reclaimedCaption (cmd/orkctl/attempts.go), word for word.
+	expect(RECLAIMED_CAPTION).toBe("record reclaimed with the run under its namespace's run retention");
+	expect(unreportedCaption(withReason(TimingReason.NO_RECORD))).toBe(UNREPORTED_CAPTION);
+	expect(unreportedCaption(unreported('build', 1))).toBe(UNREPORTED_CAPTION);
 });

@@ -177,6 +177,9 @@ type Options struct {
 	// container's cgroup after the ramp; zero disables measuring
 	// (OCIDispatcher.UsageSampleInterval).
 	UsageSampleInterval time.Duration
+	// UsageEngineCgroup is orker.usage_engine_cgroup
+	// (OCIDispatcher.UsageEngineCgroup).
+	UsageEngineCgroup string
 	// UsageSamplerFailed hears every usage sampler panic recovered.
 	UsageSamplerFailed func()
 	// TaskLogs exports every framed log line of every attempt, beside the
@@ -404,6 +407,7 @@ func NewActivitiesWithOptions(store artifacts.Store, opts Options) *Activities {
 			Signatures:          opts.Signatures,
 			HeartbeatInterval:   opts.HeartbeatInterval,
 			UsageSampleInterval: opts.UsageSampleInterval,
+			UsageEngineCgroup:   opts.UsageEngineCgroup,
 			UsageSamplerFailed:  opts.UsageSamplerFailed,
 			TaskLogs:            opts.TaskLogs,
 			Phases:              opts.Phases,
@@ -1303,12 +1307,7 @@ func (a *Activities) Boot(ctx context.Context) error {
 	// one that cannot measures nothing, every attempt CGROUP_UNVERIFIED.
 	// Said once here, so an operator learns it from the boot and not from
 	// each attempt. It refuses nothing: usage never decides an attempt.
-	if a.dispatcher.UsageSampleInterval > 0 {
-		if err := probeCgroupIdentity(hostCgroups()); err != nil {
-			a.dispatcher.logger().Warn("this host cannot verify a container's cgroup: every attempt's usage will be CGROUP_UNVERIFIED "+
-				"(set "+UsageSampleIntervalVar+"=0s to turn measuring off)", "error", err)
-		}
-	}
+	sayUsageAtBoot(a.dispatcher.logger(), a.dispatcher.UsageSampleInterval, a.dispatcher.UsageEngineCgroup, probeCgroupIdentity)
 	// A capacity that cannot be read, or that the per-task cap does not fit
 	// in, would be an Orker that admits nothing or admits blindly; either
 	// refuses here, naming the setting.

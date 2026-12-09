@@ -2,8 +2,10 @@
 
 An optional compose profile — an OpenTelemetry Collector, Loki, Tempo,
 Prometheus and Grafana — for looking at `ork` and `orker`'s OpenTelemetry
-output on a laptop. It never starts on its own: plain `docker compose up`,
-`make infra-up` and `make up` are unaffected. [docs/DEPLOY.md](../../docs/DEPLOY.md),
+output on a laptop. It never starts on its own in the development stack:
+`make infra-up` and `make up` are unaffected. The quickstart
+(`compose.yaml` at the repository's root) always runs it, by the same pins
+and files, and exports to it ([docs/GETTING_STARTED.md](../../docs/GETTING_STARTED.md)). [docs/DEPLOY.md](../../docs/DEPLOY.md),
 "Telemetry", explains every setting used below.
 
 ## Bring it up

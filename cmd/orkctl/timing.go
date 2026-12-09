@@ -502,6 +502,12 @@ func (timing *runTiming) attemptsBlock() string {
 			fmt.Fprintf(&b, "%sattempt %d  unavailable (%s)\n", prefix, attempt, reasonReclaimed)
 			continue
 		}
+		if len(task.Attempts) == 0 && task.FinishedAt != nil {
+			// Finished, in a run not retired, and nothing recorded: its Orker
+			// was lost before the attempt ended and its record was written.
+			fmt.Fprintf(&b, "%sattempt %d  %s\n", prefix, max(task.Attempt, 1), unreportedLine)
+			continue
+		}
 		if len(task.Attempts) == 0 {
 			// Not finished and nothing recorded yet: an attempt's record is
 			// written when it ends.

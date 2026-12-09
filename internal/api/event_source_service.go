@@ -91,13 +91,12 @@ func (s *Service) sourceWriteGuard() (eventsources.Store, error) {
 	if err := s.sourceAuthGuard(); err != nil {
 		return nil, err
 	}
-	if !s.eventSourceSettings.Enabled {
-		return nil, sourceRefusal(connect.CodeFailedPrecondition, eventsources.ReasonDisabled,
-			"event sources are off on this deployment: set event_sources.enabled")
-	}
-	if s.system.BuildID == "" {
-		return nil, sourceRefusal(connect.CodeFailedPrecondition, eventsources.ReasonRequireVersioning,
-			"this deployment runs with no build id: event sources need it run as a release (ORK_BUILD_ID on ork and orker, then orkctl release promote)")
+	// The auth guard has let an asserted caller through only under the
+	// opt-in, so the prerequisite a write refuses for is the feature or a
+	// release; authentication then stops instances, not writes.
+	if p := s.sourcePrereqs(); !p.enabled || p.buildID == "" {
+		reason, message := p.unavailable()
+		return nil, sourceRefusal(connect.CodeFailedPrecondition, reason, message)
 	}
 	return s.sourceStore()
 }
@@ -587,7 +586,8 @@ func (s *Service) ListEventSources(ctx context.Context, req *connect.Request[ork
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GetName() < out[j].GetName() })
-	return connect.NewResponse(&orkstackv1.ListEventSourcesResponse{EventSources: out}), nil
+	reason, message := s.sourcePrereqs().unavailable()
+	return connect.NewResponse(&orkstackv1.ListEventSourcesResponse{EventSources: out, UnavailableReason: reason, UnavailableMessage: message}), nil
 }
 
 // UpdateEventSource replaces what a user writes of a source under the
@@ -1254,15 +1254,13 @@ func (s *Service) documentStatus(src *orkstackv1.EventSource) *orkstackv1.EventS
 	case src.GetDeletingSince() != nil:
 		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_DELETING, eventsources.ReasonDeleting,
 			"being deleted; its name is free once its instances have ended and what it kept is removed")
-	case !s.eventSourceSettings.Enabled:
-		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_DISABLED, eventsources.ReasonDisabled,
-			"event sources are off on this deployment")
-	case s.system.BuildID == "":
-		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_DISABLED, eventsources.ReasonRequireVersioning,
-			"this deployment does not run as a release, which event sources need")
-	case !s.enforcingAuth():
-		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_DISABLED, eventsources.ReasonRequireAuthentication,
-			"no instance runs until the deployment enforces authentication")
+	}
+	// The source's instances need what every source's do; the identities
+	// prerequisite is a source's that declares them, judged at its save.
+	if reason, message := s.sourcePrereqs().unavailable(); reason != "" && reason != eventsources.ReasonSourceIdentityUnavailable {
+		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_DISABLED, reason, message)
+	}
+	switch {
 	case src.GetPause() != nil:
 		return set(orkstackv1.EventSourceState_EVENT_SOURCE_STATE_PAUSED, eventsources.ReasonPaused,
 			"paused: "+src.GetPause().GetReason())

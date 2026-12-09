@@ -1,5 +1,10 @@
 import { Status } from './gen/orkstack/v1/common_pb';
-import { AttemptOutcome, RetryState, type TaskAttempt } from './gen/orkstack/v1/run_pb';
+import {
+	AttemptOutcome,
+	RetryState,
+	TimingReason,
+	type TaskAttempt
+} from './gen/orkstack/v1/run_pb';
 import type { TaskAttemptsTiming } from './gen/orkstack/v1/run_service_pb';
 import { STATUS_CLASSES } from './status';
 
@@ -27,6 +32,21 @@ import { STATUS_CLASSES } from './status';
  */
 export const UNREPORTED_CAPTION =
 	'no record from the orker — it crashed or lost its heartbeat';
+
+/**
+ * RECLAIMED_CAPTION is said instead for an UNREPORTED row whose timing is
+ * RECLAIMED: its record existed and was removed with the run under its
+ * namespace's run retention, which says nothing about its Orker.
+ */
+export const RECLAIMED_CAPTION =
+	"record reclaimed with the run under its namespace's run retention";
+
+/** The caption an UNREPORTED row carries, by why it has no record. */
+export function unreportedCaption(attempt: TaskAttempt): string {
+	return attempt.timing?.phasesReason === TimingReason.RECLAIMED
+		? RECLAIMED_CAPTION
+		: UNREPORTED_CAPTION;
+}
 
 const OUTCOME_LABEL: Record<AttemptOutcome, string> = {
 	[AttemptOutcome.UNSPECIFIED]: 'UNSPECIFIED',

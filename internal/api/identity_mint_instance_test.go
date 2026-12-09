@@ -223,6 +223,9 @@ func TestMintInstance_Answers(t *testing.T) {
 		}, code: connect.CodeUnavailable, held: identity.HeldRevokePending, reads: -1},
 		"the newest save not known": {edit: func(w *instanceMintWorld, _ *orkstackv1.MintAttemptTokensRequest) { w.newest = nil },
 			code: connect.CodeUnavailable, held: identity.HeldRecordMissing, reads: -1},
+		"tokens too short for the readmit": {edit: func(w *instanceMintWorld, _ *orkstackv1.MintAttemptTokensRequest) {
+			w.service.sourceIdentityUnavailable = "too short"
+		}, code: connect.CodeFailedPrecondition, msg: identity.ReasonEngineRefused, reads: 0},
 		"a token the save does not declare": {edit: func(_ *instanceMintWorld, r *orkstackv1.MintAttemptTokensRequest) {
 			r.Tokens = []*orkstackv1.TokenRequest{{Name: "other", Audience: "x"}}
 		}, code: connect.CodeUnavailable, held: identity.HeldRequestNotDeclared, reads: -1},

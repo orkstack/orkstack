@@ -39,6 +39,13 @@ type attemptFixture struct {
 
 func newAttemptFixture(t *testing.T, run *orkstackv1.Run) *attemptFixture {
 	t.Helper()
+	return newAttemptFixtureWith(t, run, nil)
+}
+
+// newAttemptFixtureWith is newAttemptFixture with the Service's config
+// adjusted by configure, when it is not nil.
+func newAttemptFixtureWith(t *testing.T, run *orkstackv1.Run, configure func(*api.Config)) *attemptFixture {
+	t.Helper()
 	attempts := artifacts.NewMemoryAttemptStore()
 	logs := &memoryLogStore{}
 	reader := &fakeReader{
@@ -48,6 +55,9 @@ func newAttemptFixture(t *testing.T, run *orkstackv1.Run) *attemptFixture {
 	fixture := newReaderFixtureWith(t, reader, func(cfg *api.Config) {
 		cfg.Attempts = attempts
 		cfg.Logs = logs
+		if configure != nil {
+			configure(cfg)
+		}
 	})
 	return &attemptFixture{readerFixture: fixture, attempts: attempts, logs: logs}
 }

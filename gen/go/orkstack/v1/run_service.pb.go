@@ -3542,9 +3542,11 @@ type TaskAttemptsTiming struct {
 	// PRE_CONTRACT, RECLAIMED, NO_RECORD (attempt 1 has no record) or
 	// CLOCK_SKEW.
 	QueueWait *TimingQuantity `protobuf:"bytes,3,opt,name=queue_wait,json=queueWait,proto3" json:"queue_wait,omitempty"`
-	// reclaimed is true when every record of this timeline was reclaimed: the
-	// task ended with no row at all, or an Orker reported its start and every
-	// row is UNREPORTED.
+	// reclaimed is true when the run was retired and no record of this
+	// timeline is left: the run's retirement record is in the store, or the
+	// cluster no longer holds its execution, and every row is UNREPORTED, or
+	// there is none. A record is written when an attempt ends, so a run not
+	// retired whose rows are UNREPORTED is NO_RECORD.
 	Reclaimed     bool `protobuf:"varint,4,opt,name=reclaimed,proto3" json:"reclaimed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

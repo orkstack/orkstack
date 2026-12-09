@@ -80,7 +80,7 @@ func (s *Service) checkPayloadKey(namespace string, k *artifacts.PayloadKey) err
 	}
 	if !s.payloadEncryptionEnabled {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"namespace %q: selecting a payload key needs payload_encryption.enabled on the engines (docs/PAYLOAD_ENCRYPTION.md)", namespace))
+			"namespace %q: selecting a payload key needs payload encryption in force on the engines, and this one says %s (docs/PAYLOAD_ENCRYPTION.md)", namespace, s.payloadUnavailable()))
 	}
 	if k.Provider == "" || k.Principal == "" || k.Key == "" {
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
@@ -205,4 +205,14 @@ func (s *Service) keyUserToken(_ context.Context, namespace, namespaceID, audien
 		return "", err
 	}
 	return signer.Sign("JWT", claims)
+}
+
+// payloadUnavailable is this engine's reason no namespace may select a key,
+// as GetSystemInfo reports it: what is missing and the setting that supplies
+// it (docs/REASONS.md). A Service that was given none says encryption is off.
+func (s *Service) payloadUnavailable() string {
+	if why := s.system.PayloadEncryptionUnavailable; why != "" {
+		return why
+	}
+	return "payload encryption is off"
 }

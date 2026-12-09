@@ -361,7 +361,7 @@
       "runReason": "no orker reported a start",
       "totalSeconds": 2,
       "queueWaitSeconds": null,
-      "queueWaitReason": "attempt records reclaimed",
+      "queueWaitReason": "no attempt record",
       "attempts": []
     },
     {

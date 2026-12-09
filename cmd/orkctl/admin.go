@@ -77,6 +77,7 @@ func renderSystemInfo(out io.Writer, info *orkstackv1.GetSystemInfoResponse) err
 	fmt.Fprintf(table, "go:\t%s\n", orDash(info.GetGoVersion()))
 	fmt.Fprintf(table, "deployment:\t%s\n", orDash(info.GetDeploymentName()))
 	fmt.Fprintf(table, "versioning:\t%s\n", versioningLabel(info))
+	fmt.Fprintf(table, "payload encryption:\t%s\n", payloadEncryptionLabel(info))
 	fmt.Fprintf(table, "artifacts:\t%s (%s)\n",
 		orDash(info.GetArtifactLocation()), orDash(info.GetArtifactBackend()))
 	fmt.Fprintf(table, "temporal:\t%s\n", orDash(info.GetTemporalAddress()))
@@ -97,6 +98,22 @@ func versioningLabel(info *orkstackv1.GetSystemInfoResponse) string {
 		return "off"
 	}
 	return "on (build " + info.GetBuildId() + ")"
+}
+
+// payloadEncryptionLabel renders whether payload encryption is in force and,
+// when no namespace may select a key, the engine's reason, which names the
+// setting that supplies what is missing (docs/PAYLOAD_ENCRYPTION.md).
+func payloadEncryptionLabel(info *orkstackv1.GetSystemInfoResponse) string {
+	why := info.GetPayloadEncryptionUnavailable()
+	switch {
+	case info.GetPayloadEncryptionEnabled() && why == "":
+		return "on"
+	case info.GetPayloadEncryptionEnabled():
+		return "on; no namespace may select a key: " + why
+	case why != "":
+		return "unavailable: " + why
+	}
+	return "off"
 }
 
 // newAdminRetentionCommand groups the deployment's maximum run retention read

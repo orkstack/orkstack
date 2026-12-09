@@ -784,7 +784,7 @@ then the variable it becomes.
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.3` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
 | `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats-jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.3` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats-jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
 | `engine.registry_auth_file` | `ORK_REGISTRY_AUTH_FILE` | *(empty)* | `ork` | a docker `config.json` used only for manifest GETs during create-time resolution; grants no push and no execution |
-| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `false` | `ork` | turns event sources on (docs/EVENT_SOURCES.md). Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
+| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `true` | `ork` | event sources (docs/EVENT_SOURCES.md); nothing runs until a source is created, and an engine that lacks what they need boots and its list says why. Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
 | `event_sources.allow_asserted` | `ORK_EVENT_SOURCES_ALLOW_ASSERTED` | `false` | `ork` | `true` lets the event-source API answer where callers are not authenticated (`auth.mode` `asserted` or `observe`), so sources can be written, read and evaluated by whoever the gateway lets through. Logged as a warning at every boot. It never lets a source's instance run: none runs until authentication is enforced. Set the same on every replica |
 | `event_sources.max_message_bytes` | `ORK_EVENT_SOURCE_MAX_MESSAGE_BYTES` | `1048576` | `ork` | the largest message body a source accepts; a source's own `max_bytes` may only lower it. Above 64 MiB is refused at boot |
 | `event_sources.max_input_bytes` | `ORK_EVENT_SOURCE_MAX_INPUT_BYTES` | `16384` | `ork` | the most a source's constants, and the run input a message maps, may be, as JSON. Above 262144 is refused at boot |
@@ -814,7 +814,7 @@ then the variable it becomes.
 | `orker.resources.max_gpu` | `ORK_ORKER_MAX_GPU` | `1` | `orker` | the most units of this Orker's gpu profile one task may hold, 0 to 64; a request above it is refused, never clamped, and a gpu profile under `0` refuses boot (`ORKER_PROFILE_INVALID`, naming the setting) |
 | `orker.cdi.spec_dirs` | `ORK_ORKER_CDI_SPEC_DIRS` | `/etc/cdi`, `/var/run/cdi` | `orker` | the trusted CDI spec directories a gpu profile's audit reads: absolute, clean paths that must hold every directory the container runtime reads specs from; a malformed entry refuses boot, naming the setting |
 | `orker.capacity.cpu`, `orker.capacity.memory` | `ORK_ORKER_CAPACITY_CPU`, `ORK_ORKER_CAPACITY_MEMORY` | *(empty)* | `orker` | what this Orker admits tasks within, in the Kubernetes spelling (`"16"`, `"64Gi"`). Unset admits by `max_concurrent` alone, best effort, and the Orker logs `capacity not declared: admission is best effort, bounded only by max_concurrent` at boot. Set, a poll is granted only while the per-task cap fits beside what is reserved; boot refuses a capacity the cap does not fit in. Either may be set alone — see "Declaring an Orker's capacity" below |
-| `orker.event_sources.max_instances` | `ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES` | `0` | `orker` | above zero makes this Orker a source host for that many event-source instances, if it is fit to host a service ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)). Needs `orker.engine.url`: a source host without it refuses to boot, naming both. An Orker built from source also needs `orker.services.probe_image`, an image of its own commit, by digest |
+| `orker.event_sources.max_instances` | `ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES` | `2` | `orker` | above zero makes this Orker a source host for that many event-source instances, if it is fit to host a service ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)); `0` hosts none. Needs `orker.engine.url`: a value set without it refuses to boot, naming both. Left unset, the default is taken only where it can be hosted: an Orker with no `orker.engine.url`, or whose declared capacity has no room for an instance beside the per-task cap, boots hosting none and logs why. A source host runs the reach probe at boot, and within a declared capacity keeps one instance's request reserved for its poll. An Orker built from source also needs `orker.services.probe_image`, an image of its own commit, by digest |
 | `orker.event_sources.max_request.cpu`, `orker.event_sources.max_request.memory` | `ORK_ORKER_EVENT_SOURCE_MAX_REQUEST_CPU`, `ORK_ORKER_EVENT_SOURCE_MAX_REQUEST_MEMORY` | `500m`, `256Mi` | `orker` | the most one instance may ask for on this pool, and what an idle source host keeps reserved for the instance it waits for. A pool-wide setting |
 | `orker.event_sources.spool_bytes` | `ORK_ORKER_EVENT_SOURCE_SPOOL_BYTES` | `67108864` | `orker` | the most one instance's answer filesystem may hold, sized for twice its lanes' bodies. A pool-wide setting |
 | `orker.event_sources.confirm_wait_max` | `ORK_ORKER_EVENT_SOURCE_CONFIRM_WAIT_MAX` | `15m` | `orker` | how long an instance's first confirmation may wait on a judgment before the Orker gives its task back |
@@ -839,7 +839,8 @@ then the variable it becomes.
 | `orker.log.flush_interval` | `ORK_ORKER_LOG_FLUSH_INTERVAL` | `500ms` | `orker` | live task logs: the longest a line waits before it is stored. This is the floor on how late a follower can see a slow task's output |
 | `orker.log.max_bytes` | `ORK_ORKER_LOG_MAX_BYTES` | `16 MiB` | `orker` | live task logs: the cap on ONE task attempt. Past it the Orker stores a truncation notice and nothing more |
 | `orker.heartbeat_interval` | `ORK_ORKER_HEARTBEAT_INTERVAL` | `5s` | `orker` | how often a running task's heartbeat goes to Temporal, and so the longest a **cancellation** waits before the Orker acts on it: Temporal delivers cancellation only in a heartbeat's response, so a failing run's still-running siblings keep burning resources for up to this long. It does not bound how long a **Temporal frontend outage** a container survives: that is the 30 s heartbeat timeout, whatever the tick, after which the Orker stops the container and the attempt fails `ORKER_HEARTBEAT_LOST`; an open pin rides out 24 s. Must be between `1s` and `10s` (a third of the 30 s heartbeat timeout); anything else is refused at boot rather than clamped. Lower it towards `2s` for faster cancels |
-| `orker.usage_sample_interval` | `ORK_ORKER_USAGE_SAMPLE_INTERVAL` | `5s` | `orker` | how often the Orker reads a running task's CPU and memory from its container's cgroup, after a first 100 ms, 500 ms and 1 s; the run page's live figures and each attempt record's measured usage come from it. `0s` measures nothing (every attempt says `DISABLED`). Otherwise from `1s` to `1h`; anything else is refused at boot. Measuring never changes a task's outcome or duration; where the Orker cannot see a container's cgroup (a remote engine, an Orker in a container without the host's `/proc`, rootless on cgroup v1) the attempt says why |
+| `orker.usage_sample_interval` | `ORK_ORKER_USAGE_SAMPLE_INTERVAL` | `5s` | `orker` | how often the Orker reads a running task's CPU and memory from its container's cgroup, after a first 100 ms, 500 ms and 1 s; the run page's live figures and each attempt record's measured usage come from it. `0s` measures nothing (every attempt says `DISABLED`). Otherwise from `1s` to `1h`; anything else is refused at boot. Measuring never changes a task's outcome or duration; where the Orker cannot see a container's cgroup (a remote engine, an Orker in a container without the host's `/proc` or, on cgroup v2, without the host's cgroup namespace, rootless on cgroup v1) the attempt says why |
+| `orker.usage_engine_cgroup` | `ORK_ORKER_USAGE_ENGINE_CGROUP` | *(empty)* | `orker` | where the Orker reads its tasks' cgroups when its engine runs in PID and cgroup namespaces of its own, as a Kubernetes sidecar does: the engine's container cgroup parent (Docker's `docker/`), mounted read-only at this path. The Orker then finds a container's cgroup there by its id, not through `/proc`, and reads it only on a cgroup v2 mount. Empty reads the host's own `/proc` and `/sys/fs/cgroup`. A clean absolute path; anything else is refused at boot. `deploy/kubernetes/orker-privileged` sets it (see "Orkers on Kubernetes") |
 | `orker.usage_log_interval` | `ORK_ORKER_USAGE_LOG_INTERVAL` | `30s` | `orker` | how often a running task's CPU and memory are logged as an `ork.record=usage` record, beside one summary when the attempt ends, at most 240 per attempt. The records go to the run's own telemetry sink whenever it exports logs, whether or not the run exports its task logs, and carry numbers and ids only. A reading is logged only when one is taken, so an interval below `orker.usage_sample_interval` logs at the sample interval. `0s` logs only each attempt's summary. Otherwise from `1s` to `1h`; anything else is refused at boot |
 | `orker.stop.grace` | `ORK_ORKER_STOP_GRACE` | `24h` | `orker` | how long a stopping Orker lets its running tasks and the pins it opened before its first stop signal finish before it hands back what remains; it takes no new task or pin meanwhile, and an Orker with nothing in flight exits at once. From `0s` to `744h` (31 days, written in hours); anything else is refused at boot. The platform's stop timeout must be at least this plus about 12 minutes ("Stop timeouts") |
 | `orker.max_concurrent` | `ORK_ORKER_MAX_CONCURRENT` | `16` | `orker` | how many tasks this Orker runs at once — the size of its task worker's activity slots, and the **Max concurrent** Admin → Activities reports. A whole number, 1 or more; anything else is refused at boot. The default fits a 16-CPU, 64 GiB host running default-sized tasks; size it to the host — see "Sizing an Orker's task ceiling" below |
@@ -849,7 +850,7 @@ then the variable it becomes.
 | `orker.store_check.failures` | `ORK_ORKER_STORE_CHECK_FAILURES` | `3` | `orker` | how many failed checks in a row cordon this Orker. 1 or more; anything else is refused at boot. A shorter blip cordons nothing |
 | `orker.store_check.recoveries` | `ORK_ORKER_STORE_CHECK_RECOVERIES` | `2` | `orker` | how many good checks in a row end the cordon. 1 or more; anything else is refused at boot |
 | `orker.store_scope_recheck` | `ORK_ORKER_STORE_SCOPE_RECHECK` | `1h` | `orker` | how often this Orker runs the storage scope check, which tests that its own storage credential reaches none of the control plane's objects; it runs at boot too, and a minute after a round that could not tell. `1s` to `168h`; anything else is refused at boot. The check never cordons the Orker — see §5, "An Orker's own storage credential" |
-| `orker.pins.max_concurrent` | `ORK_ORKER_MAX_PINS` | `0` | `orker` | how many task pins (`docs/DSL.md`, "Pins") this Orker hosts at once. `0` hosts none and starts no extra pollers; above zero makes this Orker a pin host. Pool-wide — see below |
+| `orker.pins.max_concurrent` | `ORK_ORKER_MAX_PINS` | `1` | `orker` | how many task pins (`docs/DSL.md`, "Pins") this Orker hosts at once. `0` hosts none and starts no extra pollers; above zero makes this Orker a pin host. Pool-wide — see below |
 | `deployment.name` | `ORK_DEPLOYMENT_NAME` | `orkstack` | **both** | the Worker Deployment both binaries join |
 | `deployment.build_id` | `ORK_BUILD_ID` | *(empty)* | **both** | this release's identity. **Empty means versioning is off** |
 | `process.allow_debug` | `ORK_PROCESS_ALLOW_DEBUG` | `false` | **both** | on Linux, both binaries make themselves undumpable at start: no core dump, `/proc` entries owned by root, no trace by another process of the same user. `true` leaves the process as it was, for a debugger or a dump, and is logged at warning at every boot. Off Linux it does nothing ([The processes themselves](#the-processes-themselves)) |
@@ -1071,7 +1072,7 @@ then the variable it becomes.
 | `identity.issuance.records` | `ORK_IDENTITY_ISSUANCE_RECORDS` | `required` | `ork` | `required`: a mint records what it issued before it answers, and a record it cannot write fails the mint (`IDENTITY_UNAVAILABLE`); `off`: nothing is recorded |
 | `identity.admission_cache_bytes` | `ORK_IDENTITY_ADMISSION_CACHE_BYTES` | `134217728` | `ork` | the bytes of admission records a replica's mints keep in memory, the least recently used dropped first: 1 MiB to 4 GiB. A record never changes, so a kept one is never stale |
 | `identity.unscoped_orkers` | `ORK_IDENTITY_UNSCOPED_ORKERS` | `refuse` | `ork` | `refuse`: no new run that uses task identity is accepted while a live Orker of a pool it would run on reports an unscoped or unchecked storage credential (`IDENTITY_STORE_UNSCOPED`); `report`: such Orkers are only reported |
-| `payload_encryption.enabled` | `ORK_PAYLOAD_ENCRYPTION_ENABLED` | `false` | `ork` | payload encryption ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)): the engine holds the engines' payload keys and reads and writes encrypted payloads with them. Needs `ORK_BUILD_ID`, `auth.mode: enforce` and `identity.issuer`, and at least one key file; the boot refuses otherwise. No namespace can select a key yet, so no run is encrypted |
+| `payload_encryption.enabled` | `ORK_PAYLOAD_ENCRYPTION_ENABLED` | `true` | `ork` | payload encryption ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)): the engine holds the engines' payload keys and reads and writes encrypted payloads with them. In force only with `ORK_BUILD_ID`, `auth.mode: enforce`, `identity.issuer` and at least one key file; without one the engine boots with it unavailable and says why, beginning with a `PAYLOAD_ENCRYPTION_*` reason ([REASONS.md](./REASONS.md#payload-encryption-unavailable); `orkctl admin info`). Nothing is encrypted until `payload_encryption.allowed_keys` allows a key and a namespace selects it |
 | `payload_encryption.engine_key_files` | `ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES` | *(empty)* | `ork` | absolute paths of files of 32 random bytes each, readable by their owner only (0400 or 0600; a link, such as a mounted secret, is judged by its target), the same on every engine; every key opens what it wrapped, and the first one every engine holds wraps new runs. Each file is read at boot, whether or not encryption is enabled, and one that does not read refuses the boot. Never remove a file while a run wrapped under it is open |
 | `payload_encryption.rotate_every` | `ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY` | `24h` | `ork` | at least `1m`: how long an engine derives new runs' keys from one data key of a namespace before it makes another ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)) |
 | `payload_encryption.allowed_keys` | `ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS` | *(empty)* | `ork` | the payload keys a namespace may select, as a list; each entry is a declared provider, a principal pattern and a key pattern, separated by spaces (`kms arn:aws:iam::123456789012:role/ork-* alias/ork-*`), where `*` is the one wildcard and never crosses `/`. Empty allows none: no namespace may select a key until an entry lists it |
@@ -2669,9 +2670,16 @@ prefiltering on creation time with the shortest retention any namespace has.
 For each candidate it asks the cluster whether the execution still exists and
 when it CLOSED; one not yet past its OWN namespace's run retention (else the
 deployment maximum) is left alone. One past it is retired explicitly — the
-cleaner deletes the execution itself rather than waiting for a TTL — and its
-run-scoped storage is removed: logs, attempt records, snapshots and the commit
-records. Its object-reference markers are released too when the artifact GC is
+cleaner deletes the execution itself rather than waiting for a TTL — and, once
+the cluster reports that execution gone, its run-scoped storage is removed:
+logs, attempt records, snapshots and the commit records. The cluster deletes
+asynchronously, so a pass first deletes the executions of every run it retires
+and only then, once at its end, asks the cluster about each and removes the
+storage of those it no longer holds. A run it still reports is left for the
+next pass, which normally removes its storage then, one `ORK_CLEANUP_INTERVAL`
+after its execution was deleted; until it is removed the run's
+attempt records are still read, never a missing record blamed on its Orker.
+Its object-reference markers are released too when the artifact GC is
 `off`, and kept for the GC otherwise (`docs/STORAGE.md`, "Reclaiming space").
 The archive body, its index rows and the cleanup sidecar are permanent, so a
 retired run stays listable and readable.
@@ -2788,7 +2796,10 @@ from the run's history, the same body a run's own write leaves: the run a live
 `GetRun` answers, and its whole stream. It stores nothing, so any replica's pass
 is complete and two replicas converge. From then on the run is an ordinary
 archived run: listed, retired at its namespace's run retention, readable from
-any replica after the cluster lets it go. Its cost is one `HEAD` per finished
+any replica after the cluster lets it go. Cleanup deletes a run's execution
+only once its archive body is written, so a run whose execution it deleted and
+whose storage the next cleanup pass removes is archived throughout: no pass
+counts it at risk. Its cost is one `HEAD` per finished
 run the cluster holds, on every replica, every pass: at one run a second and the
 default 96 hours in the cluster, about 350,000 an hour per replica. Raising
 `ORK_CLEANUP_INTERVAL` lowers that, but two intervals must stay well below the
@@ -4868,8 +4879,8 @@ only to memory, under `/dev/shm/orkstack-secrets-<uid>` (`orker.secrets.dir`,
 `orker`. Without it the Orker refuses to start, as it does for the work root.
 
 **Every task runs inside the pod's cgroup.** The engine's start-up puts the
-daemon in `engine/` and each task's container under `tasks/` of its own
-container's cgroup. The pod's limits therefore bound all its tasks together,
+daemon in `engine/` and each task's container under `docker/` of its own
+container's cgroup, the parent the Orker's usage reading looks for. The pod's limits therefore bound all its tasks together,
 and the kubelet accounts for what they use. The start-up does not use the
 image's own `dind` wrapper. containerd gives a privileged container no cgroup
 namespace, so that wrapper rearranges the node's root cgroup, and its daemon
@@ -4879,6 +4890,56 @@ start-up also enables the cgroup controllers below the engine before the
 daemon starts. Without them, the daemon warns about swap limits on every
 `docker create --memory`, and today's Orker reads that warning as part of the
 container's id and fails the task (`InfrastructureError`).
+
+**Measured usage: the privileged base only.** The Orker reads each task's CPU
+and memory from its container's cgroup (`orker.usage_sample_interval`, §1). In
+a pod, the engine's processes and cgroups are not the Orker's to see. The
+privileged base therefore has its engine bind its tasks' cgroup parent,
+`docker/`, into the `engine-cgroup` volume it shares with the Orker. The
+engine mounts that volume with `mountPropagation: Bidirectional`, and the
+Orker mounts it read-only with `HostToContainer`. The Orker reads each task's
+cgroup there by its id (`orker.usage_engine_cgroup`, §1), and each attempt
+records `CGROUP_V2`.
+
+The engine makes the bind read-only before attaching it, because a later
+remount would not reach the Orker's copy. Kubernetes does not finish deleting
+a pod while a propagated mount remains, so the bind is unmounted:
+- first, on TERM, before the daemon is stopped, which also covers a short
+  grace period, since a sidecar always gets its TERM;
+- when the daemon exits;
+- by a restarted engine container, before it binds again. A daemon that
+  crashes or is killed is restarted, and its tasks are measured again.
+
+The start-up's shell holds `oom_score_adj` -1000, so a memory kill takes the
+daemon or a task, never the shell that unmounts.
+
+One case is left. If the engine container's own PID 1 is killed from outside,
+by `SIGKILL` from the node or `crictl stop -t 0`, and the pod is deleted
+before the kubelet restarts the container, the deletion waits. Unmount the
+bind on the node to release it:
+
+```bash
+umount /var/lib/kubelet/pods/<pod uid>/volumes/kubernetes.io~empty-dir/engine-cgroup/docker
+```
+
+On kind, an engine stopped by its pod's deletion (a 1-second grace
+included), a killed daemon, a killed PID 1 that was restarted, and a memory
+kill each left no mount, and each pod was deleted within its grace. The check
+below kills the daemon and requires its next task to be measured again.
+
+The bind lets the Orker read its tasks' cgroup files, never write them: the
+mount is read-only and the Orker holds no `CAP_SYS_ADMIN` to remount it. The
+Orker can read every task container's counters and process ids. It can
+already do more through the engine's socket, so the bind is hygiene, not a
+boundary against a compromised Orker. Node root also sees the bind, under the
+pod's volume.
+
+The user-namespaced base measures nothing: it sets
+`ORK_ORKER_USAGE_SAMPLE_INTERVAL=0s`, and every attempt says `DISABLED`. Only
+a privileged container may propagate a mount, and the other route, a PID
+namespace shared with the engine, would let the engine read the Orker's
+credentials from `/proc`. Through the engine, so could anything that escapes
+a task. Neither base shares its PID namespace.
 
 **Size the engine to the Orker's capacity.** Every task's container is inside
 the engine container, so its limits cover them all. The bases declare the
@@ -5001,6 +5062,10 @@ checks:
   `ORK_S3_SECRET_KEY`, and `POD_NAME`, a variable of the Orker's
   environment. The key's value is the check's own, random, and appears in no
   log or record;
+- that a task's CPU and memory are measured from its cgroup (`CGROUP_V2`,
+  above zero) under the privileged shape, again after the engine's daemon is
+  killed and its container restarted, and that the user-namespaced shape
+  records `DISABLED`;
 - a cancel; a task above the per-task cap, refused at submit by the cap the
   Orker reported, with no run left behind; a task at the cap, with the cap as
   its limit; an out-of-memory task; and a pod deletion;
@@ -5018,9 +5083,9 @@ Then it checks that the Orker refuses a mismatched work root, and that the
 user-namespaced engine does not start without its RuntimeClass. It deletes its
 namespace at the end (`KEEP=1` leaves it), the `orkstack-task-secrets` Secret
 it makes there with it, and creates nothing cluster-wide: the RuntimeClass
-must exist already. In OrkStack it leaves six Orkflows (`k8s-orker-proof`,
+must exist already. In OrkStack it leaves seven Orkflows (`k8s-orker-proof`,
 `k8s-orker-secrets`, `k8s-orker-cancel`, `k8s-orker-limits`,
-`k8s-orker-too-big`, `k8s-orker-drain`) in
+`k8s-orker-too-big`, `k8s-orker-usage`, `k8s-orker-drain`) in
 `--ork-namespace` (`default` unless named) and their runs, kept by that
 namespace's retention. Its Orkers serve only the pool `k8s-check`, which that
 namespace must allow, so they take no other run's tasks. Exit `0` means every
@@ -5555,7 +5620,7 @@ namespace).
 ### Source hosts
 
 A **source host** is an Orker that runs event-source instances: one whose
-`orker.event_sources.max_instances` is above zero. No release yet starts an
+`orker.event_sources.max_instances` is above zero, as it is by default (2) on an Orker with an engine to call. No release yet starts an
 instance; this section is what a source host is made of, so that a pool can
 be prepared for one. The settings are §1's `orker.event_sources.*` and
 `orker.services.*`, and the contract its containers keep is
@@ -5573,7 +5638,7 @@ none of these holds:
 | no reach probe has run, or the reach probe is not clean | see below |
 | it runs in a container with a network or process namespace of its own | run it on the host, or give its container the host's network and process namespace (the quickstart's `compose.yaml` does): it opens a service's answer filesystem through the service's process, and its reach probe dials a container on a service's network. The containers it starts get neither |
 | a service container it stopped is not gone | the stuck-service cordon, below |
-| it has no engine to call | set `orker.engine.url`: a source host without it refuses to boot, naming both settings |
+| it has no engine to call | set `orker.engine.url`: an Orker that set `max_instances` without it refuses to boot, naming both settings; one left at the default hosts none and logs why |
 | the engine refused it `SOURCE_HOST_NOT_PERMITTED` three attempts in a row | bind its principal to the `orker` role at its pool, with a credential that names its Orker. It keeps what it hosts, asks the engine every two minutes what its credential holds, and is fit again when that is everything hosting asks |
 
 An Orker asks for no instance until a reach probe has let it host: from
@@ -7869,7 +7934,7 @@ or queues.
 | `ork.concurrency.stalled_holders`, `.fence_degraded` | `ork.namespace`, `ork.concurrency.limit` | holders whose runs keep failing their workflow tasks, and gates checking new holders because they dropped a live fence |
 | `ork.concurrency.rebuilding` | `ork.namespace`, `ork.concurrency.state` (`running`, `failing`) | gates rebuilding their record |
 | `ork.concurrency.resets_incomplete` | — | resets of a limit that have run longer than `engine.concurrency.reset_incomplete_after` |
-| `ork.concurrency.queued_runs` | `ork.namespace` | runs queued for a slot; absent, not zero, when the pass could not count them |
+| `ork.concurrency.queued_runs` | `ork.namespace` | runs queued for a slot; absent, not zero, when the pass could not count them. Counted per namespace that has a running concurrency gate, with no `GROUP BY` on an attribute of OrkStack's own, which SQL visibility (the dev server's SQLite among it) does not offer; runs queued in a namespace whose gate is gone (terminated, or failing, while they wait to ask again) are counted under `ork.namespace="_unknown"` |
 | `ork.concurrency.census.partial` | `ork.namespace` | 1 when a gate of the namespace did not answer |
 | `ork.concurrency.census.gates`, `.unanswered`, `.truncated` | — | gates read, gates that did not answer, and 1 when the pass stopped at `census_max_gates` |
 | `ork.concurrency.census.unavailable` | — | 1 when the pass could not run; nothing else of that pass is reported |

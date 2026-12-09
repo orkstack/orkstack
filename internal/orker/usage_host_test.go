@@ -369,7 +369,7 @@ func TestProbeCgroupIdentity_SaysWhetherThisHostCanVerify(t *testing.T) {
 		t.Fatalf("probe with no identity = %v, want errCgroupUnverified", err)
 	}
 	// The real host: its own answer, which the boot logs.
-	t.Logf("this host: %v", probeCgroupIdentity(hostCgroups()))
+	t.Logf("this host: %v", probeCgroupIdentity(hostCgroups("")))
 }
 
 // TestDockerRuntime_UsageLocatorAsksTheDialectOnItsOwnBound: a runtime that
@@ -421,5 +421,56 @@ func TestDockerRuntime_DialectNamesItsCallersEnd(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "exited -1") {
 		t.Errorf("dialect = %v; a CLI the context killed did not exit on its own", err)
+	}
+}
+
+// TestDockerRuntime_UsageLocatorTellsAnEndedContainerFromAnUnseenOne: a pid
+// this host has no cgroup of is asked about again. When the engine no longer
+// names that pid (the container ended between its inspect and the cgroup
+// read, its pid then freed or given to another process), the attempt ended
+// before its first sample. When it still names it, the container runs where
+// this Orker cannot see it, which is CGROUP_NOT_VISIBLE, an operator's
+// namespace fault. The engine's answers are the fault: no real container
+// ends on demand between those two reads.
+func TestDockerRuntime_UsageLocatorTellsAnEndedContainerFromAnUnseenOne(t *testing.T) {
+	leaf := "system.slice/docker-" + usageID + ".scope"
+	other := "system.slice/docker-" + strings.Repeat("b", 64) + ".scope"
+	for _, tc := range []struct {
+		name          string
+		procLists     string // the cgroup list of pid 41 on this host
+		first, second string // the engine's first and second answers
+		want          error
+	}{
+		{"ended: its pid has no process now", "0::/" + leaf + "\n", "52", "0", errCgroupGone},
+		{"ended: its pid is another process's", "0::/" + other + "\n", "41", "0", errCgroupGone},
+		{"restarted under another pid", "0::/" + other + "\n", "41", "57", errCgroupGone},
+		{"running where this Orker cannot see it", "0::/" + leaf + "\n", "52", "52", errCgroupNotFound},
+		{"running, its cgroup outside this Orker's view", "0::/" + other + "\n", "41", "41", errCgroupNotFound},
+		{"the engine does not answer the second time", "0::/" + leaf + "\n", "52", "", errCgroupRead},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := fakeHost(t, tc.procLists, true, map[string]map[string]string{leaf: v2Files})
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "docker")
+			second := "echo " + tc.second
+			if tc.second == "" {
+				second = "exit 1"
+			}
+			script := "#!/bin/sh\ncase \"$1\" in\n  inspect)\n" +
+				"    if [ -e " + dir + "/asked ]; then " + second + "; else touch " + dir + "/asked; echo " + tc.first + "; fi ;;\n" +
+				"  *) exit 1 ;;\nesac\n"
+			if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			spoken := dockerDialect
+			runtime := &DockerRuntime{Bin: bin, spoken: &spoken}
+			_, _, err := runtime.usageLocator(ContainerID(usageID), host)(t.Context())
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("locate = %v, want %v", err, tc.want)
+			}
+			if got, want := locateReason(err), locateReason(tc.want); got != want {
+				t.Errorf("reason = %v, want %v", got, want)
+			}
+		})
 	}
 }

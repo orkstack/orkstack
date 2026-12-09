@@ -401,6 +401,7 @@ var Schema = []Var{
 	{Path: "orker.task_log_export", Env: "ORK_ORKER_TASK_LOG_EXPORT", Binaries: usesOrker, Kind: KindBool, Default: "false"},
 	{Path: "orker.heartbeat_interval", Env: "ORK_ORKER_HEARTBEAT_INTERVAL", Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultHeartbeatInterval)},
 	{Path: "orker.usage_sample_interval", Env: orker.UsageSampleIntervalVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultUsageSampleInterval)},
+	{Path: "orker.usage_engine_cgroup", Env: orker.UsageEngineCgroupVar, Binaries: usesOrker, Kind: KindString, Default: EmptyDefault},
 	{Path: "orker.usage_log_interval", Env: orker.UsageLogIntervalVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultUsageLogInterval)},
 	{Path: "orker.stop.grace", Env: orker.StopGraceVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultStopGrace)},
 	{Path: "orker.max_concurrent", Env: orker.MaxConcurrentVar, Binaries: usesOrker, Kind: KindInt, Default: formatInt(int64(orker.DefaultMaxConcurrent))},
@@ -427,12 +428,7 @@ var Schema = []Var{
 	{Path: "orker.services.probe_addresses", Env: orker.ServicesProbeAddressesVar, Binaries: usesOrker, Kind: KindList, Default: EmptyDefault},
 	{Path: "orker.services.probe_image", Env: orker.ServicesProbeImageVar, Binaries: usesOrker, Kind: KindString, Default: DerivedDefault, DerivedNote: "this release's ghcr.io/orkstack/orker:<version>, signature- and build-checked"},
 
-	// orker.pins.max_concurrent is 0 (no default constant) rather than a
-	// derived-from-code literal: hosting zero pins is the deliberate
-	// zero-config default (docs/DEPLOY.md "Pin hosting is a pool-wide setting")
-	// — an Orker that never sets this starts no session pollers and behaves
-	// exactly as it did before pins existed.
-	{Path: "orker.pins.max_concurrent", Env: "ORK_ORKER_MAX_PINS", Binaries: usesOrker, Kind: KindInt, Default: "0"},
+	{Path: "orker.pins.max_concurrent", Env: "ORK_ORKER_MAX_PINS", Binaries: usesOrker, Kind: KindInt, Default: formatInt(orker.DefaultMaxPins)},
 
 	{Path: "orker.log.flush_bytes", Env: "ORK_ORKER_LOG_FLUSH_BYTES", Binaries: usesOrker, Kind: KindInt, Default: formatBytes(int64(orker.DefaultLogFlushBytes))},
 	{Path: "orker.log.flush_interval", Env: "ORK_ORKER_LOG_FLUSH_INTERVAL", Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultLogFlushInterval)},
@@ -597,9 +593,9 @@ var Schema = []Var{
 	{Path: "identity.unscoped_orkers", Env: "ORK_IDENTITY_UNSCOPED_ORKERS", Binaries: usesOrk, Kind: KindString, Default: identity.UnscopedRefuse},
 
 	// payload_encryption.* is payload encryption, the engine's side
-	// (docs/PAYLOAD_ENCRYPTION.md): off unless enabled, and then with the
-	// engines' payload keys.
-	{Path: "payload_encryption.enabled", Env: "ORK_PAYLOAD_ENCRYPTION_ENABLED", Binaries: usesOrk, Kind: KindBool, Default: formatBool(false)},
+	// (docs/PAYLOAD_ENCRYPTION.md): enabled by default, and in force once
+	// the engines' payload keys and what they rest on are configured.
+	{Path: "payload_encryption.enabled", Env: "ORK_PAYLOAD_ENCRYPTION_ENABLED", Binaries: usesOrk, Kind: KindBool, Default: formatBool(payloadcrypt.DefaultEnabled)},
 	{Path: "payload_encryption.engine_key_files", Env: "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES", Binaries: usesOrk, Kind: KindList, File: true, Default: EmptyDefault, DerivedNote: "no engines' payload key"},
 	{Path: "payload_encryption.rotate_every", Env: "ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY", Binaries: usesOrk, Kind: KindDuration, Default: formatDuration(payloadcrypt.DefaultDataKeyRotation)},
 	{Path: "payload_encryption.allowed_keys", Env: "ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS", Binaries: usesOrk, Kind: KindList, Default: EmptyDefault, DerivedNote: "no namespace may select a key"},

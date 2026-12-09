@@ -270,12 +270,15 @@ func TestSubmitRun_AnEncryptingNamespaceOnAnEngineThatCannotSealIsRefused(t *tes
 	must.OK(t, err)
 	starter := &sealingStarter{}
 	svc := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
-		Starter: starter, Incarnations: incarnations, NamespacePolicies: incarnations})
+		Starter: starter, Incarnations: incarnations, NamespacePolicies: incarnations,
+		System: SystemInfo{PayloadEncryptionUnavailable: "PAYLOAD_ENCRYPTION_NO_ISSUER: identity.issuer is not set"}})
 	_, err = svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: sealedDoc}))
 	must.OK(t, err)
 	_, err = svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "sealed"}))
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonPayloadEncryptionOff) {
-		t.Fatalf("submit = %v; want %s", err, reasonPayloadEncryptionOff)
+	// The refusal says why the engine cannot seal, in its own reason.
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), reasonPayloadEncryptionOff) ||
+		!strings.Contains(err.Error(), "PAYLOAD_ENCRYPTION_NO_ISSUER: identity.issuer is not set") {
+		t.Fatalf("submit = %v; want %s with the engine's reason", err, reasonPayloadEncryptionOff)
 	}
 	if len(starter.plain)+len(starter.sealed) != 0 {
 		t.Fatal("a run was started")

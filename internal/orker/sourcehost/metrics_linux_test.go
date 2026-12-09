@@ -327,13 +327,9 @@ func TestInstance_ACheckThatFailsIsCountedOnceUntilItPasses(t *testing.T) {
 		done := make(chan Ending, 1)
 		go func() { done <- in.Run(ctx) }()
 		waitFor(t, "three statuses", func() bool { return src.statuses.Load() >= 3 })
-		src.mu.Lock()
-		src.status = readyStatus
-		src.mu.Unlock()
+		src.setStatus(readyStatus)
 		waitFor(t, "a status that passes", func() bool { return in.Snapshot().State == StateActive })
-		src.mu.Lock()
-		src.status = `{"schemaVersion":1,"ready":true,"check":{"ok":false,"reason":"UNREACHABLE"}}`
-		src.mu.Unlock()
+		src.setStatus(`{"schemaVersion":1,"ready":true,"check":{"ok":false,"reason":"UNREACHABLE"}}`)
 		waitFor(t, "a second failing check", func() bool { return rec.count("check") == 2 })
 		cancel()
 		<-done

@@ -48,6 +48,10 @@ type SystemInfo struct {
 	// PayloadEncryptionEnabled is payload_encryption.enabled
 	// (docs/PAYLOAD_ENCRYPTION.md).
 	PayloadEncryptionEnabled bool
+	// PayloadEncryptionUnavailable says why no namespace may select a payload
+	// key, naming the setting that supplies what is missing; empty when one
+	// may.
+	PayloadEncryptionUnavailable string
 
 	// ArtifactBackend is "local" or "s3"; ArtifactLocation is the directory
 	// or bucket it addresses.
@@ -102,18 +106,19 @@ func (s *Service) GetSystemInfo(
 		issuer = s.issuer.URL()
 	}
 	return connect.NewResponse(&orkstackv1.GetSystemInfoResponse{
-		AuthMode:                 authMode,
-		IdentityIssuer:           issuer,
-		PayloadEncryptionEnabled: s.system.PayloadEncryptionEnabled,
-		EngineVersion:            s.system.EngineVersion,
-		GoVersion:                s.system.GoVersion,
-		DeploymentName:           s.system.DeploymentName,
-		BuildId:                  s.system.BuildID,
-		VersioningActive:         s.system.VersioningActive(),
-		ArtifactBackend:          s.system.ArtifactBackend,
-		ArtifactLocation:         s.system.ArtifactLocation,
-		TemporalAddress:          s.system.TemporalAddress,
-		ServerTime:               timestamppb.New(s.now().UTC()),
+		AuthMode:                     authMode,
+		IdentityIssuer:               issuer,
+		PayloadEncryptionEnabled:     s.system.PayloadEncryptionEnabled,
+		PayloadEncryptionUnavailable: s.system.PayloadEncryptionUnavailable,
+		EngineVersion:                s.system.EngineVersion,
+		GoVersion:                    s.system.GoVersion,
+		DeploymentName:               s.system.DeploymentName,
+		BuildId:                      s.system.BuildID,
+		VersioningActive:             s.system.VersioningActive(),
+		ArtifactBackend:              s.system.ArtifactBackend,
+		ArtifactLocation:             s.system.ArtifactLocation,
+		TemporalAddress:              s.system.TemporalAddress,
+		ServerTime:                   timestamppb.New(s.now().UTC()),
 	}), nil
 }
 

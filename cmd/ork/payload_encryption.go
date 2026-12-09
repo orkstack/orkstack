@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -16,10 +15,14 @@ import (
 // payloadEncryptionConfig is payload_encryption.*, the engine's side of
 // payload encryption (docs/PAYLOAD_ENCRYPTION.md).
 type payloadEncryptionConfig struct {
-	// enabled is payload_encryption.enabled: the engine holds the engines'
-	// payload keys, reads and writes sealed payloads with them, and a
-	// namespace may select a key.
+	// enabled is payload_encryption.enabled, true by default: the engine
+	// holds the engines' payload keys, reads and writes sealed payloads with
+	// them, and a namespace may select a key, once everything encryption
+	// rests on is there (settle).
 	enabled bool
+	// unavailable says why encryption is enabled and not in force: what it
+	// rests on that is missing. Empty when it is in force or turned off.
+	unavailable string
 	// keys are payload_encryption.engine_key_files, read at boot; nil when
 	// none is listed. They are given to the engine only when enabled.
 	keys *payloadcrypt.EngineKeys
@@ -34,12 +37,36 @@ type payloadEncryptionConfig struct {
 // minPayloadKeyRotation is payload_encryption.rotate_every's least.
 const minPayloadKeyRotation = time.Minute
 
-// engineKeys is what the engine holds: the keys when enabled, else none.
+// on reports whether encryption is in force: enabled, with everything it
+// rests on. Off, the engine is one with encryption turned off.
+func (c payloadEncryptionConfig) on() bool {
+	return c.enabled && c.unavailable == "" && c.keys != nil
+}
+
+// engineKeys is what the engine holds: the keys it was given whenever
+// encryption is enabled, also while something else it rests on is missing,
+// so that a run already encrypted stays readable. Only on() lets a run start
+// encrypted or a namespace select a key. Turned off, it holds none.
 func (c payloadEncryptionConfig) engineKeys() *payloadcrypt.EngineKeys {
 	if !c.enabled {
 		return nil
 	}
 	return c.keys
+}
+
+// status says why no namespace may select a key, naming the setting to
+// change; empty when one may. It is what GetSystemInfo, `orkctl admin
+// info` and the Admin page show.
+func (c payloadEncryptionConfig) status() string {
+	switch {
+	case !c.enabled:
+		return payloadcrypt.ReasonPayloadEncryptionDisabled + ": payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) is false"
+	case c.unavailable != "":
+		return c.unavailable
+	case len(c.allowedKeys) == 0:
+		return payloadcrypt.ReasonPayloadEncryptionNoKeyAllowed + ": payload_encryption.allowed_keys (ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS) allows no key"
+	}
+	return ""
 }
 
 // payloadEncryptionFromEnv reads payload_encryption.*. Every listed key file
@@ -51,7 +78,7 @@ func payloadEncryptionFromEnv(lookup func(string) (string, bool)) (payloadEncryp
 		v, _ := lookup(key)
 		return strings.TrimSpace(v)
 	}
-	c := payloadEncryptionConfig{rotateEvery: payloadcrypt.DefaultDataKeyRotation}
+	c := payloadEncryptionConfig{enabled: payloadcrypt.DefaultEnabled, rotateEvery: payloadcrypt.DefaultDataKeyRotation}
 	if raw := get("ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY"); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil || d < minPayloadKeyRotation {
@@ -95,27 +122,36 @@ func payloadEncryptionFromEnv(lookup func(string) (string, bool)) (payloadEncryp
 		c.keys = keys
 	}
 	if c.enabled && c.keys == nil {
-		return c, errors.New("payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) is set, and payload_encryption.engine_key_files (ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES) lists no key")
+		c.unavailable = payloadcrypt.ReasonPayloadEncryptionNoEngineKey + ": payload_encryption.engine_key_files (ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES) lists no engine key"
 	}
 	return c, nil
 }
 
-// checkBoot refuses encryption without what it rests on: release versioning,
-// so a sealed run never reaches a build that cannot read it, and the identity
-// issuer in enforce, which the engine logs in to a namespace's key provider
-// with (docs/PAYLOAD_ENCRYPTION.md).
-func (c payloadEncryptionConfig) checkBoot(buildID, authMode, issuer string) error {
-	if !c.enabled {
-		return nil
+// settle holds enabled encryption to what it rests on: release versioning,
+// so a sealed run never reaches a build that cannot read it, and the
+// identity issuer in enforce, which the engine logs in to a namespace's key
+// provider with (docs/PAYLOAD_ENCRYPTION.md). What is missing leaves it
+// unavailable, naming its setting; it never refuses the boot, so a
+// deployment that has not set them up runs as one with encryption off.
+func (c payloadEncryptionConfig) settle(buildID, authMode, issuer string) payloadEncryptionConfig {
+	if !c.enabled || c.unavailable != "" {
+		return c
 	}
-	if buildID == "" {
-		return errors.New("payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) needs release versioning: set ORK_BUILD_ID (docs/DEPLOY.md)")
+	switch {
+	case buildID == "":
+		c.unavailable = payloadcrypt.ReasonPayloadEncryptionNoBuildID + ": ORK_BUILD_ID is not set, so release versioning is off and an encrypted run could reach a build that cannot read it"
+	case authMode != authn.ModeEnforce:
+		c.unavailable = fmt.Sprintf("%s: auth.mode (ORK_AUTH_MODE) is %q, not enforce: the engine logs in to a namespace's key provider as an identity it issues", payloadcrypt.ReasonPayloadEncryptionAuthNotEnforced, orAsserted(authMode))
+	case issuer == "":
+		c.unavailable = payloadcrypt.ReasonPayloadEncryptionNoIssuer + ": identity.issuer (ORK_IDENTITY_ISSUER) is not set: the engine logs in to a namespace's key provider as an identity it issues"
 	}
-	if authMode != authn.ModeEnforce {
-		return fmt.Errorf("payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) needs auth.mode (ORK_AUTH_MODE) enforce, not %q: the engine logs in to a namespace's key provider as an identity it issues", authMode)
+	return c
+}
+
+// orAsserted names an unset auth mode as the one it means.
+func orAsserted(mode string) string {
+	if mode == "" {
+		return authn.ModeAsserted
 	}
-	if issuer == "" {
-		return errors.New("payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) needs identity.issuer (ORK_IDENTITY_ISSUER): the engine logs in to a namespace's key provider as an identity it issues")
-	}
-	return nil
+	return mode
 }

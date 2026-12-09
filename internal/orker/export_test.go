@@ -129,7 +129,7 @@ var ErrNoCgroup = errNoCgroup
 // sampler does (usageLocator over hostCgroups) and returns its reader and the
 // method's name ("cgroup-v2" or "cgroup-v1").
 func LocateUsage(ctx context.Context, d *DockerRuntime, id ContainerID) (func() (UsageReading, error), string, error) {
-	read, method, err := d.usageLocator(id, hostCgroups())(ctx)
+	read, method, err := d.usageLocator(id, hostCgroups(""))(ctx)
 	if err != nil {
 		return nil, "", err
 	}

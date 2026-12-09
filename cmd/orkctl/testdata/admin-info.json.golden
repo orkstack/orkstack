@@ -7,5 +7,7 @@
   "artifactBackend": "s3",
   "artifactLocation": "s3://orkstack-artifacts",
   "temporalAddress": "localhost:7233",
-  "serverTime": "2026-01-02T03:04:05Z"
+  "serverTime": "2026-01-02T03:04:05Z",
+  "payloadEncryptionEnabled": true,
+  "payloadEncryptionUnavailable": "PAYLOAD_ENCRYPTION_NO_KEY_ALLOWED: payload_encryption.allowed_keys (ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS) allows no key"
 }

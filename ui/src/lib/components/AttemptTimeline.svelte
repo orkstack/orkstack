@@ -19,14 +19,14 @@
 	import FailurePanel from '#lib/components/FailurePanel.svelte';
 	import { AttemptOutcome, type TaskAttempt } from '#lib/gen/orkstack/v1/run_pb.ts';
 	import {
-		UNREPORTED_CAPTION,
 		attemptProfileLabels,
 		attemptCredentialLabels,
 		attemptCredentialClasses,
 		attemptOutcomeClasses,
 		attemptOutcomeLabel,
 		attemptOutcomeWord,
-		isUnreported
+		isUnreported,
+		unreportedCaption
 	} from '#lib/attempts.ts';
 	import { hasError } from '#lib/activity.ts';
 	import { formatDuration } from '#lib/runDetail.ts';
@@ -234,7 +234,7 @@
 								class="mt-1 text-2xs text-ink-muted"
 								data-testid="task-{taskId}-attempt-{attempt.attempt}-unreported"
 							>
-								{UNREPORTED_CAPTION}
+								{unreportedCaption(attempt)}
 							</p>
 						{:else}
 							<!--

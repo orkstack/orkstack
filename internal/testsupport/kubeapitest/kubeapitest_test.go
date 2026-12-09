@@ -1,6 +1,8 @@
 package kubeapitest
 
 import (
+	"crypto/tls"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -48,5 +50,21 @@ func TestAPIServerArgs(t *testing.T) {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %s in %s", want, args)
 		}
+	}
+}
+
+// TestNewClient_GivesUpAnIdleConnectionBeforeTheServerDoes: kube-apiserver
+// closes a keep-alive connection idle for apiServerIdleTimeout. A client that
+// keeps one as long or longer reuses it as the server closes it, and net/http
+// does not retry a POST on it, so a request made that long after the last one
+// (a token refreshed on a 90 s tick) fails EOF. The client gives its idle
+// connections up well before, and the next request dials a fresh one.
+func TestNewClient_GivesUpAnIdleConnectionBeforeTheServerDoes(t *testing.T) {
+	tr, ok := newClient(nil, tls.Certificate{}).Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("the client's transport is not an *http.Transport")
+	}
+	if tr.IdleConnTimeout <= 0 || tr.IdleConnTimeout > apiServerIdleTimeout/3 {
+		t.Fatalf("IdleConnTimeout = %v; want above zero and at most a third of the API server's %v", tr.IdleConnTimeout, apiServerIdleTimeout)
 	}
 }

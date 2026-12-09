@@ -44,7 +44,7 @@
       "attempt": 1,
       "outcome": "UNREPORTED",
       "timing": {
-        "phasesReason": "RECLAIMED"
+        "phasesReason": "NO_RECORD"
       }
     }
   ],
@@ -59,8 +59,7 @@
       "taskId": "build",
       "queueWait": {
         "reason": "PRE_CONTRACT"
-      },
-      "reclaimed": true
+      }
     }
   ]
 }

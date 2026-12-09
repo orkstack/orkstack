@@ -139,8 +139,7 @@ func TestIntegration_ArchiveSweep_ATerminatedRunIsArchivedRetiredAndStillRead(t 
 		WithClock(func() time.Time { return time.Now().Add(1000 * time.Hour) })
 	sweepUntil(t, ctx, sweepOver(s, s.reader, store, s.archive), func(r archivecleanup.SweepResult) bool { return r.Archived == 1 })
 
-	stats, err := cleaner.RunOnce(ctx)
-	must.OKf(t, err, "cleanup after the sweep")
+	stats := cleanupUntilRetired(t, ctx, cleaner)
 	if stats.RunsCleaned != 1 {
 		t.Fatalf("cleanup metrics = %+v, want the archived run retired", stats)
 	}

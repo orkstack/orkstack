@@ -16,7 +16,7 @@ func TestCgroup2Mounted_AgreesWithTheHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no /proc/self/cgroup on Linux: %v", err)
 	}
-	h := hostCgroups()
+	h := hostCgroups("")
 	v2, err := h.v2(h.mount)
 	if err != nil {
 		t.Fatalf("no cgroup mount at %s: %v", h.mount, err)

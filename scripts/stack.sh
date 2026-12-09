@@ -604,6 +604,15 @@ write_run_config() {
 		echo "engine:"
 		echo "  http_addr: \"$http_addr\""
 		echo "  ws_allowed_origins: $ws_yaml_list"
+		# Run retention, enforced, and the artifact GC deleting what retired
+		# runs held, as a deployment would run them; the product's default
+		# keeps both off. A pass a minute, so a short run retention (the
+		# retention example's namespace) is seen within minutes; the
+		# maximum, a day, is set once the engine answers (below).
+		echo "  cleanup:"
+		echo "    enabled: true"
+		echo "    interval: 1m"
+		echo "    artifact_gc: delete"
 		if [ -n "$catalog" ]; then
 			printf '%s\n' "$catalog"
 		fi
@@ -847,6 +856,12 @@ cmd_up() {
 	# all.
 	wait_for "orker (via the engine's DescribeOrker probe)" 60 \
 		bash -c "\"$REPO/bin/orkctl\" --server \"$ENGINE_URL\" pool list --json | grep -q '\"liveOrkerCount\": [1-9]'"
+	# A day's maximum run retention, which every namespace that sets none
+	# inherits (docs/DEPLOY.md, "Run retention"). Setting it again changes
+	# nothing.
+	"$REPO/bin/orkctl" --server "$ENGINE_URL" admin retention set 24h --yes >"$RUN_DIR/retention.log" 2>&1 ||
+		{ cat "$RUN_DIR/retention.log" >&2; die "the maximum run retention was not set"; }
+	say "  finished runs are kept a day, then retired; the artifact GC deletes what they alone held"
 	if [ -n "$IDENTITY" ]; then
 		# The default namespace's tasks may ask for one audience. It is asked
 		# for only when the policy lacks it: an update that changes nothing

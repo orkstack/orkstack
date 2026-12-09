@@ -1,0 +1,28 @@
+# What a task used, as its Orker measured it (scripts/k8s-orker-check.sh):
+# one task that keeps a CPU busy and holds about 64 MB for 20 seconds, long
+# enough for several of the Orker's readings. The privileged base's Orker
+# reads it from the engine's cgroups and records CGROUP_V2 with CPU and
+# memory above zero; the user-namespaced base measures nothing and records
+# DISABLED (docs/DEPLOY.md, "Orkers on Kubernetes").
+apiVersion: orkstack/v1
+kind: Orkflow
+name: k8s-orker-usage
+version: "1"
+description: One task long and busy enough to be measured, through an Orker on Kubernetes.
+tasks:
+  - id: busy
+    uses: shell
+    pool: k8s-check
+    network: none
+    resources:
+      cpu: "0.5"
+      memory: 128Mi
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        held=$(head -c 64000000 /dev/zero | tr '\0' x)
+        end=$(($(date +%s) + 20))
+        while [ "$(date +%s)" -lt "$end" ]; do :; done
+        echo "held ${#held} bytes for 20 s"

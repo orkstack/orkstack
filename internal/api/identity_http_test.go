@@ -197,14 +197,18 @@ func TestIssuerRoutes_NothingBeforeTheFirstRead(t *testing.T) {
 }
 
 // TestGetSystemInfo_PayloadEncryption: an engine says whether payload
-// encryption is enabled, from its own configuration.
+// encryption is in force and, when no namespace may select a key, why, from
+// its own configuration.
 func TestGetSystemInfo_PayloadEncryption(t *testing.T) {
 	s := newAccessService(t)
-	for _, on := range []bool{false, true} {
-		s.system.PayloadEncryptionEnabled = on
+	for _, tc := range []struct {
+		on  bool
+		why string
+	}{{false, "ORK_BUILD_ID is not set"}, {true, ""}, {true, "payload_encryption.allowed_keys allows no key"}} {
+		s.system.PayloadEncryptionEnabled, s.system.PayloadEncryptionUnavailable = tc.on, tc.why
 		resp, err := s.GetSystemInfo(context.Background(), connect.NewRequest(&orkstackv1.GetSystemInfoRequest{}))
-		if err != nil || resp.Msg.GetPayloadEncryptionEnabled() != on {
-			t.Fatalf("enabled %t: %v, %v", on, resp.Msg.GetPayloadEncryptionEnabled(), err)
+		if err != nil || resp.Msg.GetPayloadEncryptionEnabled() != tc.on || resp.Msg.GetPayloadEncryptionUnavailable() != tc.why {
+			t.Fatalf("enabled %t (%q): %v %q, %v", tc.on, tc.why, resp.Msg.GetPayloadEncryptionEnabled(), resp.Msg.GetPayloadEncryptionUnavailable(), err)
 		}
 	}
 }

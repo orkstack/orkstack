@@ -118,10 +118,9 @@ func TestStop_AMessageHeldIsGivenBack(t *testing.T) {
 		if e != (Ending{}) || took > time.Second {
 			t.Fatalf("%+v after %v", e, took)
 		}
-		src.mu.Lock()
-		defer src.mu.Unlock()
-		if src.verdicts[ActionRelease] != 1 || len(rec.receipts) != 1 || rec.receipts[0].Outcome != artifacts.ReceiptReleased {
-			t.Fatalf("verdicts %v, receipts %+v", src.verdicts, rec.receipts)
+		v := src.verdictsSeen()
+		if v[ActionRelease] != 1 || len(rec.receipts) != 1 || rec.receipts[0].Outcome != artifacts.ReceiptReleased {
+			t.Fatalf("verdicts %v, receipts %+v", v, rec.receipts)
 		}
 	})
 }
@@ -145,10 +144,9 @@ func TestStop_ACallInFlight(t *testing.T) {
 				if e != (Ending{}) || took < tc.took-time.Second || took > tc.took+time.Second {
 					t.Fatalf("%+v after %v; want about %v", e, took, tc.took)
 				}
-				src.mu.Lock()
-				defer src.mu.Unlock()
-				if src.verdicts[ActionAck] != tc.acks {
-					t.Fatalf("verdicts %v", src.verdicts)
+				v := src.verdictsSeen()
+				if v[ActionAck] != tc.acks {
+					t.Fatalf("verdicts %v", v)
 				}
 			})
 		})
@@ -163,7 +161,7 @@ func TestStop_AtMostOnceIsAskedForWhatItBuffered(t *testing.T) {
 		in, src, rec := newInstanceFixture(t, acceptingDoor(), 1, readyStatus)
 		in.Config.AtMostOnce, in.Judge.AtMostOnce = true, true
 		src.longPolls.Store(true)
-		src.queue = []string{`{"status":"PAID","id":"1"}`, `{"status":"PAID","id":"2"}`, `{"status":"PAID","id":"3"}`}
+		src.push(`{"status":"PAID","id":"1"}`, `{"status":"PAID","id":"2"}`, `{"status":"PAID","id":"3"}`)
 		// The poll it holds open is answered with nothing as it stops taking
 		// messages; what it buffered is still to be asked for.
 		src.quiet.Store(1)
@@ -184,7 +182,7 @@ func TestStop_AtMostOnceIsAskedForWhatItBuffered(t *testing.T) {
 		in, src, _ := newInstanceFixture(t, slowDoor(300*time.Millisecond, AnswerDuplicate), 1, readyStatus)
 		in.Config.AtMostOnce, in.Judge.AtMostOnce = true, true
 		for range 1000 {
-			src.queue = append(src.queue, `{"status":"PAID","id":"1"}`)
+			src.push(`{"status":"PAID","id":"1"}`)
 		}
 		r := runInstance(in)
 		waitFor(t, "polls", func() bool { return in.Drivers[0].Lane.Seq() > 3 })
@@ -210,8 +208,8 @@ func TestStop_ARequiredReceiptAtAStop(t *testing.T) {
 		rec.mu.Lock()
 		rec.failTimes = 1
 		rec.mu.Unlock()
-		if e, took := r.stopped(); e != (Ending{}) || took < stopReceiptAt || took > 2*stopReceiptAt || len(rec.receipts) != 1 || src.verdicts[ActionRelease] != 1 {
-			t.Fatalf("%+v after %v, receipts %+v, verdicts %v", e, took, rec.receipts, src.verdicts)
+		if e, took := r.stopped(); e != (Ending{}) || took < stopReceiptAt || took > 2*stopReceiptAt || len(rec.receipts) != 1 || src.verdictsSeen()[ActionRelease] != 1 {
+			t.Fatalf("%+v after %v, receipts %+v, verdicts %v", e, took, rec.receipts, src.verdictsSeen())
 		}
 	})
 }

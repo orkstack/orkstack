@@ -786,7 +786,7 @@ ListTaskAttempts answers and never stored.
 | Field | Type | Description |
 |---|---|---|
 | `in_progress` | `bool` | in_progress marks the newest attempt of a task that has not finished: it has no record yet because a record is written when an attempt ENDS, and calling it unreported would say its Orker crashed. phases_reason is then unset. |
-| `phases_reason` | [`TimingReason`](#timingreason) | phases_reason is set when this attempt's phases cannot be listed: NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, and the task's records were reclaimed), NO_PHASES (a record with none). Each PhaseSpan otherwise carries its own duration. |
+| `phases_reason` | [`TimingReason`](#timingreason) | phases_reason is set when this attempt's phases cannot be listed: NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, in a run that was retired), NO_PHASES (a record with none). Each PhaseSpan otherwise carries its own duration. |
 
 ### AttributeValues
 
@@ -2817,6 +2817,7 @@ No fields.
 | `auth_mode` | `string` | auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
 | `identity_issuer` | `string` | identity_issuer is identity.issuer, the task identity issuer; unset when task identity is off (docs/TASK_IDENTITY.md). |
 | `payload_encryption_enabled` | `bool` | payload_encryption_enabled is payload_encryption.enabled: the engines hold the engines' payload keys, so a namespace may select a payload key (docs/PAYLOAD_ENCRYPTION.md). |
+| `payload_encryption_unavailable` | `string` | payload_encryption_unavailable says why no namespace may select a payload key, naming what is missing and the setting that supplies it: encryption turned off, an engine key, ORK_BUILD_ID, auth.mode enforce or identity.issuer missing, or no key allowed. Empty when a namespace may select one (docs/PAYLOAD_ENCRYPTION.md). |
 
 ### GetUsageRequest
 
@@ -3249,6 +3250,8 @@ end). A window whose end is not after its start is INVALID_ARGUMENT.
 | Field | Type | Description |
 |---|---|---|
 | `event_sources` | repeated [`EventSource`](#eventsource) |  |
+| `unavailable_reason` | `string` | unavailable_reason says why sources cannot run on this deployment, or is empty when they can: EVENT_SOURCES_DISABLED, EVENT_SOURCES_REQUIRE_VERSIONING, EVENT_SOURCES_REQUIRE_AUTHENTICATION, or EVENT_SOURCES_IDENTITY_UNAVAILABLE for sources that declare identities alone. |
+| `unavailable_message` | `string` | unavailable_message is unavailable_reason's sentence, naming what to set. |
 
 ### ListIssuedTokensRequest
 
@@ -6194,7 +6197,7 @@ timeline (docs/UI_CLI_PARITY.md "Task timing").
 | `task_id` | `string` |  |
 | `item` | optional `int32` |  |
 | `queue_wait` | [`TimingQuantity`](#timingquantity) | queue_wait is how long the task waited for an Orker of its pool: attempt 1's started_at − TaskRun.scheduled_at. Unavailable with PRE_CONTRACT, RECLAIMED, NO_RECORD (attempt 1 has no record) or CLOCK_SKEW. |
-| `reclaimed` | `bool` | reclaimed is true when every record of this timeline was reclaimed: the task ended with no row at all, or an Orker reported its start and every row is UNREPORTED. |
+| `reclaimed` | `bool` | reclaimed is true when the run was retired and no record of this timeline is left: the run's retirement record is in the store, or the cluster no longer holds its execution, and every row is UNREPORTED, or there is none. A record is written when an attempt ends, so a run not retired whose rows are UNREPORTED is NO_RECORD. |
 
 ### TaskAwait
 
@@ -7944,7 +7947,7 @@ an operator can act on, never a generic "unknown" (docs/UI_CLI_PARITY.md
 | `TIMING_REASON_NO_ORKER_START` | 1 | "no orker reported a start": the task ended and no Orker reported the start of the attempt that decided it (TaskRun.started_at unset). |
 | `TIMING_REASON_CLOCK_SKEW` | 2 | "clock skew": the later of two instants reads before the earlier, so the two clocks that recorded them disagree. |
 | `TIMING_REASON_PRE_CONTRACT` | 3 | "recorded before scheduled time existed": a snapshot with started_at and no scheduled_at, whose started_at holds the dispatch instant. |
-| `TIMING_REASON_RECLAIMED` | 4 | "attempt records reclaimed": the snapshot proves an Orker reported on the task, and no record it filed is left. |
+| `TIMING_REASON_RECLAIMED` | 4 | "attempt records reclaimed": the run was retired, and its records went with it at its namespace's run retention. |
 | `TIMING_REASON_NO_RECORD` | 5 | "no attempt record": this attempt has no record (UNREPORTED, or a phase with an end missing). |
 | `TIMING_REASON_NO_PHASES` | 6 | "record predates phase spans": the record was written before TaskAttempt.phases existed. |
 | `TIMING_REASON_NO_ATTEMPT_STORE` | 7 | "no task attempt store": the engine has no attempt store at all. No response carries it — ListTaskAttempts answers FailedPrecondition then — and a client prints it for the quantities only records could give. |

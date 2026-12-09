@@ -53,8 +53,8 @@ To change a setting with runs in flight, widen every Orker before any task needs
 
 A pin is a named group of tasks of one Orkflow that run on one Orker and share `/orkstack/shared`.
 
-- Set `ORK_ORKER_MAX_PINS` above `0` on every Orker of a pool that runs pins. The default `0` hosts none.
-- A pool with no pin host refuses a pinning document at submit, so pins are opt-in by the author and by the operator.
+- Every Orker hosts one pin at a time by default (`ORK_ORKER_MAX_PINS=1`). Raise it on every Orker of a pool that runs many, or set `0` on every Orker of a pool that must run none.
+- A pool with no pin host refuses a pinning document at submit.
 - A pin never moves to another Orker. If its host is lost, the pin's run fails `PIN_HOST_LOST`.
 - To take a pin host out of service, [cordon and drain it](/docs/operate/cordon-and-drain/).
 

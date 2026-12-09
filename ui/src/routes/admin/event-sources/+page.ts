@@ -11,10 +11,14 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ fetch, url }) => {
 	const namespace = namespaceFrom(url);
 	const { filters, error: filterError } = filtersFromUrl(url);
-	const answer = { namespace, filters, sources: [] as EventSource[], error: null as string | null };
+	const answer = { namespace, filters, sources: [] as EventSource[], unavailable: null as { reason: string; message: string } | null, error: null as string | null };
 	if (filterError) return { ...answer, error: filterError };
 	try {
-		return { ...answer, sources: (await eventSourceClient(fetch).listEventSources({ namespace, filters })).eventSources };
+		const resp = await eventSourceClient(fetch).listEventSources({ namespace, filters });
+		// Why this deployment's sources cannot run, when they cannot: the
+		// engine's own answer, shown with or without rows.
+		const unavailable = resp.unavailableReason ? { reason: resp.unavailableReason, message: resp.unavailableMessage } : null;
+		return { ...answer, sources: resp.eventSources, unavailable };
 	} catch (err) {
 		return { ...answer, error: errorMessage(err) };
 	}

@@ -2097,9 +2097,10 @@ Create, inspect and evaluate event sources
 An event source binds one Orkflow to one source image: each message the
 image receives from its broker starts one run (docs/EVENT_SOURCES.md).
 
-Event sources need event_sources.enabled, a deployment run as a release,
-and authenticated callers (or event_sources.allow_asserted, under which
-no instance runs). Their instances run on source hosts.
+Event sources are on by default (event_sources.enabled) and need a
+deployment run as a release and authenticated callers (or
+event_sources.allow_asserted, under which no instance runs); list says
+which is missing. Their instances run on source hosts.
 
 Inherited flags:
 

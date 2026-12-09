@@ -726,8 +726,8 @@ export type AttemptTiming = Message<"orkstack.v1.AttemptTiming"> & {
 
   /**
    * phases_reason is set when this attempt's phases cannot be listed:
-   * NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, and the task's records
-   * were reclaimed), NO_PHASES (a record with none). Each PhaseSpan
+   * NO_RECORD (UNREPORTED), RECLAIMED (UNREPORTED, in a run that was
+   * retired), NO_PHASES (a record with none). Each PhaseSpan
    * otherwise carries its own duration.
    *
    * @generated from field: orkstack.v1.TimingReason phases_reason = 2;
@@ -3543,8 +3543,8 @@ export enum TimingReason {
   PRE_CONTRACT = 3,
 
   /**
-   * "attempt records reclaimed": the snapshot proves an Orker reported on the
-   * task, and no record it filed is left.
+   * "attempt records reclaimed": the run was retired, and its records went
+   * with it at its namespace's run retention.
    *
    * @generated from enum value: TIMING_REASON_RECLAIMED = 4;
    */

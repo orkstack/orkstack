@@ -38,9 +38,10 @@ func newEventSourceCommand(g *globalFlags) *cobra.Command {
 		Short: "Create, inspect and evaluate event sources",
 		Long: "An event source binds one Orkflow to one source image: each message the\n" +
 			"image receives from its broker starts one run (docs/EVENT_SOURCES.md).\n\n" +
-			"Event sources need event_sources.enabled, a deployment run as a release,\n" +
-			"and authenticated callers (or event_sources.allow_asserted, under which\n" +
-			"no instance runs). Their instances run on source hosts.",
+			"Event sources are on by default (event_sources.enabled) and need a\n" +
+			"deployment run as a release and authenticated callers (or\n" +
+			"event_sources.allow_asserted, under which no instance runs); list says\n" +
+			"which is missing. Their instances run on source hosts.",
 	}
 	cmd.AddCommand(
 		newEventSourceCreateCommand(g),
@@ -400,17 +401,28 @@ func newEventSourceListCommand(g *globalFlags) *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), resp.Msg)
 			}
 			if len(filters) > 0 && len(resp.Msg.GetEventSources()) == 0 {
+				writeSourcesUnavailable(cmd.OutOrStdout(), resp.Msg)
 				fmt.Fprint(cmd.OutOrStdout(), noMatchSentence("event sources", filters))
 				return nil
 			}
-			return renderSourceList(cmd.OutOrStdout(), resp.Msg.GetEventSources())
+			return renderSourceList(cmd.OutOrStdout(), resp.Msg)
 		},
 	}
 	filterTexts = addFilterFlag(cmd, &orkstackv1.ListEventSourcesRequest{})
 	return cmd
 }
 
-func renderSourceList(out io.Writer, list []*orkstackv1.EventSource) error {
+// writeSourcesUnavailable says why this deployment's sources cannot run,
+// when the list says they cannot.
+func writeSourcesUnavailable(out io.Writer, resp *orkstackv1.ListEventSourcesResponse) {
+	if reason := resp.GetUnavailableReason(); reason != "" {
+		fmt.Fprintf(out, "Event sources cannot run here: %s: %s\n", terminalSafe(reason), terminalSafe(resp.GetUnavailableMessage()))
+	}
+}
+
+func renderSourceList(out io.Writer, resp *orkstackv1.ListEventSourcesResponse) error {
+	writeSourcesUnavailable(out, resp)
+	list := resp.GetEventSources()
 	if len(list) == 0 {
 		fmt.Fprintln(out, "No event sources.")
 		return nil

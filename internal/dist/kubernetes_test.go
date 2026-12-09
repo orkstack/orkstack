@@ -51,6 +51,7 @@ type k8sPodSpec struct {
 	RuntimeClassName              string         `yaml:"runtimeClassName"`
 	AutomountServiceAccountToken  *bool          `yaml:"automountServiceAccountToken"`
 	TerminationGracePeriodSeconds int            `yaml:"terminationGracePeriodSeconds"`
+	ShareProcessNamespace         *bool          `yaml:"shareProcessNamespace"`
 	InitContainers                []k8sContainer `yaml:"initContainers"`
 	Containers                    []k8sContainer `yaml:"containers"`
 	Volumes                       []k8sVolume    `yaml:"volumes"`
@@ -73,9 +74,10 @@ type k8sContainer struct {
 		Requests map[string]string `yaml:"requests"`
 	} `yaml:"resources"`
 	VolumeMounts []struct {
-		Name      string `yaml:"name"`
-		MountPath string `yaml:"mountPath"`
-		ReadOnly  bool   `yaml:"readOnly"`
+		Name             string `yaml:"name"`
+		MountPath        string `yaml:"mountPath"`
+		ReadOnly         bool   `yaml:"readOnly"`
+		MountPropagation string `yaml:"mountPropagation"`
 	} `yaml:"volumeMounts"`
 }
 
@@ -273,8 +275,10 @@ func TestKubernetesOrker_TheEngineIsANativeSidecarThatOutlivesTheOrker(t *testin
 			t.Errorf("%s: terminationGracePeriodSeconds is %d, want at least the stop grace %s plus the stop's tail, %s",
 				shape, pod.TerminationGracePeriodSeconds, stopGrace, need)
 		}
-		if !strings.Contains(engineScript(t, shape, engine), "exec docker-init -- dockerd ") {
-			t.Errorf("%s: the engine does not exec dockerd under docker-init", shape)
+		// dockerd under docker-init, as a subreaper, with the start-up's shell
+		// left to pass the pod's TERM on and to unmount after the daemon.
+		if !strings.Contains(engineScript(t, shape, engine), "docker-init -s -- dockerd ") {
+			t.Errorf("%s: the engine does not run dockerd under docker-init as a subreaper", shape)
 		}
 		if p := orker.SecurityContext.Privileged; p != nil && *p {
 			t.Errorf("%s: the orker container is privileged; only the engine of the privileged shape may be", shape)
@@ -463,8 +467,11 @@ func TestKubernetesOrker_TheShapesDifferInPrivilegeAndNothingElse(t *testing.T) 
 	if got := engineScript(t, "orker-privileged", privilegedEngine); got != script {
 		t.Errorf("the two shapes start their engine differently:\n%s\n---\n%s", script, got)
 	}
-	if !strings.Contains(script, `--cgroup-parent="$cg/tasks"`) || !strings.Contains(script, `/proc/self/cgroup`) {
-		t.Errorf("the engine's tasks are not placed under the engine container's own cgroup:\n%s", script)
+	// Under docker/ of it: the cgroupfs driver puts a container at
+	// <parent>/<id>, and the Orker measures a Docker container's usage only
+	// at docker/<id> (internal/orker's cgroupLeaf), never at another parent.
+	if !strings.Contains(script, `--cgroup-parent="$cg/docker"`) || !strings.Contains(script, `/proc/self/cgroup`) {
+		t.Errorf("the engine's tasks are not placed under docker/ of the engine container's own cgroup:\n%s", script)
 	}
 	if usernsEngine.Image != privilegedEngine.Image {
 		t.Errorf("the shapes run different engines: %q and %q", usernsEngine.Image, privilegedEngine.Image)
@@ -501,6 +508,106 @@ func TestKubernetesOrker_TheShapesDifferInPrivilegeAndNothingElse(t *testing.T) 
 	}
 	if len(privilegedEngine.SecurityContext.Extra) != 0 {
 		t.Errorf("orker-privileged: the engine's securityContext sets more than privileged: %v", privilegedEngine.SecurityContext.Extra)
+	}
+}
+
+// TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage: the privileged
+// engine binds its tasks' cgroup parent, read-only, into a volume it shares
+// with the Orker by propagation, which only a privileged container may
+// make, and unmounts it when it stops, since a pod's deletion waits for
+// it; the Orker reads it read-only (orker.usage_engine_cgroup). The
+// user-namespaced shape propagates nothing and measures nothing
+// (orker.usage_sample_interval 0s), and neither shares its PID namespace,
+// which would show the Orker's credentials to the engine.
+func TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage(t *testing.T) {
+	t.Parallel()
+	const volume, dir = "engine-cgroup", "/var/lib/orkstack/engine-cgroup"
+	for _, shape := range kubernetesShapes {
+		pod, _, _ := orkerDeployment(t, shape)
+		if p := pod.ShareProcessNamespace; p != nil && *p {
+			t.Errorf("%s: the pod shares its PID namespace", shape)
+		}
+	}
+
+	pod, engine, orker := orkerDeployment(t, "orker-privileged")
+	if v, ok := volumeOf(pod, volume); !ok || v.EmptyDir == nil {
+		t.Errorf("orker-privileged: no emptyDir volume %s", volume)
+	}
+	propagation := map[string]string{}
+	for _, c := range []k8sContainer{engine, orker} {
+		for _, m := range c.VolumeMounts {
+			if m.MountPropagation != "" && m.Name != volume {
+				t.Errorf("orker-privileged: %s mounts %s with propagation %s; only %s may propagate", c.Name, m.Name, m.MountPropagation, volume)
+			}
+			if m.Name != volume {
+				continue
+			}
+			if m.MountPath != dir {
+				t.Errorf("orker-privileged: %s mounts %s at %s, want %s", c.Name, volume, m.MountPath, dir)
+			}
+			if c.Name == "orker" && !m.ReadOnly {
+				t.Errorf("orker-privileged: the orker mounts %s writable", volume)
+			}
+			propagation[c.Name] = m.MountPropagation
+		}
+	}
+	if propagation["engine"] != "Bidirectional" || propagation["orker"] != "HostToContainer" {
+		t.Errorf("orker-privileged: %s propagates engine %q and orker %q, want Bidirectional and HostToContainer", volume, propagation["engine"], propagation["orker"])
+	}
+	e, ok := envOf(orker, orkerpkg.UsageEngineCgroupVar)
+	if !ok || e.Value != dir+"/docker" {
+		t.Errorf("orker-privileged: %s is %q, want %s/docker", orkerpkg.UsageEngineCgroupVar, e.Value, dir)
+	} else if _, err := orkerpkg.ParseUsageEngineCgroup(e.Value); err != nil {
+		t.Error(err)
+	}
+	if s, ok := envOf(orker, orkerpkg.UsageSampleIntervalVar); ok {
+		t.Errorf("orker-privileged: %s is %q; the privileged shape measures at the default interval", orkerpkg.UsageSampleIntervalVar, s.Value)
+	}
+	script := engineScript(t, "orker-privileged", engine)
+	// In the order they must happen: the TERM handler before anything is
+	// bound, and it unmounts before it stops the daemon; this shell out of
+	// the memory killer's reach before the bind; read-only before attached,
+	// since a remount after the move would not reach the Orker's copy; and
+	// an unmount after the daemon has exited.
+	at := 0
+	for _, step := range []string{
+		"share=" + dir + "/docker",
+		"stop() {\n  release_share || :",
+		`kill -TERM "$engine"`,
+		"trap stop TERM INT",
+		"echo -1000 > /proc/self/oom_score_adj",
+		"release_share\n",
+		`mount --bind "/sys/fs/cgroup$cg/docker" `,
+		"mount -o remount,bind,ro,nosuid,nodev,noexec cgroup ",
+		`--move /run/orkstack-cgroup/docker "$share"`,
+		`echo "$1" > /proc/self/oom_score_adj`,
+		"docker-init -s -- dockerd ",
+		"release_share || :\nexit \"$status\"",
+	} {
+		i := strings.Index(script[at:], step)
+		if i < 0 {
+			t.Errorf("orker-privileged: the engine's start-up lacks %q after position %d", step, at)
+			continue
+		}
+		at += i + len(step)
+	}
+
+	pod, engine, orker = orkerDeployment(t, "orker-userns")
+	if _, ok := volumeOf(pod, volume); ok {
+		t.Errorf("orker-userns: has the %s volume, which only a privileged engine can propagate into", volume)
+	}
+	for _, c := range []k8sContainer{engine, orker} {
+		for _, m := range c.VolumeMounts {
+			if m.MountPropagation != "" {
+				t.Errorf("orker-userns: %s mounts %s with propagation %s", c.Name, m.Name, m.MountPropagation)
+			}
+		}
+	}
+	if s, _ := envOf(orker, orkerpkg.UsageSampleIntervalVar); s.Value != "0s" {
+		t.Errorf("orker-userns: %s is %q, want 0s (it measures nothing)", orkerpkg.UsageSampleIntervalVar, s.Value)
+	}
+	if e, ok := envOf(orker, orkerpkg.UsageEngineCgroupVar); ok {
+		t.Errorf("orker-userns: %s is %q, with nothing to read", orkerpkg.UsageEngineCgroupVar, e.Value)
 	}
 }
 

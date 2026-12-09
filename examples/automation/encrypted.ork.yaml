@@ -7,9 +7,9 @@
 #
 # Pattern: docs/ORKFLOW_PATTERNS.md, "Declare what surrounds your Orkflows"
 #
-# It needs the local stack with identity on (`make up`, the default), which
-# declares Moto as the provider aws, turns payload encryption on and allows
-# that one key (scripts/stack.sh). Moto stands in for AWS and checks no role,
+# It needs the local stack with identity on (`make up`, the default) or the
+# quickstart, which declare Moto as the provider aws, turn payload encryption
+# on and allow that one key (scripts/stack.sh, compose.yaml). Moto stands in for AWS and checks no role,
 # so this shows the mechanism, never a deployment's trust. Then run
 # examples/encrypted-run.ork.yaml in it, as that file's header says:
 #   orkctl automation apply examples/automation/encrypted.ork.yaml --dry-run

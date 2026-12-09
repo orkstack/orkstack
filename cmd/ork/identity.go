@@ -16,6 +16,7 @@ import (
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/jwt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 // maxKeyFileBytes bounds one signing key file: a PEM RSA key of 8192 bits
@@ -379,8 +380,8 @@ func (c *identityConfig) readAttemptsAndTokens(get func(string) string) error {
 	return nil
 }
 
-// checkInstanceTokenBounds refuses a boot whose event sources could end
-// their instances on a spurious revoke: a hold lasts one readmit interval
+// checkInstanceTokenBounds finds settings under which event sources could
+// end their instances on a spurious revoke: a hold lasts one readmit interval
 // plus the hold-down check's worst case, and a token refreshed from a third
 // of its life has two thirds of min_ttl left when a hold can first refuse
 // it (docs/TASK_IDENTITY.md, "An event source's instance").
@@ -390,4 +391,22 @@ func checkInstanceTokenBounds(c identityConfig, readmit time.Duration) error {
 			readmit, identity.HoldDownWorstCase, hold, room)
 	}
 	return nil
+}
+
+// sourceIdentityUnavailable says why a source that declares identities
+// cannot run on this deployment, or "": the instance-token bound when event
+// sources are on and an issuer is configured. It never stops the boot, so an
+// upgraded deployment boots with event sources on by default: the list
+// reports it, the save or restart of a source that declares identities is
+// refused with it (EVENT_SOURCES_IDENTITY_UNAVAILABLE), and an instance's
+// mint is refused IDENTITY_ENGINE_REFUSED naming it; every source that
+// declares none runs.
+func sourceIdentityUnavailable(c identityConfig, s eventsources.Settings) string {
+	if !s.Enabled || !c.enabled() {
+		return ""
+	}
+	if err := checkInstanceTokenBounds(c, s.Readmit); err != nil {
+		return err.Error()
+	}
+	return ""
 }

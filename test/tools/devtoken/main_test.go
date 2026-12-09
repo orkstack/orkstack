@@ -149,6 +149,7 @@ func TestQuickstart(t *testing.T) {
 		{o.dir, 0o700 | os.ModeDir}, {o.adminDir, 0o700 | os.ModeDir}, {o.orkerDir, 0o700 | os.ModeDir}, {o.dexDir, 0o700 | os.ModeDir},
 		{filepath.Join(o.dir, keyFile), 0o600}, {filepath.Join(o.dir, engineKeyFile), 0o600},
 		{filepath.Join(o.dir, signinKeyFile), 0o600}, {filepath.Join(o.dir, jwksFile), 0o644},
+		{filepath.Join(o.dir, payloadKeyFile), 0o600},
 		{filepath.Join(o.adminDir, adminTokenFile), 0o600}, {filepath.Join(o.orkerDir, orkerTokenFile), 0o600},
 		{filepath.Join(o.dexDir, "tls.key"), 0o600}, {filepath.Join(o.dexDir, webSecretFile), 0o600},
 	}
@@ -168,7 +169,7 @@ func TestQuickstart(t *testing.T) {
 	// others': the Orker never sees a key or the admin's token.
 	for dir, want := range map[string][]string{
 		o.adminDir: {adminTokenFile}, o.orkerDir: {orkerTokenFile},
-		o.dir: {engineKeyFile, keyFile, jwksFile, signinKeyFile},
+		o.dir: {engineKeyFile, keyFile, jwksFile, signinKeyFile, payloadKeyFile},
 	} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -186,7 +187,7 @@ func TestQuickstart(t *testing.T) {
 	if admin := first[filepath.Join(o.adminDir, adminTokenFile)]; !strings.Contains(out.String(), admin) {
 		t.Errorf("the output does not print the admin token:\n%s", out.String())
 	}
-	kept := []string{filepath.Join(o.dir, keyFile), filepath.Join(o.dir, engineKeyFile), filepath.Join(o.dir, signinKeyFile),
+	kept := []string{filepath.Join(o.dir, keyFile), filepath.Join(o.dir, engineKeyFile), filepath.Join(o.dir, signinKeyFile), filepath.Join(o.dir, payloadKeyFile),
 		filepath.Join(o.dexDir, "ca.pem"), filepath.Join(o.dexDir, "tls.key"), filepath.Join(o.dexDir, webSecretFile)}
 	before := map[string]string{}
 	for _, f := range kept {
@@ -215,6 +216,7 @@ func TestQuickstart_ReplacesFilesCutShort(t *testing.T) {
 		{"truncated issuer key", keyFile, "-----BEGIN PRIVATE KEY-----\nMIGH"},
 		{"truncated engine key", engineKeyFile, "-----BEGIN PRIV"},
 		{"short sign-in key", signinKeyFile, "abc"},
+		{"short engine payload key", payloadKeyFile, "abc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o := quickstartDirs(t)
@@ -231,9 +233,9 @@ func TestQuickstart_ReplacesFilesCutShort(t *testing.T) {
 			if got := readFile(t, path); got == tc.content {
 				t.Fatalf("%s was kept as it was cut short", tc.file)
 			}
-			if tc.file == signinKeyFile {
-				if n := len(readFile(t, path)); n != signinKeyBytes {
-					t.Fatalf("the sign-in key is %d bytes, want %d", n, signinKeyBytes)
+			if tc.file == signinKeyFile || tc.file == payloadKeyFile {
+				if n := len(readFile(t, path)); n != randomKeyBytes {
+					t.Fatalf("%s is %d bytes, want %d", tc.file, n, randomKeyBytes)
 				}
 			}
 			verifyTokens(t, o)
@@ -268,4 +270,87 @@ func sorted(s []string) []string {
 	s = slices.Clone(s)
 	slices.Sort(s)
 	return s
+}
+
+// TestQuickstart_KeepsAKeyAndMakesItTheEnginesAlone: a key of the right
+// length that a reader other than its owner may open is kept, so runs sealed
+// under it stay readable, and made 0600, since the engine refuses its boot
+// on a key file others may read.
+func TestQuickstart_KeepsAKeyAndMakesItTheEnginesAlone(t *testing.T) {
+	for _, file := range []string{signinKeyFile, payloadKeyFile} {
+		t.Run(file, func(t *testing.T) {
+			o := quickstartDirs(t)
+			if err := os.MkdirAll(o.dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(o.dir, file)
+			key := strings.Repeat("k", randomKeyBytes)
+			if err := os.WriteFile(path, []byte(key), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// WriteFile's mode passes through the umask; set it outright.
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := quickstart(o, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, path); got != key {
+				t.Fatalf("%s was replaced; want the key kept", file)
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode() != 0o600 {
+				t.Fatalf("%s has mode %v, want 0600", file, info.Mode())
+			}
+		})
+	}
+}
+
+// TestQuickstart_ReplacesALinkAtAKeyPath: a link at a key's path is never
+// kept nor followed, whatever its target holds: the key is written again as
+// a regular file of its own, and the target is left as it was.
+func TestQuickstart_ReplacesALinkAtAKeyPath(t *testing.T) {
+	for _, file := range []string{signinKeyFile, payloadKeyFile} {
+		t.Run(file, func(t *testing.T) {
+			o := quickstartDirs(t)
+			if err := os.MkdirAll(o.dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(t.TempDir(), "elsewhere")
+			planted := strings.Repeat("t", randomKeyBytes)
+			if err := os.WriteFile(target, []byte(planted), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// WriteFile's mode passes through the umask; set it outright.
+			if err := os.Chmod(target, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(o.dir, file)
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			if err := quickstart(o, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+				t.Fatalf("%s is %v, want a regular file of mode 0600", file, info.Mode())
+			}
+			if got := readFile(t, path); got == planted {
+				t.Fatalf("%s kept the link's target's bytes; want a key of its own", file)
+			}
+			if got := readFile(t, target); got != planted {
+				t.Fatal("the link's target was written")
+			}
+			if ti, err := os.Stat(target); err != nil || ti.Mode().Perm() != 0o644 {
+				t.Fatalf("the link's target is %v (%v), want it left 0644", ti.Mode(), err)
+			}
+		})
+	}
 }

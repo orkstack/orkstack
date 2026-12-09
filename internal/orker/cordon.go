@@ -333,6 +333,11 @@ func (c *Cordon) Wait(ctx context.Context) error {
 // than leaving them queued for the pool. Larger hosts raise it explicitly.
 const DefaultMaxConcurrent = 16
 
+// DefaultMaxPins is orker.pins.max_concurrent unset: one pin at a time, so a
+// pool of Orkers that set nothing can run a document that pins
+// (docs/DEPLOY.md §1). 0 hosts none and starts no session worker.
+const DefaultMaxPins = 1
+
 // MaxConcurrentVar is orker.max_concurrent's environment variable.
 const MaxConcurrentVar = "ORK_ORKER_MAX_CONCURRENT"
 

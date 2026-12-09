@@ -162,3 +162,38 @@ func TestEventSourceFile_StrictAndNamespace(t *testing.T) {
 		t.Fatalf("creates %v: a document with no namespace takes -n, one that names it acts there, and a name that agrees is kept", sources.creates)
 	}
 }
+
+// TestRenderSourceList_SaysWhySourcesCannotRun: the list's human output says
+// why this deployment's sources cannot run, reason and sentence, before its
+// rows and with none; a deployment whose sources run says nothing more.
+func TestRenderSourceList_SaysWhySourcesCannotRun(t *testing.T) {
+	row := &orkstackv1.EventSource{Name: "orders", Id: "s1", OrkflowName: "deploy", Uses: "img@sha256:a"}
+	for _, c := range []struct {
+		name string
+		resp *orkstackv1.ListEventSourcesResponse
+		want []string
+		not  []string
+	}{
+		{"none, unavailable", &orkstackv1.ListEventSourcesResponse{UnavailableReason: "EVENT_SOURCES_REQUIRE_VERSIONING", UnavailableMessage: "run it as a release"},
+			[]string{"No event sources.", "Event sources cannot run here: EVENT_SOURCES_REQUIRE_VERSIONING: run it as a release"}, nil},
+		{"rows, unavailable", &orkstackv1.ListEventSourcesResponse{EventSources: []*orkstackv1.EventSource{row}, UnavailableReason: "EVENT_SOURCES_DISABLED", UnavailableMessage: "off\x1b[2J"},
+			[]string{"orders", "Event sources cannot run here: EVENT_SOURCES_DISABLED: off"}, []string{"\x1b"}},
+		{"rows, available", &orkstackv1.ListEventSourcesResponse{EventSources: []*orkstackv1.EventSource{row}},
+			[]string{"orders"}, []string{"cannot run"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var b strings.Builder
+			must.OKf(t, renderSourceList(&b, c.resp), "%s", c.name)
+			for _, w := range c.want {
+				if !strings.Contains(b.String(), w) {
+					t.Errorf("output %q lacks %q", b.String(), w)
+				}
+			}
+			for _, n := range c.not {
+				if strings.Contains(b.String(), n) {
+					t.Errorf("output %q holds %q", b.String(), n)
+				}
+			}
+		})
+	}
+}

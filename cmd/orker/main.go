@@ -157,6 +157,10 @@ type config struct {
 	usageSampleInterval time.Duration
 	// usageSampleErr is a malformed or out-of-range interval, refused at boot.
 	usageSampleErr error
+	// usageEngineCgroup is orker.usage_engine_cgroup: the engine's cgroup
+	// parent, mounted where this Orker reads it; "" is this host's own view.
+	usageEngineCgroup    string
+	usageEngineCgroupErr error
 	// usageLogInterval is orker.usage_log_interval: how often a running
 	// attempt's usage is logged; 0 logs only each attempt's summary.
 	usageLogInterval time.Duration
@@ -216,12 +220,11 @@ type config struct {
 const TaskLogExportVar = "ORK_ORKER_TASK_LOG_EXPORT"
 
 // MaxPinsVar is orker.pins.max_concurrent: how many task pins this Orker hosts
-// at once (docs/DEPLOY.md §1).
-//
-// The default is 0 rather than "on" because EnableSessionWorker adds two
-// pollers and two task queues to the process (the SDK's session creation
-// worker and its per-host session activity worker), and a deployment that never
-// set the key must not acquire them.
+// at once (docs/DEPLOY.md §1). Unset is orker.DefaultMaxPins, one, so a pool
+// of Orkers that set nothing can run a document that pins. 0 hosts none and
+// acquires none of the two pollers and two task queues EnableSessionWorker
+// adds to the process (the SDK's session creation worker and its per-host
+// session activity worker).
 const MaxPinsVar = "ORK_ORKER_MAX_PINS"
 
 // MaxConcurrentVar is orker.max_concurrent: how many tasks this Orker runs at
@@ -244,6 +247,7 @@ func loadConfig() config {
 	secretsDir, secretsDirErr := orker.SecretsDirFromEnv(os.Getenv)
 	stopGrace, stopGraceErr := orker.ParseStopGrace(env(orker.StopGraceVar, ""))
 	usageSampleInterval, usageSampleErr := orker.ParseUsageSampleInterval(env(orker.UsageSampleIntervalVar, ""))
+	usageEngineCgroup, usageEngineCgroupErr := orker.ParseUsageEngineCgroup(env(orker.UsageEngineCgroupVar, ""))
 	usageLogInterval, usageLogErr := orker.ParseUsageLogInterval(env(orker.UsageLogIntervalVar, ""))
 	profiles, profilesErr := orker.ParseProfiles([]byte(os.Getenv(orker.ProfilesVar)))
 	var releaseProbe, releaseProbeKey string
@@ -286,6 +290,8 @@ func loadConfig() config {
 		stopGrace:                stopGrace,
 		usageSampleInterval:      usageSampleInterval,
 		usageSampleErr:           usageSampleErr,
+		usageEngineCgroup:        usageEngineCgroup,
+		usageEngineCgroupErr:     usageEngineCgroupErr,
 		usageLogInterval:         usageLogInterval,
 		usageLogErr:              usageLogErr,
 		stopGraceErr:             stopGraceErr,
@@ -305,12 +311,16 @@ func loadConfig() config {
 		secretsDirErr:            secretsDirErr,
 	}
 	c.sourceHost, c.sourceHostErr = orker.SourceHostSettingsFromEnv(os.Getenv, c.engine.URL)
+	// The default of two instances is taken only where one fits beside the
+	// per-task cap in a declared capacity; otherwise the Orker hosts none and
+	// says why, rather than refusing a boot it never asked to host for.
+	c.sourceHost = c.sourceHost.FitDefault(orker.SecurityPolicyFromEnv(), c.capacityCPU, c.capacityMemory)
 	return c
 }
 
 // envMaxPins reads ORK_ORKER_MAX_PINS.
 //
-// Unset is the documented default of 0 — an Orker that hosts no pins. A value
+// Unset is the documented default, orker.DefaultMaxPins. A value
 // this process cannot read, or a negative one, comes back as an error for run()
 // to refuse boot with, by the same rule envHeartbeatInterval applies: an
 // operator who wrote `two` or `-1` believing they had opted a pool into pins
@@ -320,7 +330,7 @@ func loadConfig() config {
 func envMaxPins() (int32, error) {
 	raw := env(MaxPinsVar, "")
 	if raw == "" {
-		return 0, nil
+		return orker.DefaultMaxPins, nil
 	}
 	parsed, err := strconv.ParseInt(raw, 10, 32)
 	if err != nil {
@@ -329,7 +339,7 @@ func envMaxPins() (int32, error) {
 	}
 	if parsed < 0 {
 		return 0, fmt.Errorf(
-			"%s=%q must be zero or more; 0 hosts no pins and is the default", MaxPinsVar, raw)
+			"%s=%q must be zero or more; 0 hosts no pins", MaxPinsVar, raw)
 	}
 	return int32(parsed), nil
 }
@@ -607,14 +617,14 @@ func start(
 // good (session.go in go.temporal.io/sdk): left alone it is 0.8 × 30 s, so a pin
 // rides out 24 s of silence from the frontend, where a cap at the tick would
 // have it rides out 5.
-// EnableSessionWorker is what makes this Orker a pin host, and it is the reason
-// ORK_ORKER_MAX_PINS defaults to 0. With it set the SDK starts two more pollers
+// EnableSessionWorker is what makes this Orker a pin host, and it is what
+// ORK_ORKER_MAX_PINS=0 turns off. With it set the SDK starts two more pollers
 // beside the ordinary activity worker — a creation worker on
 // <queue>__internal_session_creation and a session activity worker on
 // <uuid>@<hostname> — and the second of those queue names is why no pin can
 // survive a restart: the uuid is minted fresh per worker start. With it unset
-// the SDK builds no session worker at all, so an Orker that never asked for
-// pins acquires no poller and no queue it did not have before this feature.
+// the SDK builds no session worker at all, so an Orker told 0 acquires no
+// poller and no queue for pins.
 func workerOptions(cfg config) worker.Options {
 	return cfg.deployment.Apply(worker.Options{
 		DisableRegistrationAliasing: true,
@@ -863,6 +873,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	}
 	if cfg.usageSampleErr != nil {
 		return cfg.usageSampleErr
+	}
+	if cfg.usageEngineCgroupErr != nil {
+		return cfg.usageEngineCgroupErr
 	}
 	if cfg.usageLogErr != nil {
 		return cfg.usageLogErr
@@ -1254,6 +1267,8 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		// engine asks for it to stop, and the longest Temporal outage one
 		// survives.
 		"heartbeat_interval", cfg.tick())
+	// A defaulted Orker that hosts no event source says why.
+	cfg.sourceHost.LogNotHosting(logger)
 	// Where the platform's stop timeout is readable, a timeout too short for
 	// the stop grace is said now, and again when a stop begins; it never
 	// changes what the Orker does.
@@ -1740,6 +1755,7 @@ func orkerOptions(
 		HeartbeatInterval: cfg.tick(),
 		// Measured usage (E94); 0 measures nothing.
 		UsageSampleInterval: cfg.usageSampleInterval,
+		UsageEngineCgroup:   cfg.usageEngineCgroup,
 		Logger:              logger,
 	}
 	policy := orkerPolicy(cfg, tcfg)

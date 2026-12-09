@@ -188,8 +188,7 @@ func Start(ctx context.Context, t testing.TB, o Options) (*Server, error) {
 	testpki.Write(t, dir, "serving.key", serving.KeyPEM)
 	testpki.Write(t, dir, "sa.key", saKey)
 	testpki.Write(t, dir, "sa.pub", saPub)
-	s.client = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
-		RootCAs: ca.Pool(), Certificates: []tls.Certificate{admin.TLS(t)}, MinVersion: tls.VersionTLS12}}}
+	s.client = newClient(ca.Pool(), admin.TLS(t))
 
 	labels := []string{"--label", "orkstack.kubeapitest=" + issuer}
 	if o.Owner != "" {
@@ -376,6 +375,26 @@ type StatusError struct {
 
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("the Kubernetes API server answered %d: %s", e.Code, e.Body)
+}
+
+// apiServerIdleTimeout is how long kube-apiserver keeps a keep-alive
+// connection that carries no request: 90 s as of v1.37.3, the pinned
+// release (k8s.io/apiserver/pkg/server/secure_serving.go, IdleTimeout).
+const apiServerIdleTimeout = 90 * time.Second
+
+// newClient is the cluster admin's client of the server. It gives up a
+// connection idle for a third of apiServerIdleTimeout: one kept as long as the
+// server keeps it is reused just as the server closes it, and net/http does not
+// retry a POST on a reused connection, so a request made about that long after
+// the last (a token refreshed on a 90 s tick) failed EOF. Nothing retries
+// here: a stale connection is not reused, so an EOF is the server's own.
+// client-go speaks HTTP/2, which signals a closing connection (GOAWAY); this
+// package speaks plain HTTP/1.1, and the module has no client-go.
+func newClient(roots *x509.CertPool, admin tls.Certificate) *http.Client {
+	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		IdleConnTimeout: apiServerIdleTimeout / 3,
+		TLSClientConfig: &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{admin}, MinVersion: tls.VersionTLS12},
+	}}
 }
 
 // Do makes one request as the cluster's admin (system:masters) and returns

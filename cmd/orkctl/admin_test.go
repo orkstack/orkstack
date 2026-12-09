@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
@@ -60,6 +61,9 @@ func adminFixture(t *testing.T) *fixture {
 			ArtifactBackend:  "s3",
 			ArtifactLocation: "s3://orkstack-artifacts",
 			TemporalAddress:  "localhost:7233",
+			// Encryption in force with no key allowed: the line says so.
+			PayloadEncryptionEnabled:     true,
+			PayloadEncryptionUnavailable: "PAYLOAD_ENCRYPTION_NO_KEY_ALLOWED: payload_encryption.allowed_keys (ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS) allows no key",
 		}
 		cfg.Pools = adminLivePools{
 			Orkers:   map[string]int{task.DefaultPool: 2, "gpu": 1},
@@ -231,4 +235,26 @@ func (p partlyReachableAdminPools) ObservePool(
 		return engine.PoolLiveness{}, errors.New(reason)
 	}
 	return p.live.ObservePool(ctx, channel)
+}
+
+// TestPayloadEncryptionLabel: `admin info` says whether payload encryption is
+// in force and, when no namespace may select a key, why, naming the setting.
+// An engine that reports neither (one from before the reason) reads as off.
+func TestPayloadEncryptionLabel(t *testing.T) {
+	for _, tc := range []struct {
+		on   bool
+		why  string
+		want string
+	}{
+		{true, "", "on"},
+		{true, "payload_encryption.allowed_keys allows no key", "on; no namespace may select a key: payload_encryption.allowed_keys allows no key"},
+		{false, "ORK_BUILD_ID is not set", "unavailable: ORK_BUILD_ID is not set"},
+		{false, "payload_encryption.enabled is false", "unavailable: payload_encryption.enabled is false"},
+		{false, "", "off"},
+	} {
+		info := &orkstackv1.GetSystemInfoResponse{PayloadEncryptionEnabled: tc.on, PayloadEncryptionUnavailable: tc.why}
+		if got := payloadEncryptionLabel(info); got != tc.want {
+			t.Errorf("enabled %t, %q: %q, want %q", tc.on, tc.why, got, tc.want)
+		}
+	}
 }

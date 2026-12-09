@@ -1507,8 +1507,7 @@ func TestIntegration_ContinuationChaosC11_RetireDeletesEveryGeneration(t *testin
 	}, runArchive, s.reader, namespaces, retention, logger).WithFinishReader(engine.NewRunArchiver(runArchive)).WithClock(func() time.Time {
 		return time.Now().UTC().Add(2 * time.Minute)
 	})
-	stats, err := cleaner.RunOnce(ctx)
-	must.OKf(t, err, "RunOnce")
+	stats := cleanupUntilRetired(t, ctx, cleaner)
 	if stats.RunsCleaned != 1 {
 		t.Fatalf("cleanup %+v, want the one run retired", stats)
 	}

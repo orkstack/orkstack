@@ -426,6 +426,24 @@ func (x dialect) cgroupLeaf(id, parent, seg string) bool {
 	return seg == "docker-"+id+".scope" || (parent == "docker" && seg == id)
 }
 
+// cgroupLeafNames are the paths, under the engine's cgroup parent, where a
+// container with this id has its cgroup, in the order they are tried: the
+// leaves cgroupLeaf accepts, the cgroupfs driver's under a parent named as
+// the engine's own ("docker" for Docker), and Podman's scope's "container"
+// child before the scope (orker.usage_engine_cgroup).
+// An id that is not one plain name (empty, a dot or two, or holding a
+// separator or a NUL) has none: an id is joined into a path, and never leads
+// out of the parent.
+func (x dialect) cgroupLeafNames(id string) []string {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, "/\\\x00") {
+		return nil
+	}
+	if x.engine == CLIPodman {
+		return []string{"libpod-" + id + ".scope/container", "libpod-" + id + "/container", "libpod-" + id + ".scope", "libpod-" + id}
+	}
+	return []string{id, "docker-" + id + ".scope"}
+}
+
 // stateVolumeFlags spells a provider session's state volume for the
 // container's create: by name, never copying the image's files at the
 // destination into it, with nothing on it executable, and read-only where

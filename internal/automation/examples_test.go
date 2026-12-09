@@ -80,3 +80,47 @@ func TestParse_TheShippedAutomationExample(t *testing.T) {
 		}
 	}
 }
+
+// TestParse_TheShippedWebhooksSeeOnlyPlaintextRuns: the quickstart and `make
+// up` allow one payload key, and only a shipped automation document selects
+// it, for its own namespace. No shipped webhook is scoped to a namespace a
+// shipped document encrypts, so each delivers its runs without
+// acknowledge_plaintext_runs, and the quickstart smoke's delivery is of a
+// plaintext run (scripts/quickstart-smoke.sh). A webhook added to such a
+// namespace must say whether it accepts encrypted runs in plaintext.
+func TestParse_TheShippedWebhooksSeeOnlyPlaintextRuns(t *testing.T) {
+	paths, err := filepath.Glob("../../examples/automation/*.ork.yaml")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("glob examples/automation: %v (%d found)", err, len(paths))
+	}
+	encrypted := map[string]string{}
+	docs := map[string]*automation.Document{}
+	for _, path := range paths {
+		source, err := os.ReadFile(path)
+		must.OK(t, err)
+		doc, issues := automation.Parse(source)
+		if len(issues) != 0 {
+			t.Fatalf("%s: Parse issues = %v, want none", path, issues)
+		}
+		docs[path] = doc
+		if doc.Settings != nil && doc.Settings.Values.GetIdentity().GetPayloadEncryption() != nil {
+			encrypted[doc.Namespace] = path
+		}
+	}
+	if len(encrypted) == 0 {
+		t.Fatal("no shipped automation document selects a payload key; the encrypted-run example needs one")
+	}
+	webhooks := 0
+	for path, doc := range docs {
+		for name, w := range doc.Webhooks {
+			webhooks++
+			if by, ok := encrypted[doc.Namespace]; ok && !w.AcknowledgePlaintextRuns {
+				t.Errorf("%s: webhook %s is scoped to namespace %q, whose runs %s encrypts, and does not set acknowledge_plaintext_runs",
+					path, name, doc.Namespace, by)
+			}
+		}
+	}
+	if webhooks == 0 {
+		t.Fatal("no shipped automation document declares a webhook; the quickstart smoke expects one")
+	}
+}

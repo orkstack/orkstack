@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
@@ -31,23 +32,27 @@ func writePayloadKey(t *testing.T, fill byte) string {
 }
 
 // payload_encryption.* (docs/PAYLOAD_ENCRYPTION.md): what the engine reads,
-// and every refusal naming its setting.
+// and every refusal naming its setting. Encryption is enabled by default; a
+// key file that is not listed leaves it unavailable, naming the setting,
+// and refuses no boot.
 func TestPayloadEncryptionFromEnv(t *testing.T) {
 	good, other := writePayloadKey(t, 7), writePayloadKey(t, 8)
 	for name, tc := range map[string]struct {
-		env     map[string]string
-		enabled bool
-		keys    int
-		refused string
+		env         map[string]string
+		enabled     bool
+		keys        int
+		unavailable string
+		refused     string
 	}{
-		"unset":                  {env: map[string]string{}},
+		"unset":                  {env: map[string]string{}, enabled: true, unavailable: "payload_encryption.engine_key_files"},
 		"enabled with two keys":  {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true", "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": good + ", " + other}, enabled: true, keys: 2},
+		"turned off":             {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "false"}},
 		"not a bool":             {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "maybe"}, refused: "payload_encryption.enabled"},
-		"enabled with no key":    {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true"}, refused: "payload_encryption.engine_key_files"},
+		"enabled with no key":    {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true"}, enabled: true, unavailable: "payload_encryption.engine_key_files"},
 		"a key file not there":   {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true", "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": good + ",/no/such/key"}, refused: "payload_encryption.engine_key_files"},
 		"a relative key file":    {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true", "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": "engine.key"}, refused: "absolute"},
 		"one key listed twice":   {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "true", "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": good + "," + good}, refused: "listed twice"},
-		"keys and not enabled":   {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": good}, keys: 1},
+		"keys and not enabled":   {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENABLED": "false", "ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": good}, keys: 1},
 		"a bad key, not enabled": {env: map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": "/no/such/key"}, refused: "payload_encryption.engine_key_files"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -64,33 +69,70 @@ func TestPayloadEncryptionFromEnv(t *testing.T) {
 			if c.enabled != tc.enabled || len(c.keys.IDs()) != tc.keys {
 				t.Fatalf("enabled %t with %d keys, want %t with %d", c.enabled, len(c.keys.IDs()), tc.enabled, tc.keys)
 			}
+			if (tc.unavailable == "") != (c.unavailable == "") || !strings.Contains(c.unavailable, tc.unavailable) {
+				t.Fatalf("unavailable %q, want one naming %q", c.unavailable, tc.unavailable)
+			}
 		})
 	}
 }
 
-// Encryption needs release versioning (an encrypted run must never reach a
-// build that cannot read it) and the identity issuer the engine logs in to a
-// key provider with, which needs enforce.
-func TestPayloadEncryption_CheckBoot(t *testing.T) {
-	on := payloadEncryptionConfig{enabled: true}
+// Encryption rests on release versioning (an encrypted run must never reach
+// a build that cannot read it), on the identity issuer the engine logs in to
+// a key provider with, which needs enforce, and on an engine key. Without
+// one the engine boots as one with encryption off and says why; with all of
+// them and no key allowed it says no namespace may select a key. Short of
+// any but the key, it still holds its keys, so a run already sealed stays
+// readable.
+func TestPayloadEncryption_Settle(t *testing.T) {
+	keys, err := payloadEncryptionFromEnv(envOf(map[string]string{"ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES": writePayloadKey(t, 7)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := keys
+	allowed.allowedKeys, err = api.ParseAllowedPayloadKeys([]string{"aws arn:aws:iam::1:role/ork alias/ork"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noKey, err := payloadEncryptionFromEnv(envOf(map[string]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := allowed
+	off.enabled = false
+	const build, issuer = "b1", "https://ork.example"
 	for name, tc := range map[string]struct {
 		c                   payloadEncryptionConfig
 		build, mode, issuer string
-		refused             string
+		on, holds           bool
+		code, says          string
 	}{
-		"off asks nothing":       {c: payloadEncryptionConfig{}},
-		"on, with all it needs":  {c: on, build: "b1", mode: authn.ModeEnforce, issuer: "https://ork.example"},
-		"on, no build id":        {c: on, mode: authn.ModeEnforce, issuer: "https://ork.example", refused: "ORK_BUILD_ID"},
-		"on, auth observed only": {c: on, build: "b1", mode: authn.ModeObserve, issuer: "https://ork.example", refused: "auth.mode"},
-		"on, no issuer":          {c: on, build: "b1", mode: authn.ModeEnforce, refused: "identity.issuer"},
+		"turned off":             {c: off, build: build, mode: authn.ModeEnforce, issuer: issuer, code: payloadcrypt.ReasonPayloadEncryptionDisabled, says: "payload_encryption.enabled (ORK_PAYLOAD_ENCRYPTION_ENABLED) is false", holds: false},
+		"on, with all it needs":  {c: allowed, build: build, mode: authn.ModeEnforce, issuer: issuer, on: true, holds: true},
+		"on, no key allowed":     {c: keys, build: build, mode: authn.ModeEnforce, issuer: issuer, on: true, code: payloadcrypt.ReasonPayloadEncryptionNoKeyAllowed, says: "payload_encryption.allowed_keys", holds: true},
+		"on, no engine key":      {c: noKey, build: build, mode: authn.ModeEnforce, issuer: issuer, code: payloadcrypt.ReasonPayloadEncryptionNoEngineKey, says: "payload_encryption.engine_key_files", holds: false},
+		"on, no build id":        {c: allowed, mode: authn.ModeEnforce, issuer: issuer, code: payloadcrypt.ReasonPayloadEncryptionNoBuildID, says: "ORK_BUILD_ID", holds: true},
+		"on, auth observed only": {c: allowed, build: build, mode: authn.ModeObserve, issuer: issuer, code: payloadcrypt.ReasonPayloadEncryptionAuthNotEnforced, says: "auth.mode", holds: true},
+		"on, auth asserted":      {c: allowed, build: build, issuer: issuer, code: payloadcrypt.ReasonPayloadEncryptionAuthNotEnforced, says: "auth.mode", holds: true},
+		"on, no issuer":          {c: allowed, build: build, mode: authn.ModeEnforce, code: payloadcrypt.ReasonPayloadEncryptionNoIssuer, says: "identity.issuer", holds: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := tc.c.checkBoot(tc.build, tc.mode, tc.issuer)
-			if tc.refused == "" && err != nil {
-				t.Fatal(err)
+			got := tc.c.settle(tc.build, tc.mode, tc.issuer)
+			if got.on() != tc.on {
+				t.Fatalf("on = %t, want %t (%q)", got.on(), tc.on, got.status())
 			}
-			if tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)) {
-				t.Fatalf("= %v, want a refusal naming %q", err, tc.refused)
+			// An engine short of a prerequisite still holds the keys it was
+			// given, so a run already encrypted stays readable; only turning
+			// encryption off, or listing no key, leaves it none.
+			if (got.engineKeys() != nil) != tc.holds {
+				t.Fatalf("the engine holds keys %t, want %t", got.engineKeys() != nil, tc.holds)
+			}
+			says := got.status()
+			if (tc.says == "") != (says == "") || !strings.Contains(says, tc.says) {
+				t.Fatalf("status %q, want one naming %q", says, tc.says)
+			}
+			// A client matches on the reason, which leads the status.
+			if tc.code != "" && !strings.HasPrefix(says, tc.code+": ") {
+				t.Fatalf("status %q, want it to begin with %s", says, tc.code)
 			}
 		})
 	}

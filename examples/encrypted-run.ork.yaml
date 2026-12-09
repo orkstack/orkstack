@@ -14,7 +14,7 @@
 #   receipt  prints a receipt from card's value.
 #
 # Submitted with no inputs, it runs for a test card number. On the local
-# stack (`make up`), the automation document beside it,
+# stack (`make up`) or the quickstart, the automation document beside it,
 # examples/automation/encrypted.ork.yaml, creates the namespace encrypted and
 # selects the stack's KMS key, on Moto, for it:
 #

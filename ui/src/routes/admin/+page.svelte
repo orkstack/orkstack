@@ -3,6 +3,7 @@
 	import { navigating, page } from '$app/state';
 	import ErrorPanel from '#lib/components/ErrorPanel.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
+	import { payloadEncryptionState } from '#lib/payloadEncryptionState.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
 	import type { PageProps } from './$types';
 
@@ -25,6 +26,7 @@
 		navigating.to !== null && navigating.to.url.pathname === page.url.pathname
 	);
 	const busy = $derived(retrying || navigatingHere);
+	const encryption = $derived(data.system ? payloadEncryptionState(data.system) : null);
 </script>
 
 <svelte:head><title>Admin overview — OrkStack</title></svelte:head>
@@ -58,7 +60,13 @@
 				<div><dt>Go version</dt><dd class="font-mono" data-testid="system-go-version">{data.system.goVersion || '—'}</dd></div>
 				<div><dt>Deployment</dt><dd data-testid="system-deployment">{data.system.deploymentName || '—'}</dd></div>
 				<div><dt>Versioning</dt><dd data-testid="system-versioning">{data.system.versioningActive ? `on (build ${data.system.buildId})` : 'off'}</dd></div>
+				<div><dt>Payload encryption</dt><dd data-testid="system-payload-encryption">{encryption?.label}</dd></div>
 			</dl>
+			{#if encryption?.reason}
+				<p class="text-sm text-ink-2" data-testid="system-payload-encryption-reason">
+					No namespace may select a payload key: <span class="font-mono break-words">{encryption.reason}</span>
+				</p>
+			{/if}
 			<dl class="fstrip">
 				<div><dt>Artifacts</dt><dd class="font-mono" data-testid="system-artifact-backend">{data.system.artifactLocation || '—'} ({data.system.artifactBackend || '—'})</dd></div>
 				<div><dt>Temporal address</dt><dd class="font-mono" data-testid="system-temporal-address">{data.system.temporalAddress || '—'}</dd></div>

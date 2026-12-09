@@ -254,10 +254,15 @@ test('sheets: every Operate page is one sheet — its link current, one h1, its 
 		'Go version',
 		'Deployment',
 		'Versioning',
+		'Payload encryption',
 		'Artifacts',
 		'Temporal address',
 		'Server time'
 	]);
+	// Payload encryption is on by default; with versioning off this engine
+	// cannot seal, so the strip says unavailable and gives the engine's reason.
+	await expect(page.getByTestId('system-payload-encryption')).toHaveText('unavailable');
+	await expect(page.getByTestId('system-payload-encryption-reason')).toContainText('PAYLOAD_ENCRYPTION_');
 	await expect(page.locator('main#content').getByRole('link')).toHaveCount(0);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.getByTestId('system-info').screenshot({ path: out('screenshot-overview-1280.png') });

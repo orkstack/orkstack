@@ -274,33 +274,35 @@ func TestLoadConfig_AcceptsAnIntervalInsideTheBounds(t *testing.T) {
 	}
 }
 
-// TestWorkerOptions_BecomeAPinHostOnlyWhenAsked: an
-// Orker that never set ORK_ORKER_MAX_PINS must build the same worker.Options it
-// built before pins existed, plus two zero-valued fields.
-//
-// The zero matters more than the non-zero. EnableSessionWorker starts two more
-// pollers and two more task queues per process (the SDK's session creation
-// worker and its per-host session activity worker), and the SDK builds no
-// session worker at all when the flag is false — so "off" really is "acquires
-// nothing", which is what lets the default be 0 rather than on.
-func TestWorkerOptions_BecomeAPinHostOnlyWhenAsked(t *testing.T) {
-	t.Run("unset acquires no session worker", func(t *testing.T) {
+// TestWorkerOptions_APinHostByDefault: an Orker that never set
+// ORK_ORKER_MAX_PINS hosts orker.DefaultMaxPins (1) pin at a time, so a pool
+// of default Orkers can run a pinning document (docs/DEPLOY.md §1). An
+// explicit 0 still builds no session worker at all: the SDK starts two more
+// pollers and two more task queues per process for one, and an Orker told 0
+// acquires none of them.
+func TestWorkerOptions_APinHostByDefault(t *testing.T) {
+	t.Run("unset hosts one pin", func(t *testing.T) {
 		t.Setenv(MaxPinsVar, "")
 		cfg := loadConfig()
 		if cfg.maxPinsErr != nil {
 			t.Fatalf("an unset pin cap was refused: %v", cfg.maxPinsErr)
 		}
-		if cfg.maxPins != 0 {
-			t.Errorf("maxPins = %d with nothing set, want 0", cfg.maxPins)
+		if orker.DefaultMaxPins != 1 || cfg.maxPins != orker.DefaultMaxPins {
+			t.Errorf("maxPins = %d with nothing set (DefaultMaxPins %d), want 1", cfg.maxPins, orker.DefaultMaxPins)
 		}
 		options := workerOptions(cfg)
-		if options.EnableSessionWorker {
-			t.Error("an Orker that never asked for pins enabled the session worker, and with it " +
-				"two pollers and two task queues it did not have before")
+		if !options.EnableSessionWorker || options.MaxConcurrentSessionExecutionSize != 1 {
+			t.Errorf("unset: EnableSessionWorker=%v MaxConcurrentSessionExecutionSize=%d, want a session worker for 1",
+				options.EnableSessionWorker, options.MaxConcurrentSessionExecutionSize)
 		}
-		if options.MaxConcurrentSessionExecutionSize != 0 {
-			t.Errorf("MaxConcurrentSessionExecutionSize = %d, want 0",
-				options.MaxConcurrentSessionExecutionSize)
+	})
+
+	t.Run("an explicit 0 acquires no session worker", func(t *testing.T) {
+		t.Setenv(MaxPinsVar, "0")
+		options := workerOptions(loadConfig())
+		if options.EnableSessionWorker || options.MaxConcurrentSessionExecutionSize != 0 {
+			t.Errorf("0: EnableSessionWorker=%v MaxConcurrentSessionExecutionSize=%d, want neither",
+				options.EnableSessionWorker, options.MaxConcurrentSessionExecutionSize)
 		}
 	})
 
@@ -440,7 +442,7 @@ func TestLoadConfig_AcceptsAPinCapItCanHonor(t *testing.T) {
 			if cfg.maxPins != want {
 				t.Errorf("maxPins = %d, want %d", cfg.maxPins, want)
 			}
-			// An explicit 0 is exactly an unset one: it hosts no pins.
+			// An explicit 0 hosts no pins.
 			if (cfg.maxPins > 0) != workerOptions(cfg).EnableSessionWorker {
 				t.Errorf("maxPins = %d but EnableSessionWorker = %v", cfg.maxPins,
 					workerOptions(cfg).EnableSessionWorker)
@@ -791,6 +793,41 @@ func TestLogStopped_SaysWhy(t *testing.T) {
 				if !strings.Contains(buf.String(), want) {
 					t.Errorf("the stopped line lacks %s:\n%s", want, buf.String())
 				}
+			}
+		})
+	}
+}
+
+// TestLoadConfig_ADefaultSourceHostNeverBreaksABoot: the default of two
+// event-source instances is taken only where it can be hosted. An Orker with
+// no engine to call, or a declared capacity its largest instance does not fit
+// beside the per-task cap, keeps booting, hosts none and says why; one with
+// room hosts two (docs/DEPLOY.md §1).
+func TestLoadConfig_ADefaultSourceHostNeverBreaksABoot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want int
+		says string
+	}{
+		"no engine":         {map[string]string{}, 0, orker.EngineURLVar},
+		"no room":           {map[string]string{orker.EngineURLVar: "https://ork.example:8080", orker.CapacityCPUVar: "8", orker.CapacityMemoryVar: "16Gi"}, 0, orker.CapacityCPUVar},
+		"room":              {map[string]string{orker.EngineURLVar: "https://ork.example:8080", orker.CapacityCPUVar: "16", orker.CapacityMemoryVar: "64Gi"}, 2, ""},
+		"no capacity named": {map[string]string{orker.EngineURLVar: "https://ork.example:8080"}, 2, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The per-task cap decides whether an instance fits, so the
+			// host's own is cleared too: the default is 8 cpu and 16Gi.
+			for _, k := range []string{orker.EngineURLVar, orker.CapacityCPUVar, orker.CapacityMemoryVar, orker.SourceHostMaxInstancesVar,
+				orker.MaxCPUVar, orker.MaxMemoryVar} {
+				t.Setenv(k, tc.env[k])
+			}
+			cfg := loadConfig()
+			if cfg.sourceHostErr != nil {
+				t.Fatalf("the default refused the boot: %v", cfg.sourceHostErr)
+			}
+			if cfg.sourceHost.MaxInstances != tc.want || !strings.Contains(cfg.sourceHost.NotHosting, tc.says) ||
+				(tc.says == "") != (cfg.sourceHost.NotHosting == "") {
+				t.Fatalf("hosts %d, saying %q; want %d, saying %q", cfg.sourceHost.MaxInstances, cfg.sourceHost.NotHosting, tc.want, tc.says)
 			}
 		})
 	}

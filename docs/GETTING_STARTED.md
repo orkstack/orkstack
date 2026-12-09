@@ -47,8 +47,12 @@ activity images from the clone, then starts Temporal, SeaweedFS as the
 S3-compatible object store, an image registry for the activities, Dex as the
 identity provider people sign in at, NATS with JetStream, Moto (SQS and KMS)
 and a Vault development server, which the examples' event sources and secrets
-use, the engine, which serves the UI, and one Orker. These three listen only
-on the stack's own network, and a one-shot `seed` step gives them what the
+use, the engine, which serves the UI, one Orker, and the observability kit
+`make up-observability` runs: an OpenTelemetry Collector that the engine and
+the Orker push their logs, metrics and traces to, Loki, Tempo, Prometheus,
+and Grafana with OrkStack's dashboards
+([deploy/observability/README.md](../deploy/observability/README.md)). NATS,
+Moto and Vault listen only on the stack's own network, and a one-shot `seed` step gives them what the
 examples read ([examples/README.md](../examples/README.md)). A one-shot `identity` step makes the keys the stack authenticates with
 and signs the admin's and the Orker's tokens, and a one-shot `release` step
 makes this build the current release, which takes new runs. It returns once
@@ -61,20 +65,23 @@ listens on this machine's loopback only:
 | UI and engine API | http://localhost:8080 |
 | Temporal UI | http://localhost:8233 |
 | Dex, where you sign in | https://127.0.0.1:5556/dex |
+| Grafana: OrkStack's dashboards, logs and traces | http://localhost:3000 |
 
-The Orker runs on this machine's network and process namespace, as an Orker
-installed on the host would: it hosts the examples' event sources, which a
-containerized Orker cannot (DEPLOY.md, "Source hosts"). It reaches the
+The Orker runs on this machine's network, process and cgroup namespaces, as
+an Orker installed on the host would: it hosts the examples' event sources,
+which a containerized Orker cannot (DEPLOY.md, "Source hosts"), and measures
+what each task's container used. It reaches the
 engine, Temporal (7233) and the object store (8333) where they are published
 on loopback, and its admin listener takes 127.0.0.1:9465. The containers it
-starts get neither namespace. On Docker Desktop for macOS the host's network
+starts get none of them. On Docker Desktop for macOS the host's network
 is Docker's Linux VM, not the Mac: the Orker shares the VM's, where the
 stack's ports are published too. Docker Desktop runs such a container only
 with host networking turned on (Settings, Resources, Network).
 
 If a port is taken, set `ORKSTACK_API_PORT` (which moves the UI with the API),
 `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT` (the registry, 5002),
-`ORKSTACK_DEX_PORT` (Dex, 5556), `ORKSTACK_TEMPORAL_PORT`, `ORKSTACK_S3_PORT`
+`ORKSTACK_DEX_PORT` (Dex, 5556), `ORKSTACK_GRAFANA_PORT` (3000),
+`ORKSTACK_OTLP_PORT` (the Collector, 4318), `ORKSTACK_SUBNET` (the stack's network), `ORKSTACK_TEMPORAL_PORT`, `ORKSTACK_S3_PORT`
 or `ORKSTACK_ORKER_ADMIN_PORT` in a `.env` file beside `compose.yaml`. `docker compose ps` shows what is
 running, and `docker compose logs -f ork orker` follows the engine's and the
 Orker's logs.
@@ -92,6 +99,23 @@ echo '172.17.0.1 host.docker.internal' | sudo tee -a /etc/hosts
 
 Without that, an event source of the examples cannot reach its broker, and
 reads `UNREACHABLE`.
+
+The stack runs what a deployment would and OrkStack's defaults leave off:
+
+- Finished runs are kept a day, then retired: their logs, attempt records
+  and commits are removed, the run's record stays, and the artifact GC
+  deletes the files no kept run holds. Cleanup passes run every minute,
+  where a deployment's default is an hour, so a namespace that keeps its
+  runs for less sees them retired within minutes
+  ([examples/run-retention.ork.yaml](../examples/run-retention.ork.yaml);
+  [DEPLOY.md](./DEPLOY.md), "Run retention"). `make up` does the same.
+- Webhooks may be delivered to the stack's own network, `172.29.71.0/24`
+  (`ORKSTACK_SUBNET` moves it), and to no other private address. A
+  `webhook-receiver` there prints what it is sent: the example automation
+  document's webhook posts to it (`docker compose logs webhook-receiver`;
+  [WEBHOOKS.md](./WEBHOOKS.md)).
+- The engine and the Orker push their logs, metrics and traces to the
+  observability kit's Collector, which Grafana shows.
 
 ### On a cloud VM
 

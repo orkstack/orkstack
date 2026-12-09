@@ -8,6 +8,8 @@ import (
 
 	"connectrpc.com/connect"
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -62,7 +64,7 @@ func (s *Service) ListTaskAttempts(
 			if err != nil {
 				return nil, err
 			}
-			return attemptsResponse(run, "", nil, attempts), nil
+			return s.attemptsResponse(ctx, run, "", nil, attempts)
 		}
 	}
 	// Task order is the snapshot's order, never the store's: the run says what
@@ -97,21 +99,91 @@ func (s *Service) ListTaskAttempts(
 		logged := s.latestLoggedAttempt(ctx, run.GetId(), task.GetTaskId(), artifacts.NoItem)
 		attempts = append(attempts, taskAttemptTimeline(run, task, records, logged)...)
 	}
-	return attemptsResponse(run, taskID, req.Msg.Item, attempts), nil
+	return s.attemptsResponse(ctx, run, taskID, req.Msg.Item, attempts)
 }
 
 // attemptsResponse is the answer for the timelines a request selected —
 // every task's, one task's, or one item's — with their timing derived.
-func attemptsResponse(
+func (s *Service) attemptsResponse(
+	ctx context.Context,
 	run *orkstackv1.Run,
 	taskID string,
 	item *int32,
 	attempts []*orkstackv1.TaskAttempt,
-) *connect.Response[orkstackv1.ListTaskAttemptsResponse] {
+) (*connect.Response[orkstackv1.ListTaskAttemptsResponse], error) {
+	retired, err := s.runRetired(ctx, run, attempts)
+	if err != nil {
+		return nil, err
+	}
 	return connect.NewResponse(&orkstackv1.ListTaskAttemptsResponse{
 		Attempts: attempts,
-		Timings:  AttemptTimings(run, taskID, item, attempts),
-	})
+		Timings:  AttemptTimings(run, taskID, item, attempts, retired),
+	}), nil
+}
+
+// runRetired says whether run was retired, which is what tells a record
+// reclaimed with the run's retention from one an Orker never filed. It asks
+// only where the answer can matter: a finished run whose answer is missing a
+// record. A run is retired when its retirement record is in the store, or when
+// the cluster no longer holds its execution: cleanup removes the execution
+// first, then the run's records, and writes the retirement record last, so
+// between those steps (and while that last write keeps failing) only the
+// cluster says so. The cluster's own retention ends an execution only after
+// the longest run retention, by which time cleanup reclaims its records too.
+// An answer that cannot be read is an error, never "not retired": that would
+// blame retention's work on an Orker.
+func (s *Service) runRetired(ctx context.Context, run *orkstackv1.Run, attempts []*orkstackv1.TaskAttempt) (bool, error) {
+	if !statusIsTerminal(run.GetStatus()) {
+		return false, nil
+	}
+	missing := len(attempts) == 0
+	for _, attempt := range attempts {
+		missing = missing || attempt.GetOutcome() == orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_UNREPORTED
+	}
+	if !missing {
+		return false, nil
+	}
+	if index, ok := s.archive.(ObjectReferenceReader); ok {
+		_, err := index.CleanupState(ctx, run.GetId())
+		switch {
+		case err == nil:
+			return true, nil
+		case errors.Is(err, artifacts.ErrNotFound), errors.Is(err, engine.ErrNoRunArchive):
+			// No record, or no archive to hold one: ask the cluster.
+		default:
+			return false, connect.NewError(connect.CodeUnavailable,
+				fmt.Errorf("read the retirement record of run %q: %w", run.GetId(), err))
+		}
+	}
+	return s.executionRetired(ctx, run.GetId())
+}
+
+// executionRetired says whether the cluster no longer holds runID's execution,
+// from its start event alone (one history event). With no cluster wired there
+// is nothing to ask, and nothing retired the run.
+func (s *Service) executionRetired(ctx context.Context, runID string) (bool, error) {
+	binding, err := s.router.Locate(ctx, runID)
+	if err != nil {
+		return false, connect.NewError(connect.CodeUnavailable,
+			fmt.Errorf("locate the cluster of run %q: %w", runID, err))
+	}
+	if binding.Reader == nil {
+		return false, nil
+	}
+	_, err = binding.Reader.RunStart(ctx, runID)
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, engine.ErrRunNotFound):
+		return true, nil
+	case errors.Is(err, engine.ErrRunRecordUndecodable), errors.Is(err, payloadcrypt.ErrKeyless):
+		// The cluster answered with the start event, which this reader
+		// cannot open: the execution is there, so the run was not retired.
+		return false, nil
+	default:
+		return false, connect.NewError(connect.CodeUnavailable,
+			fmt.Errorf("ask the cluster whether run %q was retired: %w", runID, err))
+	}
 }
 
 // runAttemptTimelines answers ListTaskAttempts for a whole run from two

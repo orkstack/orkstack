@@ -38,9 +38,7 @@ func TestLane_WaitsForItsShareOfTheBodies(t *testing.T) {
 		if err != nil {
 			t.Fatal("a share kept after its message was judged")
 		}
-		src.mu.Lock()
-		src.queue = append(src.queue, `{"status":"PAID","id":"2"}`)
-		src.mu.Unlock()
+		src.push(`{"status":"PAID","id":"2"}`)
 		// The status is fresh and the lane's own: what it waits for is its share.
 		time.Sleep(25 * time.Second)
 		if s := in.Snapshot(); s.State != StateWaiting || s.Reason != "parse_share" || s.Lanes.Parked != 1 {

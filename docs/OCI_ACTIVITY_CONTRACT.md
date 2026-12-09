@@ -2689,7 +2689,8 @@ local run has no durable result), no `pin` (a fresh one is minted for a pinned
 task, whose `/orkstack/shared` starts empty unless `--shared DIR` seeds it),
 no `telemetry`, no `image_policy` (a `--file` document already met the policy
 at validation, and a run's own definition at submit), no `cache` (a cached
-task always runs its container), and the contract-default limits rather than
+task always runs its container), no `index_lines` (a line index built at commit
+serves the run's own fan-out, and a local run has none), and the contract-default limits rather than
 the deployment's, which no client can read. `condition:` is not evaluated
 (`orkctl run plan` answers that) and `retry:` is not applied: a local run is
 one attempt. An awaited or composed task starts no container and is refused by

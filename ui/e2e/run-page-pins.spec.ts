@@ -203,11 +203,8 @@ test.beforeAll(async () => {
 		ORK_HTTP_ADDR: '127.0.0.1:18092',
 		...uiEnv()
 	});
-	// The one Orker is a PIN HOST: ORK_ORKER_MAX_PINS defaults to 0, and an
-	// engine refuses a document that pins at SUBMIT time until an operator has
-	// opted a pool in — a pinned run is never left waiting for a host that
-	// does not exist. Two concurrent pins are declared here because the
-	// orkflow has two.
+	// The one Orker is a PIN HOST for two pins at once, because the orkflow
+	// has two (ORK_ORKER_MAX_PINS defaults to 1).
 	spawnLogged(outPath('orker.log'), bin('orker'), [], {
 		...cluster,
 		...storeEnv(BUCKET),

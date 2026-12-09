@@ -69,8 +69,11 @@ orkctl run submit each-fan-out -w
 
 Then open the UI at http://localhost:8080 and sign in as `dev@example.test`,
 password `password`; `orkctl` presents the admin token the stack printed
-(`docker compose logs identity`). [Getting started](./docs/GETTING_STARTED.md)
-walks through each step, and how to update and stop the stack.
+(`docker compose logs identity`). Grafana, at http://localhost:3000, shows
+OrkStack's dashboards, logs and traces: the stack starts the observability
+kit and exports to it. Finished runs are kept a day, then retired.
+[Getting started](./docs/GETTING_STARTED.md) walks through each step, and how
+to update and stop the stack.
 
 The same Orkflow created, planned, run and read on the local stack:
 

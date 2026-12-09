@@ -33,7 +33,11 @@ const (
 
 // Their defaults.
 const (
-	DefaultSourceHostMaxInstances     = 0
+	// DefaultSourceHostMaxInstances is taken only where it can be hosted
+	// (SourceHostSettings.Defaulted): an Orker with no engine to call, or no
+	// room for an instance in its declared capacity, hosts none and says why
+	// rather than refusing to boot.
+	DefaultSourceHostMaxInstances     = 2
 	DefaultSourceHostMaxRequestCPU    = "500m"
 	DefaultSourceHostMaxRequestMemory = "256Mi"
 	DefaultSourceHostSpoolBytes       = 64 << 20
@@ -58,6 +62,13 @@ type SourceHostSettings struct {
 	ProbeImage          string
 	// EngineURL is orker.engine.url, which a source host calls.
 	EngineURL string
+	// Defaulted is an Orker that did not set orker.event_sources.max_instances:
+	// it hosts the default only where it can, and otherwise none, saying why
+	// in NotHosting, so the default never breaks a boot.
+	Defaulted bool
+	// NotHosting is why a defaulted Orker hosts no event source; empty where
+	// it hosts, or was told 0.
+	NotHosting string
 }
 
 // HostsSources reports an Orker configured to host event-source instances.
@@ -123,6 +134,7 @@ func SourceHostSettingsFromEnv(getenv func(string) string, engineURL string) (So
 		}
 	}
 	var maxInstances int64 = DefaultSourceHostMaxInstances
+	s.Defaulted = strings.TrimSpace(getenv(SourceHostMaxInstancesVar)) == ""
 	intVar(SourceHostMaxInstancesVar, &maxInstances, 0)
 	s.MaxInstances = int(maxInstances)
 	intVar(SourceHostSpoolBytesVar, &s.SpoolBytes, 1<<20)
@@ -171,11 +183,47 @@ func SourceHostSettingsFromEnv(getenv func(string) string, engineURL string) (So
 			s.ProbeImage = v
 		}
 	}
-	if s.HostsSources() && strings.TrimSpace(engineURL) == "" {
+	if s.HostsSources() && s.Defaulted && s.EngineURL == "" {
+		s.MaxInstances = 0
+		s.NotHosting = fmt.Sprintf("%s is empty, so there is no engine to call for a message; set it to host the default %d instances, or set %s=0 to say none",
+			EngineURLVar, DefaultSourceHostMaxInstances, SourceHostMaxInstancesVar)
+	}
+	if s.HostsSources() && s.EngineURL == "" {
 		errs = append(errs, fmt.Errorf("%s is %d but %s is empty: a source host calls the engine for every message",
 			SourceHostMaxInstancesVar, s.MaxInstances, EngineURLVar))
 	}
 	return s, errors.Join(errs...)
+}
+
+// FitDefault is these settings for an Orker declaring capacityCPU and
+// capacityMemory under policy: a defaulted source host whose largest instance
+// does not fit beside the per-task cap within that capacity hosts none, saying
+// why. Explicit settings are returned as they are, for Boot to refuse as it
+// always has, and so is a capacity or cap that cannot be read, which Boot
+// refuses on its own.
+func (s SourceHostSettings) FitDefault(policy SecurityPolicy, capacityCPU, capacityMemory string) SourceHostSettings {
+	if !s.Defaulted || !s.HostsSources() {
+		return s
+	}
+	opts := Options{CapacityCPU: capacityCPU, CapacityMemory: capacityMemory, TaskQueue: "tasks", SourceQueue: "sources"}
+	if _, err := newCapacityFor(policy, opts, 1); err != nil {
+		return s
+	}
+	opts.SourceHost = s
+	if _, err := newCapacityFor(policy, opts, 1); err != nil {
+		s.MaxInstances = 0
+		s.NotHosting = fmt.Sprintf("%v; or set %s=0 to say none", err, SourceHostMaxInstancesVar)
+	}
+	return s
+}
+
+// LogNotHosting says, once at boot, why a defaulted Orker hosts no event
+// source. An Orker that hosts, or was told 0, says nothing.
+func (s SourceHostSettings) LogNotHosting(logger *slog.Logger) {
+	if s.NotHosting == "" {
+		return
+	}
+	logger.Info("this Orker hosts no event source: "+s.NotHosting, "setting", "orker.event_sources.max_instances", "env", SourceHostMaxInstancesVar)
 }
 
 // LogAllowances says, at warn, each services allowance its operator accepted:

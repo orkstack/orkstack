@@ -25,7 +25,7 @@ const (
 	EnvInstanceMaxAge     = "ORK_EVENT_SOURCE_INSTANCE_MAX_AGE"
 	EnvRestartMaxInterval = "ORK_EVENT_SOURCE_RESTART_MAX_INTERVAL"
 
-	DefaultEnabled            = false
+	DefaultEnabled            = true
 	DefaultAllowAsserted      = false
 	DefaultMaxRate            = 100
 	DefaultNamespaceRate      = 200

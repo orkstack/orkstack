@@ -188,16 +188,14 @@ func taskTimingOf(taskRun *orkstackv1.TaskRun, now time.Time, live bool) *orksta
 	return timing
 }
 
-// recordsReclaimed says a timeline holds no record an Orker filed even though
-// the snapshot proves an Orker reported on it. An Orker that reports a start
-// (started_at) has always written a record for that attempt; a timeline with
-// none left is one the cleanup worker reclaimed, not one whose every Orker
-// crashed.
-func recordsReclaimed(taskRun *orkstackv1.TaskRun, rows []*orkstackv1.TaskAttempt) bool {
-	if len(rows) == 0 {
-		return statusIsTerminal(taskRun.GetStatus())
-	}
-	if instantOf(taskRun.GetStartedAt()) == nil {
+// recordsReclaimed says a timeline holds no record an Orker filed because the
+// run was retired: cleanup removed its records with its logs and commits.
+// Only the run's retirement record says so. A record is written when an
+// attempt ENDS, so an Orker killed after it reported a start (started_at)
+// leaves none, and a timeline of a run not retired that has no record is
+// missing evidence (NO_RECORD), never retention.
+func recordsReclaimed(rows []*orkstackv1.TaskAttempt, retired bool) bool {
+	if !retired {
 		return false
 	}
 	for _, row := range rows {
@@ -219,12 +217,14 @@ type timelineKey struct {
 // answers for run: every row's timing and phase durations, and one
 // TaskAttemptsTiming per scheduled container timeline the request selected
 // (every task's when taskID is empty, a fan-out's items, or the one item
-// named), in snapshot order. It is exported for the clients' rendering tests.
+// named), in snapshot order. retired says the run's retirement record is in
+// the store. It is exported for the clients' rendering tests.
 func AttemptTimings(
 	run *orkstackv1.Run,
 	taskID string,
 	item *int32,
 	attempts []*orkstackv1.TaskAttempt,
+	retired bool,
 ) []*orkstackv1.TaskAttemptsTiming {
 	rowsOf := make(map[timelineKey][]*orkstackv1.TaskAttempt)
 	for _, attempt := range attempts {
@@ -234,7 +234,7 @@ func AttemptTimings(
 	var timings []*orkstackv1.TaskAttemptsTiming
 	timeline := func(taskRun *orkstackv1.TaskRun) {
 		rows := rowsOf[timelineKey{taskRun.GetTaskId(), artifacts.ItemOf(taskRun.Item)}]
-		reclaimed := recordsReclaimed(taskRun, rows)
+		reclaimed := recordsReclaimed(rows, retired)
 		setAttemptRowsTiming(taskRun, rows, reclaimed)
 		if !isContainerRow(taskRun) || (instantOf(taskRun.GetScheduledAt()) == nil && instantOf(taskRun.GetStartedAt()) == nil) {
 			return

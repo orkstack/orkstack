@@ -346,10 +346,17 @@ func (x *ListEventSourcesRequest) GetFilters() []*FieldFilter {
 }
 
 type ListEventSourcesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventSources  []*EventSource         `protobuf:"bytes,1,rep,name=event_sources,json=eventSources,proto3" json:"event_sources,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	EventSources []*EventSource         `protobuf:"bytes,1,rep,name=event_sources,json=eventSources,proto3" json:"event_sources,omitempty"`
+	// unavailable_reason says why sources cannot run on this deployment, or is
+	// empty when they can: EVENT_SOURCES_DISABLED, EVENT_SOURCES_REQUIRE_VERSIONING,
+	// EVENT_SOURCES_REQUIRE_AUTHENTICATION, or EVENT_SOURCES_IDENTITY_UNAVAILABLE
+	// for sources that declare identities alone.
+	UnavailableReason string `protobuf:"bytes,2,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
+	// unavailable_message is unavailable_reason's sentence, naming what to set.
+	UnavailableMessage string `protobuf:"bytes,3,opt,name=unavailable_message,json=unavailableMessage,proto3" json:"unavailable_message,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListEventSourcesResponse) Reset() {
@@ -387,6 +394,20 @@ func (x *ListEventSourcesResponse) GetEventSources() []*EventSource {
 		return x.EventSources
 	}
 	return nil
+}
+
+func (x *ListEventSourcesResponse) GetUnavailableReason() string {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return ""
+}
+
+func (x *ListEventSourcesResponse) GetUnavailableMessage() string {
+	if x != nil {
+		return x.UnavailableMessage
+	}
+	return ""
 }
 
 type UpdateEventSourceRequest struct {
@@ -1752,9 +1773,11 @@ const file_orkstack_v1_eventsource_service_proto_rawDesc = "" +
 	"\bdelivery\x12\bDelivery\x1a\x03\x01\x02\x03\x12\x13\n" +
 	"\x06paused\x12\x06Paused\x1a\x01\x01\x12\x19\n" +
 	"\n" +
-	"created_at\x12\aCreated\x1a\x02\x06\a\"Y\n" +
+	"created_at\x12\aCreated\x1a\x02\x06\a\"\xb9\x01\n" +
 	"\x18ListEventSourcesResponse\x12=\n" +
-	"\revent_sources\x18\x01 \x03(\v2\x18.orkstack.v1.EventSourceR\feventSources\"\xa4\x01\n" +
+	"\revent_sources\x18\x01 \x03(\v2\x18.orkstack.v1.EventSourceR\feventSources\x12-\n" +
+	"\x12unavailable_reason\x18\x02 \x01(\tR\x11unavailableReason\x12/\n" +
+	"\x13unavailable_message\x18\x03 \x01(\tR\x12unavailableMessage\"\xa4\x01\n" +
 	"\x18UpdateEventSourceRequest\x12;\n" +
 	"\fevent_source\x18\x01 \x01(\v2\x18.orkstack.v1.EventSourceR\veventSource\x12\x18\n" +
 	"\aconsent\x18\x02 \x01(\tR\aconsent\x12\x16\n" +

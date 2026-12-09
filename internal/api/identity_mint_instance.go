@@ -62,6 +62,11 @@ func (s *Service) mintInstance(ctx context.Context, msg *orkstackv1.MintAttemptT
 	case s.minter == nil || s.heldReader == nil || !s.eventSourceSettings.Enabled:
 		return nil, s.instanceRefused(ctx, msg, caller, &identity.MintError{Reason: identity.ReasonEngineRefused,
 			Message: "this engine issues no token to an event source's instance"})
+	case s.sourceIdentityUnavailable != "":
+		// The engine boots with event sources on whatever its identity
+		// settings: a token too short for the readmit is never issued.
+		return nil, s.instanceRefused(ctx, msg, caller, &identity.MintError{Reason: identity.ReasonEngineRefused,
+			Message: eventsources.ReasonSourceIdentityUnavailable + ": this engine's identity settings cannot hold an instance's tokens: " + s.sourceIdentityUnavailable})
 	case caller.OrkerID == "":
 		// A credential shared under orker_ids: any hosts no source (O86):
 		// answered before the held check reads anything.

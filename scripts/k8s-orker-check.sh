@@ -47,7 +47,10 @@
 # container as SIGTERM, then SIGKILL after that task's own grace; that the
 # Orker declares the capacity its pod gives it; that a task may ask for up to
 # ORK_ORKER_MAX_MEMORY, one that asks for more is refused at submit, and one
-# that uses more than it asked for is killed in its own cgroup; and that
+# that uses more than it asked for is killed in its own cgroup; that the
+# privileged base measures a task's CPU and memory from its cgroup, again
+# after its engine's daemon is killed and restarted, and the user-namespaced
+# one records that it measures nothing; and that
 # deleting the pod stops the Orker first while the engine delivers the
 # signals; and that with a stop grace a pod deleted mid-task lets the task
 # finish on its one attempt, while one deleted at once loses it explicitly.
@@ -58,7 +61,7 @@
 # What it creates, and what it leaves: in the cluster, the namespace and
 # everything in it, the orkstack-task-secrets Secret with its one key among
 # it, deleted at the end (KEEP=1 leaves it); nothing cluster-wide. In
-# OrkStack: the six check Orkflows in --ork-namespace,
+# OrkStack: the seven check Orkflows in --ork-namespace,
 # created once and left (an identical create changes nothing), their runs,
 # kept as that namespace's retention says, and Orkers of the pool k8s-check
 # while the check runs, which that namespace must allow. Exit 0: every check
@@ -444,6 +447,29 @@ remove_orkers() {
 	k -n "$ns" wait --for=delete pod -l app.kubernetes.io/name=orker --timeout=300s >/dev/null 2>&1 || :
 }
 
+check_usage() { # check_usage SHAPE DIR NAME: one busy task's attempt, measured (privileged) or DISABLED (userns)
+	local shape=$1 dir=$2 name=$3 run
+	run=$(orkctl run submit k8s-orker-usage -j | jq -r .run.id)
+	wait_terminal "$run"
+	[ "$(run_status "$run")" = SUCCEEDED ] || fail "$shape: k8s-orker-usage $run ended $(run_status "$run")"
+	orkctl run attempts "$run" --task busy -j >"$dir/$name-attempts.json"
+	# One attempt, judged on one line: what it measured, or why it did not.
+	[ "$(jq '.attempts | length' "$dir/$name-attempts.json")" = 1 ] ||
+		fail "$shape: k8s-orker-usage $run's task has $(jq '.attempts | length' "$dir/$name-attempts.json") attempts, want one"
+	jq -r '.attempts[0].measured // {} | "method=\(.method // "-") reason=\(.unmeasuredReason // "-") cpu=\(.cpuSeconds // 0) peak=\(.memoryPeakBytes // 0) samples=\(.samples // 0)"' \
+		"$dir/$name-attempts.json" | tee "$dir/$name.txt"
+	if [ "$shape" = privileged ]; then
+		# The Orker reads each task's cgroup where the engine binds its docker/
+		# parent (ORK_ORKER_USAGE_ENGINE_CGROUP): CPU and memory above zero.
+		awk '{ split($3, c, "="); split($4, m, "="); exit !($1 == "method=CGROUP_V2" && $2 == "reason=-" && c[2] > 0 && m[2] + 0 > 0) }' "$dir/$name.txt" ||
+			fail "$shape: the task's usage was not read from its cgroup with CPU and memory above zero: $(cat "$dir/$name.txt")"
+		log "ok: $shape: the task's usage was read from its cgroup, CPU seconds and memory peak above zero"
+	else
+		# The user-namespaced base measures nothing (orker.usage_sample_interval 0s).
+		expect "$dir/$name.txt" '^method=UNMEASURED reason=DISABLED ' "$shape: the task's usage says DISABLED"
+	fi
+}
+
 check_shape() { # check_shape SHAPE
 	local shape=$1 dir=$out/$1 pod run since until uid
 	mkdir -p "$dir"
@@ -527,7 +553,7 @@ check_shape() { # check_shape SHAPE
 		for id in $(docker ps -q --filter label=ork.task); do
 			pid=$(docker inspect -f "{{.State.Pid}}" "$id")
 			c=$(sed -n "s/^0:://p" "/proc/$pid/cgroup")
-			case $c in "$box"/tasks/*) where=inside ;; *) where=OUTSIDE ;; esac
+			case $c in "$box"/docker/*) where=inside ;; *) where=OUTSIDE ;; esac
 			echo "task $(docker inspect -f "{{index .Config.Labels \"ork.task\"}}" "$id") cgroup=$c memory.max=$(cat "/sys/fs/cgroup$c/memory.max") $where"
 		done' | tee "$dir/task-cgroups.txt"
 	{ [ "$(grep -c '^task .* inside$' "$dir/task-cgroups.txt")" -ge 2 ] && ! grep -q ' OUTSIDE$' "$dir/task-cgroups.txt"; } ||
@@ -575,6 +601,26 @@ check_shape() { # check_shape SHAPE
 	expect "$dir/limits-tasks.txt" '^within SUCCEEDED ' "$shape: a task at the 384Mi cap runs"
 	expect "$dir/limits-logs.txt" '^\[within\] memory.max: 402653184$' "$shape: with the cap as its limit"
 	expect "$dir/limits-tasks.txt" '^hog FAILED CONTAINER_EXIT_NONZERO .*exceeding its memory limit of 64Mi' "$shape: a task over its own 64Mi is killed by the kernel"
+
+	log "$shape: what a task used, as its Orker measured it"
+	check_usage "$shape" "$dir" usage
+	if [ "$shape" = privileged ]; then
+		# The engine's daemon killed: its start-up unmounts the bind, exits and
+		# is restarted, binds again, and the next task is measured as before.
+		log "$shape: the engine's daemon killed, and its next task measured again"
+		local restarts
+		restarts=$(k -n "$ns" get pod "$pod" -o jsonpath='{.status.initContainerStatuses[?(@.name=="engine")].restartCount}')
+		k -n "$ns" exec "$pod" -c engine -- sh -c 'kill -9 $(pidof dockerd)' ||
+			fail "$shape: could not kill the engine's daemon"
+		local deadline=$((SECONDS + 300))
+		until [ "$(k -n "$ns" get pod "$pod" -o jsonpath='{.status.initContainerStatuses[?(@.name=="engine")].restartCount}')" -gt "$restarts" ] &&
+			k -n "$ns" exec "$pod" -c engine -- docker info >/dev/null 2>&1; do
+			[ $SECONDS -lt $deadline ] || fail "$shape: the engine was not restarted and serving within 5 minutes of its daemon's kill"
+			sleep 2
+		done
+		log "ok: $shape: the engine restarted after its daemon's kill"
+		check_usage "$shape" "$dir" usage-after-restart
+	fi
 
 	log "$shape: deleting the pod while two tasks run"
 	run=$(orkctl run submit k8s-orker-cancel -j | jq -r .run.id)

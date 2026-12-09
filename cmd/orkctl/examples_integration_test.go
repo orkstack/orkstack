@@ -151,6 +151,7 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 		"AUTOMATION_OBJECT_KIND_NAMESPACE/" + x.ns:      orkstackv1.AutomationAction_AUTOMATION_ACTION_UPDATE,
 		"AUTOMATION_OBJECT_KIND_SCHEDULE/poll-exports":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
 		"AUTOMATION_OBJECT_KIND_TRIGGER/change-from-ci": orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
+		"AUTOMATION_OBJECT_KIND_WEBHOOK/run-succeeded":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
 	}
 	if !reflect.DeepEqual(planned, want) {
 		t.Fatalf("automation plan = %v, want %v", planned, want)
@@ -811,6 +812,13 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if !strings.Contains(logs, "the secret is on tmpfs") && !strings.Contains(logs, "the secret is on ramfs") {
 				t.Fatalf("check's log does not say the secret is on memory:\n%s", logs)
 			}
+		},
+		"run-retention": func(t *testing.T) {
+			// Retirement needs cleanup on, which this stack leaves off: the
+			// quickstart smoke runs the header's steps.
+			run := x.runToEnd("run-retention")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "report")
 		},
 		"run-timeout": func(t *testing.T) {
 			run := x.runToEnd("run-timeout")

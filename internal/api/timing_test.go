@@ -205,6 +205,7 @@ func TestAttemptTimings_DerivesTheWaitForAnOrkerAndEachAttempt(t *testing.T) {
 		name         string
 		task         *orkstackv1.TaskRun
 		rows         []*orkstackv1.TaskAttempt
+		retired      bool
 		want         *orkstackv1.TaskAttemptsTiming
 		wantAttempts []*orkstackv1.AttemptTiming
 	}{{
@@ -220,15 +221,25 @@ func TestAttemptTimings_DerivesTheWaitForAnOrkerAndEachAttempt(t *testing.T) {
 		want:         &orkstackv1.TaskAttemptsTiming{TaskId: "t", QueueWait: because(noRecord)},
 		wantAttempts: []*orkstackv1.AttemptTiming{{PhasesReason: noRecord}, {PhasesReason: noPhases}},
 	}, {
-		name:         "every record of a task an Orker reported on is gone",
+		name:         "every record of a retired run's task is gone",
 		task:         finished,
 		rows:         []*orkstackv1.TaskAttempt{timingRow(1, lost, 0), timingRow(2, lost, 0)},
+		retired:      true,
 		want:         &orkstackv1.TaskAttemptsTiming{TaskId: "t", QueueWait: because(reclaimed), Reclaimed: true},
 		wantAttempts: []*orkstackv1.AttemptTiming{{PhasesReason: reclaimed}, {PhasesReason: reclaimed}},
 	}, {
-		name: "a finished task with no rows at all",
-		task: finished,
-		want: &orkstackv1.TaskAttemptsTiming{TaskId: "t", QueueWait: because(reclaimed), Reclaimed: true},
+		name:    "a retired run's finished task with no rows at all",
+		task:    finished,
+		retired: true,
+		want:    &orkstackv1.TaskAttemptsTiming{TaskId: "t", QueueWait: because(reclaimed), Reclaimed: true},
+	}, {
+		// Records are written when an attempt ends: an Orker killed after it
+		// reported a start leaves none, and that is not retention.
+		name:         "no record of a task an Orker reported on, in a run not retired",
+		task:         finished,
+		rows:         []*orkstackv1.TaskAttempt{timingRow(1, lost, 0), timingRow(2, lost, 0)},
+		want:         &orkstackv1.TaskAttemptsTiming{TaskId: "t", QueueWait: because(noRecord)},
+		wantAttempts: []*orkstackv1.AttemptTiming{{PhasesReason: noRecord}, {PhasesReason: noRecord}},
 	}, {
 		name:         "the newest attempt of a running task is in progress, not unreported",
 		task:         running,
@@ -244,7 +255,7 @@ func TestAttemptTimings_DerivesTheWaitForAnOrkerAndEachAttempt(t *testing.T) {
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			run := &orkstackv1.Run{TaskRuns: []*orkstackv1.TaskRun{tc.task}}
-			timings := api.AttemptTimings(run, "", nil, tc.rows)
+			timings := api.AttemptTimings(run, "", nil, tc.rows, tc.retired)
 			if len(timings) != 1 {
 				t.Fatalf("timings = %v, want one", timings)
 			}
@@ -263,7 +274,7 @@ func TestAttemptTimings_TimesEachPhaseAndNamesAMissingEnd(t *testing.T) {
 		&orkstackv1.PhaseSpan{Phase: "run", StartedAt: timingAt(1500 * time.Millisecond), FinishedAt: timingAt(time.Second)},
 		&orkstackv1.PhaseSpan{Phase: "commit", StartedAt: timingAt(4 * time.Second)},
 	)
-	api.AttemptTimings(&orkstackv1.Run{TaskRuns: []*orkstackv1.TaskRun{task}}, "", nil, []*orkstackv1.TaskAttempt{row})
+	api.AttemptTimings(&orkstackv1.Run{TaskRuns: []*orkstackv1.TaskRun{task}}, "", nil, []*orkstackv1.TaskAttempt{row}, false)
 	for i, want := range []*orkstackv1.TimingQuantity{value(500 * time.Millisecond), because(skew), because(noRecord)} {
 		requireProto(t, row.GetPhases()[i].GetPhase(), row.GetPhases()[i].GetDuration(), want)
 	}
@@ -288,10 +299,10 @@ func TestAttemptTimings_OnlyScheduledContainerTimelinesAndTheNamedItem(t *testin
 		}
 		return out
 	}
-	if got := scopes(api.AttemptTimings(run, "", nil, nil)); fmt.Sprint(got) != "[fan[0] fan[1]]" {
+	if got := scopes(api.AttemptTimings(run, "", nil, nil, false)); fmt.Sprint(got) != "[fan[0] fan[1]]" {
 		t.Errorf("every task: timelines = %v, want the fan-out's two items only", got)
 	}
-	if got := scopes(api.AttemptTimings(run, "fan", proto.Int32(1), nil)); fmt.Sprint(got) != "[fan[1]]" {
+	if got := scopes(api.AttemptTimings(run, "fan", proto.Int32(1), nil, false)); fmt.Sprint(got) != "[fan[1]]" {
 		t.Errorf("item 1: timelines = %v, want item 1 only", got)
 	}
 }

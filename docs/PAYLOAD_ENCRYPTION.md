@@ -1,10 +1,12 @@
 # Payload encryption
 
-**Not yet available.** `payload_encryption.enabled` readies the engines
-([DEPLOY.md](./DEPLOY.md#1-configuration)), but no namespace can select a key
-yet, so every run is still stored in the execution cluster as it was before.
-This page says what it will cover once it ships, and which parts are already
-in the engine and hold for every run today.
+Payload encryption is enabled by default
+([DEPLOY.md](./DEPLOY.md#1-configuration)) and encrypts nothing on its own:
+a run is encrypted only in a namespace that selects a key the deployment
+allows. Until everything it rests on is configured, the engine boots as one
+with encryption turned off and says why: in its boot log, in `orkctl admin
+info` and on the Admin page. So an upgrade changes no deployment. "What is
+still to come" lists what it does not cover yet.
 
 ## Turning it on
 
@@ -15,13 +17,25 @@ in the engine and hold for every run today.
   A key's id is the first 16 hex digits of its SHA-256. Every key opens
   what it wrapped; never remove a file while a run wrapped under it is
   open.
-- `payload_encryption.enabled: true`. The boot refuses it without a key
-  file, without `ORK_BUILD_ID` (release versioning, so an encrypted run never
-  reaches a build that cannot read it), and without `auth.mode: enforce` and
-  `identity.issuer` (the engine logs in to a namespace's key provider as an
-  identity it issues).
+- `payload_encryption.enabled`, `true` by default; `false` turns it off.
+  It is in force only with a key file, `ORK_BUILD_ID` (release versioning, so
+  an encrypted run never reaches a build that cannot read it), and
+  `auth.mode: enforce` and `identity.issuer` (the engine logs in to a
+  namespace's key provider as an identity it issues). Without one of them the
+  engine boots, starts no run encrypted and lets no namespace select a key
+  (a run of a namespace that selects one is refused `PAYLOAD_ENCRYPTION_OFF`,
+  never started in plaintext), and reports encryption unavailable, naming the
+  setting that is missing. It still holds the key files it was given, so a
+  run already encrypted stays readable. With all of them and no
+  `payload_encryption.allowed_keys`, it says no namespace may select a key.
+  The report, in the boot log's warning, `orkctl admin info` and the Admin
+  page, begins with a reason a script can match:
+  `PAYLOAD_ENCRYPTION_DISABLED`, `PAYLOAD_ENCRYPTION_NO_ENGINE_KEY`,
+  `PAYLOAD_ENCRYPTION_NO_BUILD_ID`, `PAYLOAD_ENCRYPTION_AUTH_NOT_ENFORCED`,
+  `PAYLOAD_ENCRYPTION_NO_ISSUER` or `PAYLOAD_ENCRYPTION_NO_KEY_ALLOWED`
+  ([REASONS.md](./REASONS.md#payload-encryption-unavailable)).
 
-The local stack (`make up`) turns it on, with Moto's KMS as the provider
+The local stack (`make up`) and the quickstart (`compose.yaml`) turn it on, with Moto's KMS as the provider
 `aws` (Moto checks no role, so it shows the mechanism and protects nothing);
 [examples/encrypted-run.ork.yaml](../examples/encrypted-run.ork.yaml)
 runs an encrypted run there, in the namespace
@@ -323,7 +337,7 @@ yet".
 
 ## What is still to come
 
-Before payload encryption is ready to turn on: the re-wrap of schedules' keys
+Not yet covered: the re-wrap of schedules' keys
 (`orkctl admin payload-keys rewrap-schedules`); signals sealed by the API; the cluster codec endpoint; and the
 task ceiling measured with encryption on, which a deployment that encrypts
 runs above the reduced-ceiling size will be told it runs unmeasured until.

@@ -411,6 +411,20 @@ Example: [pinned-checkout](../examples/pinned-checkout.ork.yaml).
 
 Example: [run-timeout](../examples/run-timeout.ork.yaml).
 
+## Keep finished runs only as long as you need them
+
+- A finished run is kept for its namespace's run retention, counted from
+  when it finished, then retired: its logs, attempt records and commits are
+  removed, and its record stays readable.
+- Retention belongs to the namespace, not the Orkflow: put short-lived work
+  in a namespace with a short `--run-retention`, within the deployment's
+  maximum.
+- Enforcement needs `engine.cleanup.enabled`, which the local stack and the
+  quickstart turn on with a day's maximum ([DEPLOY.md](DEPLOY.md), "Run
+  retention").
+
+Example: [run-retention](../examples/run-retention.ork.yaml).
+
 ## Resume what failed
 
 - A failed run is resumed, not submitted again: `orkctl run resume <run-id>`
@@ -583,6 +597,7 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/poll-until-ready.ork.yaml`](../examples/poll-until-ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
 | [`examples/resume-after-failure.ork.yaml`](../examples/resume-after-failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |
 | [`examples/run-context.ork.yaml`](../examples/run-context.ork.yaml) | what started the run, and the last attempt | "Read the run a task belongs to" |
+| [`examples/run-retention.ork.yaml`](../examples/run-retention.ork.yaml) | a run retired at its namespace's run retention, its record kept | "Keep finished runs only as long as you need them" |
 | [`examples/run-timeout.ork.yaml`](../examples/run-timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
 | [`examples/secret-on-memory.ork.yaml`](../examples/secret-on-memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
 | [`examples/automation/examples.ork.yaml`](../examples/automation/examples.ork.yaml) | settings, a schedule and a trigger | "Declare what surrounds your Orkflows", "Repeat without loops" |

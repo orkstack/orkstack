@@ -14,17 +14,21 @@ const (
 	ReasonDisabled              = "EVENT_SOURCES_DISABLED"
 	ReasonRequireAuthentication = "EVENT_SOURCES_REQUIRE_AUTHENTICATION"
 	ReasonRequireVersioning     = "EVENT_SOURCES_REQUIRE_VERSIONING"
-	ReasonLimit                 = "EVENT_SOURCE_LIMIT"
-	ReasonNamespaceMismatch     = "EVENT_SOURCE_NAMESPACE_MISMATCH"
-	ReasonMappingInvalid        = "EVENT_SOURCE_MAPPING_INVALID"
-	ReasonConfigInvalid         = "EVENT_SOURCE_CONFIG_INVALID"
-	ReasonDeliveryMismatch      = "EVENT_SOURCE_DELIVERY_MISMATCH"
-	ReasonImageUnsupported      = "EVENT_SOURCE_IMAGE_UNSUPPORTED"
-	ReasonOrkflowUnsupported    = "EVENT_SOURCE_ORKFLOW_UNSUPPORTED"
-	ReasonIDMismatch            = "EVENT_SOURCE_ID_MISMATCH"
-	ReasonPaused                = "EVENT_SOURCE_PAUSED"
-	ReasonNotConverged          = "EVENT_SOURCE_NOT_CONVERGED"
-	ReasonDocumentUnreadable    = "EVENT_SOURCE_DOCUMENT_UNREADABLE"
+	// ReasonSourceIdentityUnavailable says that sources declaring identities
+	// cannot run on this deployment, whose identity settings do not allow
+	// an instance's token; every other source runs.
+	ReasonSourceIdentityUnavailable = "EVENT_SOURCES_IDENTITY_UNAVAILABLE"
+	ReasonLimit                     = "EVENT_SOURCE_LIMIT"
+	ReasonNamespaceMismatch         = "EVENT_SOURCE_NAMESPACE_MISMATCH"
+	ReasonMappingInvalid            = "EVENT_SOURCE_MAPPING_INVALID"
+	ReasonConfigInvalid             = "EVENT_SOURCE_CONFIG_INVALID"
+	ReasonDeliveryMismatch          = "EVENT_SOURCE_DELIVERY_MISMATCH"
+	ReasonImageUnsupported          = "EVENT_SOURCE_IMAGE_UNSUPPORTED"
+	ReasonOrkflowUnsupported        = "EVENT_SOURCE_ORKFLOW_UNSUPPORTED"
+	ReasonIDMismatch                = "EVENT_SOURCE_ID_MISMATCH"
+	ReasonPaused                    = "EVENT_SOURCE_PAUSED"
+	ReasonNotConverged              = "EVENT_SOURCE_NOT_CONVERGED"
+	ReasonDocumentUnreadable        = "EVENT_SOURCE_DOCUMENT_UNREADABLE"
 	// ReasonDocumentMissing is a source that runs and whose document this
 	// engine does not find.
 	ReasonDocumentMissing = "EVENT_SOURCE_DOCUMENT_MISSING"

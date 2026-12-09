@@ -53,6 +53,7 @@ var guideSections = []string{
 	"Wait for a person or a system",
 	"Share a working tree: pins",
 	"Bound a run's time",
+	"Keep finished runs only as long as you need them",
 	"Resume what failed",
 	"Read the run a task belongs to",
 	"One at a time",
@@ -577,7 +578,7 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 // up`, the quickstart) sets up beyond an Orker, and what that is.
 var needsTheStack = map[string]string{
 	"secret-on-memory": "the local stack's `EXAMPLE_SECRET`",
-	"encrypted-run":    "`make up` with `IDENTITY=1` (the default), and the `encrypted` namespace",
+	"encrypted-run":    "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
 }
 
 // exampleNeeds is what a reader needs for a compiled example, in the words both

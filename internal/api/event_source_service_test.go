@@ -1157,3 +1157,27 @@ func TestEventSourceService_AClientsBinderBindingIsNeverStored(t *testing.T) {
 		check(c.name, saved.Msg.GetEventSource())
 	}
 }
+
+// TestEventSourceService_ListSaysWhySourcesCannotRun: a list answers why this
+// deployment's sources cannot run, beside the sources it holds, by the first
+// prerequisite it lacks (docs/EVENT_SOURCES.md, "Before you start").
+func TestEventSourceService_ListSaysWhySourcesCannotRun(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		edit func(*api.Config)
+		want string
+	}{
+		{"callers asserted", nil, eventsources.ReasonRequireAuthentication},
+		{"no release", func(cfg *api.Config) { cfg.System.BuildID = "" }, eventsources.ReasonRequireVersioning},
+		{"off", func(cfg *api.Config) { cfg.EventSourceSettings.Enabled = false }, eventsources.ReasonDisabled},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSourceFixture(t, c.edit)
+			resp, err := f.client.ListEventSources(context.Background(), connect.NewRequest(&orkstackv1.ListEventSourcesRequest{}))
+			must.OKf(t, err, "List")
+			if got := resp.Msg.GetUnavailableReason(); got != c.want || resp.Msg.GetUnavailableMessage() == "" {
+				t.Fatalf("unavailable %q: %q; want %s with its sentence", got, resp.Msg.GetUnavailableMessage(), c.want)
+			}
+		})
+	}
+}

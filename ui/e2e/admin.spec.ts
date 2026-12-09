@@ -379,6 +379,10 @@ test('Admin is reachable from the nav, deep-linkable, and shows this replica\'s 
 	await expect(page.getByTestId('system-artifact-backend')).toContainText(BUCKET);
 	await expect(page.getByTestId('system-artifact-backend')).toContainText('s3');
 	await expect(page.getByTestId('system-versioning')).toHaveText('off');
+	// Payload encryption is enabled by default, and with versioning off it is
+	// unavailable: the page says so, with the engine's reason.
+	await expect(page.getByTestId('system-payload-encryption')).toHaveText('unavailable');
+	await expect(page.getByTestId('system-payload-encryption-reason')).toContainText('PAYLOAD_ENCRYPTION_');
 	await expect(page.getByTestId('system-server-time')).not.toHaveText('—');
 	await shot(page, 'screenshot-admin-overview.png');
 

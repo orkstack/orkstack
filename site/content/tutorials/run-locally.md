@@ -36,11 +36,13 @@ Open http://localhost:8080. The engine serves the UI beside its API, and sends y
 
 The run you just started is in the Runs list.
 
-The Temporal UI is on http://localhost:8233. Both addresses listen on this machine only.
+The Temporal UI is on http://localhost:8233, and Grafana, with OrkStack's dashboards, logs and traces, on http://localhost:3000. These addresses listen on this machine only.
+
+The stack keeps finished runs a day, then retires them, and delivers webhooks to a receiver on its own network, which prints what it is sent.
 
 The engine asks every request who it is from: the UI's sign-in, the admin token, or the Orker's own token. Each task still runs as a container on your Docker.
 
-If a port is taken, create a `.env` file beside `compose.yaml` and set `ORKSTACK_API_PORT` (it moves the UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT`, `ORKSTACK_DEX_PORT`, `ORKSTACK_TEMPORAL_PORT`, `ORKSTACK_S3_PORT`, or `ORKSTACK_ORKER_ADMIN_PORT`.
+If a port is taken, create a `.env` file beside `compose.yaml` and set `ORKSTACK_API_PORT` (it moves the UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT`, `ORKSTACK_DEX_PORT`, `ORKSTACK_GRAFANA_PORT`, `ORKSTACK_OTLP_PORT`, `ORKSTACK_TEMPORAL_PORT`, `ORKSTACK_S3_PORT`, or `ORKSTACK_ORKER_ADMIN_PORT`; `ORKSTACK_SUBNET` moves the stack's network.
 
 The Orker runs on your machine's network, so it can host the event-source examples. On Docker Desktop for macOS that is Docker's Linux VM, not the Mac.
 

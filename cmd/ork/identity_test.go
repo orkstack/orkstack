@@ -17,6 +17,7 @@ import (
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
 )
 
 func writeECKey(t *testing.T) string {
@@ -390,5 +391,36 @@ func TestWireInstanceMint(t *testing.T) {
 	wireInstanceMint(quiet, m, cfg, true, sourceStillReads{records: records, access: &api.PolicyCache{}})
 	if m.Sources == nil || m.SourceRecords == nil || m.Providers == nil || m.InstanceMaxTTL != 90*time.Minute {
 		t.Fatalf("wired = %+v", m)
+	}
+}
+
+// TestSourceIdentityUnavailable: an engine whose identity settings leave an
+// instance's token no room for event_sources.readmit still boots (DF-2:
+// event sources are on by default, and an upgraded deployment must not stop
+// booting for them); sources that declare identities are refused with the
+// bound named, and every other source runs.
+func TestSourceIdentityUnavailable(t *testing.T) {
+	def, err := identityFromEnv(lookupFrom(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.issuer = "https://ork-id.example.test"
+	on := eventsources.DefaultSettings()
+	if why := sourceIdentityUnavailable(def, on); why != "" {
+		t.Fatalf("the defaults: %q; want none", why)
+	}
+	low := on
+	low.Readmit = 5*time.Minute + 8*time.Second
+	why := sourceIdentityUnavailable(def, low)
+	if !strings.Contains(why, "event_sources.readmit") || !strings.Contains(why, "identity.token.min_ttl") {
+		t.Fatalf("a readmit past the bound: %q; want both settings named", why)
+	}
+	off := low
+	off.Enabled = false
+	if why := sourceIdentityUnavailable(def, off); why != "" {
+		t.Fatalf("event sources off: %q; want none", why)
+	}
+	if why := sourceIdentityUnavailable(identityConfig{}, low); why != "" {
+		t.Fatalf("no issuer: %q; want none (a source's admission says so)", why)
 	}
 }

@@ -25,6 +25,7 @@ var reasonPackages = []string{
 	"internal/evidence", "pkg/webhooks", "internal/authz", "pkg/eventsources",
 	"internal/eachlines",
 	"internal/identity",
+	"internal/payloadcrypt",
 	"pkg/artifacts",
 }
 

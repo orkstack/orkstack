@@ -51,6 +51,14 @@ x-release: &release
   ORK_DEPLOYMENT_NAME: quickstart
   ORK_BUILD_ID: ${ORKSTACK_BUILD_ID-quickstart}
 
+# Every signal ork and orker emit, pushed over OTLP to the Collector below,
+# as `make up-observability` sends them (deploy/observability/README.md).
+x-telemetry: &telemetry
+  OTEL_METRICS_EXPORTER: otlp
+  OTEL_LOGS_EXPORTER: otlp
+  OTEL_TRACES_EXPORTER: otlp
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+
 services:
   temporal:
     image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
@@ -260,7 +268,7 @@ services:
       <<: *source
       target: ork
     environment:
-      <<: [*store, *release]
+      <<: [*store, *release, *telemetry]
       ORK_HTTP_ADDR: 0.0.0.0:8080
       # The admin listener answers the health check inside the container and
       # is never published.
@@ -323,6 +331,21 @@ services:
       ORK_IDENTITY_SIGNING_ALGORITHM: ES256
       ORK_IDENTITY_SIGNING_ACTIVATION_DELAY: 0s
       ORK_IDENTITY_SIGNING_VERIFY_PUBLISHED: "false"
+      # Payload encryption, as `make up` has it: the engine's key from the
+      # identity step, Moto as the provider aws on the engine's own
+      # 127.0.0.1 (moto-forward), and one key allowed, the one
+      # examples/automation/encrypted.ork.yaml selects. No namespace selects
+      # it until that document is applied, so every other run is plaintext.
+      ORK_PROVIDERS: |
+        providers:
+          aws:
+            type: aws
+            region: us-east-1
+            sts_endpoint: http://127.0.0.1:4566
+            endpoint: http://127.0.0.1:4566
+      ORK_PAYLOAD_ENCRYPTION_ENABLED: "true"
+      ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES: /identity/engine-payload.key
+      ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS: aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev
       ORK_ACTIVITY_CATALOG: |
         activities:
           shell: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-shell:local
@@ -334,6 +357,21 @@ services:
       # Event sources (docs/EVENT_SOURCES.md): this stack is a release, its
       # callers are authenticated, and the Orker below is a source host.
       ORK_EVENT_SOURCES_ENABLED: "true"
+      # Run retention, enforced, and the artifact GC deleting what retired
+      # runs alone held, as a deployment would run them; the product's
+      # default keeps both off (docs/DEPLOY.md, "Run retention"). A pass a
+      # minute, so a namespace's short run retention is seen within
+      # minutes; the release step sets the maximum, a day.
+      ORK_CLEANUP_ENABLED: "true"
+      ORK_CLEANUP_INTERVAL: 1m
+      ORK_CLEANUP_ARTIFACT_GC: delete
+      # Webhooks may be delivered to this stack's own network (below), where
+      # the example receiver listens (docs/WEBHOOKS.md); every other
+      # non-public address stays refused.
+      ORK_WEBHOOK_ALLOWED_NETWORKS: ${ORKSTACK_SUBNET-172.29.71.0/24}
+      # Logs, metrics and traces, pushed to the observability kit's
+      # Collector below (deploy/observability/README.md).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       ORK_SOURCE_CATALOG: |
         sources:
           nats: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/source-nats:local
@@ -438,6 +476,20 @@ services:
         condition: service_started
         restart: true
 
+  # Moto on the engine's own 127.0.0.1, where a provider may reach plain
+  # http: the key provider payload encryption logs in to. socat
+  # (alpine/socat, pinned by digest), as the other forwarders.
+  moto-forward:
+    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    network_mode: service:ork
+    command: ["TCP4-LISTEN:4566,bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"]
+    depends_on:
+      moto:
+        condition: service_healthy
+      ork:
+        condition: service_started
+        restart: true
+
   # The engine's API on a loopback of its own, for the release step and
   # orkctl, which present a token only to https or loopback http.
   engine-forward:
@@ -449,8 +501,9 @@ services:
 
   # Makes this build of ork and orker the current release, which takes new
   # runs; until then they wait (docs/DEPLOY.md, "...and the first versioned
-  # release needs one call on the cluster"). Promoting the current release
-  # again changes nothing. It asks until the Orker has registered, then stays
+  # release needs one call on the cluster"), and keeps finished runs a day
+  # (the maximum run retention). Promoting the current release, or setting
+  # the same maximum, again changes nothing. It asks until the Orker has registered, then stays
   # up, healthy, so `up --wait` returns only once new runs can start (a
   # one-shot nothing waits on fails `--wait` when it exits).
   release:
@@ -459,7 +512,7 @@ services:
       target: quickstart-tools
     entrypoint: ["sh", "-ec"]
     command:
-      - for try in $$(seq 1 60); do orkctl release promote "${ORKSTACK_BUILD_ID-quickstart}" --yes && touch /tmp/promoted && exec sleep infinity; sleep 2; done; exit 1
+      - for try in $$(seq 1 60); do orkctl release promote "${ORKSTACK_BUILD_ID-quickstart}" --yes && orkctl admin retention set 24h --yes && touch /tmp/promoted && exec sleep infinity; sleep 2; done; exit 1
     init: true
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/promoted"]
@@ -493,9 +546,11 @@ services:
         COMMIT: ${ORKSTACK_COMMIT-quickstart}
     command: ["--config", "/orker-config/orker.yaml"]
     environment:
-      <<: [*store, *release]
+      <<: [*store, *release, *telemetry]
       # It runs on the host's network (below), so it reaches the engine, the
-      # cluster and the store where they are published on 127.0.0.1.
+      # cluster, the store and the Collector where they are published on
+      # 127.0.0.1.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:${ORKSTACK_OTLP_PORT-4318}
       ORK_S3_ENDPOINT: http://127.0.0.1:${ORKSTACK_S3_PORT-8333}
       ORK_TEMPORAL_ADDRESS: 127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}
       ORK_ORKER_ENGINE_URL: http://127.0.0.1:${ORKSTACK_API_PORT-8080}
@@ -555,9 +610,14 @@ services:
     # on this stack's network can do (docs/DEPLOY.md, "Source hosts"). The
     # containers it starts get neither (AGENTS.md §6). On Docker Desktop for
     # macOS the host's network is the Linux VM's, where the ports above are
-    # published, not the Mac's.
+    # published, not the Mac's. And the host's cgroup namespace: in a
+    # private one on cgroup v2 a task container's cgroup reads as a path
+    # above the Orker's own root, which it refuses, so no attempt's usage
+    # would be measured (CGROUP_NOT_VISIBLE). The containers it starts keep
+    # their own.
     network_mode: host
     pid: host
+    cgroup: host
     depends_on:
       ork:
         condition: service_healthy
@@ -573,6 +633,114 @@ services:
     healthcheck:
       test: ["CMD", "/usr/local/bin/orker", "--healthcheck"]
       interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # The observability kit, as `make up-observability` runs it
+  # (deploy/observability/README.md; deploy/docker-compose.yml, by the same
+  # pins and files): the Collector ork and orker push to, Loki, Tempo and
+  # Prometheus behind it, and Grafana, with the shipped dashboards, on
+  # http://localhost:3000 (ORKSTACK_GRAFANA_PORT). Nothing waits on them:
+  # telemetry never blocks a task or a run (docs/DEPLOY.md, "Telemetry").
+  # The Collector and Loki images carry no probe of their own, so `up --wait`
+  # sees them running.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea
+    command: ["--config=/etc/otel-collector.yaml"]
+    volumes:
+      - ./deploy/observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
+    # For the Orker, which runs on the host's network.
+    ports:
+      - "127.0.0.1:${ORKSTACK_OTLP_PORT-4318}:4318"
+    depends_on:
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+
+  loki:
+    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./deploy/observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+
+  tempo:
+    image: grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./deploy/observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    healthcheck:
+      test: ["CMD", "/tempo", "-health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  grafana:
+    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    environment:
+      # Anonymous Viewer, on loopback only: anyone who reaches it can read
+      # every signal, and change nothing (deploy/observability/README.md).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SERVER_DOMAIN: localhost
+      GF_SERVER_ENFORCE_DOMAIN: "true"
+    volumes:
+      - ./deploy/observability/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./deploy/observability/grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./deploy/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${ORKSTACK_GRAFANA_PORT-3000}:3000"
+    depends_on:
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      # Its first boot migrates its database, which takes minutes.
+      retries: 90
+
+  # Receives the example webhook (examples/automation/examples.ork.yaml) and
+  # prints each delivery, headers and body, to its log:
+  # `docker compose logs webhook-receiver`. It is mendhak/http-https-echo, a
+  # maintained, widely used echo server, pinned by digest: a receiver that
+  # shows what arrived is all the example needs, and OrkStack builds none.
+  webhook-receiver:
+    image: mendhak/http-https-echo:43@sha256:c4a81744e620ad3cfbffa97374c9c0e545bb3d132b07ebc7745cce6ddee745a1
+    environment:
+      HTTP_PORT: "8080"
+      HTTPS_PORT: "8443"
+      # Its health check's requests are not deliveries.
+      LOG_IGNORE_PATH: /healthz
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
       timeout: 5s
       retries: 30
 
@@ -599,6 +767,15 @@ services:
       - admin-token:/admin:ro
     working_dir: /work
 
+# The stack's own network, on a subnet of its own: webhooks may be delivered
+# there and nowhere else private (the engine's ORK_WEBHOOK_ALLOWED_NETWORKS).
+# Set ORKSTACK_SUBNET in .env if it is taken on this machine.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${ORKSTACK_SUBNET-172.29.71.0/24}
+
 volumes:
   seaweedfs-data:
   nats-data:
@@ -608,3 +785,7 @@ volumes:
   orker-token:
   orker-config:
   dex-tls:
+  loki-data:
+  tempo-data:
+  prometheus-data:
+  grafana-data:

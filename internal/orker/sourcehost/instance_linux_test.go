@@ -30,12 +30,15 @@ type laneSource struct {
 	t           *testing.T
 	ask, answer string
 	lanes       int
-	status      string
-	mu          sync.Mutex
-	queue       []string
-	verdicts    map[string]int
-	settled     atomic.Int64
-	statuses    atomic.Int64
+	// mu guards status, queue, verdicts and frozen: the fake container is
+	// already running when newInstanceFixture returns, so a test reaches them
+	// only through push, left, verdictsSeen, setStatus and freeze.
+	mu       sync.Mutex
+	status   string
+	queue    []string
+	verdicts map[string]int
+	settled  atomic.Int64
+	statuses atomic.Int64
 	// statusOnce writes the status once and never refreshes it, as a
 	// container that hangs after it became ready.
 	statusOnce atomic.Bool
@@ -46,9 +49,57 @@ type laneSource struct {
 	quiet     atomic.Int64
 	// frozen are the lanes whose loop is stopped while the status stays fresh,
 	// as a container whose one lane's process was sent a stop signal: it answers
-	// nothing on them, and the others go on. Set and read under mu: the fake
-	// container is already running when a test sets it.
+	// nothing on them, and the others go on. Replaced, never changed in place:
+	// the loop reads the map it took under mu after it lets go of mu.
 	frozen map[int]bool
+}
+
+// push adds bodies to the end of the queue.
+func (f *laneSource) push(bodies ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queue = append(f.queue, bodies...)
+}
+
+// left is how many messages no lane has taken.
+func (f *laneSource) left() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.queue)
+}
+
+// verdictsSeen is a copy of how many verdicts of each action it settled. It
+// copies entry by entry: maps.Clone copies inside the runtime, where the race
+// detector would not see a read this lock failed to guard.
+func (f *laneSource) verdictsSeen() map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	seen := make(map[string]int, len(f.verdicts))
+	for action, n := range f.verdicts {
+		seen[action] = n
+	}
+	return seen
+}
+
+// setStatus is the status it writes from its next refresh.
+func (f *laneSource) setStatus(status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status = status
+}
+
+// freeze stops the loops of the given lanes.
+func (f *laneSource) freeze(lanes ...int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	frozen := make(map[int]bool, len(f.frozen)+len(lanes))
+	for k := range f.frozen {
+		frozen[k] = true
+	}
+	for _, k := range lanes {
+		frozen[k] = true
+	}
+	f.frozen = frozen
 }
 
 func (f *laneSource) rename(name string, body []byte) {
@@ -188,8 +239,8 @@ func TestInstance_AcceptsAcrossLanesAndBeats(t *testing.T) {
 		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
-		if len(rec.receipts) != 4 || src.verdicts[ActionAck] != 4 {
-			t.Fatalf("receipts %d, verdicts %v", len(rec.receipts), src.verdicts)
+		if len(rec.receipts) != 4 || src.verdictsSeen()[ActionAck] != 4 {
+			t.Fatalf("receipts %d, verdicts %v", len(rec.receipts), src.verdictsSeen())
 		}
 	})
 }
@@ -362,11 +413,9 @@ func TestInstance_RejectBreakerAsksForAPause(t *testing.T) {
 func TestInstance_IsJudgedByTheSourceAsItIs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		in, src, _ := newInstanceFixture(t, acceptingDoor(), 1, readyStatus)
-		src.mu.Lock()
 		for range 400 {
-			src.queue = append(src.queue, `{"status":"PAID","id":"1"}`)
+			src.push(`{"status":"PAID","id":"1"}`)
 		}
-		src.mu.Unlock()
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan Ending, 1)
 		go func() { done <- in.Run(ctx) }()
@@ -455,10 +504,9 @@ func TestInstance_AShortWaitSpendsNothing(t *testing.T) {
 		waitFor(t, "the message settled after the engine came back", func() bool { return src.settled.Load() == 1 })
 		cancel()
 		<-done
-		src.mu.Lock()
-		defer src.mu.Unlock()
-		if src.verdicts[ActionAck] != 1 || src.verdicts[ActionRelease] != 0 {
-			t.Fatalf("verdicts %v: a wait within the park releases nothing", src.verdicts)
+		v := src.verdictsSeen()
+		if v[ActionAck] != 1 || v[ActionRelease] != 0 {
+			t.Fatalf("verdicts %v: a wait within the park releases nothing", v)
 		}
 	})
 }

@@ -305,8 +305,14 @@ type GetSystemInfoResponse struct {
 	// hold the engines' payload keys, so a namespace may select a payload key
 	// (docs/PAYLOAD_ENCRYPTION.md).
 	PayloadEncryptionEnabled bool `protobuf:"varint,12,opt,name=payload_encryption_enabled,json=payloadEncryptionEnabled,proto3" json:"payload_encryption_enabled,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// payload_encryption_unavailable says why no namespace may select a payload
+	// key, naming what is missing and the setting that supplies it: encryption
+	// turned off, an engine key, ORK_BUILD_ID, auth.mode enforce or
+	// identity.issuer missing, or no key allowed. Empty when a namespace may
+	// select one (docs/PAYLOAD_ENCRYPTION.md).
+	PayloadEncryptionUnavailable string `protobuf:"bytes,13,opt,name=payload_encryption_unavailable,json=payloadEncryptionUnavailable,proto3" json:"payload_encryption_unavailable,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *GetSystemInfoResponse) Reset() {
@@ -421,6 +427,13 @@ func (x *GetSystemInfoResponse) GetPayloadEncryptionEnabled() bool {
 		return x.PayloadEncryptionEnabled
 	}
 	return false
+}
+
+func (x *GetSystemInfoResponse) GetPayloadEncryptionUnavailable() string {
+	if x != nil {
+		return x.PayloadEncryptionUnavailable
+	}
+	return ""
 }
 
 type GetRetentionPolicyRequest struct {
@@ -2524,7 +2537,7 @@ var File_orkstack_v1_system_service_proto protoreflect.FileDescriptor
 const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\n" +
 	" orkstack/v1/system_service.proto\x12\vorkstack.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aorkstack/v1/activity.proto\x1a\x18orkstack/v1/filter.proto\x1a\x1eorkstack/v1/image_policy.proto\x1a\x1borkstack/v1/retention.proto\x1a\x15orkstack/v1/run.proto\"\x16\n" +
-	"\x14GetSystemInfoRequest\"\x92\x04\n" +
+	"\x14GetSystemInfoRequest\"\xd8\x04\n" +
 	"\x15GetSystemInfoResponse\x12%\n" +
 	"\x0eengine_version\x18\x01 \x01(\tR\rengineVersion\x12\x1d\n" +
 	"\n" +
@@ -2540,7 +2553,8 @@ const file_orkstack_v1_system_service_proto_rawDesc = "" +
 	"\tauth_mode\x18\n" +
 	" \x01(\tR\bauthMode\x12'\n" +
 	"\x0fidentity_issuer\x18\v \x01(\tR\x0eidentityIssuer\x12<\n" +
-	"\x1apayload_encryption_enabled\x18\f \x01(\bR\x18payloadEncryptionEnabled\"\x1b\n" +
+	"\x1apayload_encryption_enabled\x18\f \x01(\bR\x18payloadEncryptionEnabled\x12D\n" +
+	"\x1epayload_encryption_unavailable\x18\r \x01(\tR\x1cpayloadEncryptionUnavailable\"\x1b\n" +
 	"\x19GetRetentionPolicyRequest\"\xd0\x01\n" +
 	"\x1aGetRetentionPolicyResponse\x124\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1c.orkstack.v1.RetentionPolicyR\x06policy\x12@\n" +

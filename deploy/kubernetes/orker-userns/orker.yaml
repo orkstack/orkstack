@@ -50,21 +50,76 @@ spec:
             - sh
             - -c
             # The daemon and every task container live in this container's
-            # own cgroup: the daemon in engine/, the tasks under tasks/. The
+            # own cgroup: the daemon in engine/, the tasks under docker/, which is
+            # where the Orker finds a container's cgroup to measure it. The
             # image's own wrapper (dind) is not used, because it rearranges
             # whatever cgroup root it sees, which for a privileged container
             # on containerd is the node's. PID 1 is moved by a child process
             # (a self-move is refused), and the API is a socket only.
+            #
+            # Where the pod has the engine-cgroup volume (the privileged base
+            # alone), docker/ is bound into it for the Orker to read. The bind
+            # is made read-only before it is attached, because only the mount
+            # as attached reaches the Orker's copy. A pod's deletion waits
+            # until the bind is gone, so it is unmounted:
+            # - first, on TERM, before the daemon is stopped;
+            # - after the daemon exits;
+            # - and, for a bind a killed run of this container left, before
+            #   binding again.
+            # This shell then holds oom_score_adj -1000, so a memory kill
+            # takes the daemon or a task, never the one that unmounts; the
+            # daemon gets back the score the pod gave it.
+            # (docs/DEPLOY.md, "Orkers on Kubernetes")
             - |
               set -eu
+              share=/var/lib/orkstack/engine-cgroup/docker
+              engine=
+              release_share() {
+                n=0
+                while mountpoint -q "$share"; do
+                  if [ $((n += 1)) -gt 8 ] || ! umount "$share"; then
+                    echo "engine: cannot unmount $share; the pod's deletion waits until it is unmounted on the node" >&2
+                    return 1
+                  fi
+                done
+              }
+              stop() {
+                release_share || :
+                [ -n "$engine" ] || exit 143
+                kill -TERM "$engine" 2>/dev/null || :
+              }
+              trap stop TERM INT
               cg=$(sed -n 's/^0:://p' /proc/self/cgroup)
               cg=${cg%/}
-              mkdir -p "/sys/fs/cgroup$cg/engine"
+              mkdir -p "/sys/fs/cgroup$cg/engine" "/sys/fs/cgroup$cg/docker"
               sh -c "echo 1 > '/sys/fs/cgroup$cg/engine/cgroup.procs'"
               sed -e 's/ / +/g' -e 's/^/+/' "/sys/fs/cgroup$cg/cgroup.controllers" > "/sys/fs/cgroup$cg/cgroup.subtree_control"
               mountpoint -q /tmp || mount -t tmpfs none /tmp
+              adj=$(cat /proc/self/oom_score_adj)
+              if [ -d "${share%/*}" ]; then
+                echo -1000 > /proc/self/oom_score_adj
+                mkdir -p "$share" /run/orkstack-cgroup
+                release_share
+                mount -t tmpfs -o size=4k none /run/orkstack-cgroup
+                mount --make-private /run/orkstack-cgroup
+                mkdir /run/orkstack-cgroup/docker
+                mount --bind "/sys/fs/cgroup$cg/docker" /run/orkstack-cgroup/docker
+                mount -o remount,bind,ro,nosuid,nodev,noexec cgroup /run/orkstack-cgroup/docker
+                mount --move /run/orkstack-cgroup/docker "$share"
+                umount /run/orkstack-cgroup
+              else
+                echo "engine: no engine-cgroup volume, so the Orker does not read its tasks' cgroups" >&2
+              fi
               mount --make-rshared /
-              exec docker-init -- dockerd --host=unix:///var/lib/orkstack/engine/docker.sock --cgroup-parent="$cg/tasks"
+              sh -c 'echo "$1" > /proc/self/oom_score_adj; shift; exec "$@"' sh "$adj" \
+                docker-init -s -- dockerd --host=unix:///var/lib/orkstack/engine/docker.sock --cgroup-parent="$cg/docker" &
+              engine=$!
+              while :; do
+                if wait "$engine"; then status=0; else status=$?; fi
+                kill -0 "$engine" 2>/dev/null || break
+              done
+              release_share || :
+              exit "$status"
           env:
             - name: DOCKER_HOST
               value: unix:///var/lib/orkstack/engine/docker.sock
@@ -154,6 +209,14 @@ spec:
               value: 8Gi
             - name: ORK_ADMIN_ADDR
               value: 127.0.0.1:9464
+            # Measures nothing, and every attempt says DISABLED. Only a
+            # privileged container may propagate its cgroups to the Orker,
+            # and the other way, a PID namespace shared with the engine,
+            # would let the engine, and anything that escapes a task to it,
+            # read the Orker's credentials from /proc (docs/DEPLOY.md,
+            # "Orkers on Kubernetes").
+            - name: ORK_ORKER_USAGE_SAMPLE_INTERVAL
+              value: 0s
             # The secret floor: a task's secrets may name only a file of the
             # task-secrets volume below, and never this Orker's own
             # environment or files (its settings, the orkstack-s3 keys). A

@@ -202,6 +202,10 @@ type OCIDispatcher struct {
 	// container's cgroup after the ramp (orker.usage_sample_interval). Zero
 	// disables measuring: every attempt's usage is then DISABLED.
 	UsageSampleInterval time.Duration
+	// UsageEngineCgroup is orker.usage_engine_cgroup: where the engine's
+	// cgroup parent is mounted for an engine in other PID and cgroup
+	// namespaces. Empty reads this host's own /proc and /sys/fs/cgroup.
+	UsageEngineCgroup string
 	// UsageSamplerFailed hears every usage sampler panic recovered
 	// (ork.orker.usage.sampler_failures). Nil counts nothing.
 	UsageSamplerFailed func()

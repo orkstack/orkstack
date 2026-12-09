@@ -56,6 +56,14 @@ type fakeCluster struct {
 	deleteErr        map[string]error
 	deleteCalls      map[string]int
 	deleteNamespaces []string
+	// lingers names executions the cluster still reports after a
+	// DeleteWorkflow call returned: Temporal deletes asynchronously. Any
+	// other execution a successful call deletes is gone from LookupWorkflow
+	// at once.
+	lingers map[string]bool
+	// afterDelete, when set, runs after each successful DeleteWorkflow: the
+	// cluster's next answer changing once the delete was asked.
+	afterDelete func(f *fakeCluster, workflowID string)
 }
 
 func newFakeCluster() *fakeCluster {
@@ -96,7 +104,16 @@ func (f *fakeCluster) LookupWorkflow(_ context.Context, namespace, workflowID st
 func (f *fakeCluster) DeleteWorkflow(_ context.Context, namespace, workflowID string) error {
 	f.deleteNamespaces = append(f.deleteNamespaces, namespace)
 	f.deleteCalls[workflowID]++
-	return f.deleteErr[workflowID]
+	if err := f.deleteErr[workflowID]; err != nil {
+		return err
+	}
+	if !f.lingers[workflowID] {
+		f.found[workflowID] = false
+	}
+	if f.afterDelete != nil {
+		f.afterDelete(f, workflowID)
+	}
+	return nil
 }
 
 // fakePolicyStore is an in-memory artifacts.RetentionPolicyStore.
@@ -387,6 +404,101 @@ func TestRunOnce_RetiresAFoundClosedExecutionPastItsNamespaceRetention(t *testin
 	}
 	if len(cluster.deleteNamespaces) != 1 || cluster.deleteNamespaces[0] != "temporal-runtime" {
 		t.Fatalf("delete namespace = %v, want [temporal-runtime]", cluster.deleteNamespaces)
+	}
+}
+
+// TestRunOnce_ConfirmsDeletedExecutionsGoneAtTheEndOfThePass: a pass asks the
+// cluster to delete every due execution first and confirms them gone only at
+// its end, so a run whose delete the cluster completes while the pass deletes
+// the next is retired in the same pass rather than a whole interval later.
+func TestRunOnce_ConfirmsDeletedExecutionsGoneAtTheEndOfThePass(t *testing.T) {
+	now := time.Date(2026, 8, 31, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-100 * time.Hour)
+	store := newFakeArchive(
+		artifacts.RunIndexEntry{RunID: "first", Namespace: "default", Time: old},
+		artifacts.RunIndexEntry{RunID: "second", Namespace: "default", Time: old.Add(time.Minute)},
+	)
+	cluster := newFakeCluster()
+	cluster.lingers = map[string]bool{}
+	for _, id := range []string{"first", "second"} {
+		cluster.found[id] = true
+		cluster.closeTime[id] = old
+		cluster.lingers[id] = true
+	}
+	// The cluster completes both deletes only once the second is asked: a
+	// pass that confirmed each right after its own delete would find the
+	// first still held.
+	cluster.afterDelete = func(f *fakeCluster, id string) {
+		if id == "second" {
+			f.found["first"], f.found["second"] = false, false
+		}
+	}
+	cleaner := testCleaner(store, cluster, nil, 72*time.Hour, now)
+
+	stats, err := cleaner.RunOnce(context.Background())
+	must.OKf(t, err, "RunOnce")
+	if stats.RunsCleaned != 2 || store.deletes["first"] != 1 || store.deletes["second"] != 1 {
+		t.Fatalf("one pass did not retire both runs whose deletes completed during it: stats = %+v, deletes = %#v", stats, store.deletes)
+	}
+}
+
+// TestRunOnce_ReclaimsOnlyOnceTheClusterReportsTheExecutionGone: the
+// cluster deletes an execution asynchronously, so a DeleteWorkflow call that
+// returned does not mean the run is gone. While the cluster still reports
+// it, a reader would find the execution and no records, and tell a user its
+// Orker crashed; so its records stay untouched and the run is left for a
+// later pass, which reclaims it once the cluster says it is gone, without
+// deleting it again. A lookup that fails after the delete reclaims nothing.
+func TestRunOnce_ReclaimsOnlyOnceTheClusterReportsTheExecutionGone(t *testing.T) {
+	now := time.Date(2026, 8, 31, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-100 * time.Hour)
+	store := newFakeArchive(artifacts.RunIndexEntry{RunID: "lingering", Namespace: "default", Time: old})
+	cluster := newFakeCluster()
+	cluster.found["lingering"] = true
+	cluster.closeTime["lingering"] = old
+	cluster.lingers = map[string]bool{"lingering": true}
+	cleaner := testCleaner(store, cluster, nil, 72*time.Hour, now)
+
+	stats, err := cleaner.RunOnce(context.Background())
+	must.OKf(t, err, "first pass")
+	if cluster.deleteCalls["lingering"] != 1 {
+		t.Fatalf("first pass: DeleteWorkflow calls = %d, want 1", cluster.deleteCalls["lingering"])
+	}
+	if store.deletes["lingering"] != 0 || stats.RunsCleaned != 0 {
+		t.Fatalf("first pass reclaimed a run the cluster still reports: stats = %+v, deletes = %#v", stats, store.deletes)
+	}
+	if _, marked := store.states["lingering"]; marked {
+		t.Fatal("first pass marked a run cleaned whose records it left")
+	}
+
+	// The cluster still reports it, and cannot be asked again once the
+	// delete is asked: nothing is reclaimed, and the pass says so.
+	cluster.afterDelete = func(f *fakeCluster, id string) { f.lookupErr[id] = errInjected }
+	pass, err := cleaner.RunOnce(context.Background())
+	if err == nil {
+		t.Fatal("a pass that could not confirm the execution gone reported no error")
+	}
+	if cluster.deleteCalls["lingering"] != 2 {
+		t.Fatalf("second pass: DeleteWorkflow calls = %d, want 2: the failed lookup is the one after the delete", cluster.deleteCalls["lingering"])
+	}
+	if store.deletes["lingering"] != 0 || pass.RunsCleaned != 0 || pass.RunsFailed != 1 {
+		t.Fatalf("a pass that could not confirm the execution gone: stats = %+v, deletes = %#v", pass, store.deletes)
+	}
+	cluster.afterDelete = nil
+	delete(cluster.lookupErr, "lingering")
+
+	// The asynchronous delete completes.
+	cluster.found["lingering"] = false
+	stats, err = cleaner.RunOnce(context.Background())
+	must.OKf(t, err, "pass after the delete completed")
+	if store.deletes["lingering"] != 1 || stats.RunsCleaned != 1 || stats.MissingNotDue != 0 {
+		t.Fatalf("the run gone from the cluster was not reclaimed as due: stats = %+v, deletes = %#v", stats, store.deletes)
+	}
+	if _, marked := store.states["lingering"]; !marked {
+		t.Fatal("the reclaimed run was not marked cleaned")
+	}
+	if cluster.deleteCalls["lingering"] != 2 {
+		t.Fatalf("DeleteWorkflow calls = %d, want 2: a run already gone is not deleted again", cluster.deleteCalls["lingering"])
 	}
 }
 

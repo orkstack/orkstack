@@ -1,7 +1,7 @@
 # OrkStack automation document (docs/AUTOMATION.md)
 #
 # Everything around the example Orkflows, declared by name in one reviewable
-# file: the namespace's settings, a schedule and a trigger.
+# file: the namespace's settings, a schedule, a trigger and a webhook.
 #
 # Pattern: docs/ORKFLOW_PATTERNS.md, "Declare what surrounds your Orkflows"
 # Pattern: docs/ORKFLOW_PATTERNS.md, "Repeat without loops"
@@ -26,6 +26,14 @@
 #
 # The trigger's token is printed once, with a runnable curl, and never stored
 # in this file.
+#
+# The webhook posts each poll-until-ready run that succeeds to the
+# quickstart's receiver, which prints it: `docker compose logs
+# webhook-receiver` shows the fired schedule's run arrive. Its signing secret
+# is generated and printed once. Elsewhere, point `url` at a receiver of your
+# own (docs/WEBHOOKS.md). `default` selects no payload key, so its runs are
+# plaintext and the webhook needs no `acknowledge_plaintext_runs`; one
+# scoped to a namespace that encrypts its runs would.
 apiVersion: orkstack/v1
 kind: Automation
 namespace: default
@@ -46,3 +54,10 @@ triggers:
   change-from-ci:
     orkflow: approval-gate
     description: "CI submits a change for assessment and, when risky, approval"
+
+webhooks:
+  run-succeeded:
+    url: http://webhook-receiver:8080/orkstack
+    orkflow: poll-until-ready
+    events:
+      - RUN_SUCCEEDED

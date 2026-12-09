@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -46,9 +47,20 @@ type composeFile struct {
 	Name       string                    `yaml:"name"`
 	Services   map[string]composeService `yaml:"services"`
 	Volumes    map[string]any            `yaml:"volumes"`
+	Networks   map[string]composeNetwork `yaml:"networks"`
 	Extensions map[string]any            `yaml:",inline"`
 	// source names the file in a failure; it is not part of the document.
 	source string
+}
+
+// composeNetwork is a top-level network: the quickstart declares only its
+// default network's subnet.
+type composeNetwork struct {
+	IPAM struct {
+		Config []struct {
+			Subnet string `yaml:"subnet"`
+		} `yaml:"config"`
+	} `yaml:"ipam"`
 }
 
 type composeService struct {
@@ -362,7 +374,8 @@ func TestQuickstartCompose_InfraPinsMatchTheDevStack(t *testing.T) {
 	t.Parallel()
 	quickstart := loadCompose(t)
 	dev := parseCompose(t, devComposePath, readRepoFile(t, devComposePath))
-	for _, name := range []string{"temporal", "seaweedfs", "registry", "nats", "moto", "vault"} {
+	for _, name := range []string{"temporal", "seaweedfs", "registry", "nats", "moto", "vault",
+		"otel-collector", "loki", "tempo", "prometheus", "grafana"} {
 		got, want := quickstart.service(t, name).Image, dev.service(t, name).Image
 		if got != want {
 			t.Errorf("service %s runs %q, but deploy/docker-compose.yml, whose pin the proof tests, runs %q", name, got, want)
@@ -421,10 +434,11 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 	// registry the host's daemon pulls the activities from, and Dex, where
 	// the browser signs in; the Temporal frontend and the object store, which
 	// the Orker reaches from the host's network; and the brokers, NATS and
-	// Moto, which an event source's instance reads. The admin listeners stay
-	// inside the network.
+	// Moto, which an event source's instance reads; the Collector's OTLP
+	// receiver, which the Orker pushes to from the host's network, and
+	// Grafana. The admin listeners stay inside the network.
 	want := map[string][]string{"temporal": {"8233", "7233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"},
-		"seaweedfs": {"8333"}, "nats": {"4222"}, "moto": {"5000"}}
+		"seaweedfs": {"8333"}, "nats": {"4222"}, "moto": {"5000"}, "otel-collector": {"4318"}, "grafana": {"3000"}}
 	if len(published) != len(want) {
 		t.Errorf("published ports %v, want %v", published, want)
 	}
@@ -441,6 +455,10 @@ func hostPathSource(source string) bool {
 	return strings.HasPrefix(source, "/") || strings.HasPrefix(source, ".") ||
 		strings.HasPrefix(source, "~") || strings.HasPrefix(source, "$")
 }
+
+// observabilityKit is the observability profile's services, which the
+// quickstart runs as `make up-observability` does.
+var observabilityKit = map[string]bool{"otel-collector": true, "loki": true, "tempo": true, "prometheus": true, "grafana": true}
 
 func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T) {
 	t.Parallel()
@@ -478,7 +496,8 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 		t.Errorf("the activities step mounts %v; want the socket and the Orker's configuration volume alone", volumes)
 	}
 	// No other service sees a host path at all, but the CLI's read-only
-	// checkout and Dex's configuration, read-only; the Orker sees the socket, its work directory and the host's
+	// checkout, Dex's configuration and the observability kit's
+	// (deploy/observability/), read-only; the Orker sees the socket, its work directory and the host's
 	// /dev/shm, where tasks' secrets lie (orker.secrets.dir), and nothing
 	// else.
 	for _, name := range doc.serviceNames() {
@@ -493,6 +512,8 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 			case name == "orkctl" && volume == "./:/work:ro":
 			case name == "dex" && volume == "./deploy/dex/config.yaml:/etc/dex/config.yaml:ro":
 			case name == "seed" && volume == "./scripts/dev-seed.sh:/seed/dev-seed.sh:ro":
+			case observabilityKit[name] && strings.HasPrefix(path.Clean(parts[0]), "deploy/observability/") &&
+				strings.HasSuffix(volume, ":ro"):
 			default:
 				t.Errorf("service %s mounts the host path %q", name, volume)
 			}
@@ -849,6 +870,9 @@ func forbiddenSettings(svc composeService) []string {
 	var found []string
 	for _, key := range []string{"privileged", "cap_add", "devices", "userns_mode", "cgroup", "cgroup_parent"} {
 		if value, ok := svc.Other[key]; ok && isSet(value) {
+			if text, isText := value.(string); isText && key == "cgroup" {
+				key += ": " + text
+			}
 			found = append(found, key)
 		}
 	}
@@ -876,12 +900,13 @@ func forbiddenSettings(svc composeService) []string {
 func TestQuickstartCompose_NoPrivilegedHostNetworkOrHostPID(t *testing.T) {
 	t.Parallel()
 	// The registry's forwarder shares the engine's network (service:ork),
-	// which is not the host's. The Orker alone runs on the host's network
-	// and process namespace, as an Orker installed on the host does: a
-	// source host opens a service's files through its process and probes
-	// from a service's network. The containers it starts get neither.
+	// which is not the host's. The Orker alone runs on the host's network,
+	// process and cgroup namespaces, as an Orker installed on the host does:
+	// a source host opens a service's files through its process and probes
+	// from a service's network, and an attempt's usage is read from its
+	// container's cgroup. The containers it starts get none of them.
 	doc := loadCompose(t)
-	hostOrker := map[string]bool{"network_mode: host": true, "pid: host": true}
+	hostOrker := map[string]bool{"network_mode: host": true, "pid: host": true, "cgroup: host": true}
 	for _, name := range doc.serviceNames() {
 		var found []string
 		for _, setting := range forbiddenSettings(doc.Services[name]) {
@@ -910,9 +935,10 @@ services:
   g: {image: x, security_opt: ["seccomp=unconfined"]}
   h: {image: x, volumes: ["/:/host"]}
   i: {image: x, userns_mode: host}
+  j: {image: x, cgroup: host}
   ok: {image: x, network_mode: "service:other", privileged: false}
 `))
-	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
 		if len(forbiddenSettings(bad.Services[name])) == 0 {
 			t.Errorf("forbiddenSettings missed service %s: %+v", name, bad.Services[name])
 		}
@@ -969,8 +995,11 @@ func TestQuickstartCompose_EveryLongRunningServiceHasAHealthcheck(t *testing.T) 
 	}
 	// Without a health check: those; the one-shot steps, which exit once
 	// done (the push and the identity step, which the engine waits for);
-	// and the forwarders, bare socats that `up --wait` sees running.
-	wantWithout := append([]string{"activities", "identity", "seed", "registry-forward", "dex-forward", "engine-forward"},
+	// the forwarders, bare socats that `up --wait` sees running; and the
+	// Collector and Loki, whose images carry no shell and no probe of their
+	// own, and on which nothing waits (telemetry never blocks).
+	wantWithout := append([]string{"activities", "identity", "seed", "registry-forward", "dex-forward", "moto-forward", "engine-forward",
+		"otel-collector", "loki"},
 		wantNotStarted...)
 	if !slices.Equal(withoutOne, sorted(wantWithout)) {
 		t.Errorf("services without a health check: %v, want %v", withoutOne, sorted(wantWithout))
@@ -1045,6 +1074,7 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 		"registry-forward": {"registry": healthy, "ork": started},
 		"dex-forward":      {"dex": healthy, "ork": started},
 		"engine-forward":   {"ork": healthy},
+		"moto-forward":     {"moto": healthy, "ork": started},
 		// The Orker asks its engine at boot, on the API's published port, and
 		// waits for the push step, which writes its configuration.
 		"orker": {"temporal": healthy, "seaweedfs": healthy, "identity": done, "ork": healthy,
@@ -1052,6 +1082,10 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 		"dex": {"identity": done},
 		// The release step asks until the Orker has registered.
 		"release": {"engine-forward": started, "ork": healthy, "orker": healthy},
+		// The Collector and Grafana send to and read from the kit's
+		// backends; Loki has no probe (above), so its start is what is seen.
+		"otel-collector": {"loki": started, "tempo": healthy, "prometheus": healthy},
+		"grafana":        {"loki": started, "tempo": healthy, "prometheus": healthy},
 		// orkctl depends on nothing but engine-forward's network, and the
 		// alias runs it with --no-deps: `docker compose run` would otherwise
 		// start what it depends on, the one-shot steps included, every time.
@@ -1072,7 +1106,7 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 	// old one would be cut off, so it restarts with the service it joins.
 	// The Orker restarts with the engine, as it would on a host: its first
 	// boot asks the engine.
-	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "orker": "ork"}
+	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "moto-forward": "ork", "orker": "ork"}
 	for joiner, service := range joins {
 		if !doc.service(t, joiner).DependsOn[service].Restart {
 			t.Errorf("%s does not restart with %s (depends_on: %s: restart: true)", joiner, service, service)
@@ -1351,4 +1385,133 @@ func pinFile(t *testing.T, path string) string {
 		t.Fatalf("%s holds %d image references, want 1", path, len(refs))
 	}
 	return refs[0]
+}
+
+// TestQuickstartCompose_RetiresRunsAndExportsTelemetry: the quickstart runs
+// what a deployment would and the product's defaults leave off (DF-4, DF-5):
+// run retention enforced at a day's maximum with the artifact GC deleting,
+// webhooks deliverable to Docker's bridge networks, and every signal of ork
+// and orker pushed to the observability kit's Collector, whose services and
+// files are the development stack's own.
+func TestQuickstartCompose_RetiresRunsAndExportsTelemetry(t *testing.T) {
+	t.Parallel()
+	doc := loadCompose(t)
+	ork := doc.service(t, "ork").Environment
+	for key, want := range map[string]string{
+		"ORK_CLEANUP_ENABLED":         "true",
+		"ORK_CLEANUP_ARTIFACT_GC":     "delete",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4318",
+	} {
+		if got := ork[key]; got != want {
+			t.Errorf("the engine's %s is %q, want %q", key, got, want)
+		}
+	}
+	// Webhooks may be delivered to the stack's own network, on its own
+	// subnet, and to no other private network of the host.
+	config := doc.Networks["default"].IPAM.Config
+	if len(config) != 1 || config[0].Subnet == "" {
+		t.Fatalf("the default network declares subnets %v, want one", config)
+	}
+	if got, want := ork["ORK_WEBHOOK_ALLOWED_NETWORKS"], config[0].Subnet; got != want {
+		t.Errorf("the engine delivers webhooks to %q, want the stack's own subnet alone, %q", got, want)
+	}
+	// One private subnet of its own, which a reader may move.
+	m := regexp.MustCompile(`^\$\{ORKSTACK_SUBNET-(.+)\}$`).FindStringSubmatch(config[0].Subnet)
+	if m == nil {
+		t.Fatalf("the default network's subnet is %q, want ${ORKSTACK_SUBNET-<prefix>}", config[0].Subnet)
+	}
+	if prefix, err := netip.ParsePrefix(m[1]); err != nil || !prefix.Addr().IsPrivate() || prefix.Bits() < 16 ||
+		prefix != prefix.Masked() {
+		t.Errorf("the stack's default subnet %q is not one private network of at most a /16 (%v)", m[1], err)
+	}
+	// The receiver the example webhook posts to is on that network alone,
+	// publishes nothing, and runs an image pinned by digest.
+	receiver := doc.service(t, "webhook-receiver")
+	if len(receiver.Ports) != 0 || receiver.Other["network_mode"] != nil || receiver.Other["networks"] != nil {
+		t.Errorf("the webhook receiver publishes %v or leaves the default network (%v, %v)",
+			receiver.Ports, receiver.Other["network_mode"], receiver.Other["networks"])
+	}
+	if !regexp.MustCompile(`^[^@]+:[^@]+@sha256:[0-9a-f]{64}$`).MatchString(receiver.Image) {
+		t.Errorf("the webhook receiver runs %q, want an image pinned by tag and digest", receiver.Image)
+	}
+	if len(doc.Networks) != 1 {
+		t.Errorf("networks %v, want the default network alone", slices.Sorted(maps.Keys(doc.Networks)))
+	}
+	if !strings.Contains(strings.Join(doc.service(t, "release").Command, " "), "orkctl admin retention set 24h --yes") {
+		t.Errorf("the release step does not set the maximum run retention to a day: %v", doc.service(t, "release").Command)
+	}
+	// The Orker is on the host's network: it reaches the Collector where it
+	// is published.
+	collector := doc.service(t, "otel-collector").Ports
+	if len(collector) != 1 {
+		t.Fatalf("the Collector publishes %v, want one port", collector)
+	}
+	published := splitColon(collector[0])
+	if len(published) != 3 || published[0] != "127.0.0.1" || published[2] != "4318" {
+		t.Fatalf("the Collector publishes %q, want 127.0.0.1:<port>:4318", collector[0])
+	}
+	orker := doc.service(t, "orker").Environment
+	if got, want := orker["OTEL_EXPORTER_OTLP_ENDPOINT"], "http://127.0.0.1:"+published[1]; got != want {
+		t.Errorf("the Orker's OTEL_EXPORTER_OTLP_ENDPOINT is %q, want %q, where the Collector is published", got, want)
+	}
+	for _, env := range []map[string]string{ork, orker} {
+		for _, signal := range []string{"OTEL_METRICS_EXPORTER", "OTEL_LOGS_EXPORTER", "OTEL_TRACES_EXPORTER"} {
+			if env[signal] != "otlp" {
+				t.Errorf("%s is %q, want otlp: every signal is exported", signal, env[signal])
+			}
+		}
+	}
+	// The kit runs the development stack's files: its volumes are the dev
+	// stack's, with paths from the repository's root.
+	dev := parseCompose(t, devComposePath, readRepoFile(t, devComposePath))
+	for _, name := range slices.Sorted(maps.Keys(observabilityKit)) {
+		want := []string{}
+		for _, volume := range dev.service(t, name).Volumes {
+			want = append(want, strings.Replace(volume, "./observability/", "./deploy/observability/", 1))
+		}
+		if got := doc.service(t, name).Volumes; !slices.Equal(got, want) {
+			t.Errorf("service %s mounts %v, want the development stack's %v", name, got, want)
+		}
+		if got, want := doc.service(t, name).Command, dev.service(t, name).Command; !slices.Equal(got, want) {
+			t.Errorf("service %s runs %v, want the development stack's %v", name, got, want)
+		}
+	}
+}
+
+// TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects: the quickstart's
+// engine has payload encryption in force as `make up`'s has: its own engine
+// key from the identity step, Moto declared as the provider aws on the
+// engine's own 127.0.0.1 (a provider reaches http only at a loopback
+// address), and one key allowed, the one examples/automation/encrypted.ork.yaml
+// selects. Encryption is not turned off, and nothing selects the key but that
+// document, so every other namespace's runs stay in plaintext.
+func TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects(t *testing.T) {
+	doc := loadCompose(t)
+	env := doc.service(t, "ork").Environment
+	if v, ok := env["ORK_PAYLOAD_ENCRYPTION_ENABLED"]; ok && v != "true" {
+		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ENABLED = %q, want it unset or true", v)
+	}
+	if got := env["ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES"]; got != "/identity/engine-payload.key" {
+		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES = %q, want the identity step's /identity/engine-payload.key", got)
+	}
+	const key = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev"
+	if got := env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"]; got != key {
+		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS = %q, want %q", got, key)
+	}
+	providers := env["ORK_PROVIDERS"]
+	for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: http://127.0.0.1:4566", "endpoint: http://127.0.0.1:4566"} {
+		if !strings.Contains(providers, want) {
+			t.Errorf("ORK_PROVIDERS lacks %q:\n%s", want, providers)
+		}
+	}
+	forward := doc.service(t, "moto-forward")
+	if got := forward.Other["network_mode"]; got != "service:ork" {
+		t.Errorf("moto-forward's network_mode = %v, want service:ork", got)
+	}
+	if want := []string{"TCP4-LISTEN:4566,bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"}; !slices.Equal(forward.Command, want) {
+		t.Errorf("moto-forward runs %v, want %v", forward.Command, want)
+	}
+	if registry := doc.service(t, "registry-forward"); forward.Image != registry.Image {
+		t.Errorf("moto-forward's image %q, want registry-forward's %q", forward.Image, registry.Image)
+	}
 }

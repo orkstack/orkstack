@@ -79,3 +79,63 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 		}
 	}
 }
+
+// TestQuickstartSmoke_RunsTheEncryptedExampleEncrypted: the quickstart has
+// payload encryption in force with one key on Moto (compose.yaml), so the
+// smoke runs examples/encrypted-run.ork.yaml as its header says: in the
+// namespace examples/automation/encrypted.ork.yaml declares, and holds the run
+// to being encrypted, not only to succeeding.
+func TestQuickstartSmoke_RunsTheEncryptedExampleEncrypted(t *testing.T) {
+	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
+	_, rest, found := strings.Cut(smoke, "\t\tencrypted-run)\n")
+	text, _, closed := strings.Cut(rest, "\n\t\t\t;;\n")
+	if !found || !closed {
+		t.Fatal("scripts/quickstart-smoke.sh: no encrypted-run case")
+	}
+	for _, want := range []string{
+		"orkctl automation apply examples/automation/encrypted.ork.yaml",
+		"orkctl -n encrypted orkflow create examples/encrypted-run.ork.yaml",
+		"ns=encrypted check_example \"$name\"",
+		"payloadEncrypted",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the encrypted-run case lacks %q:\n%s", want, text)
+		}
+	}
+	if !strings.Contains(smoke, `orkctl ${ns:+-n "$ns"} run submit`) || !strings.Contains(smoke, `orkctl ${ns:+-n "$ns"} -j run get`) {
+		t.Error("check_example does not submit and read its run in the namespace ns names")
+	}
+}
+
+// TestQuickstartSmoke_ReadsEachExamplesAttemptsInItsNamespace: the usage step
+// reads the attempts of every example's run in the namespace check_example
+// ran it in, never in default alone: examples/encrypted-run.ork.yaml runs in
+// its own namespace, and an attempt read elsewhere is not found (nightly
+// 48233995269).
+func TestQuickstartSmoke_ReadsEachExamplesAttemptsInItsNamespace(t *testing.T) {
+	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
+	_, check, found := strings.Cut(smoke, "\tcheck_example() {\n")
+	check, _, closed := strings.Cut(check, "\n\t}\n")
+	if !found || !closed {
+		t.Fatal("scripts/quickstart-smoke.sh: no check_example")
+	}
+	if !strings.Contains(check, `printf '%s\n' "${ns:-default}" >"$WORK/example-$name.ns"`) {
+		t.Errorf("check_example does not record the namespace it ran its run in:\n%s", check)
+	}
+	_, usage, found := strings.Cut(smoke, "\tsay \"== usage\"\n")
+	usage, _, closed = strings.Cut(usage, "\tmeasured=")
+	if !found || !closed {
+		t.Fatal("scripts/quickstart-smoke.sh: no usage step")
+	}
+	for _, want := range []string{
+		`run_ns="$(cat "${log%.log}.ns" 2>/dev/null || echo default)"`,
+		`orkctl -n "$run_ns" -j run attempts "$run"`,
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("the usage step lacks %q:\n%s", want, usage)
+		}
+	}
+	if strings.Contains(usage, `orkctl -j run attempts`) {
+		t.Errorf("the usage step reads a run's attempts in no namespace of its own:\n%s", usage)
+	}
+}
