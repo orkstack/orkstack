@@ -54,7 +54,7 @@ docker compose down -v                # stop and delete the stored data too
 docker compose up --build -d --wait   # start again
 ```
 
-The quickstart's Temporal keeps run histories in memory. A stopped stack forgets its runs. The Orkflows and the artifacts are in the object store, which `down` keeps unless you add `-v`.
+The quickstart's Temporal holds run histories in memory only, so a restarted stack no longer lists the runs it had. Your Orkflows and artifacts stay in the object store. `down` keeps that store unless you pass `-v`. The [Getting started guide](https://github.com/orkstack/orkstack/blob/main/docs/GETTING_STARTED.md) covers the same stop and restart.
 
 To update to the newest code later, run `git pull`, then the `up` command again. `--build` rebuilds only what the pull changed.
 
@@ -87,6 +87,7 @@ The newest release's `orkctl` may be older than your clone. To match them, clone
 ## Next
 
 - [Your first Orkflow](/docs/get-started/first-orkflow/): read the run's results, one item at a time, and plan a run before it starts.
+- [Read secrets from Vault](/docs/build/secrets-from-vault/), [Read secrets from AWS](/docs/build/secrets-from-aws/) and [Hold AWS and Vault credentials](/docs/build/provider-credentials/): the stack's Vault and Moto, with examples that run on it.
 
 ## See also
 

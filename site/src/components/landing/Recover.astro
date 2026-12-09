@@ -1,0 +1,66 @@
+---
+// Three things a run in production now does: resume after a failure, start
+// from a broker's message, and act as itself at a provider. Each is a real run
+// of a real example on the local stack (make site-media): two recordings and
+// a screenshot, in both themes. Every statement is in the docs it links.
+import Shot from '../shared/Shot.astro';
+import VideoSlot from '../shared/VideoSlot.astro';
+import { route } from '../../../site.config.mjs';
+
+const lead = {
+	title: 'Resume a failed run',
+	text: 'Fix the cause, then resume the same run. Its failed tasks, and everything downstream of them, run again. Every other task keeps its result.',
+	points: ['One run id, its history and its events kept', 'A plan of what will run again before anything does', 'Resume from the failed tasks, or from one you pick'],
+	href: 'docs/run/resume-a-run',
+	video: 'video-resume',
+};
+const pair = [
+	{
+		title: 'Start a run per message',
+		text: 'An event source reads a broker through a source image of its own, NATS JetStream or SQS, and starts one run for each message it accepts. A receipt records what was decided about each message.',
+		href: 'docs/run/event-sources',
+		video: 'video-event-source',
+	},
+	{
+		title: 'Tasks act as themselves',
+		text: 'A task logs in to AWS or Vault as itself, with its attempt’s identity token, as the principal a grant of its namespace names. The Orker holds no AWS key or Vault token of its own.',
+		href: 'docs/build/provider-credentials',
+		shot: 'new-identity',
+	},
+] as const;
+---
+
+<section class="recover" aria-labelledby="recover-h">
+	<h2 id="recover-h">Recover, react, act as itself</h2>
+	<p>What a run in production needs once it leaves your machine, each shown from an example on the local stack.</p>
+	<div class="recover-lead">
+		<div class="recover-text">
+			<h3><a href={route(lead.href)}>{lead.title}</a></h3>
+			<p>{lead.text}</p>
+			<ul role="list">
+				{
+					lead.points.map((p) => (
+						<li>
+							<span class="bul" aria-hidden="true" />
+							<span>{p}</span>
+						</li>
+					))
+				}
+			</ul>
+		</div>
+		<VideoSlot name={lead.video} titled={false} />
+	</div>
+	<div class="recover-pair">
+		{
+			pair.map((item) => (
+				<div class="recover-item">
+					<h3>
+						<a href={route(item.href)}>{item.title}</a>
+					</h3>
+					<p>{item.text}</p>
+					{'video' in item ? <VideoSlot name={item.video} titled={false} /> : <Shot name={item.shot} sizes="(min-width: 900px) 600px, 100vw" />}
+				</div>
+			))
+		}
+	</div>
+</section>

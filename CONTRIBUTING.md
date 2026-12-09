@@ -52,8 +52,12 @@ development server (`deploy/vault-image.txt`, `127.0.0.1:8200`, root token
 [`scripts/dev-seed.sh`](./scripts/dev-seed.sh), which creates what the
 examples name and leaves what is already there: the NATS stream `ORDERS`
 (`orders.>`), the SQS queues `orders` and `orders-dlq`, the KMS alias
-`alias/orkstack-dev`, Vault's transit key `orkstack-dev` and the KV secret
-`secret/orkstack/example`. A seed that fails is printed as a warning and
+`alias/orkstack-dev`, the IAM role, parameters and secret the provider
+examples read at Moto, and Vault's transit key `orkstack-dev`, its KV
+secrets, its aws secrets engine at Moto and the JWT login that trusts the
+engine's task identities. Vault serves TLS (`-dev-tls`); `make up` copies its
+CA to `.run/vault-ca.pem` and declares Moto and Vault as the providers `aws`
+and `vault` (docs/PROVIDERS.md). A seed that fails is printed as a warning and
 stops nothing else; run the script again once the service answers.
 `make -C images push` builds the first-party source images too,
 `source-nats` and `source-sqs` (`images/sources/`), and pushes them beside
@@ -71,7 +75,7 @@ and a live-event socket opened through it. When it prints "OrkStack is up":
 | SeaweedFS filer | http://localhost:8888 (S3 API on http://localhost:9000) |
 | NATS (JetStream) | nats://localhost:4222 (monitoring on http://localhost:8222) |
 | Moto (SQS, KMS) | http://localhost:4566 |
-| Vault (development server) | http://localhost:8200 |
+| Vault (development server, TLS) | https://localhost:8200 |
 
 Every port the infrastructure publishes (`deploy/docker-compose.yml`, the
 observability profile's included) is bound to `127.0.0.1`: Temporal's

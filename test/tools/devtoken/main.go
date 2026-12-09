@@ -9,7 +9,7 @@
 //		-sub dev-admin -ttl 720h -out .data/identity/admin.token
 //	devtoken sign ... -sub orker-1 -claim orker_id=orker-1 -out .data/identity/orker.token
 //	devtoken quickstart -dir /identity -admin-dir /admin -orker-dir /orker \
-//		-dex-dir /dex -orker-id quickstart -uid 65532
+//		-dex-dir /dex -public-dir /public -orker-id quickstart -uid 65532
 //
 // It is a development tool: its key lives on the developer's disk and
 // signs whatever it is asked to.
@@ -39,6 +39,9 @@ const (
 	// engineKeyFile is the engine's own signing key
 	// (identity.signing.key_files), which enforce requires.
 	engineKeyFile = "engine-signing.key"
+	// enginePublicFile is that key's public half as PEM: what the stack's
+	// Vault verifies task identity tokens with (scripts/dev-seed.sh).
+	enginePublicFile = "engine-signing.pub.pem"
 )
 
 func main() {
@@ -79,6 +82,7 @@ func main() {
 		fs.StringVar(&o.adminDir, "admin-dir", "", "the directory the admin's token is written to")
 		fs.StringVar(&o.orkerDir, "orker-dir", "", "the directory the Orker's token is written to")
 		fs.StringVar(&o.dexDir, "dex-dir", "", "the directory that holds Dex's CA, certificate and web client secret")
+		fs.StringVar(&o.publicDir, "public-dir", "", "the directory the engine's public signing key is written to, for any reader")
 		fs.StringVar(&o.orkerID, "orker-id", "", "the Orker's id, the subject and orker_id of its token")
 		fs.IntVar(&o.uid, "uid", -1, "the user that owns every file made (-1: leave it)")
 		_ = fs.Parse(os.Args[2:])
@@ -101,8 +105,9 @@ func fail(err error) {
 }
 
 // initKeys makes the issuer's key pair and the engine's signing key under
-// dir, each unless it is there already: a key replaced would invalidate
-// every token, or decision, signed before it.
+// dir, each unless it is there already (a key replaced would invalidate
+// every token, or decision, signed before it), and publishes the signing
+// key's public half beside them.
 func initKeys(dir string) error {
 	if dir == "" {
 		return errors.New("-dir is required")
@@ -110,7 +115,10 @@ func initKeys(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return initKeysOwned(dir, -1)
+	if err := initKeysOwned(dir, -1); err != nil {
+		return err
+	}
+	return writeEnginePublic(dir, dir, -1)
 }
 
 // initKeysOwned is initKeys with every file it writes given to uid (-1:
@@ -205,6 +213,25 @@ func loadSigner(dir string) (*jwt.Signer, error) {
 		return nil, fmt.Errorf("%s is not a P-256 key", keyFile)
 	}
 	return jwt.NewSigner(ec)
+}
+
+// writeEnginePublic writes the public half of the engine's signing key under
+// keyDir to outDir, as PEM, 0644, and gives it to uid (unless -1). It is
+// written at every call, so it follows the key.
+func writeEnginePublic(keyDir, outDir string, uid int) error {
+	raw, err := os.ReadFile(filepath.Join(keyDir, engineKeyFile))
+	if err != nil {
+		return err
+	}
+	signer, err := jwt.ParsePrivateKeyPEM(raw)
+	if err != nil {
+		return fmt.Errorf("%s: %w", engineKeyFile, err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(signer.Public().Public())
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(outDir, enginePublicFile), pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), 0o644, uid)
 }
 
 // writeJWKS publishes the key pair's public half as a one-key JWK set.

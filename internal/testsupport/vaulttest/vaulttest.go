@@ -215,6 +215,11 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("vault answered %d: %s", e.Code, e.Body) }
 
+// RootToken is the server's root token, for a seed script a test runs
+// against it (scripts/dev-seed.sh reads it from its environment). A test
+// logs what that script prints only through Redact.
+func (v *Vault) RootToken() string { return v.rootToken }
+
 // Do makes one request as root and returns its answer.
 func (v *Vault) Do(ctx context.Context, method, path string, in any) (jsontext.Value, error) {
 	return v.As(ctx, v.rootToken, method, path, in)

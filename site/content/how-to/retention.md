@@ -34,6 +34,8 @@ With cleanup on, each pass retires finished runs that are older than their names
 - its attempt records and snapshots, and what its tasks read about it;
 - its completion commits.
 
+A retired run's storage is reclaimed at the end of the pass if the cluster has finished deleting the execution, otherwise on a later pass.
+
 The archived run record stays, so a retired run is still listed and readable. A pass that cannot read the retention settings deletes nothing.
 
 A run whose execution has gone missing from the cluster before its retention passed is kept, not retired, and counted on `ork.cleanup.runs`. Turn cleanup off before restoring the cluster.
@@ -62,7 +64,7 @@ Cleanup does not touch every prefix. Use bucket lifecycle rules for these, and o
 |---|---|
 | `metadata/logs/` | Task output of finished runs |
 | `metadata/attempts/` | Per-attempt records |
-| `orkflows/` (on S3) or `objects/` (on the local backend) | Artifact bytes. References stay, and `bytes_present` turns false. The Orkflow definitions under `metadata/orkflows/` are a different prefix, and must never expire. |
+| `orkflows/` (on S3) or `objects/` (on the local backend) | Artifact bytes, when the artifact GC is off or cannot reclaim them. References stay, and `bytes_present` turns false. The Orkflow definitions under `metadata/orkflows/` are a different prefix, and must never expire. |
 | `metadata/audit/` | The audit trail. No OrkStack setting shortens it. |
 | `metadata/deliveries/` | Webhook delivery records |
 | `metadata/memo/` | Cached-task memos. Keep the rule at least as long as `ORK_CACHE_MAX_TTL`. |
@@ -81,7 +83,7 @@ Add one bucket-wide rule to abort incomplete multipart uploads. A killed Orker l
 ## Limits
 
 - Cleanup deletes durable data. It is off by default for that reason.
-- Archived artifact bytes are not reclaimed by cleanup. A lifecycle rule is the answer.
+- Artifact bytes are reclaimed by the artifact GC only with cleanup on and `engine.cleanup.artifact_gc` set to `delete`. It starts in `dry_run`, which deletes nothing. Otherwise a bucket lifecycle rule is the answer. The GC reclaims a retired run's bytes once the run has been retired for longer than `engine.cleanup.artifact_gc_grace` (1 hour by default) and no live or unarchived run still references them. On the local backend it reclaims nothing.
 - Retention is enforced only with cleanup on. Enabling it later moves each run's retirement to the moment it crosses its own retention, which can be sooner.
 
 ## See also

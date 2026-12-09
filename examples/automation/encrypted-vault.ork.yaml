@@ -1,0 +1,35 @@
+# OrkStack automation document (docs/AUTOMATION.md)
+#
+# A namespace whose runs are encrypted under a key Vault holds: it selects
+# the local stack's transit key, transit/orkstack-dev on the development
+# Vault, as its payload key (docs/PAYLOAD_ENCRYPTION.md). The engine logs in
+# to Vault as the namespace's key user, with a token of its own issuer, and
+# asks Vault's transit engine for each run's data key. Applying it creates the
+# namespace encrypted-vault and changes no other.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Declare what surrounds your Orkflows"
+#
+# It needs the local stack with identity on (`make up`, the default) or the
+# quickstart, which declare Vault as the provider vault, allow this key, and
+# seed the role orkstack-payload-keys, bound to this namespace's key user
+# alone (scripts/dev-seed.sh). Then run examples/encrypted-run.ork.yaml in
+# it, as in the namespace encrypted:
+#   orkctl automation apply examples/automation/encrypted-vault.ork.yaml --dry-run
+#   orkctl automation apply examples/automation/encrypted-vault.ork.yaml
+#   orkctl -n encrypted-vault orkflow create examples/encrypted-run.ork.yaml
+#   orkctl -n encrypted-vault run submit encrypted-run -w
+apiVersion: orkstack/v1
+kind: Automation
+namespace: encrypted-vault
+
+settings:
+  description: "Runs whose data the cluster holds only encrypted, under a Vault transit key (examples/encrypted-run.ork.yaml)"
+  identity:
+    # The audience the engine's token for the key carries: the one the
+    # stack's Vault role binds.
+    audiences:
+      - vault.orkstack.invalid
+    payload_encryption:
+      provider: vault
+      principal: orkstack-payload-keys
+      key: transit/orkstack-dev

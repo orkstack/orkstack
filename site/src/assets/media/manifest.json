@@ -2,6 +2,8 @@
 	"$comment": "Written by make site-media (site/media/). Do not edit.",
 	"sourceCommit": "d83e4316a640200a77721d1c4d17d481e596470b",
 	"orkflows": [
+		"examples/resume-after-failure.ork.yaml",
+		"examples/orders-nats.ork.yaml",
 		"examples/each-fan-out.ork.yaml",
 		"examples/notify-block.ork.yaml",
 		"examples/order-saga.ork.yaml",
@@ -9,7 +11,7 @@
 		"site/media/orkflows/greet.ork.yaml",
 		"site/media/orkflows/render-configs.ork.yaml"
 	],
-	"browserImage": "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea",
+	"browserImage": "mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579",
 	"items": {
 		"cli-quickstart": {
 			"alt": "A terminal recording: orkctl creates the each-fan-out Orkflow, plans it, submits it and watches it to SUCCEEDED, then prints the merge task’s log.",
@@ -222,6 +224,54 @@
 			"light2x": "ui-await-light-2x.webp",
 			"dark": "ui-await-dark.webp",
 			"dark2x": "ui-await-dark-2x.webp"
+		},
+		"cli-run-resume": {
+			"alt": "A terminal recording: for a failed run of resume-after-failure, orkctl run resume --dry-run prints which tasks run again and which keep their results, and run resume with a reason resumes the same run and waits until it succeeds.",
+			"caption": "orkctl run resume: the plan first, then the same run resumed to SUCCEEDED.",
+			"mp4Dark": "cli-run-resume-dark.mp4",
+			"width": 1200,
+			"height": 750,
+			"posterDark": "cli-run-resume-dark.webp",
+			"mp4": "cli-run-resume-light.mp4",
+			"poster": "cli-run-resume-light.webp"
+		},
+		"video-resume": {
+			"alt": "A screen recording of a failed run of resume-after-failure: build succeeded and deploy failed, Resume opens a plan that runs deploy and verify again and keeps build, a reason is given, and the same run resumes and succeeds with build’s result kept.",
+			"caption": "Resume the failed run: what failed, and what follows it, runs again; every other task keeps its result.",
+			"title": "Resume a failed run",
+			"duration": "0:26",
+			"width": 1280,
+			"height": 800,
+			"mp4": "video-resume-light.mp4",
+			"poster": "video-resume-light.webp",
+			"captions": "video-resume-light.vtt",
+			"mp4Dark": "video-resume-dark.mp4",
+			"posterDark": "video-resume-dark.webp",
+			"captionsDark": "video-resume-dark.vtt"
+		},
+		"video-event-source": {
+			"alt": "A screen recording of the event source orders: its instance reads the local NATS stream, an order is published, a receipt says the message was accepted and names its run, and the run of orders-nats opens and succeeds for that order.",
+			"caption": "An order arrives on NATS; the event source starts one run for it and leaves a receipt.",
+			"title": "A message starts a run",
+			"duration": "0:17",
+			"width": 1280,
+			"height": 800,
+			"mp4": "video-event-source-light.mp4",
+			"poster": "video-event-source-light.webp",
+			"captions": "video-event-source-light.vtt",
+			"mp4Dark": "video-event-source-dark.mp4",
+			"posterDark": "video-event-source-dark.webp",
+			"captionsDark": "video-event-source-dark.vtt"
+		},
+		"new-identity": {
+			"alt": "The identity panel of namespace providers: its audiences, and a table of two grants, each naming the principal its tasks act as, the provider it goes through and the Orkflows that may use it.",
+			"caption": "A namespace’s grants: which principal its tasks act as, through which provider.",
+			"width": 990,
+			"height": 536,
+			"light": "new-identity-light.webp",
+			"light2x": "new-identity-light-2x.webp",
+			"dark": "new-identity-dark.webp",
+			"dark2x": "new-identity-dark-2x.webp"
 		}
 	},
 	"vhsImage": "ghcr.io/charmbracelet/vhs:v0.12.1@sha256:ea49a6a1c529be83153e88321892b5585964418f0b9055e8c1e0d732194234a3"

@@ -526,6 +526,8 @@ are refused (rule 47).
 The 60 s is decided when the run is submitted and kept for the whole run: a
 run submitted by a release before v0.2.0 keeps the 100 s it started with.
 
+### Interruptions
+
 An interrupted attempt runs again without spending the task's own
 attempts: one whose Orker was lost (it stopped heartbeating) or handed it
 back while stopping, and one that never started. Each kind has a budget per

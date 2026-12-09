@@ -240,8 +240,8 @@ image receives from its broker starts one run
 | `uses` | a source image's registry reference, **required** | — |
 | `with` | the image's settings, a YAML mapping converted by the strict mapping, checked against the image's declared interface | `{}` |
 | `secrets` | list of `name`, `source`, as a task's | none |
-| `identities` | refused: a task holds identities, an event source does not yet | none |
-| `credentials` | refused: a task holds credentials, an event source does not yet | none |
+| `identities` | the identities its instances hold, written and checked as a task's ([EVENT_SOURCES.md](EVENT_SOURCES.md#secrets-and-resources)) | none |
+| `credentials` | the credentials its instances hold, written and checked as a task's ([EVENT_SOURCES.md](EVENT_SOURCES.md#secrets-and-resources)) | none |
 | `env` | mapping of strings; configuration, never a secret | none |
 | `pool` | the pool whose source hosts run the instances | the namespace's default |
 | `instances` | 1 to `event_sources.max_instances` | `1` |

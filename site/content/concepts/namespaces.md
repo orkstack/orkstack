@@ -29,6 +29,7 @@ These settings belong to a namespace. When a run is submitted, OrkStack checks `
 | `--run-retention` | How long a finished run stays readable, counted from when it finished. Enforced only when the operator turns on run cleanup. |
 | `--allow-pool` | The pools the namespace's tasks may name. |
 | `--allow-secret` | The secret sources the namespace's tasks may name. |
+| `orkctl namespace identity` | The identity policy: the grants its tasks may use, and the audiences their identity tokens may name. Each change is kept as a revision, and `orkctl namespace identity history` lists them. |
 | `--require-signed-by` | Requires every image in the namespace to be signed by a named key. |
 | `--telemetry-sink` | Where the namespace's telemetry goes. |
 

@@ -100,6 +100,13 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 	// no TTL on purpose (TestCompile_CacheCompiles asserts it).
 	expectedWarnings := map[string]string{orkflowFixtures + "/cached-pipeline.ork.yaml": "tasks[2].cache.ttl_seconds"}
 	for _, file := range append(append(exampleFiles(t, x.root), customImageRecipe), fixtureFiles(t, x.root)...) {
+		// An example that reads a provider through a grant validates only in
+		// the namespace its header names, whose automation document grants
+		// it: the test providerExamplesProven names validates it there.
+		if proven, ok := providerExamplesProven[filepath.Base(file)]; ok && filepath.Dir(file) == "examples" {
+			x.note("%s: reads a provider, not validated here; %s validates it in the namespace providers", file, proven)
+			continue
+		}
 		wf, err := dsl.CompileFile(filepath.Join(x.root, file))
 		must.OKf(t, err, "compile %s", file)
 		path := file
@@ -812,6 +819,14 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if !strings.Contains(logs, "the secret is on tmpfs") && !strings.Contains(logs, "the secret is on ramfs") {
 				t.Fatalf("check's log does not say the secret is on memory:\n%s", logs)
 			}
+			if !strings.Contains(logs, "an identifier, unmasked: test") {
+				t.Fatalf("check's log masks the identifier it reads with mask: false:\n%s", logs)
+			}
+		},
+		"concurrency-latest": func(t *testing.T) {
+			run := x.runToEnd("concurrency-latest")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "build")
 		},
 		"run-retention": func(t *testing.T) {
 			// Retirement needs cleanup on, which this stack leaves off: the
@@ -1033,6 +1048,13 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 		for _, path := range exampleFiles(t, x.root) {
 			file := filepath.Base(path)
 			name := strings.TrimSuffix(file, ".ork.yaml")
+			// An example that reads a provider through a grant needs a stack
+			// that declares the providers and seeds them: the test
+			// providerExamplesProven names runs it as shipped.
+			if proven, ok := providerExamplesProven[file]; ok {
+				x.note("examples/%s: reads a provider, not run here; %s runs it as shipped", file, proven)
+				continue
+			}
 			result, ok := results[name]
 			if !ok {
 				t.Fatalf("%s has no stated result here: add it, so a new example is run with no inputs too", file)

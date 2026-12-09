@@ -76,7 +76,7 @@ orkctl run timing <run-id> -t convert         # wait, run and total time
 
 The UI's attempt timeline lists each try, with its own error and a link that opens that try's log.
 
-A try whose Orker died before it filed a record shows as `UNREPORTED`. That is missing evidence, not a failure.
+A try whose Orker died before it filed a record shows as `UNREPORTED`, with the note that no record came from the Orker. That is missing evidence, not a failure. Once a run is retired, its records are reclaimed with it under the namespace's run retention. Its tries then also show as `UNREPORTED`, with a note that the record was reclaimed. Read the note to tell the two apart.
 
 A value that cannot be known prints as `unavailable`, with the reason. It never prints as zero.
 

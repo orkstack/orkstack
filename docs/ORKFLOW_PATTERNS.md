@@ -215,6 +215,18 @@ name is its namespace's `allowed_secrets` within each Orker's
 [secret-on-memory](../examples/secret-on-memory.ork.yaml) reads one and shows
 where it lies ([DSL.md](DSL.md), "Tasks"; [DEPLOY.md](DEPLOY.md), §1).
 
+A secret or a credential from a provider is read as the task itself: the
+Orker logs in with the attempt's identity token through one of the
+namespace's grants, so no Orker holds a key that reads it
+([PROVIDERS.md](PROVIDERS.md)). [secrets-from-aws](../examples/secrets-from-aws.ork.yaml)
+and [secrets-from-vault](../examples/secrets-from-vault.ork.yaml) read secrets,
+[secrets-from-kms](../examples/secrets-from-kms.ork.yaml) decrypts one it carries,
+[aws-credentials](../examples/aws-credentials.ork.yaml) holds a role's keys
+and an identity token, and [vault-credentials](../examples/vault-credentials.ork.yaml)
+a leased key, each in the namespace
+[automation/providers.ork.yaml](../examples/automation/providers.ork.yaml)
+declares.
+
 ## Cache only what you assert is reusable
 
 **Nothing in OrkStack expects a task to produce the same output from the same
@@ -461,13 +473,16 @@ Example: [run-context](../examples/run-context.ork.yaml).
   .inputs.environment }}` lines up runs per environment and lets others go
   ahead.
 - A run past the limit is `PENDING`, emits `RUN_QUEUED` and starts in order
-  of arrival; `on_limit: refuse` or `skip` refuses it instead.
+  of arrival; `on_limit: refuse` or `skip` refuses it instead, `replace` has
+  it take the place of every run still waiting, and `cancel_oldest` cancels
+  the oldest running run for it.
 - A task's own `concurrency:` limits that task across every run, under a key
   of its own.
 - A key is readable by anyone who reads the namespace's runs: never render a
   secret into one.
 
-Example: [concurrency-limit](../examples/concurrency-limit.ork.yaml).
+Examples: [concurrency-limit](../examples/concurrency-limit.ork.yaml),
+[concurrency-latest](../examples/concurrency-latest.ork.yaml).
 
 ## Reuse a block with declared outputs
 
@@ -577,8 +592,10 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | Example | Shows | Sections |
 |---|---|---|
 | [`examples/approval-gate.ork.yaml`](../examples/approval-gate.ork.yaml) | an approval only when a change is risky | "Wait for a person or a system", "Decide in a task, branch on its value", "Reuse a block with declared outputs" |
+| [`examples/aws-credentials.ork.yaml`](../examples/aws-credentials.ork.yaml) | an AWS role's temporary keys and an identity token, as files | "Hand a task a secret" |
 | [`examples/bake-then-verify.ork.yaml`](../examples/bake-then-verify.ork.yaml) | a change, a bake that runs no container, then a check | "Repeat without loops" |
 | [`examples/checksum-block.ork.yaml`](../examples/checksum-block.ork.yaml) | a block that receives a file and returns one | "Reuse a block with declared outputs" |
+| [`examples/concurrency-latest.ork.yaml`](../examples/concurrency-latest.ork.yaml) | only the latest run of a key, replacing one that waits | "One at a time" |
 | [`examples/concurrency-limit.ork.yaml`](../examples/concurrency-limit.ork.yaml) | one deploy per environment at a time | "One at a time" |
 | [`examples/config-from-git.ork.yaml`](../examples/config-from-git.ork.yaml) | one commit rendered per service, cached | "Pin moving inputs: resolve, then use the commit", "Batch transforms into one prepare task", "Cache only what you assert is reusable", "jq, a template, or your own image" |
 | [`examples/decide-and-route.ork.yaml`](../examples/decide-and-route.ork.yaml) | decide, branch three ways, re-join | "Decide in a task, branch on its value", "Branch and re-join", "Plan before you run" |
@@ -600,8 +617,14 @@ Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
 | [`examples/run-retention.ork.yaml`](../examples/run-retention.ork.yaml) | a run retired at its namespace's run retention, its record kept | "Keep finished runs only as long as you need them" |
 | [`examples/run-timeout.ork.yaml`](../examples/run-timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
 | [`examples/secret-on-memory.ork.yaml`](../examples/secret-on-memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
+| [`examples/secrets-from-kms.ork.yaml`](../examples/secrets-from-kms.ork.yaml) | a KMS ciphertext decrypted as the task's own role | "Hand a task a secret" |
+| [`examples/secrets-from-aws.ork.yaml`](../examples/secrets-from-aws.ork.yaml) | Parameter Store and Secrets Manager values as the task's own role | "Hand a task a secret" |
+| [`examples/secrets-from-vault.ork.yaml`](../examples/secrets-from-vault.ork.yaml) | Vault KV secrets and a login, as the task's own | "Hand a task a secret" |
+| [`examples/vault-credentials.ork.yaml`](../examples/vault-credentials.ork.yaml) | a leased key Vault issues for one attempt | "Hand a task a secret" |
 | [`examples/automation/examples.ork.yaml`](../examples/automation/examples.ork.yaml) | settings, a schedule and a trigger | "Declare what surrounds your Orkflows", "Repeat without loops" |
 | [`examples/automation/encrypted.ork.yaml`](../examples/automation/encrypted.ork.yaml) | a namespace that selects a payload key | "Declare what surrounds your Orkflows" |
+| [`examples/automation/encrypted-vault.ork.yaml`](../examples/automation/encrypted-vault.ork.yaml) | a namespace that selects a Vault transit payload key | "Declare what surrounds your Orkflows" |
+| [`examples/automation/providers.ork.yaml`](../examples/automation/providers.ork.yaml) | a namespace with grants at two providers | "Declare what surrounds your Orkflows" |
 | [`examples/custom-image/`](../examples/custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | "When to write your own image" |
 | [`examples/custom-image-shell/`](../examples/custom-image-shell/) | the same activity in POSIX shell | "When to write your own image" |
 | [`examples/attested-orker/`](../examples/attested-orker/) | an Orker SPIRE attests on `make up`: an operator's recipe, not an authoring pattern | — |

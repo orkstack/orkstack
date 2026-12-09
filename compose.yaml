@@ -36,10 +36,14 @@ x-store: &store
   ORK_ARTIFACT_BACKEND: s3
   ORK_S3_ENDPOINT: http://seaweedfs:8333
   ORK_S3_BUCKET: orkstack-artifacts
-  ORK_S3_ACCESS_KEY: orkstack
-  ORK_S3_SECRET_KEY: orkstack-secret
   ORK_S3_PATH_STYLE: "true"
   ORK_TEMPORAL_ADDRESS: temporal:7233
+
+# The store's admin key, the engine's alone. The Orker has a key of its own,
+# scoped to what an Orker writes (orker-store-key, below).
+x-store-admin: &store-admin
+  ORK_S3_ACCESS_KEY: orkstack
+  ORK_S3_SECRET_KEY: orkstack-secret
 
 x-source: &source
   context: .
@@ -53,6 +57,32 @@ x-release: &release
 
 # Every signal ork and orker emit, pushed over OTLP to the Collector below,
 # as `make up-observability` sends them (deploy/observability/README.md).
+# The providers the examples read through (docs/PROVIDERS.md), as `make up`
+# declares them: Moto as aws, and the Vault development server over its own
+# TLS as vault. The engine and the Orker each reach both on their own
+# 127.0.0.1 (moto-forward and vault-forward in the engine's network
+# namespace; the ports published below for the Orker, which runs on the
+# host's network), so the one declaration serves both.
+# The issuer the engine signs task identities as, which the seed's Vault JWT
+# login binds: one value for both.
+x-task-issuer: &task-issuer https://orkstack-dev.invalid
+
+x-providers: &providers
+  ORK_PROVIDERS: |
+    providers:
+      aws:
+        type: aws
+        region: us-east-1
+        sts_endpoint: http://127.0.0.1:${ORKSTACK_MOTO_LOOPBACK_PORT-4567}
+        endpoint: http://127.0.0.1:${ORKSTACK_MOTO_LOOPBACK_PORT-4567}
+      vault:
+        type: vault
+        address: https://127.0.0.1:${ORKSTACK_VAULT_PORT-8200}
+        audience: vault.orkstack.invalid
+        ca_file: /vault-tls/vault-ca.pem
+        kv2_mounts:
+          - secret
+
 x-telemetry: &telemetry
   OTEL_METRICS_EXPORTER: otlp
   OTEL_LOGS_EXPORTER: otlp
@@ -106,6 +136,70 @@ services:
       timeout: 5s
       retries: 20
 
+  # The Orker's own key on the store, as `make up` gives its Orker one
+  # (scripts/stack.sh grant_orker_store_key): the documented Orker policy on
+  # this bucket alone (docs/DEPLOY.md, "An Orker's own storage credential"),
+  # so it reaches no definition, namespace, schedule or run state, and the
+  # engine admits runs that hold a task identity. Granted with SeaweedFS's
+  # own s3.configure, in the store's network namespace as a `weed shell` on
+  # its host would be, with the secret the identity step made, on stdin and
+  # never on a command line. The key is removed first and granted afresh at
+  # every `up`, since s3.configure adds to an identity's actions: what a
+  # wider grant left would otherwise stay. It then asks the store, signed
+  # with that key, for a key the policy grants (404) and two it does not, a
+  # schedule and an identity record (403), and fails unless all answer so. The actions are the Orker policy rendered for
+  # this bucket (test/tools/seaweedscope), which a test holds this list to.
+  orker-store-key:
+    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    network_mode: service:seaweedfs
+    entrypoint: ["sh", "-ec"]
+    environment:
+      ORKER_STORE_USER: orkstack-quickstart-orker
+      ORKER_STORE_ACTIONS: "Read:orkstack-artifacts/orkflows/*,Write:orkstack-artifacts/orkflows/*,List:orkstack-artifacts/orkflows/*,Read:orkstack-artifacts/manifests/*,Write:orkstack-artifacts/manifests/*,List:orkstack-artifacts/manifests/*,Read:orkstack-artifacts/metadata/commits/*,Write:orkstack-artifacts/metadata/commits/*,List:orkstack-artifacts/metadata/commits/*,Read:orkstack-artifacts/metadata/attested/*,List:orkstack-artifacts/metadata/attested/*,Read:orkstack-artifacts/metadata/memo/*,Write:orkstack-artifacts/metadata/memo/*,List:orkstack-artifacts/metadata/memo/*,Write:orkstack-artifacts/metadata/logs/*,Write:orkstack-artifacts/metadata/attempts/*,List:orkstack-artifacts/metadata/attempts/*,Read:orkstack-artifacts/metadata/probes/*,Write:orkstack-artifacts/metadata/probes/*,List:orkstack-artifacts/metadata/probes/*,Write:orkstack-artifacts/metadata/receipts/*,Write:orkstack-artifacts/metadata/staging/event-sources/*,Read:orkstack-artifacts/metadata/run-context/*"
+    command:
+      - |
+        secret="$$(cat /orker/store.secret)"
+        case "$$secret" in
+        *[!0-9a-f]* | "") echo "orker-store-key: /orker/store.secret is not the identity step's hex secret" >&2; exit 1 ;;
+        esac
+        # Its output repeats the store's identities, secrets and all: never shown.
+        # On a first `up` there is no key to remove, which the store answers
+        # as an error naming it: that one alone is not a failure. The output
+        # is kept in a variable, matched and never printed.
+        removed="$$(printf 's3.configure -user=%s -delete -apply\n' "$$ORKER_STORE_USER" | weed shell 2>&1)" ||
+          case "$$removed" in
+          *"user $$ORKER_STORE_USER not found"*) ;;
+          *) echo "orker-store-key: the store did not remove the Orker's earlier key (weed shell s3.configure)" >&2; exit 1 ;;
+          esac
+        printf 's3.configure -user=%s -access_key=%s -secret_key=%s -actions=%s -apply\n' \
+          "$$ORKER_STORE_USER" "$$ORKER_STORE_USER" "$$secret" "$$ORKER_STORE_ACTIONS" | weed shell >/dev/null 2>&1 ||
+          { echo "orker-store-key: the store did not take the Orker's key (weed shell s3.configure)" >&2; exit 1; }
+        answer() {
+          printf 'user = "%s:%s"\n' "$$ORKER_STORE_USER" "$$secret" |
+            curl -s -K - -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 "http://127.0.0.1:8333/orkstack-artifacts/$$1"
+        }
+        i=0
+        while [ "$$i" -lt 60 ]; do
+          granted="$$(answer "metadata/probes/orker-store-key-$$$$")"
+          refused="$$(answer "metadata/schedules/orker-store-key-$$$$")"
+          identity="$$(answer "metadata/identity/orker-store-key-$$$$")"
+          if [ "$$granted" = 404 ] && [ "$$refused" = 403 ] && [ "$$identity" = 403 ]; then
+            echo "the Orker's own storage key $$ORKER_STORE_USER, scoped to orkstack-artifacts"
+            exit 0
+          fi
+          i=$$((i + 1))
+          sleep 1
+        done
+        echo "orker-store-key: the store answers the Orker's key $$granted for a key it grants, $$refused and $$identity for two it does not; want 404, 403 and 403" >&2
+        exit 1
+    volumes:
+      - orker-token:/orker:ro
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+      identity:
+        condition: service_completed_successfully
+
   registry:
     image: registry:3@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
     ports:
@@ -118,10 +212,10 @@ services:
       timeout: 5s
       retries: 30
 
-  # The brokers and the provider the examples read, as `make up` runs them
-  # (deploy/docker-compose.yml, by the same pins), each on the stack's own
-  # network only: NATS with JetStream, Moto (SQS and KMS, in memory) and a
-  # Vault development server (in memory, unsealed, a root token every
+  # The brokers and the providers the examples read, as `make up` runs them
+  # (deploy/docker-compose.yml, by the same pins): NATS with JetStream, Moto
+  # (SQS, KMS, STS, IAM, Parameter Store and Secrets Manager, in memory) and
+  # a Vault development server (in memory, unsealed, a root token every
   # reader of this file knows; never a deployment's Vault).
   nats:
     image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
@@ -147,6 +241,9 @@ services:
     image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
     ports:
       - "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}:${ORKSTACK_MOTO_PORT-4566}:5000"
+      # Moto on loopback for the Orker's provider aws, which may reach plain
+      # http there only, whatever address the line above publishes on.
+      - "127.0.0.1:${ORKSTACK_MOTO_LOOPBACK_PORT-4567}:5000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/data.json')"]
       interval: 2s
@@ -155,32 +252,48 @@ services:
 
   vault:
     image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
-    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    # TLS (-dev-tls), as the provider vault requires, with a CA it makes at
+    # each start in its vault-tls volume, which the seed step, the engine and
+    # the Orker read. Published on loopback for the Orker.
+    command: ["server", "-dev", "-dev-tls", "-dev-tls-cert-dir=/vault/file", "-dev-tls-san=vault", "-dev-listen-address=0.0.0.0:8200"]
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: orkstack-dev-root
       SKIP_SETCAP: "true"
+    ports:
+      - "127.0.0.1:${ORKSTACK_VAULT_PORT-8200}:8200"
+    volumes:
+      - vault-tls:/vault/file
     healthcheck:
-      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      test: ["CMD", "vault", "status", "-address=https://127.0.0.1:8200", "-ca-cert=/vault/file/vault-ca.pem"]
       interval: 2s
       timeout: 5s
       retries: 30
 
-  # Gives them what the examples read, as `make up` does (scripts/dev-seed.sh:
-  # the stream ORDERS, the queue orders and its dead-letter queue, a KMS key,
-  # Vault's transit key and an example secret), and changes nothing that is
-  # there already. Moto and Vault forget it at a restart; the next `up` puts
-  # it back. It runs in the pinned nats-box, which has nats and curl.
+  # Gives them what the examples read, as `make up` does (scripts/dev-seed.sh
+  # lists it), and changes nothing that is there already. Moto and Vault
+  # forget it at a restart; the next `up` puts it back. Vault's JWT login
+  # trusts the engine's signing key, the public half the identity step
+  # publishes. It runs in the pinned nats-box, which has nats and curl.
   seed:
     image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
     entrypoint: ["sh", "/seed/dev-seed.sh"]
     environment:
       ORK_DEV_NATS_URL: nats://nats:4222
       ORK_DEV_MOTO_URL: http://moto:5000
-      ORK_DEV_VAULT_URL: http://vault:8200
+      ORK_DEV_VAULT_URL: https://vault:8200
       ORK_DEV_VAULT_TOKEN: orkstack-dev-root
+      ORK_DEV_VAULT_CACERT: /vault-tls/vault-ca.pem
+      ORK_DEV_VAULT_JWT_PUBKEY: /public/engine-signing.pub.pem
+      ORK_DEV_VAULT_MOTO_URL: http://moto:5000
+      # The issuer the engine signs task identities as, which Vault's JWT login binds.
+      ORK_DEV_IDENTITY_ISSUER: *task-issuer
     volumes:
       - ./scripts/dev-seed.sh:/seed/dev-seed.sh:ro
+      - vault-tls:/vault-tls:ro
+      - identity-public:/public:ro
     depends_on:
+      identity:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
       moto:
@@ -255,7 +368,7 @@ services:
         pushed="$$(docker push "$$ORKER_PROBE:local" 2>&1)" || { echo "$$pushed" >&2; exit 1; }
         digest="$$(echo "$$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' | tail -n 1)"
         [ -n "$$digest" ] || { echo "pushing $$ORKER_PROBE:local named no digest: $$pushed" >&2; exit 1; }
-        printf 'orker:\n  services:\n    probe_image: "%s@%s"\n' "$$ORKER_PROBE" "$$digest" >/orker-config/orker.yaml
+        printf 'orker:\n  services:\n    probe_image: "%s@%s"\nstorage:\n  s3:\n    secret_key:\n      file: /orker/store.secret\n' "$$ORKER_PROBE" "$$digest" >/orker-config/orker.yaml
     volumes:
       - ${ORKSTACK_DOCKER_SOCKET-/var/run/docker.sock}:/var/run/docker.sock
       - orker-config:/orker-config
@@ -268,7 +381,7 @@ services:
       <<: *source
       target: ork
     environment:
-      <<: [*store, *release, *telemetry]
+      <<: [*store, *store-admin, *release, *telemetry, *providers]
       ORK_HTTP_ADDR: 0.0.0.0:8080
       # The admin listener answers the health check inside the container and
       # is never published.
@@ -325,27 +438,21 @@ services:
       # The engine's signing key, which enforce needs. The task identity
       # issuer is a name nothing resolves, so the engine serves its discovery
       # itself.
-      ORK_IDENTITY_ISSUER: https://orkstack-dev.invalid
+      ORK_IDENTITY_ISSUER: *task-issuer
       ORK_IDENTITY_SERVE_DISCOVERY: "true"
       ORK_IDENTITY_SIGNING_KEY_FILES: /identity/engine-signing.key
       ORK_IDENTITY_SIGNING_ALGORITHM: ES256
       ORK_IDENTITY_SIGNING_ACTIVATION_DELAY: 0s
       ORK_IDENTITY_SIGNING_VERIFY_PUBLISHED: "false"
       # Payload encryption, as `make up` has it: the engine's key from the
-      # identity step, Moto as the provider aws on the engine's own
-      # 127.0.0.1 (moto-forward), and one key allowed, the one
-      # examples/automation/encrypted.ork.yaml selects. No namespace selects
-      # it until that document is applied, so every other run is plaintext.
-      ORK_PROVIDERS: |
-        providers:
-          aws:
-            type: aws
-            region: us-east-1
-            sts_endpoint: http://127.0.0.1:4566
-            endpoint: http://127.0.0.1:4566
+      # identity step and two keys allowed, the ones
+      # examples/automation/encrypted.ork.yaml (Moto's KMS) and
+      # examples/automation/encrypted-vault.ork.yaml (Vault's transit)
+      # select. No namespace selects one until its document is applied, so
+      # every other run is plaintext.
       ORK_PAYLOAD_ENCRYPTION_ENABLED: "true"
       ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES: /identity/engine-payload.key
-      ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS: aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev
+      ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS: aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev,vault orkstack-payload-keys transit/orkstack-dev
       ORK_ACTIVITY_CATALOG: |
         activities:
           shell: 127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}/orkstack/activity-shell:local
@@ -380,6 +487,7 @@ services:
     volumes:
       - identity:/identity:ro
       - dex-tls:/dex:ro
+      - vault-tls:/vault-tls:ro
     # The web UI and the API, on one port.
     ports:
       - "127.0.0.1:${ORKSTACK_API_PORT-8080}:8080"
@@ -426,7 +534,7 @@ services:
       target: quickstart-tools
     entrypoint: ["devtoken", "quickstart"]
     command: ["-dir", "/identity", "-admin-dir", "/admin", "-orker-dir", "/orker", "-dex-dir", "/dex",
-              "-orker-id", "${ORKSTACK_ORKER_ID-quickstart}", "-uid", "65532"]
+              "-public-dir", "/public", "-orker-id", "${ORKSTACK_ORKER_ID-quickstart}", "-uid", "65532"]
     # A volume per reader: the keys are the engine's alone, the admin's token
     # orkctl's and the release step's, the Orker's token the Orker's.
     volumes:
@@ -434,6 +542,7 @@ services:
       - admin-token:/admin
       - orker-token:/orker
       - dex-tls:/dex
+      - identity-public:/public
 
   # Dex, where people sign in to the web UI (dev@example.test, password
   # "password"; deploy/dex/config.yaml's users), the image `make up` runs
@@ -477,14 +586,29 @@ services:
         restart: true
 
   # Moto on the engine's own 127.0.0.1, where a provider may reach plain
-  # http: the key provider payload encryption logs in to. socat
+  # http: the key provider payload encryption logs in to, at the port the
+  # Orker reaches it on. socat
   # (alpine/socat, pinned by digest), as the other forwarders.
   moto-forward:
     image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
     network_mode: service:ork
-    command: ["TCP4-LISTEN:4566,bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"]
+    command: ["TCP4-LISTEN:${ORKSTACK_MOTO_LOOPBACK_PORT-4567},bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"]
     depends_on:
       moto:
+        condition: service_healthy
+      ork:
+        condition: service_started
+        restart: true
+
+  # Vault on the engine's own 127.0.0.1, at the port the Orker reaches it
+  # on, so both read one provider declaration (x-providers). TLS passes
+  # through: the certificate names 127.0.0.1.
+  vault-forward:
+    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    network_mode: service:ork
+    command: ["TCP4-LISTEN:${ORKSTACK_VAULT_PORT-8200},bind=127.0.0.1,fork,reuseaddr", "TCP:vault:8200"]
+    depends_on:
+      vault:
         condition: service_healthy
       ork:
         condition: service_started
@@ -546,12 +670,16 @@ services:
         COMMIT: ${ORKSTACK_COMMIT-quickstart}
     command: ["--config", "/orker-config/orker.yaml"]
     environment:
-      <<: [*store, *release, *telemetry]
+      <<: [*store, *release, *telemetry, *providers]
       # It runs on the host's network (below), so it reaches the engine, the
       # cluster, the store and the Collector where they are published on
       # 127.0.0.1.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:${ORKSTACK_OTLP_PORT-4318}
       ORK_S3_ENDPOINT: http://127.0.0.1:${ORKSTACK_S3_PORT-8333}
+      # Its own key, which orker-store-key granted the Orker policy; its
+      # secret is the identity step's (/orker/store.secret), which the
+      # configuration the activities step writes reads as a file.
+      ORK_S3_ACCESS_KEY: orkstack-quickstart-orker
       ORK_TEMPORAL_ADDRESS: 127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}
       ORK_ORKER_ENGINE_URL: http://127.0.0.1:${ORKSTACK_API_PORT-8080}
       ORK_ORKER_ENGINE_AUTH_METHOD: token_file
@@ -566,14 +694,20 @@ services:
       # finish briefly and never waits a day (docs/DEPLOY.md, "Stop timeouts").
       ORK_ORKER_STOP_GRACE: 60s
       # The value examples/secret-on-memory.ork.yaml reads as
-      # env:EXAMPLE_SECRET. It guards nothing; the floor admits that prefix
-      # alone (docs/DEPLOY.md, "Secrets on a shared pool").
+      # env:EXAMPLE_SECRET. It guards nothing (docs/DEPLOY.md, "Secrets on a
+      # shared pool").
       EXAMPLE_SECRET: example-value-guards-nothing
       # The keys examples/orders-sqs.source.yaml presents to Moto, which
       # takes any.
       EXAMPLE_AWS_ACCESS_KEY_ID: test
       EXAMPLE_AWS_SECRET_ACCESS_KEY: test
-      ORK_ORKER_SECRET_ALLOW: env:EXAMPLE_*
+      # The floor admits that prefix, and what the provider examples read
+      # through the providers namespace's grants, each by its policy string
+      # (docs/PROVIDERS.md), as scripts/stack.sh's EXAMPLE_SECRET_FLOOR. A
+      # floor names only schemes the Orker resolves, so the providers' are
+      # listed too.
+      ORK_ORKER_SECRET_SCHEMES: env,file,aws,vault
+      ORK_ORKER_SECRET_ALLOW: "env:EXAMPLE_*,aws:sts:arn:aws:iam::123456789012:role/orkstack-examples,aws:ssm:/orkstack/examples/*,aws:secretsmanager:orkstack/examples/*,aws:kms:alias/orkstack-dev,vault:auth:orkstack-examples,vault:secret/data/orkstack/*,vault:kv/orkstack/*,vault:aws/creds/orkstack-examples"
       # A source host (docs/EVENT_SOURCES.md), for two instances at a time,
       # its reach probe image named by the activities step. This Temporal
       # asks its clients for no credential, and a development host's
@@ -598,6 +732,7 @@ services:
       - /dev/shm:/dev/shm
       - orker-token:/orker:ro
       - orker-config:/orker-config:ro
+      - vault-tls:/vault-tls:ro
     init: true
     # The Orker's 60 s stop grace plus the stop's tail (a task's 30 s
     # cancellation grace, a hand-back's report, the longest open poll), so a
@@ -630,6 +765,10 @@ services:
         condition: service_healthy
       seaweedfs:
         condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+      orker-store-key:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "/usr/local/bin/orker", "--healthcheck"]
       interval: 5s
@@ -785,6 +924,8 @@ volumes:
   orker-token:
   orker-config:
   dex-tls:
+  vault-tls:
+  identity-public:
   loki-data:
   tempo-data:
   prometheus-data:

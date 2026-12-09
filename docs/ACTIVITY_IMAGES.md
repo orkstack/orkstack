@@ -163,6 +163,7 @@ profile's block (`event_source:` with `delivery`, `max_concurrency`,
 service.ork.yaml` prints the value of its one label,
 `org.orkstack.service.interface`, held to the rules the engine reads it by;
 editors complete it from [`serviceinterface.v1.json`](schemas/serviceinterface.v1.json).
+`orkctl service test <image>` checks a service image; see [ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md).
 
 Labels are inherited from a base image: an image built `FROM` a labelled image
 declares the base's interface, icon and descriptions until it declares its

@@ -1,0 +1,70 @@
+# OrkStack automation document (docs/AUTOMATION.md)
+#
+# A namespace whose tasks read secrets and hold credentials from the stack's
+# providers (docs/PROVIDERS.md): Moto, which stands in for AWS, as the
+# provider aws, and the Vault development server as the provider vault. Each
+# task logs in as itself, with its attempt's identity token, through one of
+# the two grants below; the Orker holds no credential of either. Applying it
+# creates the namespace providers and changes no other.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Declare what surrounds your Orkflows"
+#
+# It needs the local stack with identity on (`make up`, the default) or the
+# quickstart: they declare both providers, admit these sources in the
+# Orker's secret floor, and seed what the examples read (scripts/dev-seed.sh):
+# the role orkstack-examples on Moto, which checks no trust policy, and on
+# Vault a JWT login role of that name that trusts the engine's signing key
+# for this namespace's subjects alone. Moto and the development Vault show
+# the mechanism, never a deployment's trust. Every namespace of the stack shares its one
+# pool, main, so validating these Orkflows warns that an identity task's pool
+# other namespaces may use: a deployment gives identity tasks a pool of their
+# own and bounds it with allowed_pools. Then create and run the
+# Orkflows that use it, as their headers say:
+#   orkctl automation apply examples/automation/providers.ork.yaml --dry-run
+#   orkctl automation apply examples/automation/providers.ork.yaml
+#   orkctl -n providers orkflow create examples/secrets-from-aws.ork.yaml examples/aws-credentials.ork.yaml
+#   orkctl -n providers orkflow create examples/secrets-from-vault.ork.yaml examples/vault-credentials.ork.yaml
+#
+# Another provider, or another principal at one, is one more grant here and
+# one more Orkflow that names it.
+apiVersion: orkstack/v1
+kind: Automation
+namespace: providers
+
+settings:
+  description: "Tasks that read secrets and hold credentials from the stack's providers (examples/README.md)"
+  # The sources the namespace's tasks may name, each by its policy string
+  # (docs/PROVIDERS.md, "References"); the Orker's floor admits the same.
+  allowed_secrets:
+    - "aws:sts:arn:aws:iam::123456789012:role/orkstack-examples"
+    - "aws:ssm:/orkstack/examples/*"
+    - "aws:secretsmanager:orkstack/examples/*"
+    - "aws:kms:alias/orkstack-dev"
+    - "vault:auth:orkstack-examples"
+    - "vault:secret/data/orkstack/*"
+    - "vault:kv/orkstack/*"
+    - "vault:aws/creds/orkstack-examples"
+  identity:
+    # The audiences of the two providers' identity tokens: STS's own, and
+    # the one the stack's Vault role binds; and the stack's development
+    # audience, which examples/aws-credentials.ork.yaml holds a token for.
+    audiences:
+      - sts.amazonaws.com
+      - vault.orkstack.invalid
+      - dev.orkstack.invalid
+    grants:
+      # The IAM role a task assumes at Moto's STS, by its ARN.
+      aws-examples:
+        provider: aws
+        principal: arn:aws:iam::123456789012:role/orkstack-examples
+        orkflows:
+          - secrets-from-aws
+          - secrets-from-kms
+          - aws-credentials
+      # The Vault JWT role a task logs in as.
+      vault-examples:
+        provider: vault
+        principal: orkstack-examples
+        orkflows:
+          - secrets-from-vault
+          - vault-credentials

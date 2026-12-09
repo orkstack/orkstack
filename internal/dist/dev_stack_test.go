@@ -302,6 +302,20 @@ func TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn(t *testing.T) {
 		t.Fatalf("scripts/stack.sh up exited %d; want 0:\n%s", code, out)
 	}
 	s.await("ork")
+	// The seed's Vault trusts the engine's own signing key, for tokens of the
+	// issuer the engine signs as, under the CA copied for the engine and the
+	// Orker.
+	seed, err := os.ReadFile(filepath.Join(s.logs, "dev-seed"))
+	must.OK(t, err)
+	for _, want := range []string{
+		"ORK_DEV_IDENTITY_ISSUER=https://orkstack-dev.invalid",
+		"ORK_DEV_VAULT_JWT_PUBKEY=" + filepath.Join(s.root, ".data", "identity", "engine-signing.pub.pem"),
+		"ORK_DEV_VAULT_CACERT=" + filepath.Join(s.root, ".run", "vault-ca.pem"),
+	} {
+		if !strings.Contains(string(seed), want+"\n") {
+			t.Fatalf("scripts/dev-seed.sh ran without %s:\n%s", want, seed)
+		}
+	}
 	for _, bin := range []config.Binary{config.BinaryOrk, config.BinaryOrker} {
 		doc, err := config.Load(filepath.Join(s.root, ".run", "orkstack.yaml"), bin)
 		must.OK(t, err)
@@ -313,7 +327,9 @@ func TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn(t *testing.T) {
 		// Both declare the provider: the engine logs in at it for the
 		// namespace's data keys, and every Orker of a pool declares the same.
 		providers := env["ORK_PROVIDERS"]
-		for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: http://127.0.0.1:4566", "endpoint: http://127.0.0.1:4566"} {
+		for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: http://127.0.0.1:4566", "endpoint: http://127.0.0.1:4566",
+			"type: vault", "address: https://127.0.0.1:8200", "audience: vault.orkstack.invalid",
+			"ca_file: " + filepath.Join(s.root, ".run", "vault-ca.pem")} {
 			if !strings.Contains(providers, want) {
 				t.Fatalf("%v's providers lack %q:\n%s", bin, want, providers)
 			}
@@ -326,7 +342,8 @@ func TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn(t *testing.T) {
 			t.Fatalf("the engine's payload encryption settings = %v", env)
 		}
 		example := readRepoFile(t, "examples/automation/encrypted.ork.yaml")
-		const key = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev"
+		const key = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev," +
+			"vault orkstack-payload-keys transit/orkstack-dev"
 		if env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"] != key ||
 			!strings.Contains(string(example), "principal: arn:aws:iam::123456789012:role/orkstack-dev-payload-keys") ||
 			!strings.Contains(string(example), "key: alias/orkstack-dev") {
@@ -793,6 +810,9 @@ func newStackRepo(t *testing.T) *stackRepo {
 	t.Cleanup(s.stopStandIns)
 
 	s.write(filepath.Join(s.root, "scripts", "stack.sh"), string(readRepoFile(t, "scripts/stack.sh")))
+	// The seed records its environment, which says what Vault trusts.
+	s.write(filepath.Join(s.root, "scripts", "dev-seed.sh"), "#!/bin/sh\nenv | grep '^ORK_DEV_' | sort >> "+shellQuote(filepath.Join(s.logs, "dev-seed"))+"\n")
+	must.OK(t, os.Chmod(filepath.Join(s.root, "scripts", "dev-seed.sh"), 0o755))
 	s.write(filepath.Join(s.root, "deploy", "dex-image.txt"), string(readRepoFile(t, "deploy/dex-image.txt")))
 	// The reach probe image's build context holds it.
 	s.write(filepath.Join(s.root, "LICENSE"), "license\n")
@@ -815,6 +835,8 @@ info) exit 1 ;;
 compose) case "$*" in
 	*"--profile observability config --services"*) printf 'registry\ntemporal\nloki\ntempo\n' ;;
 	*"config --services"*) printf 'registry\ntemporal\n' ;;
+	# Vault's CA, which the script copies for the engine and the Orker.
+	*"exec -T vault cat /vault/file/vault-ca.pem"*) printf -- '-----BEGIN CERTIFICATE-----\nstand-in\n-----END CERTIFICATE-----\n' ;;
 	esac ;;
 container) [ "$2" != inspect ] || { [ -n "${STORE_STOPPED:-}" ] && echo false || echo true; exit 0; } ;;
 image) [ "$2" != inspect ] || echo ` + shellQuote(stackProbeImage) + ` ;;

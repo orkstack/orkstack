@@ -18,8 +18,10 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 | Example | What it shows | Needs |
 |---|---|---|
 | [approval-gate](/docs/examples/approval-gate/) | an approval only when a change is risky; apply, decline, or report a rejection | `notify-block` created first; internet access to `httpbin.org` |
+| [aws-credentials](/docs/examples/aws-credentials/) | an AWS role's temporary keys as files the Orker keeps fresh, and an identity token of the task's own | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
 | [bake-then-verify](/docs/examples/bake-then-verify/) | a change, a five-second bake that runs no container, then a check | nothing |
 | [checksum-block](/docs/examples/checksum-block/) | a block that receives a file as an artifact input and returns a report on it as an artifact output | run through `hand-off-artifacts` |
+| [concurrency-latest](/docs/examples/concurrency-latest/) | build only a branch's latest commit: a newer run replaces one still waiting in line | nothing |
 | [concurrency-limit](/docs/examples/concurrency-limit/) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | nothing |
 | [config-from-git](/docs/examples/config-from-git/) | resolve a branch to a commit, render one config per service, cached while the commit holds | internet access to `github.com` |
 | [decide-and-route](/docs/examples/decide-and-route/) | decide in a json task, branch three ways, re-join | nothing |
@@ -41,8 +43,14 @@ Tasks reach the internet, not your stack, so an example that talks to a service 
 | [run-retention](/docs/examples/run-retention/) | a run kept for its namespace's run retention, then retired: its log and records removed, its record kept | nothing |
 | [run-timeout](/docs/examples/run-timeout/) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | nothing |
 | [secret-on-memory](/docs/examples/secret-on-memory/) | a secret the Orker writes to a file on memory, its value masked in the log | the local stack's `EXAMPLE_SECRET` |
+| [secrets-from-kms](/docs/examples/secrets-from-kms/) | a KMS ciphertext the Orkflow carries, decrypted as the task's own AWS role; encrypt the value with the stack's key first, as its header says | `make up` with `IDENTITY=1` (the default) or the quickstart, the `providers` namespace, and a ciphertext you make (its header) |
+| [secrets-from-aws](/docs/examples/secrets-from-aws/) | Parameter Store and Secrets Manager values read as the task's own AWS role, each a file on memory | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
+| [secrets-from-vault](/docs/examples/secrets-from-vault/) | KV secrets read as the task's own Vault login, and the login itself held as a credential | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
+| [vault-credentials](/docs/examples/vault-credentials/) | an AWS key Vault issues for one attempt, leased and renewed while the task runs | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
 | [automation/examples](/docs/examples/automation-examples/) | a namespace's settings, a schedule and a trigger, declared in one automation document | the Orkflows it names, created first |
 | [automation/encrypted](/docs/examples/automation-encrypted/) | a namespace whose runs are encrypted: it selects the local stack's payload key | `make up` with `IDENTITY=1` (the default) |
+| [automation/encrypted-vault](/docs/examples/automation-encrypted-vault/) | a namespace whose runs are encrypted under the local stack's Vault transit key | `make up` with `IDENTITY=1` (the default) |
+| [automation/providers](/docs/examples/automation-providers/) | a namespace whose tasks read secrets and hold credentials from the stack's providers, through two grants | `make up` with `IDENTITY=1` (the default) |
 
 ## Composed examples
 
@@ -76,7 +84,7 @@ orkctl run submit approval-gate --input-json '{"changes":[{"service":"payments",
 
 ## The automation document
 
-The automation document in `examples/automation/` declares a description for the `default` namespace, a schedule that runs `poll-until-ready` once a day, and a trigger for `approval-gate`. Create the Orkflows it names first. `approval-gate` composes `notify-block`, so create that first of all:
+The automation document in `examples/automation/` declares a description for the `default` namespace, a schedule that runs `poll-until-ready` once a day, a trigger for `approval-gate`, and a webhook. Create the Orkflows it names first. `approval-gate` composes `notify-block`, so create that first of all:
 
 ```bash
 orkctl orkflow create examples/notify-block.ork.yaml

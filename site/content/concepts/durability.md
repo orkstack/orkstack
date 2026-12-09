@@ -27,10 +27,11 @@ A non-zero exit, a timeout, a contract violation and a cancellation write no com
 | `ContractViolation`: the image or the Orkflow broke the contract | Never |
 | `TimedOut`: the container passed its `timeout_seconds` | Never by default |
 | `Cancelled`: you cancelled the run | Never automatically |
+| Interruption: an Orker handed the attempt back, or was lost | Again, without spending an attempt, within the run's interruption budgets |
 
-A timeout caused by a lost Orker is different. It retries under the task's policy, so the task moves to a live Orker.
+A lost Orker is an interruption. The task moves to a live Orker, and the attempt does not count against `retry:`. The budgets are set by `engine.interruptions.*`, and they are per task and per run, so a run that loses too many Orkers spends its tasks' own attempts instead. [Interruptions in the DSL reference](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#interruptions) describes the budgets.
 
-A task with no `retry:` makes one attempt, whatever its category.
+A task with no `retry:` makes one attempt, whatever its category. The interruption is the exception: a task without `retry:` still runs again after one. To opt a task out, set `retry.max_interruptions: 0`.
 
 ## Every failure has a reason
 

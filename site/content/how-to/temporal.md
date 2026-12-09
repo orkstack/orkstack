@@ -19,7 +19,27 @@ temporal:
 | `temporal.address` | `localhost:7233` | The Temporal frontend. |
 | `temporal.namespace` | `ork-main` | The partition for this deployment. OrkStack registers it at boot. Nothing crosses it. |
 
-Set the same values on every `ork` and every `orker`. To reach the cluster over TLS, mutual TLS or with an API key, set `temporal.tls.*` and `temporal.api_key_file`.
+Set the same values on every `ork` and every `orker`. To reach the cluster over TLS, mutual TLS or with an API key:
+
+1. Put the CA certificate, the client certificate and its key, or the API key, in files the engine and the Orker can read. Keep them out of git.
+2. Set them on every `ork` and every `orker`, in the config file or as the `ORK_TEMPORAL_TLS_*` and `ORK_TEMPORAL_API_KEY_FILE` variables:
+
+```yaml
+temporal:
+  address: temporal.internal.example:7233
+  namespace: ork-prod
+  tls:
+    enabled: true
+    ca_file: /etc/orkstack/temporal-ca.pem
+    cert_file: /etc/orkstack/temporal-client.pem
+    key_file: /etc/orkstack/temporal-client-key.pem
+  api_key_file: /etc/orkstack/temporal-api-key
+```
+
+3. Leave out `ca_file` to verify the server against the system's roots. Set `cert_file` and `key_file` together, or neither.
+4. Restart the processes. The CA, certificate and API key files are re-read when they change, so a rotated one needs no restart.
+
+Use the settings you need only: TLS alone needs `enabled` and, for a private CA, `ca_file`.
 
 Run one OrkStack deployment per Temporal namespace. Two deployments in one namespace would share internal routing and fight over it.
 
@@ -44,7 +64,7 @@ At boot, each engine asks the cluster to index the run fields that run lists fil
 
 ## Back up both stores
 
-OrkStack holds no state in its processes. Temporal holds live runs, and the bucket holds definitions, artifacts and archives. OrkStack ships no backup or restore command, so plan backups for both.
+OrkStack holds no state in its processes. Temporal holds live runs, and the bucket holds definitions, artifacts and archives. OrkStack ships no backup command, so plan backups for both. After a restore, `orkctl admin restore reconcile` finds the runs that the restore brought back after cleanup had retired them. See [Back up and restore](/docs/operate/backup-restore/).
 
 ## Limits
 

@@ -39,7 +39,7 @@ services:
       ORKER_PINNED: ${SMOKE_ORKER_IMAGE:?}
     command:
       - |
-        printf 'orker:\n  services:\n    probe_image: "%s"\n' "$$ORKER_PINNED" >/orker-config/orker.yaml
+        printf 'orker:\n  services:\n    probe_image: "%s"\nstorage:\n  s3:\n    secret_key:\n      file: /orker/store.secret\n' "$$ORKER_PINNED" >/orker-config/orker.yaml
   activity-shell:
     build: !reset null
     image: ${SMOKE_ACTIVITY_SHELL_IMAGE:?}

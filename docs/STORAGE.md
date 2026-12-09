@@ -441,8 +441,13 @@ retention (falling back to the deployment maximum) it explicitly retires the
 execution, deletes the run's `metadata/logs/{run-id}/`,
 `metadata/attempts/{run-id}/`, `metadata/commits/{ns}/{run-id}/`,
 `metadata/attested/{ns}/{run-id}/`, `metadata/snapshots/{ns}/{run-id}/` and
-`metadata/run-context/{ns}/{run-id}/`, and writes the cleanup sidecar. With the
-artifact GC `off` it also releases the run's object markers and list; in
+`metadata/run-context/{ns}/{run-id}/`, and writes the cleanup sidecar. The
+cluster deletes an execution asynchronously, so the run's storage is reclaimed
+at the end of the same pass if the cluster has then finished deleting the
+execution, and otherwise on a later pass. A retired run's attempt records read
+as reclaimed, with its run retention, once the cluster no longer holds the run.
+A lost Orker's record reads as missing, never as reclaimed. With the artifact
+GC `off` the pass also releases the run's object markers and list; in
 `dry_run` and `delete` it keeps them, and the GC releases them (below).
 
 Cleanup pages in run-index key order, because it must visit every archived

@@ -2,7 +2,7 @@
 // its stand-in (providers.md §3, step 4): login as the attempt, a refusal, an
 // outage, throttling, expiry, renewal, close, and "no error text holds a
 // value". A provider type's own test builds a Harness around the real
-// component it is tested against (LocalStack or Moto for aws, a Vault dev
+// component it is tested against (Moto for aws, a Vault dev
 // server for vault) and calls Conformance.
 package providertest
 

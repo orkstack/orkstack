@@ -3,18 +3,89 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/dsl"
-
+	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/internal/provider/types"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/internal/testsupport/webhooktest"
+	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/webhooks"
 )
+
+// stackProviders is the providers document the local stack and the
+// quickstart declare (scripts/stack.sh, compose.yaml), which the examples'
+// namespaces name grants at.
+const stackProviders = `providers:
+  aws:
+    type: aws
+    region: us-east-1
+    sts_endpoint: http://127.0.0.1:4566
+    endpoint: http://127.0.0.1:4566
+  vault:
+    type: vault
+    address: https://127.0.0.1:8200
+    audience: vault.orkstack.invalid
+    ca_file: /vault-tls/vault-ca.pem
+    kv2_mounts:
+      - secret
+`
+
+// planLine is a documented plan line: `orkctl [-n <namespace>] run plan -f …`.
+var planLine = regexp.MustCompile(`^orkctl (-n [a-z][a-z0-9-]* )?run plan -f `)
+
+// examplesFixture is a fixture as a reader's stack is for the examples: it
+// declares the stack's providers and keeps identity policies, and holds each
+// namespace an example's documented plan lines name, applied from the
+// automation document of that name under examples/automation/, so an example
+// planned there (`orkctl -n providers run plan …`) meets the grants a
+// reader's would.
+func examplesFixture(t *testing.T, paths []string) *fixture {
+	t.Helper()
+	policies, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+	must.OK(t, err)
+	providers, err := provider.ParseWith([]byte(stackProviders), types.All())
+	must.OK(t, err)
+	f := newFixtureWith(t, func(c *api.Config) {
+		c.NamespacePolicies, c.Providers = policies, providers
+		// An automation plan reads every service it can write.
+		c.Schedules = &cliSchedules{records: map[string]*orkstackv1.ScheduleRecord{}}
+		c.Webhooks = webhooks.NewRegistry(webhooks.WithDestinationPolicy(webhooktest.LoopbackPolicy()))
+	})
+	applied := map[string]bool{}
+	for _, path := range paths {
+		ns := planNamespace(t, path)
+		if ns == "" || applied[ns] {
+			continue
+		}
+		applied[ns] = true
+		f.run("automation", "apply", filepath.Join("..", "..", "examples", "automation", ns+".ork.yaml")).requireExit(t, exitOK)
+	}
+	return f
+}
+
+// planNamespace is the namespace an example's documented plan lines name, or
+// "" for the default.
+func planNamespace(t *testing.T, path string) string {
+	t.Helper()
+	for _, line := range examplePlanLines(t, path) {
+		if m := planLine.FindStringSubmatch(line); m != nil && m[1] != "" {
+			return strings.TrimSpace(strings.TrimPrefix(m[1], "-n "))
+		}
+	}
+	return ""
+}
 
 // planLineArgs tokenizes one documented plan line the way a POSIX shell does
 // for the only quoting the examples use: words split on spaces outside single
@@ -94,8 +165,9 @@ func TestPlanLineArgs(t *testing.T) {
 }
 
 // examplePlanLines returns every plan line of one example's header: the
-// leading comment block's lines of the form `#   orkctl run plan -f …`,
-// with the comment marker stripped.
+// leading comment block's lines of the form `#   orkctl run plan -f …`, or
+// `#   orkctl -n <namespace> run plan -f …`, with the comment marker
+// stripped.
 func examplePlanLines(t *testing.T, path string) []string {
 	t.Helper()
 	source, err := os.ReadFile(path)
@@ -109,7 +181,7 @@ func examplePlanLines(t *testing.T, path string) []string {
 			break // the header is the leading comment block
 		}
 		text := strings.TrimSpace(strings.TrimPrefix(line, "#"))
-		if strings.HasPrefix(text, "orkctl run plan -f ") {
+		if planLine.MatchString(text) {
 			lines = append(lines, text)
 		}
 	}
@@ -151,15 +223,19 @@ func createComposedExamples(t *testing.T, f *fixture, paths []string) {
 // no --input, with only the blocks the examples compose stored first; a
 // condition that reads a task's output has no value yet, so it stays open.
 func TestExamples_PlanWithNoInputs(t *testing.T) {
-	f := newFixture(t)
 	paths, err := filepath.Glob(filepath.Join("..", "..", "examples", "*.ork.yaml"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("glob examples: %v (%d found)", err, len(paths))
 	}
 	sort.Strings(paths)
+	f := examplesFixture(t, paths)
 	createComposedExamples(t, f, paths)
 	for _, path := range paths {
-		if out := f.run("run", "plan", "--file", path); out.code != exitOK {
+		args := []string{"run", "plan", "--file", path}
+		if ns := planNamespace(t, path); ns != "" {
+			args = append([]string{"-n", ns}, args...)
+		}
+		if out := f.run(args...); out.code != exitOK {
 			t.Errorf("%s: a plan with no inputs exits %d\nstdout:\n%s\nstderr:\n%s", filepath.Base(path), out.code, out.stdout, out.stderr)
 		}
 	}
@@ -170,12 +246,12 @@ func TestExamples_PlanWithNoInputs(t *testing.T) {
 // against the real Connect service, exactly as a reader would type it, and
 // must exit 0 — its --assert-runs and --assert-skipped hold.
 func TestExamples_DocumentedPlansHold(t *testing.T) {
-	f := newFixture(t)
 	paths, err := filepath.Glob(filepath.Join("..", "..", "examples", "*.ork.yaml"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("glob examples: %v (%d found)", err, len(paths))
 	}
 	sort.Strings(paths)
+	f := examplesFixture(t, paths)
 
 	createComposedExamples(t, f, paths)
 

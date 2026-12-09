@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -78,7 +81,8 @@ func quickstartDirs(t *testing.T) quickstartOptions {
 	t.Helper()
 	root := t.TempDir()
 	return quickstartOptions{dir: filepath.Join(root, "identity"), adminDir: filepath.Join(root, "admin"),
-		orkerDir: filepath.Join(root, "orker"), dexDir: filepath.Join(root, "dex"), orkerID: "quickstart", uid: os.Getuid()}
+		orkerDir: filepath.Join(root, "orker"), dexDir: filepath.Join(root, "dex"), publicDir: filepath.Join(root, "public"),
+		orkerID: "quickstart", uid: os.Getuid()}
 }
 
 func readFile(t *testing.T, path string) string {
@@ -151,6 +155,7 @@ func TestQuickstart(t *testing.T) {
 		{filepath.Join(o.dir, signinKeyFile), 0o600}, {filepath.Join(o.dir, jwksFile), 0o644},
 		{filepath.Join(o.dir, payloadKeyFile), 0o600},
 		{filepath.Join(o.adminDir, adminTokenFile), 0o600}, {filepath.Join(o.orkerDir, orkerTokenFile), 0o600},
+		{filepath.Join(o.orkerDir, orkerStoreSecretFile), 0o600},
 		{filepath.Join(o.dexDir, "tls.key"), 0o600}, {filepath.Join(o.dexDir, webSecretFile), 0o600},
 	}
 	for _, m := range modes {
@@ -168,7 +173,7 @@ func TestQuickstart(t *testing.T) {
 	// Each reader's directory holds its own file and nothing else of the
 	// others': the Orker never sees a key or the admin's token.
 	for dir, want := range map[string][]string{
-		o.adminDir: {adminTokenFile}, o.orkerDir: {orkerTokenFile},
+		o.adminDir: {adminTokenFile}, o.orkerDir: {orkerStoreSecretFile, orkerTokenFile},
 		o.dir: {engineKeyFile, keyFile, jwksFile, signinKeyFile, payloadKeyFile},
 	} {
 		entries, err := os.ReadDir(dir)
@@ -183,12 +188,18 @@ func TestQuickstart(t *testing.T) {
 			t.Errorf("%s holds %v, want %v (a temporary file left, or another reader's file)", dir, names, sorted(want))
 		}
 	}
+	// The Orker's store secret is text the store's s3.configure takes as it
+	// is: lowercase hex, of its whole length.
+	if s := readFile(t, filepath.Join(o.orkerDir, orkerStoreSecretFile)); !regexp.MustCompile(`^[0-9a-f]{48}$`).MatchString(s) {
+		t.Errorf("the Orker's store secret is %q, want 48 lowercase hex digits", s)
+	}
 	first := verifyTokens(t, o)
 	if admin := first[filepath.Join(o.adminDir, adminTokenFile)]; !strings.Contains(out.String(), admin) {
 		t.Errorf("the output does not print the admin token:\n%s", out.String())
 	}
 	kept := []string{filepath.Join(o.dir, keyFile), filepath.Join(o.dir, engineKeyFile), filepath.Join(o.dir, signinKeyFile), filepath.Join(o.dir, payloadKeyFile),
-		filepath.Join(o.dexDir, "ca.pem"), filepath.Join(o.dexDir, "tls.key"), filepath.Join(o.dexDir, webSecretFile)}
+		filepath.Join(o.dexDir, "ca.pem"), filepath.Join(o.dexDir, "tls.key"), filepath.Join(o.dexDir, webSecretFile),
+		filepath.Join(o.orkerDir, orkerStoreSecretFile)}
 	before := map[string]string{}
 	for _, f := range kept {
 		before[f] = readFile(t, f)
@@ -217,13 +228,23 @@ func TestQuickstart_ReplacesFilesCutShort(t *testing.T) {
 		{"truncated engine key", engineKeyFile, "-----BEGIN PRIV"},
 		{"short sign-in key", signinKeyFile, "abc"},
 		{"short engine payload key", payloadKeyFile, "abc"},
+		{"short Orker store secret", orkerStoreSecretFile, "abc"},
+		{"Orker store secret not hex", orkerStoreSecretFile, strings.Repeat("Z", 48)},
+		{"Orker store secret in capitals", orkerStoreSecretFile, strings.Repeat("A", 48)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o := quickstartDirs(t)
 			if err := os.MkdirAll(o.dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(o.dir, tc.file)
+			dir := o.dir
+			if tc.file == orkerStoreSecretFile {
+				dir = o.orkerDir
+			}
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, tc.file)
 			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -254,6 +275,7 @@ func TestQuickstart_RefusesMissingOptions(t *testing.T) {
 		{"admin-dir", func(o *quickstartOptions) { o.adminDir = "" }},
 		{"orker-dir", func(o *quickstartOptions) { o.orkerDir = "" }},
 		{"dex-dir", func(o *quickstartOptions) { o.dexDir = "" }},
+		{"public-dir", func(o *quickstartOptions) { o.publicDir = "" }},
 		{"orker-id", func(o *quickstartOptions) { o.orkerID = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -261,6 +283,61 @@ func TestQuickstart_RefusesMissingOptions(t *testing.T) {
 			tc.unset(&o)
 			if err := quickstart(o, io.Discard); err == nil || !strings.Contains(err.Error(), "-"+tc.name) {
 				t.Fatalf("a quickstart without -%s: %v, want a refusal naming it", tc.name, err)
+			}
+		})
+	}
+}
+
+// TestQuickstart_RefusesAPublicDirBesideKeys: the directory made readable by
+// anyone shares no path with one that holds keys or tokens.
+func TestQuickstart_RefusesAPublicDirBesideKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*testing.T, *quickstartOptions)
+	}{
+		{"the key directory", func(_ *testing.T, o *quickstartOptions) { o.publicDir = o.dir }},
+		{"inside the admin's", func(_ *testing.T, o *quickstartOptions) { o.publicDir = filepath.Join(o.adminDir, "public") }},
+		{"around the Orker's", func(_ *testing.T, o *quickstartOptions) { o.publicDir = filepath.Dir(o.orkerDir) }},
+		// A relative path is the same directory as the absolute one it names.
+		{"the key directory, relative", func(t *testing.T, o *quickstartOptions) {
+			wd, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			rel, err := filepath.Rel(wd, o.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.publicDir = rel
+		}},
+		// A link is the directory it leads to.
+		{"a link to the key directory", func(t *testing.T, o *quickstartOptions) {
+			if err := os.MkdirAll(o.dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(t.TempDir(), "public")
+			if err := os.Symlink(o.dir, link); err != nil {
+				t.Fatal(err)
+			}
+			o.publicDir = link
+		}},
+		{"a key directory reached through a link", func(t *testing.T, o *quickstartOptions) {
+			public := filepath.Join(t.TempDir(), "public")
+			if err := os.MkdirAll(public, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(t.TempDir(), "keys")
+			if err := os.Symlink(public, link); err != nil {
+				t.Fatal(err)
+			}
+			o.publicDir, o.dir = public, filepath.Join(link, "identity")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := quickstartDirs(t)
+			tc.set(t, &o)
+			if err := quickstart(o, io.Discard); err == nil || !strings.Contains(err.Error(), "-public-dir") {
+				t.Fatalf("a public directory %s: %v, want a refusal naming -public-dir", tc.name, err)
 			}
 		})
 	}
@@ -353,4 +430,65 @@ func TestQuickstart_ReplacesALinkAtAKeyPath(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestEnginePublicKey: init and quickstart publish the engine's signing key's
+// public half as PEM, the key a relying party such as the stack's Vault
+// verifies task identity tokens with; it is that key's, readable by anyone,
+// and in quickstart it lies in a directory of its own, so a reader of it
+// never mounts the engine's keys.
+func TestEnginePublicKey(t *testing.T) {
+	matches := func(t *testing.T, keyPath, pubPath string) {
+		t.Helper()
+		signer, err := jwt.ParsePrivateKeyPEM([]byte(readFile(t, keyPath)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode([]byte(readFile(t, pubPath)))
+		if block == nil || block.Type != "PUBLIC KEY" {
+			t.Fatalf("%s holds no PUBLIC KEY block", pubPath)
+		}
+		pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := x509.MarshalPKIXPublicKey(signer.Public().Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := x509.MarshalPKIXPublicKey(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Fatalf("%s is not the public half of %s", pubPath, keyPath)
+		}
+		if info, err := os.Stat(pubPath); err != nil || info.Mode().Perm() != 0o644 {
+			t.Fatalf("%s: %v; want mode 0644", pubPath, err)
+		}
+	}
+	t.Run("init", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := initKeys(dir); err != nil {
+			t.Fatal(err)
+		}
+		matches(t, filepath.Join(dir, engineKeyFile), filepath.Join(dir, enginePublicFile))
+	})
+	t.Run("quickstart", func(t *testing.T) {
+		o := quickstartDirs(t)
+		if err := quickstart(o, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		matches(t, filepath.Join(o.dir, engineKeyFile), filepath.Join(o.publicDir, enginePublicFile))
+		entries, err := os.ReadDir(o.publicDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != enginePublicFile {
+			t.Fatalf("%s holds %v; want %s alone", o.publicDir, entries, enginePublicFile)
+		}
+		if info, err := os.Stat(o.publicDir); err != nil || info.Mode().Perm() != 0o755 {
+			t.Fatalf("%s: %v (mode %v); want 0755, for any reader", o.publicDir, err, info)
+		}
+	})
 }

@@ -21,7 +21,7 @@
 apiVersion: orkstack/v1
 kind: Orkflow
 name: http-post
-version: "0.3.0"
+version: "0.4.0"
 description: "POST a JSON body written as a YAML mapping with `op: post`, and archive the echoed response."
 
 inputs:
@@ -39,6 +39,9 @@ tasks:
   #    JSON and at most 1 MiB.
   - id: publish
     uses: http
+    # The default, written out: the task's container reaches the network.
+    # Every other task here says none.
+    network: default
     with:
       op: post
       url: "{{ .inputs.url }}"

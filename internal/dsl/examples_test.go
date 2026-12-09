@@ -579,7 +579,20 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 var needsTheStack = map[string]string{
 	"secret-on-memory": "the local stack's `EXAMPLE_SECRET`",
 	"encrypted-run":    "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
+	// The provider examples read what the stack seeds at Moto and Vault,
+	// through the grants of the namespace providers.
+	"secrets-from-aws":   providersNeed,
+	"aws-credentials":    providersNeed,
+	"secrets-from-vault": providersNeed,
+	"vault-credentials":  providersNeed,
+	// The one example that asks a step of its reader: a ciphertext is bound
+	// to a key Moto makes anew at every start.
+	"secrets-from-kms": "`make up` with `IDENTITY=1` (the default) or the quickstart, the `providers` namespace, and a ciphertext you make (its header)",
 }
+
+// providersNeed is what the provider examples need: the stack's providers and
+// the namespace examples/automation/providers.ork.yaml declares.
+const providersNeed = "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace"
 
 // exampleNeeds is what a reader needs for a compiled example, in the words both
 // examples tables use.
@@ -660,9 +673,11 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 			id := task.GetId()
 			exampleURLs(t, structpb.NewStructValue(task.GetWith()), hosts)
 			for _, secret := range task.GetSecrets() {
-				// The one secret a reader is given: the local stack starts
-				// its Orker with EXAMPLE_SECRET, and says so in Needs.
-				if needsTheStack[name] == "" || !strings.HasPrefix(secret.GetSource(), "env:EXAMPLE_") {
+				// The secrets a reader is given: the local stack starts its
+				// Orker with EXAMPLE_SECRET, and seeds what a grant of its
+				// namespace reads at a provider, and says so in Needs.
+				given := strings.HasPrefix(secret.GetSource(), "env:EXAMPLE_") || secret.GetGrant() != ""
+				if needsTheStack[name] == "" || !given {
 					t.Errorf("%s: task %s mounts the secret %s, which a reader would have to supply", file, id, secret.GetName())
 				}
 			}

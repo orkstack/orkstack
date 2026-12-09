@@ -10,7 +10,8 @@ These settings configure `orker`, the process that runs task containers. They co
 | [`orker.workdir`](/docs/configuration/#orker-workdir) | The daemon bind-mounts each task's workspace from here, so the path must be one the daemon can reach. |
 | [`orker.max_concurrent`](/docs/configuration/#orker-max-concurrent) | Tasks this Orker runs at once. Size it to the host and the per-task caps. |
 | [`orker.resources.max_cpu`](/docs/configuration/#orker-resources-max-cpu) | The most one task may request. Set the same caps on every Orker of a pool. |
-| [`orker.pins.max_concurrent`](/docs/configuration/#orker-pins-max-concurrent) | Above `0` makes this Orker a pin host. Set it the same on every Orker of a pool. |
+| [`orker.pins.max_concurrent`](/docs/configuration/#orker-pins-max-concurrent) | Defaults to `1`, so every Orker is a pin host unless you set `0`. Set it the same on every Orker of a pool. |
+| [`orker.event_sources.max_instances`](/docs/configuration/#orker-event-sources-max-instances) | Defaults to `2` on an Orker that has an engine URL and room for an instance, and to `0` otherwise. Above `0` makes this Orker a source host for event-source instances. It needs `orker.engine.url`. |
 | [`orker.secret_allow`](/docs/configuration/#orker-secret-allow) | The floor of secret sources this Orker will read. Set it on every Orker of a shared pool. |
 
 ## Every orker setting

@@ -51,10 +51,14 @@ use, the engine, which serves the UI, one Orker, and the observability kit
 `make up-observability` runs: an OpenTelemetry Collector that the engine and
 the Orker push their logs, metrics and traces to, Loki, Tempo, Prometheus,
 and Grafana with OrkStack's dashboards
-([deploy/observability/README.md](../deploy/observability/README.md)). NATS,
-Moto and Vault listen only on the stack's own network, and a one-shot `seed` step gives them what the
-examples read ([examples/README.md](../examples/README.md)). A one-shot `identity` step makes the keys the stack authenticates with
-and signs the admin's and the Orker's tokens, and a one-shot `release` step
+([deploy/observability/README.md](../deploy/observability/README.md)). A
+one-shot `seed` step gives NATS, Moto and Vault what the examples read
+([examples/README.md](../examples/README.md)), and the engine and the Orker
+declare Moto and Vault as the providers `aws` and `vault`
+([PROVIDERS.md](PROVIDERS.md)), which the examples in the namespace
+`providers` read their secrets and credentials from. A one-shot `identity` step makes the keys the stack authenticates with
+and signs the admin's and the Orker's tokens, a one-shot `orker-store-key` step
+gives the Orker its own object-store key, scoped to what an Orker writes, and a one-shot `release` step
 makes this build the current release, which takes new runs. It returns once
 each one passes its health check. The first build downloads the toolchains' images and the dependencies
 and takes a few minutes; later builds reuse Docker's build cache. Everything
@@ -100,6 +104,10 @@ echo '172.17.0.1 host.docker.internal' | sudo tee -a /etc/hosts
 Without that, an event source of the examples cannot reach its broker, and
 reads `UNREACHABLE`.
 
+The engine and the Orker reach the providers on loopback: Moto at
+127.0.0.1:4567 (`ORKSTACK_MOTO_LOOPBACK_PORT`) and Vault, which serves TLS
+under a CA the stack makes, at https://127.0.0.1:8200 (`ORKSTACK_VAULT_PORT`).
+
 The stack runs what a deployment would and OrkStack's defaults leave off:
 
 - Finished runs are kept a day, then retired: their logs, attempt records
@@ -116,6 +124,18 @@ The stack runs what a deployment would and OrkStack's defaults leave off:
   [WEBHOOKS.md](./WEBHOOKS.md)).
 - The engine and the Orker push their logs, metrics and traces to the
   observability kit's Collector, which Grafana shows.
+- Payload encryption is on, with two development keys: one in Moto's KMS
+  and one in Vault's Transit engine. Only the namespaces that
+  [examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)
+  and [examples/automation/encrypted-vault.ork.yaml](../examples/automation/encrypted-vault.ork.yaml)
+  select use them; every other run is stored in plain form
+  ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)).
+- The Orker hosts event sources although the stack's cluster asks its clients
+  for no credential, and a development host's firewall lets a service's
+  container reach other containers. `ORK_ORKER_SERVICES_ALLOW_OPEN_CLUSTER`
+  and `ORK_ORKER_SERVICES_ALLOW_CONTAINER_REACH` are `true` in the compose
+  file, and each boot logs them ([DEPLOY.md](./DEPLOY.md), "Source hosts").
+  A deployment never sets them.
 
 ### On a cloud VM
 
@@ -209,9 +229,12 @@ self-signed, since the `identity` step made it for this machine, so accept
 it, then sign in as `dev@example.test` with the password `password`. That
 user is an admin of the stack.
 
-The quickstart runs no task identities: its Orker's object-store key is not
-scoped ([TASK_IDENTITY.md](./TASK_IDENTITY.md)), so the engine refuses a run whose task
-asks for one. `make up` ([CONTRIBUTING.md](../CONTRIBUTING.md)) runs them.
+The quickstart runs task identities ([TASK_IDENTITY.md](./TASK_IDENTITY.md)): its
+Orker reaches the object store with a key of its own, which the `orker-store-key`
+step grants only what an Orker writes on the stack's bucket
+([DEPLOY.md](./DEPLOY.md), "An Orker's own storage credential"), so the engine
+admits a run whose task asks for an identity. The engine keeps the store's
+admin key. `make up` ([CONTRIBUTING.md](../CONTRIBUTING.md)) does the same.
 
 <p align="center">
 <picture>
@@ -266,6 +289,11 @@ which `down` keeps unless you add `-v`.
 
 - [Examples](../examples/README.md) — every example Orkflow and what it
   needs to run.
+- [Examples, "Walkthroughs"](../examples/README.md#walkthroughs) — runs, namespaces
+  and Orkers operated on this stack, step by step.
+- [PROVIDERS.md](./PROVIDERS.md) — secrets and credentials from Vault and
+  AWS; the examples in the namespace `providers` read them from this stack's
+  Vault and Moto.
 - [DSL.md](./DSL.md) — every key of an Orkflow.
 - [ORKFLOW_PATTERNS.md](./ORKFLOW_PATTERNS.md) — the rules the examples
   follow, and why.

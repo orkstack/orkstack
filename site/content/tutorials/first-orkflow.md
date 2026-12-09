@@ -28,7 +28,7 @@ docker compose up --build -d --wait
 
 The first run builds every image from the clone, which takes a few minutes. The command returns when every service passes its health check. Open the UI at http://localhost:8080, where the engine serves it beside its API, and sign in as `dev@example.test`, password `password`. The Temporal UI is on 8233. Both listen on this machine only.
 
-Listening on this machine only is not a login. Any program on it can start a run, and a run is a container on your Docker. Stop the stack with `docker compose down` when you are done.
+The stack listens on this machine only, and it checks every request: the UI's sign-in, the admin token that `orkctl` uses, or the Orker's own token. A program without one of them is refused. A run is still a container on your Docker. Stop the stack with `docker compose down` when you are done.
 
 If port 8080 is taken, set `ORKSTACK_API_PORT` in a `.env` file in this folder. It moves the UI with the API.
 

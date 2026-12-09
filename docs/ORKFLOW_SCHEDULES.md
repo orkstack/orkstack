@@ -82,6 +82,27 @@ holds.
   overlap means **no override** — the schedule's own policy applies.
 - The input is a JSON object stored as given and submitted as given at every
   fire. Nothing is templated into it: the fire time is on the run's origin.
+  In a namespace that encrypts its payloads the stored input is sealed (see
+  [Encrypted schedules](#encrypted-schedules)).
+
+## Encrypted schedules
+
+When a namespace selects a payload key, each of its schedules is saved
+encrypted under a key of its own, and so is every run a fire starts. The
+schedule's action, input included, is never stored in plaintext. Details
+and the key commands are in [PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md).
+
+- A schedule saved in plaintext blocks the selection: `SCHEDULE_NOT_ENCRYPTED`
+  names up to ten of them. Delete them, select the key, and create them again.
+- An update of such a schedule is refused with `SCHEDULE_NOT_ENCRYPTED` once
+  its namespace selects a key.
+- A save whose describe does not show the schedule encrypted fails
+  `SCHEDULE_WRITE_NOT_CONFIRMED`. A schedule just created is removed.
+- An engine process without payload encryption blocks the selection, and a
+  submit, fire or trigger that would need it is refused
+  `ENGINES_NO_PAYLOAD_ENCRYPTION`.
+- `orkctl admin payload-keys rewrap-schedules` is not available yet. It is
+  refused with "no schedule holds a key yet".
 
 ## Who a schedule runs as
 

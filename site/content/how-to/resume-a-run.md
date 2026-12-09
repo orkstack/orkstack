@@ -20,6 +20,10 @@ If a task that succeeded before would run again, the command asks you to type `y
 
 On the run page, **Resume** in the header does the same.
 
+<!-- site-media: cli-run-resume -->
+
+Try it on the local stack with [`examples/resume-after-failure.ork.yaml`](https://github.com/orkstack/orkstack/blob/main/examples/resume-after-failure.ork.yaml): its first run fails, and a resume succeeds.
+
 ## Retry from a task
 
 If a task succeeded with a result you don't want to keep, retry from it. It and everything downstream of it run again too:

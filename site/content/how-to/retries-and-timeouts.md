@@ -85,6 +85,18 @@ At the deadline the run fails `RUN_TIMED_OUT`. Tasks still running are stopped a
 
 A container that runs past its timeout fails once. It would run past the timeout again on the next attempt.
 
+## Interruptions
+
+A task whose Orker hands it back, or is lost, runs again without spending one of its own attempts. So does a task that never started on a stopping Orker. Each kind has a budget set in `engine.interruptions.*`, and the run's budgets apply to every task. Once a budget is spent, the next interruption spends an own attempt like any other failure. The [DSL reference, "Interruptions"](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#interruptions) has the budgets and their defaults.
+
+To opt a task out, set `max_interruptions: 0` in its `retry:`. Each interruption then spends an own attempt.
+
+```yaml
+retry:
+  maximum_attempts: 3
+  max_interruptions: 0
+```
+
 ## Durable results
 
 The Orker writes a task's result to storage before it reports success. If that result is already stored, the next attempt uses it. The container does not run again.

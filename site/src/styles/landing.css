@@ -332,6 +332,105 @@ pre.showcase-code {
 	font-size: var(--text-dense);
 }
 
+/* ------------------------------------------------ recover, react, no keys */
+/* One recording beside its text, then a recording and a screenshot side by
+   side, each over its heading: the tour's rhythm, without its kickers. */
+.recover {
+	display: grid;
+	gap: 16px;
+	padding-block: 8px 56px;
+}
+.recover > h2 {
+	margin: 0;
+	font-size: var(--text-figure);
+	font-weight: 750;
+	letter-spacing: var(--tracking-tight);
+}
+.recover > p {
+	margin: -6px 0 0;
+	color: var(--ink-2);
+	font-size: 1rem;
+}
+.recover-lead {
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+}
+/* Text first in the source, for the reading order; the recording leads on the left. */
+.recover-lead > .video {
+	grid-row: 1;
+	grid-column: 1;
+}
+.recover-lead > .recover-text {
+	grid-column: 2;
+	gap: 40px;
+	align-items: center;
+	margin-top: 8px;
+}
+.recover-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0 40px;
+	margin-top: 24px;
+}
+/* Heading and text above the media, so the two headings line up whatever
+   the media's captions hold. */
+.recover-item {
+	display: grid;
+	grid-row: span 3;
+	grid-template-rows: subgrid;
+	row-gap: 0;
+}
+.recover-item > :is(.video, .shot) {
+	margin-top: 18px;
+	align-self: start;
+}
+.recover h3 {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: 700;
+	line-height: 1.3;
+	letter-spacing: var(--tracking-tight);
+}
+.recover h3 a {
+	color: var(--ink);
+	text-decoration: none;
+}
+.recover h3 a:hover {
+	text-decoration: underline;
+	text-underline-offset: var(--underline-offset);
+}
+.recover-text p,
+.recover-item p {
+	max-width: 52ch;
+	margin: 8px 0 0;
+	color: var(--ink-2);
+	font-size: 1.03125rem;
+	line-height: 1.65;
+}
+.recover-text ul {
+	display: grid;
+	gap: 8px;
+	margin: 14px 0 0;
+	padding: 0;
+	font-size: var(--text-md);
+	list-style: none;
+}
+.recover-text li {
+	display: grid;
+	grid-template-columns: 14px minmax(0, 1fr);
+	gap: 10px;
+}
+/* The screenshot takes the recording's 16 : 10 frame, so the two headings
+   below them line up. */
+.recover-item .shot .theme-pair {
+	aspect-ratio: 16 / 10;
+	background: var(--surface-2);
+}
+.recover-item .shot img {
+	height: 100%;
+	object-fit: contain;
+}
+
 /* --------------------------------------------------------- the features */
 .features {
 	display: grid;
@@ -618,8 +717,20 @@ pre.showcase-code {
 	.tour-item.flip .tour-text {
 		order: 0;
 	}
-	.videos {
+	.videos,
+	.recover-lead,
+	.recover-pair {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	.recover-lead {
+		gap: 18px;
+	}
+	.recover-lead > :is(.video, .recover-text) {
+		grid-row: auto;
+		grid-column: auto;
+	}
+	.recover-item + .recover-item > h3 {
+		margin-top: 32px;
 	}
 	.showcase-code.astro-code,
 	pre.showcase-code {

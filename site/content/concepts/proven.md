@@ -13,6 +13,11 @@ Each case below has tests that run against a real Temporal cluster and a real S3
 - **Release rollouts** while a pin is open, or while a run carries on.
 - **Failure handlers** run to their own outcomes. The run still ends `FAILED` with its original reason.
 - **Runs that carry on.** A run keeps one run ID and one event stream while its work is in flight, and when its saved state is damaged or missing. It ends in a correct state, or in an explicit failure.
+- **Resumed runs.** A resumed run does not run kept work again, including after a second resume. An engine or an Orker killed during a resume ends in a correct state or an explicit failure.
+- **Paused runs.** A paused run starts nothing new while its running work finishes. An unpause, a cancel or the pause's timeout ends the pause, and an unpause that races the timeout either unpauses the run or fails it, never both.
+- **Force cancel.** A force cancel ends a run that stopped progressing, and records who asked. A healthy run with long task grace periods is not terminated.
+- **Task identity.** An attempt gets its identity token only from an engine that admitted its run. An unreachable engine fails the attempt with a reason, and a run that was started by anything else gets none.
+- **Secret material.** A canary value for each kind of secret is found in no Temporal history, no object, no log and no exported telemetry of its run.
 
 ## How a change is checked
 

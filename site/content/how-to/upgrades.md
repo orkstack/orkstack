@@ -79,6 +79,18 @@ ork --defaults
 
 Set any key yourself if you need an older value.
 
+## Upgrading to 0.4.0
+
+Upgrade every engine before any Orker, and every Orker of a pool together. Raise each Orker's stop timeout to `orker.stop.grace` before you stop it. [UPGRADING.md, "Upgrading from 0.3.0 to 0.4.0"](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md#upgrading-from-030-to-040) has every breaking change and its step. The ones most likely to need a change:
+
+- **Secrets.** Task secrets are kept on memory-backed storage (`orker.secrets.dir`, `memory` by default). An Orker with no such storage fails a task that names a secret with `SECRETS_STORAGE_UNAVAILABLE`.
+- **Webhooks.** A webhook with no event filter also receives `RUN_RESUMED`. A webhook scoped to an Orkflow hears only its own namespace's Orkflow of that name.
+- **Orkflow inputs.** An input whose `type:` is `integer` is refused. Write `number`.
+- **Evidence.** Bundles are `schema_version` 3. `orkctl run evidence verify` reads only that version. Verify an older bundle with the `orkctl` that exported it.
+- **Metrics.** `ork.archive.cleanup.runs` is gone. Read `ork.cleanup.runs` instead.
+- **Runs.** A run can have the status `PAUSED`. A client must treat it as still running.
+- **Tracing.** An API request's `traceparent` starts a link, not a parent. Set `telemetry.trust_inbound_trace` to keep joining the caller's trace.
+
 ## Upgrading from 0.2.0
 
 These are the changes most likely to stop a deployment that runs 0.2.0. Check each one before you upgrade it. [UPGRADING.md, "Upgrading from 0.2.0 to 0.3.0"](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md#upgrading-from-020-to-030) has every breaking change and its step, including the stricter YAML and JSON reading and the smaller in-flight cap.

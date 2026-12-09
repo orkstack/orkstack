@@ -33,12 +33,14 @@ The working directory is `/orkstack`, and the container reads every input file.
 | `/orkstack/input/upstream/<task>/values.json` | read-only | An upstream task's `values.json`. A fan-out has one directory per item, numbered from `00000`. |
 | `/orkstack/input/artifacts/<task>/<name>` | read-only | An upstream task's artifact. |
 | `/orkstack/input/secrets/<name>` | read-only | A secret, as its exact bytes. |
+| `/orkstack/identity/<name>/token` | read-only | A task identity token, for a task that declares one. |
+| `/orkstack/credentials/<name>/` | read-only | The files of a credential, for a task that declares one. The Orker keeps them fresh. |
 | `/orkstack/output/values.json` | read-write | The result. Required, and one JSON object, in a regular file. |
 | `/orkstack/output/artifacts/<name>` | read-write | One file per output artifact. Regular files only, directly in the directory. |
-
-The Orker reads the output only from inside `/orkstack/output` and follows no link: a `values.json`, an `artifacts` directory or an artifact that is a symlink fails the task, even when it points inside.
 | `/orkstack/tmp` | read-write | Scratch space. |
 | `/orkstack/shared` | read-write | Only for a task of a pin. Every task of the pin sees it. |
+
+The Orker reads the output only from inside `/orkstack/output` and follows no link: a `values.json`, an `artifacts` directory or an artifact that is a symlink fails the task, even when it points inside.
 
 `/tmp` inside the container is a separate tmpfs, 64 MiB by default, mounted `noexec`. The rest of the root file system, `/run` and `/var/tmp` included, is read-only, and an Orker refuses to start on a runtime that leaves any of it writable.
 
@@ -70,6 +72,8 @@ There is no table of special exit codes: every non-zero status fails the attempt
 | `ContractViolation` | Never | `VALUES_MISSING` |
 | `TimedOut` | Never, by default | `CONTAINER_TIMEOUT` |
 | `Cancelled` | Never automatically | `TASK_CANCELED` |
+
+An interruption is not a category. An Orker that hands an attempt back, or is lost, makes the attempt an interruption. The task runs again without spending one of its own attempts, within the run's `engine.interruptions.*` budgets. `retry.max_interruptions: 0` opts a task out. The [DSL reference's Interruptions section](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#interruptions) gives the budgets.
 
 ## Output streams
 

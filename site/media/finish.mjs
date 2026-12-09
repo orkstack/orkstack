@@ -28,6 +28,10 @@ const words = {
 		alt: 'A terminal recording: orkctl creates a nightly schedule for each-fan-out and fires it once, creates a trigger, curl posts to the trigger’s URL with its secret, and orkctl run list shows the two runs, one started by the schedule and one by the trigger.',
 		caption: 'A schedule fired by hand and a trigger called with curl: run list shows each run’s origin.',
 	},
+	'cli-run-resume': {
+		alt: 'A terminal recording: for a failed run of resume-after-failure, orkctl run resume --dry-run prints which tasks run again and which keep their results, and run resume with a reason resumes the same run and waits until it succeeds.',
+		caption: 'orkctl run resume: the plan first, then the same run resumed to SUCCEEDED.',
+	},
 };
 for (const file of readdirSync(out).sort()) {
 	const m = /^(cli-[a-z-]+?)-(light|dark)\.(webm|mp4|png|gif)$/.exec(file);

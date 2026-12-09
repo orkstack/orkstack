@@ -54,6 +54,33 @@ In plain language, the scenarios are:
   deleted or the event projection down, and at the task and item ceilings. In
   every case the run ends in a correct durable state with one run id and a
   contiguous event stream, or fails explicitly.
+- **Interruptions**: an Orker handed back or lost while it runs a task. The
+  task runs again without spending its own attempts, within the run's
+  interruption budgets; `retry.max_interruptions: 0` opts a task out
+  ([DSL.md](./DSL.md#interruptions)).
+- **Resume**: a finished run resumed once and again, with its read-back, its
+  kept results and its earlier holders released; an engine, an Orker or a
+  service killed around the reset; and a forged or misplaced reset, which is
+  refused.
+- **Force cancel**: a run in a failure loop, holding a slot and an open pin, is
+  ended by termination only after the stated grace, with its record verified.
+  A forged or unsigned cancel cancels nothing.
+- **Pause**: a paused run starts nothing new while what was running finishes.
+  The pause survives an engine killed while it applies, and an unpause that
+  races the pause's expiry either unpauses the run or lets it fail, never both.
+- **Task identity**: an attempt whose engine cannot be reached is refused its
+  token and retried under its policy; an attempt held by another Orker is
+  refused; a signing key rotated while tasks run keeps verifying.
+- **Event sources**: a changed source replaces its instances one at a time,
+  and a revision that does not work leaves the last one that did running
+  ([AGENTS.md](../AGENTS.md) §7.2).
+- **Device and GPU profiles**: two tasks never hold one GPU unit, and a device
+  or CDI spec changed after boot cordons its Orker before a container starts.
+- **Credential refresh**: a provider unreachable when a credential is due for
+  refresh leaves the task running on what it holds; a credential that cannot
+  be refreshed before it expires stops its container, with a reason.
+- **Secret material**: a canary value for each kind of secret is found in no
+  Temporal history, object, log or exported telemetry of its run.
 
 A claim with no end-to-end test is listed as a known gap, never left out:
 [PROOFS.md](./PROOFS.md) §12 names every one.

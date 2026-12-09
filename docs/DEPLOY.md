@@ -784,7 +784,7 @@ then the variable it becomes.
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.3` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
 | `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats-jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.3` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats-jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
 | `engine.registry_auth_file` | `ORK_REGISTRY_AUTH_FILE` | *(empty)* | `ork` | a docker `config.json` used only for manifest GETs during create-time resolution; grants no push and no execution |
-| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `true` | `ork` | event sources (docs/EVENT_SOURCES.md); nothing runs until a source is created, and an engine that lacks what they need boots and its list says why. Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written: the deployment must also run as a release (`ORK_BUILD_ID`; `EVENT_SOURCES_REQUIRE_VERSIONING` otherwise) and its callers must be authenticated (`auth.mode: enforce`), or the next key set. A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
+| `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `true` | `ork` | event sources (docs/EVENT_SOURCES.md); nothing runs until a source is created, and an engine that lacks what they need boots and its list says why. Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written. The first prerequisite the deployment lacks gives the reason, in this order: `EVENT_SOURCES_DISABLED`, `EVENT_SOURCES_REQUIRE_VERSIONING` (no `ORK_BUILD_ID`, so not a release), `EVENT_SOURCES_REQUIRE_AUTHENTICATION` (callers not authenticated; `auth.mode: enforce`), and `EVENT_SOURCES_IDENTITY_UNAVAILABLE` (a source declaring identities that this deployment cannot run); see [REASONS.md](REASONS.md#event-sources). A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
 | `event_sources.allow_asserted` | `ORK_EVENT_SOURCES_ALLOW_ASSERTED` | `false` | `ork` | `true` lets the event-source API answer where callers are not authenticated (`auth.mode` `asserted` or `observe`), so sources can be written, read and evaluated by whoever the gateway lets through. Logged as a warning at every boot. It never lets a source's instance run: none runs until authentication is enforced. Set the same on every replica |
 | `event_sources.max_message_bytes` | `ORK_EVENT_SOURCE_MAX_MESSAGE_BYTES` | `1048576` | `ork` | the largest message body a source accepts; a source's own `max_bytes` may only lower it. Above 64 MiB is refused at boot |
 | `event_sources.max_input_bytes` | `ORK_EVENT_SOURCE_MAX_INPUT_BYTES` | `16384` | `ork` | the most a source's constants, and the run input a message maps, may be, as JSON. Above 262144 is refused at boot |
@@ -1432,12 +1432,12 @@ the submit proceeds and, if no host can open the pin, the triggering task
 fails `PIN_UNAVAILABLE` after the pin creation timeout
 (`engine.pin_creation_timeout`, five minutes by default; `docs/DSL.md`,
 "Pins").
-Pinning is therefore opt-in twice — by the author (the document) and by the
-operator (this setting) — and a document that pins is refused until an
-operator has opted its pool in, never left waiting. A pin host runs two extra
-Temporal pollers (session creation and its own per-process session channel),
-which is why the default is `0`: an Orker that never set the key starts
-neither.
+Pinning is opt-in by the author (the document). The operator's setting is on by
+default: an Orker hosts one pin at a time unless it sets the key to `0`, so a
+pool of Orkers that set nothing can run a document that pins. A pool whose
+Orkers all set `0` refuses such a document at submit, as above. A pin host runs
+two extra Temporal pollers (session creation and its own per-process session
+channel), which `0` leaves out.
 
 ### Fan-out, caching and failure handlers need every Orker of a pool on a release that supports them
 
@@ -2675,10 +2675,12 @@ the cluster reports that execution gone, its run-scoped storage is removed:
 logs, attempt records, snapshots and the commit records. The cluster deletes
 asynchronously, so a pass first deletes the executions of every run it retires
 and only then, once at its end, asks the cluster about each and removes the
-storage of those it no longer holds. A run it still reports is left for the
-next pass, which normally removes its storage then, one `ORK_CLEANUP_INTERVAL`
-after its execution was deleted; until it is removed the run's
-attempt records are still read, never a missing record blamed on its Orker.
+storage of those it no longer holds. A retired run's storage is reclaimed at
+the end of the cleanup pass if the cluster has then finished deleting its
+execution, otherwise on a later pass. Until it is removed the run's attempt
+records are still read, never a missing record blamed on its Orker. Once it is
+removed, the run's attempt records read as reclaimed, with its run retention,
+and a lost Orker's record reads as missing, never as reclaimed.
 Its object-reference markers are released too when the artifact GC is
 `off`, and kept for the GC otherwise (`docs/STORAGE.md`, "Reclaiming space").
 The archive body, its index rows and the cleanup sidecar are permanent, so a
@@ -2899,7 +2901,7 @@ under a running run fail its dependents' input staging):
 | prefix | what a rule shortens |
 |---|---|
 | `metadata/logs/` | task output of finished runs (`orkctl run logs`) |
-| `metadata/attempts/` | per-attempt records (`orkctl run attempts`, the flake index, usage and budgets, which report them as missing evidence) |
+| `metadata/attempts/` | per-attempt records (`orkctl run attempts`, the flake index, usage and budgets). A record a rule has expired, or a lost Orker's, reads as missing evidence, never as reclaimed; a retired run's reads as reclaimed, with its run retention, once the cluster no longer holds the run |
 | `orkflows/`, `objects/` | artifact bytes; references stay, `bytes_present` turns false |
 | `metadata/audit/` | the control-plane audit trail (`orkctl admin audit`); no setting shortens it |
 | `metadata/deliveries/` | webhook delivery records (`orkctl webhook deliveries`); a log, never a queue |
@@ -4561,8 +4563,8 @@ engine boot, no Temporal connection, no store.
 
 Each release publishes `ork`, `orker` and `orkctl` images to
 `ghcr.io/orkstack`, for linux/amd64 and linux/arm64, beside the first-party
-activity images ([UPGRADING.md](UPGRADING.md), "Release artifacts"): nine
-images in all. There is no UI image: `ork` serves the web UI itself (§0, "The
+activity and source images ([UPGRADING.md](UPGRADING.md), "Release artifacts"):
+eleven images in all. There is no UI image: `ork` serves the web UI itself (§0, "The
 web UI"). The quickstart's [`compose.yaml`](../compose.yaml) runs the same
 three services on one machine, built from a clone from the same stages
 ([`deploy/source/Dockerfile`](../deploy/source/Dockerfile)), and is the worked
@@ -5364,8 +5366,8 @@ An Orker with nothing running and no open pin exits at once, so scaling in an
 idle Orker costs nothing. Before any stop exits, the Orker waits, for at most
 15 s, until the cluster has taken the result of every task that finished on it,
 so a task that ended just before the exit never runs again for want of its
-report. A second signal ends the grace early; platforms that
-send one `SIGTERM` need it sent by hand (`kubectl exec <pod> -- kill -TERM 1`,
+report. A second signal ends the grace early, and a third exits at
+once; platforms that send one `SIGTERM` need the signals sent by hand (`kubectl exec <pod> -- kill -TERM 1`,
 `docker kill --signal TERM <container>`, `systemctl kill -s TERM <unit>`).
 
 **At the grace's end (t1)**, or at the second signal, the Orker stops what
@@ -5620,9 +5622,9 @@ namespace).
 ### Source hosts
 
 A **source host** is an Orker that runs event-source instances: one whose
-`orker.event_sources.max_instances` is above zero, as it is by default (2) on an Orker with an engine to call. No release yet starts an
-instance; this section is what a source host is made of, so that a pool can
-be prepared for one. The settings are §1's `orker.event_sources.*` and
+`orker.event_sources.max_instances` is above zero, as it is by default (2) on an Orker with an engine to call. From v0.4.0 a source
+host runs those instances; this section is what a source host is made of, so
+that a pool can be prepared for one. The settings are §1's `orker.event_sources.*` and
 `orker.services.*`, and the contract its containers keep is
 [ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md).
 
@@ -6351,7 +6353,8 @@ OrkStack records it and does not authenticate it.
 - **`ORK_PRINCIPAL` makes `orkctl` assert one.** Set in `orkctl`'s
   environment, every request it sends carries `Ork-Principal:
   $ORK_PRINCIPAL`. It is an assertion like any other: useful on a `make up`
-  deployment with no gateway, never proof of who typed the command. An
+  deployment started with `IDENTITY=0` (asserted, no sign-in), where nothing
+  else authenticates callers; never proof of who typed the command. An
   engine that authenticates its callers (`auth.mode` `observe` or
   `enforce`) reads the header nowhere, and `orkctl` asks the engine's mode
   once and warns on stderr that `ORK_PRINCIPAL` is not used.

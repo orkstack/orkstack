@@ -277,9 +277,9 @@ orkctl admin access explain <principal> task.result.commit --pool <pool>
 
 ### I stopped an Orker and its tasks failed
 
-**Cause.** `SIGTERM` makes an Orker hand its in-flight work back: each running container gets the cancellation sequence and each attempt is reported `ORKER_STOPPED`, while an attempt that had already finished reports its own result. The Orker cordons itself on the signal but does not wait for in-flight work, so an operator who wants that work to finish cordons and drains first ([DEPLOY.md](./DEPLOY.md), "Removing an Orker safely: cordon and drain"). Stopping an Orker that hosts an open pin fails that pin's run with `PIN_HOST_LOST`, and the stop command says so (`cmd/orkctl/orker.go`).
+**Cause.** `SIGTERM` makes an Orker cordon itself and take no new work. Its running tasks then finish for up to `orker.stop.grace` (24 hours by default). Only what still runs when that grace ends is handed back: each running container gets the cancellation sequence and each attempt is reported `ORKER_STOPPED`, while an attempt that had already finished reports its own result. An operator who wants the host empty before the stop cordons and drains first ([DEPLOY.md](./DEPLOY.md), "Removing an Orker safely: cordon and drain"). Stopping an Orker that hosts an open pin fails that pin's run with `PIN_HOST_LOST`, and the stop command says so (`cmd/orkctl/orker.go`).
 
-**Confirm.** `orkctl run attempts <run-id>` shows each attempt the Orker stopped as `FAILED` with `ORKER_STOPPED`, and the task itself ends `ORKER_STOPPED` unless its `retry:` policy ran it again elsewhere ([REASONS.md](./REASONS.md), "Task outcomes"). An attempt shown `UNREPORTED` instead means the Orker was killed before it finished stopping the attempt, for example by a process manager that waited less than the task's grace; one shown `REPORT_UNDELIVERED` means the Orker could not tell the cluster, and the task ends `ORKER_HEARTBEAT_TIMEOUT`.
+**Confirm.** `orkctl run attempts <run-id>` shows each attempt the Orker stopped as `FAILED` with `ORKER_STOPPED`, and the task runs again on another Orker without spending its own attempts, within the run's interruption budgets (`engine.interruptions.*`). The task ends `ORKER_STOPPED` only once its budgets and its own attempts are spent. `retry: max_interruptions: 0` opts a task out ([DSL.md](./DSL.md#interruptions), "Interruptions"; [REASONS.md](./REASONS.md), "Task outcomes"). An attempt shown `UNREPORTED` instead means the Orker was killed before it finished stopping the attempt, for example by a process manager that waited less than the task's grace; one shown `REPORT_UNDELIVERED` means the Orker could not tell the cluster, and the task ends `ORKER_HEARTBEAT_TIMEOUT`.
 
 **Fix.** Drain the Orker before stopping it. `orkctl orker drain <orker-id> --reason "…"` cordons it and waits until it runs no task and hosts no pin. Exit `0` means it is safe to stop. Exit `4` means the timeout passed first, and exit `1` means the Orker stopped answering, or was uncordoned or restarted ([CLI.md](./CLI.md), "`orkctl orker drain`").
 
@@ -333,7 +333,7 @@ orkctl admin access explain <principal> task.result.commit --pool <pool>
 
 ## Failures
 
-Every failed task attempt has a category and a reason code. The category decides whether a retry may help, and the task's `retry:` policy decides how many retries it gets. A task with no `retry:` makes exactly one attempt ([DSL.md](./DSL.md), "Tasks").
+Every failed task attempt has a category and a reason code. The category decides whether a retry may help, and the task's `retry:` policy decides how many retries it gets. A task with no `retry:` makes exactly one attempt of its own; an interruption runs it again without spending it ([DSL.md](./DSL.md#interruptions), "Interruptions").
 
 | Category | Retry by default | Examples |
 |---|---|---|
@@ -598,13 +598,15 @@ own mirror names that one the same way.
 **Cause.** The quickstart publishes the engine, and the UI it serves, on 8080,
 the Temporal UI on 8233, its activity registry on 5002, and, for its Orker on
 the host's network, Temporal on 7233, the object store on 8333 and the Orker's
-admin listener on 9465, all on `127.0.0.1`. The
+admin listener on 9465, all on `127.0.0.1`. It also publishes the NATS
+broker on 4222, the AWS emulator Moto on 4566 and Grafana on 3000. The
 development stack (`make up`) and many other tools use the same ports.
 
 **Fix.** Stop what holds the port, or set `ORKSTACK_API_PORT` (which moves the
 UI with the API), `ORKSTACK_TEMPORAL_UI_PORT`, `ORKSTACK_REGISTRY_PORT`,
-`ORKSTACK_DEX_PORT`, `ORKSTACK_TEMPORAL_PORT` (7233), `ORKSTACK_S3_PORT` (8333)
-or `ORKSTACK_ORKER_ADMIN_PORT` (9465) in `.env` and run `docker compose up --build -d --wait` again.
+`ORKSTACK_DEX_PORT`, `ORKSTACK_TEMPORAL_PORT` (7233), `ORKSTACK_S3_PORT` (8333),
+`ORKSTACK_ORKER_ADMIN_PORT` (9465), `ORKSTACK_NATS_PORT` (4222),
+`ORKSTACK_MOTO_PORT` (4566) or `ORKSTACK_GRAFANA_PORT` (3000) in `.env` and run `docker compose up --build -d --wait` again.
 
 ### `orkctl orkflow create` cannot resolve `127.0.0.1:5002/orkstack/activity-…`
 

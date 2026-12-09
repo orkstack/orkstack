@@ -29,6 +29,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/eachlines"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/task"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -491,6 +492,9 @@ func parityChildren(t *testing.T, wf *orkstackv1.Orkflow) map[string]*engine.Chi
 // byte-for-byte except the named, deliberate differences
 // (docs/OCI_ACTIVITY_CONTRACT.md, "What differs, deliberately").
 func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
+	// identityTasks counts the compared tasks whose interpreter input carries
+	// an identity context, so that check is seen to compare something.
+	identityTasks := 0
 	for _, c := range parityCorpus(t) {
 		t.Run(c.name, func(t *testing.T) {
 			runID := "ork-parity-" + strings.TrimSuffix(c.name, ".ork.yaml")
@@ -594,6 +598,26 @@ func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
 				// The line indexes a producer builds as it commits serve its
 				// run's own fan-out; a local run has none.
 				cleared.IndexLines = nil
+				// The one documented difference (docs/OCI_ACTIVITY_CONTRACT.md
+				// §10.4, "Identities and credentials"): a local run is no
+				// attempt an engine knows, so its input carries no identity
+				// context, and what the task declares is supplied by its caller
+				// (--identity, --credential) or left out by name. A run this
+				// corpus records has no admission, so the interpreter's context
+				// is exactly the task's own declarations, and only for a task
+				// that holds an identity, a credential or a granted secret.
+				if got.GetIdentity() != nil {
+					t.Errorf("%s/%s: a local run's input carries an identity context: %v", c.name, want.GetTaskId(), got.GetIdentity())
+				}
+				var wantIdentity *orkstackv1.IdentityContext
+				if spec := taskSpecOf(t, c.wf, want.GetTaskId()); identity.TaskHoldsIdentity(spec) {
+					wantIdentity = &orkstackv1.IdentityContext{Identities: spec.GetIdentities(), Credentials: spec.GetCredentials()}
+					identityTasks++
+				}
+				if !proto.Equal(cleared.GetIdentity(), wantIdentity) {
+					t.Errorf("%s/%s: the interpreter's identity context = %v, want %v", c.name, want.GetTaskId(), cleared.GetIdentity(), wantIdentity)
+				}
+				cleared.Identity = nil
 				if !proto.Equal(got, cleared) {
 					t.Errorf("%s/%s: LocalTaskInput differs from the interpreter's input\n got: %v\nwant: %v",
 						c.name, want.GetTaskId(), got, cleared)
@@ -608,6 +632,21 @@ func TestLocalTaskInput_AgreesWithTheInterpreter(t *testing.T) {
 			t.Logf("corpus %s: %d invocations compared (%d failure handlers)", c.name, len(recorded), handlers)
 		})
 	}
+	if identityTasks == 0 {
+		t.Error("no compared task holds an identity, a credential or a granted secret: the identity context's check compared nothing")
+	}
+}
+
+// taskSpecOf is the task of wf whose id is id; the test fails without one.
+func taskSpecOf(t *testing.T, wf *orkstackv1.Orkflow, id string) *orkstackv1.Task {
+	t.Helper()
+	for _, tk := range wf.GetTasks() {
+		if tk.GetId() == id {
+			return tk
+		}
+	}
+	t.Fatalf("%s has no task %q", wf.GetName(), id)
+	return nil
 }
 
 func dependsOnFanOut(wf *orkstackv1.Orkflow, id string) bool {

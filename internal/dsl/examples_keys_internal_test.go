@@ -38,23 +38,10 @@ var keyRecipes = map[string]string{
 	// A callback token is a bearer credential a caller presents over HTTP; an
 	// example that runs with no inputs has no caller to give it to.
 	"tasks[].await.callback": "docs/DSL.md",
-	// Providers, grants and identities need an identity-enforcing deployment.
-	"tasks[].credentials":              "docs/DSL.md",
-	"tasks[].credentials[]":            "docs/DSL.md",
-	"tasks[].credentials[].grant":      "docs/DSL.md",
-	"tasks[].credentials[].name":       "docs/DSL.md",
-	"tasks[].credentials[].params":     "docs/PROVIDERS.md",
-	"tasks[].credentials[].params.*":   "docs/PROVIDERS.md",
-	"tasks[].credentials[].path":       "docs/DSL.md",
-	"tasks[].credentials[].refresh":    "docs/DSL.md",
-	"tasks[].identities":               "docs/DSL.md",
-	"tasks[].identities[]":             "docs/DSL.md",
-	"tasks[].identities[].audience":    "docs/DSL.md",
-	"tasks[].identities[].name":        "docs/DSL.md",
-	"tasks[].identities[].refresh":     "docs/DSL.md",
-	"tasks[].identities[].ttl_seconds": "docs/DSL.md",
-	"tasks[].secrets[].ciphertext":     "docs/DSL.md",
-	"tasks[].secrets[].grant":          "docs/DSL.md",
+	// A credential's params are for a Vault mount that issues on a write
+	// (pki, ssh, kubernetes), which the local stack does not run.
+	"tasks[].credentials[].params":   "docs/PROVIDERS.md",
+	"tasks[].credentials[].params.*": "docs/PROVIDERS.md",
 	// Devices and GPUs are an operator's profiles on hardware the local stack
 	// does not have.
 	"tasks[].devices":       "docs/DSL.md",

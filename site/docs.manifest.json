@@ -218,6 +218,46 @@
 					]
 				},
 				{
+					"route": "docs/build/identity-and-credentials",
+					"title": "Give a task an identity or a credential",
+					"description": "Ask for short-lived identity tokens and credentials, and define the grants they come from.",
+					"parts": [
+						{
+							"source": "site/content/how-to/identity-and-credentials.md"
+						}
+					]
+				},
+				{
+					"route": "docs/build/secrets-from-vault",
+					"title": "Read secrets from Vault",
+					"description": "Read KV secrets from Vault as the task's own login, each a file on memory.",
+					"parts": [
+						{
+							"source": "site/content/how-to/secrets-from-vault.md"
+						}
+					]
+				},
+				{
+					"route": "docs/build/secrets-from-aws",
+					"title": "Read secrets from AWS",
+					"description": "Read Parameter Store, Secrets Manager and KMS secrets as the task's own AWS role.",
+					"parts": [
+						{
+							"source": "site/content/how-to/secrets-from-aws.md"
+						}
+					]
+				},
+				{
+					"route": "docs/build/provider-credentials",
+					"title": "Hold AWS and Vault credentials",
+					"description": "Hold an AWS role's keys, a Vault login or a leased Vault secret, kept fresh while the task runs.",
+					"parts": [
+						{
+							"source": "site/content/how-to/provider-credentials.md"
+						}
+					]
+				},
+				{
 					"route": "docs/build/choose-where-tasks-run",
 					"title": "Choose where tasks run",
 					"description": "Send tasks to a pool of Orkers, and keep a group of tasks on one Orker.",
@@ -327,6 +367,16 @@
 					]
 				},
 				{
+					"route": "docs/run/event-sources",
+					"title": "Start runs from a message broker",
+					"description": "Create an event source that starts a run for each message, and check, pause or restart it.",
+					"parts": [
+						{
+							"source": "site/content/how-to/event-sources.md"
+						}
+					]
+				},
+				{
 					"route": "docs/run/webhooks",
 					"title": "Webhooks",
 					"description": "Receive signed HTTP notifications when runs and tasks change state.",
@@ -359,6 +409,16 @@
 					"parts": [
 						{
 							"source": "site/content/how-to/why-a-run-failed.md"
+						}
+					]
+				},
+				{
+					"route": "docs/run/pause-and-force-cancel",
+					"title": "Pause a run, or force-cancel it",
+					"description": "Pause a run without losing it, and force-cancel a run an ordinary cancel does not end.",
+					"parts": [
+						{
+							"source": "site/content/how-to/pause-and-force-cancel.md"
 						}
 					]
 				},
@@ -622,6 +682,16 @@
 					"parts": [
 						{
 							"source": "site/content/how-to/provider-images.md"
+						}
+					]
+				},
+				{
+					"route": "docs/operate/payload-encryption",
+					"title": "Encrypt a namespace's runs",
+					"description": "Turn on payload encryption, select a namespace's keys, rotate them and move to a new one.",
+					"parts": [
+						{
+							"source": "site/content/how-to/payload-encryption.md"
 						}
 					]
 				},

@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00.052 --> 00:04.710
+The event source orders runs a NATS source image and starts orders-nats once per created order.
+
+00:04.710 --> 00:06.246
+An order, A-7ORX, is published to the stream.
+
+00:06.246 --> 00:11.789
+The message was accepted, and its receipt names the run it started.
+
+00:11.789 --> 00:17.292
+One run for the order, started from the message.

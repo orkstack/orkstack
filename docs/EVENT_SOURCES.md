@@ -183,6 +183,10 @@ Where that most does not cover its lanes, the Orker refuses the instance
 source is paused: name a `memory` that covers them, or lower `concurrency`
 or `max_bytes`.
 
+In a namespace that selects a payload key, each run a message starts is
+sealed like any other run of that namespace
+([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md#when-a-run-is-accepted)).
+
 ## Mapping
 
 Three keys fill the Orkflow's declared inputs, and nothing else of a message

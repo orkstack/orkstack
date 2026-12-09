@@ -1,0 +1,61 @@
+# OrkStack orkflow DSL
+#
+# Build only the latest commit of a branch. One run of a branch builds at a
+# time, and a newer run takes the place of any run still waiting in line
+# (`on_limit: replace`): a burst of pushes builds the first and the last, and
+# each run in between ends CANCELED RUN_SUPERSEDED, naming the run that
+# replaced it. The other strategies are one word away: `refuse` and `skip`
+# turn a run past the limit away at submit (a schedule's fire skips), and
+# `cancel_oldest` cancels the oldest running run instead
+# (docs/DSL.md, "Concurrency").
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "One at a time"
+#
+#   build   holds the run's slot of `build:<branch>` while it "builds" the
+#           commit it was given; it takes 5 seconds.
+#
+# With no inputs the run succeeds. Submit three at once to see the
+# replacement: the first builds, the second ends CANCELED RUN_SUPERSEDED
+# when the third arrives, and the third builds after the first.
+#   orkctl run submit concurrency-latest -i commit=c1
+#   orkctl run submit concurrency-latest -i commit=c2
+#   orkctl run submit concurrency-latest -i commit=c3 -w
+#   orkctl run list -F orkflow_name=concurrency-latest
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/concurrency-latest.ork.yaml --assert-runs build
+apiVersion: orkstack/v1
+kind: Orkflow
+name: concurrency-latest
+version: "0.1.0"
+description: "Build only the latest commit of a branch: a newer run replaces one still waiting in line."
+
+inputs:
+  branch:
+    type: string
+    default: main
+  commit:
+    type: string
+    default: c0
+
+concurrency:
+  key: "build:{{ .inputs.branch }}"
+  limit: 1
+  # A newer run takes the place of every run of the key still waiting.
+  on_limit: replace
+
+tasks:
+  - id: build
+    uses: shell
+    network: none
+    with:
+      op: script
+      interpreter: sh
+      command:
+        - "{{ .inputs.branch }}"
+        - "{{ .inputs.commit }}"
+      script: |
+        set -eu
+        echo "building $2 of $1"
+        sleep 5
+        echo "built $2"

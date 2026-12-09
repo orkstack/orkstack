@@ -66,10 +66,11 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 	requireLabelledImages(t)
 	services := newExampleServices(t)
 	requireContainerCanReach(ctx, t, services.base+"/healthz")
-	// EXAMPLE_SECRET is the value examples/secret-on-memory.ork.yaml reads,
-	// with the floor make up and the quickstart give it.
+	// EXAMPLE_SECRET and EXAMPLE_AWS_ACCESS_KEY_ID are the values
+	// examples/secret-on-memory.ork.yaml reads, with the floor make up and
+	// the quickstart give them.
 	floor := "env:EXAMPLE_*"
-	extra := []string{"ORK_ORKER_MAX_PINS=1", "EXAMPLE_SECRET=" + exampleSecretValue}
+	extra := []string{"ORK_ORKER_MAX_PINS=1", "EXAMPLE_SECRET=" + exampleSecretValue, "EXAMPLE_AWS_ACCESS_KEY_ID=test"}
 	var git *tlsGitServer
 	if opts.git {
 		git = startTLSGitServer(t)

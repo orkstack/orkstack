@@ -11,6 +11,7 @@ The bounds OrkStack enforces on payloads, runs, tasks and containers. Each row n
 | `values.json` of one task | 256 KiB | `ORK_VALUES_MAX_BYTES` |
 | Artifacts per attempt | 256 | `ORK_ARTIFACT_MAX_COUNT` |
 | Size of one artifact | 5 GiB | `ORK_ARTIFACT_MAX_BYTES` |
+| Artifact bytes of a retired run | Reclaimed by the artifact GC, when cleanup is on and the GC is set to delete. It starts in `dry_run`, and it reclaims nothing on the local backend | `engine.cleanup.artifact_gc`, `engine.cleanup.artifact_gc_grace` |
 | Durable log, per stream, per attempt | 16 MiB | `ORK_LOG_MAX_BYTES` |
 | Live log, per attempt | 16 MiB, then one truncation notice | `ORK_ORKER_LOG_MAX_BYTES` |
 | Serialized completion commit | 4 MiB | `ORK_COMMIT_MAX_BYTES` |
@@ -51,6 +52,8 @@ The bounds OrkStack enforces on payloads, runs, tasks and containers. Each row n
 | Limit | Value | Setting |
 |---|---|---|
 | Attempts | 1, unless the task sets `retry:` | `retry:` on the task |
+| Interruptions per task, without spending an attempt | Lost Orker: 3. Handed back: 10. Never started: 20, with a back-off from 2 s to 60 s, and 5 such faults in a row | `engine.interruptions.*`; `max_interruptions` on the task, where `0` opts out |
+| Interruptions per run | 20 lost-Orker events across all its tasks | `engine.interruptions.lost_run_cap` |
 | Retry interval, when `retry:` sets none | 1 second first, doubling, at most 60 seconds | `retry:` on the task |
 | Container timeout | 300 seconds | `timeout_seconds` on the task |
 | Cancellation grace period | 30 seconds | `cancellation_grace_period_seconds` on the task |
@@ -73,17 +76,32 @@ The bounds OrkStack enforces on payloads, runs, tasks and containers. Each row n
 | Orker start-up check of the work directory | 2 minutes for each step the daemon has to answer, its test container tried twice | `ORK_DOCKER_BIND_PROBE_TIMEOUT` |
 | Network modes | `default` and `none` | Fixed |
 
+## Listeners and callers
+
+| Limit | Value | Setting |
+|---|---|---|
+| Engine TLS | Plain HTTP unless `engine.tls.cert_file` and `engine.tls.key_file` are both set. Then the API port serves TLS and no plaintext | `engine.tls.cert_file`, `engine.tls.key_file`, `engine.tls.client_ca_file` |
+| Caller authentication | `asserted` by default: your gateway authenticates callers. `observe` and `enforce` make OrkStack check every token itself. The quickstart runs `enforce` | `auth.mode` |
+
+## Event sources
+
+| Limit | Value | Setting |
+|---|---|---|
+| Message body | 1 MiB, and at most 64 MiB | `event_sources.max_message_bytes` |
+| Values copied from a message into a run's inputs | 16 KiB | `event_sources.max_input_bytes` |
+| Event sources in the deployment | 200 | `event_sources.max_sources` |
+| Event sources per namespace | 20 | `event_sources.max_per_namespace` |
+| Instances per event source | 4, the most its `instances` may be | `event_sources.max_instances` |
+| Instances per source host | 2 | `orker.event_sources.max_instances` |
+
 ## Not built yet
 
 | Missing | What it means for you |
 |---|---|
-| Temporal Cloud | OrkStack registers its namespace and sets its retention itself, which a hosted cluster administers on its own. TLS and API keys are supported. |
-| Engine TLS | The API serves plain HTTP. Terminate TLS in front of it. |
-| Caller authentication | None in OrkStack. A gateway authenticates callers. |
+| Temporal Cloud | Not supported as a hosted service. OrkStack registers its namespace and sets its retention itself, which a hosted cluster administers on its own. Self-hosted Temporal is reached over TLS or with an API key (`temporal.tls.*`, `temporal.api_key_file`). |
 | Container runtimes other than Docker and Podman | containerd and the others are not supported. |
 | Network profiles | Only `default` and `none` exist. |
 | Progress reports from a container | Use stdout and stderr. Containers send no heartbeats. |
-| Reclaiming artifact bytes | Cleanup does not remove them. A bucket lifecycle rule does. |
 
 ## See also
 

@@ -74,12 +74,14 @@ keeps polling until its retries run out.
 | Example | Shows | Activities | Needs |
 |---|---|---|---|
 | [approval-gate](approval-gate.ork.yaml) | an approval only when a change is risky; apply, decline, or report a rejection | `json`, `shell`, an awaited task, `notify-block` | `notify-block` created first; internet access to `httpbin.org` |
+| [aws-credentials](aws-credentials.ork.yaml) | an AWS role's temporary keys as files the Orker keeps fresh, and an identity token of the task's own; the run ends `SUCCEEDED` | `shell`, task identity, a credential | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
 | [bake-then-verify](bake-then-verify.ork.yaml) | a change, a five-second bake that runs no container, then a check; the run succeeds once the check passes | `shell`, a sleeping task | nothing |
 | [checksum-block](checksum-block.ork.yaml) | a block that receives a file as an artifact input and returns a report on it as an artifact output | `shell` | run through `hand-off-artifacts` |
+| [concurrency-latest](concurrency-latest.ork.yaml) | build only a branch's latest commit: a newer run replaces one still waiting in line, which ends `CANCELED` `RUN_SUPERSEDED` | `shell` | nothing |
 | [concurrency-limit](concurrency-limit.ork.yaml) | one deploy per environment at a time: a second run for the same environment waits in line; a task limited across every run | `shell` | nothing |
 | [config-from-git](config-from-git.ork.yaml) | resolve a branch to a commit, render one config per service, cached while the commit holds | `git`, `file`, `shell`, `json`, `template` | internet access to `github.com` |
 | [decide-and-route](decide-and-route.ork.yaml) | decide in a json task, branch three ways, re-join | `json`, `shell` | nothing |
-| [encrypted-run](encrypted-run.ork.yaml) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key, at Moto's KMS: the local stack's Vault speaks plain http, which a payload key provider is refused; the run ends `SUCCEEDED`, and `run get` shows its key state `ADMITS` | `shell` | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace |
+| [encrypted-run](encrypted-run.ork.yaml) | a run whose input, values and events the cluster holds only encrypted, in a namespace that selects a payload key: at Moto's KMS in `encrypted`, at Vault's transit engine in `encrypted-vault`; the run ends `SUCCEEDED`, and `run get` shows its key state `ADMITS` | `shell` | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace |
 | [each-fan-out](each-fan-out.ork.yaml) | a fan-out over a list a json task computes | `json`, `shell` | nothing |
 | [each-lines](each-lines.ork.yaml) | a fan-out over the lines of an artifact, one item per line and one per batch of three; the run ends `SUCCEEDED` | `shell` | nothing |
 | [hand-off-artifacts](hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `shell`, `checksum-block` | `checksum-block` created first |
@@ -97,8 +99,14 @@ keeps polling until its retries run out.
 | [run-retention](run-retention.ork.yaml) | a run kept for its namespace's run retention, then retired: its log and records removed, its record kept | `shell` | nothing |
 | [run-timeout](run-timeout.ork.yaml) | the whole run bounded to two minutes; a failure handler that tidies up however the work ended | `shell` | nothing |
 | [secret-on-memory](secret-on-memory.ork.yaml) | a secret the Orker writes to a file on memory, its value masked in the log | `shell` | the local stack's `EXAMPLE_SECRET` |
+| [secrets-from-kms](secrets-from-kms.ork.yaml) | a KMS ciphertext the Orkflow carries, decrypted as the task's own AWS role into a file on memory; the one example that asks a step of you: encrypt the value with the stack's key first, as its header says. With that, the run ends `SUCCEEDED`; as shipped, KMS refuses the placeholder and it ends `FAILED` | `shell`, provider secrets | `make up` with `IDENTITY=1` (the default) or the quickstart, the `providers` namespace, and a ciphertext you make (its header) |
+| [secrets-from-aws](secrets-from-aws.ork.yaml) | Parameter Store and Secrets Manager values read as the task's own AWS role, each a file on memory, masked in the log; the run ends `SUCCEEDED` | `shell`, provider secrets | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
+| [secrets-from-vault](secrets-from-vault.ork.yaml) | KV version 2 and version 1 secrets read as the task's own Vault login, and the login itself held as a credential; the run ends `SUCCEEDED` | `shell`, provider secrets, a credential | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
+| [vault-credentials](vault-credentials.ork.yaml) | an AWS key Vault's aws secrets engine issues for one attempt, leased and renewed while the task runs; the run ends `SUCCEEDED` | `shell`, a credential | `make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace |
 | [automation/examples.ork.yaml](automation/examples.ork.yaml) | the namespace's settings, a schedule, a trigger and a webhook, declared | an automation document | the recipe below |
 | [automation/encrypted.ork.yaml](automation/encrypted.ork.yaml) | a namespace whose runs are encrypted: it selects the local stack's payload key | an automation document | `make up` with `IDENTITY=1` (the default) |
+| [automation/encrypted-vault.ork.yaml](automation/encrypted-vault.ork.yaml) | a namespace whose runs are encrypted under a Vault transit key | an automation document | `make up` with `IDENTITY=1` (the default) |
+| [automation/providers.ork.yaml](automation/providers.ork.yaml) | a namespace whose tasks read secrets and hold credentials from Moto and Vault, through two grants | an automation document | `make up` with `IDENTITY=1` (the default) |
 | [custom-image/](custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | the recipe, your own images, `json`, `file` | Docker, to build it; the recipe below |
 | [custom-image-shell/](custom-image-shell/) | the same activity in POSIX shell | — | Docker, to build it |
 | [attested-orker/](attested-orker/) | an Orker SPIRE attests, and the attestation ladder from observe to enforce and back | — | `make up`, which runs SPIRE; the recipe in its README |
@@ -160,6 +168,107 @@ orkctl schedule delete poll-exports                            # when you are do
 
 The trigger's token is printed once, with a runnable `curl`, and never stored
 in the document.
+
+## Walkthroughs
+
+Some of OrkStack is operations on runs, namespaces and Orkers rather than
+Orkflow keys. Each walkthrough below runs on the stack, after the gallery's
+examples are created, and says what you should see.
+`scripts/quickstart-smoke.sh --examples` runs the ones marked *checked*.
+
+### Automation: export what you set by hand (checked)
+
+```sh
+orkctl automation export > default.ork.yaml
+orkctl automation apply default.ork.yaml --check
+```
+
+The export is the document that would set `default` as it is now: its
+description, and the schedule and trigger of the automation document above,
+once you applied it. `--check` against it exits 0: nothing drifted. A trigger
+or webhook created without a name is listed in a trailing comment instead.
+
+### Webhooks: what was delivered
+
+```sh
+orkctl webhook list
+orkctl webhook deliveries
+orkctl webhook redeliver <delivery id>
+```
+
+`deliveries` lists one record per attempt to deliver a run event, with its
+status code; `redeliver` sends one again, signed the same way
+([WEBHOOKS.md](../docs/WEBHOOKS.md)).
+
+### Namespaces: close one to new runs (checked)
+
+```sh
+orkctl namespace update default --hold "maintenance window"
+orkctl run submit concurrency-latest         # refused, naming the hold and its reason
+orkctl namespace update default --release-hold
+orkctl run submit concurrency-latest -w      # SUCCEEDED
+```
+
+A hold refuses new runs at submit and leaves every accepted run alone;
+releasing it starts nothing it refused. `--max-running` bounds the runs in
+flight the same way.
+
+### Runs: again, compared, and their evidence (checked)
+
+```sh
+orkctl run submit decide-and-route -w        # SUCCEEDED, run A
+orkctl run again <run A>                     # a new run of A's definition and inputs, run B
+orkctl run diff <run A> <run B> --only status   # "0 of 6 tasks differ; 6 identical"
+orkctl run evidence export <run A> -o a.tar.gz
+orkctl run evidence verify a.tar.gz          # "verified … present members against MANIFEST.json"
+```
+
+`run again` pins the definition and inputs run A ran with, whatever is
+current now. `diff` lists only what differs; without `--only` it also
+compares each task's duration, which two runs rarely share. The evidence bundle
+needs no server to verify ([RUN_EVIDENCE.md](../docs/RUN_EVIDENCE.md)).
+
+### Runs: pause, unpause, cancel
+
+```sh
+orkctl run submit concurrency-latest          # its build takes 5 seconds
+orkctl run pause <run id> --reason "look first" --wait   # PAUSED
+orkctl run unpause <run id> --wait            # back to RUNNING, then SUCCEEDED
+orkctl run submit concurrency-latest
+orkctl run cancel <run id>                    # CANCELED, RUN_CANCELED
+```
+
+A paused run starts nothing new while what is running finishes; one still
+paused when its pause times out fails `RUN_PAUSE_TIMEOUT`. A cancel stops the
+running task's container with SIGTERM.
+
+### Orkers: cordon and drain
+
+```sh
+orkctl orker list
+orkctl orker cordon <orker id> --reason "host maintenance"
+orkctl run submit concurrency-latest --allow-empty-pool   # PENDING: no Orker takes new work
+orkctl orker uncordon <orker id>              # the run starts and succeeds
+orkctl orker drain <orker id> -w              # cordon, then wait until it runs nothing
+```
+
+A pool whose only Orker is cordoned is refused at submit unless the
+submission says `--allow-empty-pool`. A cordon is the Orker's own and lasts
+until it is lifted or the Orker exits; `drain` waits for its running tasks and pins and returns, and the
+stack's one Orker then takes nothing until `uncordon`.
+
+### Caching and usage
+
+```sh
+orkctl cache stats
+orkctl concurrency list
+orkctl stats usage
+```
+
+`cache stats` counts the hits and misses of `config-from-git`'s cached
+tasks; `concurrency list` shows the keys with runs holding or waiting
+(`deploy:staging`, `build:main` while one runs); `stats usage` is the cpu and
+memory each namespace's tasks reserved, times how long they held it.
 
 ## The custom images
 

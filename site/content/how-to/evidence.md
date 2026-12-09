@@ -43,8 +43,8 @@ Each member has a state:
 | State | Meaning |
 |---|---|
 | `present` | The bytes were read and match the recorded hash. |
-| `reclaimed` | The store no longer has the object, because cleanup or a lifecycle rule removed it. The recorded hash is kept. |
-| `unrecorded` | A try with no record. Its Orker died before it filed one, or the record was reclaimed. |
+| `reclaimed` | The store no longer has the object, because cleanup or a lifecycle rule removed it. A retired run's attempt records read this way too. The recorded hash is kept. |
+| `unrecorded` | A try with no record, which cleanup did not reclaim: its Orker never filed one. |
 | `rejected` | The stored definition does not match the digest the run pinned. |
 | `withheld` | The run ran another namespace's shared Orkflow, and whoever exported the bundle may not read it there. |
 

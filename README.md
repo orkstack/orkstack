@@ -235,6 +235,12 @@ own.
 - **Operating:** namespaces with admission and budgets, image policy, release
   rollout, [automation documents](./docs/AUTOMATION.md) and OpenTelemetry
   ([DEPLOY.md](./docs/DEPLOY.md)).
+- **Access:** sign-in and roles on every request ([Authentication](./docs/AUTHENTICATION.md),
+  [Access](./docs/ACCESS.md)), and short-lived [task identity](./docs/TASK_IDENTITY.md)
+  tokens for an attempt that declares them.
+- **Connecting:** [event sources](./docs/EVENT_SOURCES.md) that start a run per
+  message from a broker, and [providers](./docs/PROVIDERS.md) that give an
+  attempt its credentials and secrets.
 - **Inspecting:** live attempts, timing, run-to-run diffs,
   [stats](./docs/STATS.md) and [evidence bundles](./docs/RUN_EVIDENCE.md) you
   can verify offline.

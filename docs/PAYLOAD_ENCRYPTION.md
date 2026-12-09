@@ -35,12 +35,17 @@ still to come" lists what it does not cover yet.
   `PAYLOAD_ENCRYPTION_NO_ISSUER` or `PAYLOAD_ENCRYPTION_NO_KEY_ALLOWED`
   ([REASONS.md](./REASONS.md#payload-encryption-unavailable)).
 
-The local stack (`make up`) and the quickstart (`compose.yaml`) turn it on, with Moto's KMS as the provider
-`aws` (Moto checks no role, so it shows the mechanism and protects nothing);
+The local stack (`make up`) and the quickstart (`compose.yaml`) turn it on,
+and allow two development keys: one in Moto's KMS, as the provider `aws`
+(Moto checks no role, so it shows the mechanism and protects nothing), and
+the key `transit/orkstack-dev` in the development Vault's Transit engine, as
+the provider `vault`.
 [examples/encrypted-run.ork.yaml](../examples/encrypted-run.ork.yaml)
 runs an encrypted run there, in the namespace
 [examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)
-declares.
+declares with the KMS key, or in the one
+[examples/automation/encrypted-vault.ork.yaml](../examples/automation/encrypted-vault.ork.yaml)
+declares with the Transit key.
 
 A namespace selects its key in its identity policy
 (`Namespace.identity.payload_encryption`: a `provider` of type `aws` or

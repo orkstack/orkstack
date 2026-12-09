@@ -1,8 +1,9 @@
 // After the build: what a visitor must find on the built pages, read from the
 // HTML they are served. Run by `bun run build`, so the site gate holds it.
 //
-//   - the landing page says what it is, offers the way in, and shows the three
-//     recordings: planned, or a player that never plays by itself;
+//   - the landing page says what it is, offers the way in, and shows its five
+//     recordings (three in Watch it work, two beside the features they show):
+//     planned, or a player that never plays by itself;
 //   - no video anywhere autoplays, and each has controls, preload none, and,
 //     for a recording of the UI, captions;
 //   - the docs show the ten sections in their order, the current one open;
@@ -42,10 +43,10 @@ if (/<[a-z][^>]*\stitle=/i.test(home.replace(/<svg[\s\S]*?<\/svg>/g, ''))) probl
 const primary = home.match(/class="btn primary"/g) ?? [];
 if (primary.length !== 1) problems.push(`the landing page has ${primary.length} orange buttons, the design one: Get started`);
 const slots = home.match(/<figure class="video"/g) ?? [];
-if (slots.length !== 3) problems.push(`the landing page shows ${slots.length} recordings, the design three`);
+if (slots.length !== 5) problems.push(`the landing page shows ${slots.length} recordings, the design five`);
 const planned = (home.match(/Recording planned/g) ?? []).length;
 const players = (home.match(/<video/g) ?? []).length;
-if (planned + players / 2 !== 3) problems.push(`of three recordings, ${planned} say they are planned and ${players / 2} play (each has two themes)`);
+if (planned + players / 2 !== 5) problems.push(`of five recordings, ${planned} say they are planned and ${players / 2} play (each has two themes)`);
 for (const m of home.matchAll(/<video[\s\S]*?<\/video>/g)) {
 	if (!/<track[^>]+kind="captions"/.test(m[0])) problems.push('a recording on the landing page has no captions track');
 }

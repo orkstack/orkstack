@@ -154,6 +154,12 @@ ORKSTACK_GRAFANA_PORT="$(free_port)"
 export ORKSTACK_NATS_PORT ORKSTACK_MOTO_PORT ORK_DEV_BRIDGE_ADDR
 ORKSTACK_NATS_PORT="$(free_port)"
 ORKSTACK_MOTO_PORT="$(free_port)"
+# The providers' loopback ports, where the engine and the Orker reach Moto
+# and Vault (x-providers): free ones, so a dev stack's Vault on 8200 or
+# another quickstart's Moto is no conflict.
+export ORKSTACK_MOTO_LOOPBACK_PORT ORKSTACK_VAULT_PORT
+ORKSTACK_MOTO_LOOPBACK_PORT="$(free_port)"
+ORKSTACK_VAULT_PORT="$(free_port)"
 if [ -z "${ORK_DEV_BRIDGE_ADDR:-}" ] && [ "$(uname -s)" = Linux ]; then
 	ORK_DEV_BRIDGE_ADDR="$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}')" ||
 		{ echo "quickstart-smoke: the Docker bridge has no gateway address" >&2; exit 77; }
@@ -250,7 +256,13 @@ if [ -z "$VERSION" ]; then
 	say "  ran in $(($(date +%s) - start)) s"
 	watch_log="$WORK/quickstart.log"
 	admin_token
-	orkctl() { dc run --rm -T --no-deps orkctl "$@"; }
+	# The files a reader makes, or has orkctl write, beside the commands:
+	# mounted into the orkctl container at /reader, which it sees them as.
+	# The image's nonroot user writes there, so the directory, inside the
+	# smoke's own private one, is writable by anyone.
+	READER_DIR="$WORK/reader" READER_SEEN=/reader
+	mkdir -p "$READER_DIR" && chmod 0777 "$READER_DIR"
+	orkctl() { dc run --rm -T --no-deps -v "$READER_DIR:$READER_SEEN" orkctl "$@"; }
 else
 	say "== release smoke $VERSION ($TOKEN, linux/$(go env GOARCH))"
 	# Every archive is stamped with the commit's time, never the clock.
@@ -357,6 +369,8 @@ else
 	watch_log="$WORK/watch.log"
 	"$ORKCTL" run submit each-fan-out -w >"$watch_log" 2>&1 || { cat "$watch_log" >&2; fail "run submit --watch"; }
 	orkctl() { "$ORKCTL" "$@"; }
+	READER_DIR="$WORK/reader" READER_SEEN="$WORK/reader"
+	mkdir -p "$READER_DIR"
 fi
 
 say "== the run"
@@ -420,13 +434,50 @@ PY
 	apply_example() {
 		orkctl orkflow create "examples/$1.ork.yaml" >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "create $1"; }
 	}
+	# The provider examples run in the namespace providers, as their headers
+	# say: its automation document declares the grants they read through, and
+	# default has none, so they are created there alone.
+	providers_applied=""
+	provider_example() {
+		local name="$1" file="examples/$1.ork.yaml"
+		shift
+		# A file of the reader's own making, as the example's header says.
+		if [ -f "$READER_DIR/$name.ork.yaml" ]; then file="$READER_SEEN/$name.ork.yaml"; fi
+		if [ -z "$providers_applied" ]; then
+			orkctl automation apply examples/automation/providers.ork.yaml >"$WORK/apply.log" 2>&1 ||
+				{ cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/providers.ork.yaml"; }
+			providers_applied=1
+		fi
+		orkctl -n providers orkflow create "$file" >"$WORK/apply.log" 2>&1 ||
+			{ cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace providers"; }
+		ns=providers check_example "$name" "$@"
+	}
+	# masked NAME TASK TEXT...: the task's log in the namespace providers
+	# shows each TEXT, whose value is masked (***).
+	masked() {
+		local name="$1" task="$2" log="$WORK/example-$1-$2-logs.log"
+		shift 2
+		orkctl -n providers run logs "$(submitted_run "$WORK/example-$name.log")" -t "$task" >"$log" 2>&1 ||
+			{ cat "$log" >&2; fail "$name: read $task's log"; }
+		for text in "$@"; do
+			grep -qF "$text" "$log" || { cat "$log" >&2; fail "$name: $task's log does not show '$text'"; }
+		done
+		# And none of the values scripts/dev-seed.sh seeded, unmasked.
+		for value in "hello from parameter store" ssm-example-token-guards-nothing sm-example-password-guards-nothing \
+			"hello from vault" kv1-example-password-guards-nothing "hello from kms"; do
+			if grep -qF "$value" "$log"; then fail "$name: $task's log shows a secret's value"; fi
+		done
+	}
 	# The one block two examples compose goes first, in a command of its own, as
 	# their headers say.
 	apply_example notify-block
 	S=SUCCEEDED
 	for file in "$STACK"/examples/*.ork.yaml; do
 		name="$(basename "$file" .ork.yaml)"
-		[ "$name" = notify-block ] || apply_example "$name"
+		# notify-block went first; the provider examples are created in the
+		# namespace providers, by provider_example.
+		[[ $name =~ ^(notify-block|secrets-from-aws|secrets-from-kms|aws-credentials|secrets-from-vault|vault-credentials)$ ]] ||
+			apply_example "$name"
 		case "$name" in
 		approval-gate) check_example "$name" "$S" "assess=$S approval=SKIPPED apply=$S announce=$S tell-requester=SKIPPED" ;;
 		bake-then-verify) check_example "$name" "$S" "change=$S bake=$S verify=$S" ;;
@@ -436,6 +487,11 @@ PY
 			grep -q ARTIFACT_INPUT_UNSUPPORTED "$WORK/example-$name.log" || { cat "$WORK/example-$name.log" >&2; fail "$name: the refusal names no ARTIFACT_INPUT_UNSUPPORTED"; }
 			say "  $name: refused at submit, as its header says"
 			;;
+		aws-credentials)
+			provider_example "$name" "$S" "keys=$S"
+			masked "$name" keys "its secret key, masked: ***" "an identity token for dev.orkstack.invalid: ***"
+			;;
+		concurrency-latest) check_example "$name" "$S" "build=$S" ;;
 		concurrency-limit) check_example "$name" "$S" "deploy=$S notify=$S" ;;
 		config-from-git)
 			check_example "$name" "$S" "resolve=$S clone=$S readme=$S tmpl=$S prepare=$S render=$S manifest=$S"
@@ -452,6 +508,14 @@ PY
 			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(d.get("run", d).get("payloadEncrypted") is not True)' \
 				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted is not encrypted"
 			say "  $name: encrypted"
+			# And under the key Vault's transit engine holds, in the
+			# namespace encrypted-vault.
+			orkctl automation apply examples/automation/encrypted-vault.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/encrypted-vault.ork.yaml"; }
+			orkctl -n encrypted-vault orkflow create examples/encrypted-run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted-vault"; }
+			ns=encrypted-vault check_example "$name" "$S" "card=$S receipt=$S"
+			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(d.get("run", d).get("payloadEncrypted") is not True)' \
+				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted-vault is not encrypted"
+			say "  $name: encrypted at Vault"
 			;;
 		each-fan-out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
 		each-lines) check_example "$name" "$S" "rows=$S per-row=$S per-batch=$S report=$S" ;;
@@ -499,10 +563,72 @@ PY
 			orkctl run logs "$(submitted_run "$WORK/example-$name.log")" --task check >"$WORK/example-$name-logs.log" 2>&1 || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: read its log"; }
 			grep -q 'its value, masked: \*\*\*' "$WORK/example-$name-logs.log" || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: its log does not show the value masked"; }
 			if grep -q example-value-guards-nothing "$WORK/example-$name-logs.log"; then fail "$name: its log shows the secret's value"; fi
+			# mask: false: the identifier as it is (compose.yaml's
+			# EXAMPLE_AWS_ACCESS_KEY_ID).
+			grep -q 'an identifier, unmasked: test' "$WORK/example-$name-logs.log" || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: its log masks the unmasked identifier"; }
+			;;
+		secrets-from-aws)
+			provider_example "$name" "$S" "read=$S"
+			masked "$name" read "greeting: 26 bytes, ***" "api-token: 32 bytes, ***" "db-password: 34 bytes, ***"
+			;;
+		secrets-from-kms)
+			# The one step its header asks of a reader: a ciphertext of the
+			# stack's key, for the namespace providers, in place of the
+			# placeholder. The quickstart's Moto, on its loopback port.
+			moto="http://127.0.0.1:$ORKSTACK_MOTO_LOOPBACK_PORT"
+			curl -sf -X POST "$moto/" -H 'Content-Type: application/x-amz-json-1.1' -H 'X-Amz-Target: TrentService.Encrypt' \
+				-H 'Authorization: AWS4-HMAC-SHA256 Credential=test/20260101/us-east-1/kms/aws4_request, SignedHeaders=host, Signature=x' \
+				-d "{\"KeyId\":\"alias/orkstack-dev\",\"Plaintext\":\"$(printf 'hello from kms' | base64)\",\"EncryptionContext\":{\"ork:namespace\":\"providers\"}}" \
+				>"$WORK/kms-encrypt.json" || fail "$name: Moto at $moto did not encrypt"
+			blob="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["CiphertextBlob"])' "$WORK/kms-encrypt.json")" ||
+				fail "$name: Moto's answer holds no CiphertextBlob"
+			sed "s|^\( *\)ciphertext: .*|\1ciphertext: $blob|" "examples/$name.ork.yaml" >"$READER_DIR/$name.ork.yaml"
+			provider_example "$name" "$S" "read=$S"
+			masked "$name" read "greeting: 14 bytes, ***"
+			;;
+		secrets-from-vault)
+			provider_example "$name" "$S" "read=$S login=$S"
+			masked "$name" read "password: 35 bytes, ***"
+			masked "$name" login "masked: ***"
+			;;
+		vault-credentials)
+			provider_example "$name" "$S" "keys=$S"
+			masked "$name" keys "its secret masked: ***"
 			;;
 		*) fail "$name has no stated result here: add it, so a new example runs with no inputs too" ;;
 		esac
 	done
+
+	say "== walkthroughs (examples/README.md)"
+	# Automation: the export of default applies with nothing drifted.
+	orkctl automation export >"$READER_DIR/default.ork.yaml" 2>"$WORK/export.log" || { cat "$WORK/export.log" >&2; fail "automation export"; }
+	orkctl automation apply "$READER_SEEN/default.ork.yaml" --check >"$WORK/export-check.log" 2>&1 ||
+		{ cat "$READER_DIR/default.ork.yaml" "$WORK/export-check.log" >&2; fail "the export of default does not apply unchanged"; }
+	say "  automation export: applies with nothing drifted"
+	# Namespaces: a hold refuses a submit, and its release admits one.
+	orkctl namespace update default --hold "smoke walkthrough" >"$WORK/hold.log" 2>&1 || { cat "$WORK/hold.log" >&2; fail "namespace update --hold"; }
+	if orkctl run submit concurrency-latest >"$WORK/held-submit.log" 2>&1; then
+		orkctl namespace update default --release-hold >"$WORK/hold.log" 2>&1 ||
+			{ cat "$WORK/hold.log" >&2; say "  the hold on default could not be released: release it by hand"; }
+		fail "a submit to a held namespace was accepted"
+	fi
+	grep -q "smoke walkthrough" "$WORK/held-submit.log" || { cat "$WORK/held-submit.log" >&2; fail "the held refusal does not carry the hold's reason"; }
+	orkctl namespace update default --release-hold >"$WORK/hold.log" 2>&1 || { cat "$WORK/hold.log" >&2; fail "namespace update --release-hold"; }
+	orkctl run submit concurrency-latest -w >"$WORK/released-submit.log" 2>&1 || { cat "$WORK/released-submit.log" >&2; fail "a submit after the hold's release"; }
+	say "  namespace hold: refused, then released"
+	# Runs: again, compared by status, and the evidence of the first.
+	run_a="$(submitted_run "$WORK/example-decide-and-route.log")"
+	[ -n "$run_a" ] || fail "no run of decide-and-route to run again"
+	orkctl run again "$run_a" >"$WORK/again.log" 2>&1 || { cat "$WORK/again.log" >&2; fail "run again $run_a"; }
+	run_b="$(submitted_run "$WORK/again.log")"
+	[ -n "$run_b" ] || { cat "$WORK/again.log" >&2; fail "run again printed no run id"; }
+	orkctl run watch "$run_b" >"$WORK/again-watch.log" 2>&1 || { cat "$WORK/again-watch.log" >&2; fail "run again's run $run_b did not succeed"; }
+	orkctl run diff "$run_a" "$run_b" --only status >"$WORK/diff.log" 2>&1 || { cat "$WORK/diff.log" >&2; fail "run diff"; }
+	grep -q "0 of 6 tasks differ; 6 identical" "$WORK/diff.log" || { cat "$WORK/diff.log" >&2; fail "run diff by status found a difference"; }
+	orkctl run evidence export "$run_a" -o "$READER_SEEN/evidence.tar.gz" >"$WORK/evidence.log" 2>&1 || { cat "$WORK/evidence.log" >&2; fail "run evidence export"; }
+	orkctl run evidence verify "$READER_SEEN/evidence.tar.gz" >"$WORK/verify.log" 2>&1 || { cat "$WORK/verify.log" >&2; fail "run evidence verify"; }
+	grep -q "present members against MANIFEST.json" "$WORK/verify.log" || { cat "$WORK/verify.log" >&2; fail "run evidence verify verified nothing"; }
+	say "  run again, run diff and run evidence: as the walkthrough says"
 
 	say "== usage"
 	# The Orker sees its tasks' cgroups (compose.yaml's orker: pid and cgroup

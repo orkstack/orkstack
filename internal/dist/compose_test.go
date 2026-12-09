@@ -23,6 +23,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dist"
 	"github.com/orkstack/orkstack/internal/orker"
 	"github.com/orkstack/orkstack/internal/testsupport/s3bucket"
+	"github.com/orkstack/orkstack/internal/testsupport/s3scope"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -417,7 +418,7 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 			// instance reaches them: loopback unless ORK_DEV_BRIDGE_ADDR
 			// names the Docker bridge's address.
 			address := "127.0.0.1"
-			if name == "nats" || name == "moto" {
+			if name == "nats" || (name == "moto" && !strings.Contains(port, "MOTO_LOOPBACK")) {
 				address = "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}"
 			}
 			if len(parts) != 3 || parts[0] != address || !hostPort.MatchString(parts[1]) {
@@ -430,15 +431,25 @@ func TestQuickstartCompose_PublishesOnlyOnLoopback(t *testing.T) {
 			t.Errorf("service %s declares expose; nothing but the published ports is reachable", name)
 		}
 	}
+	// Moto twice, one of each kind: on the bridge for an event source's
+	// instance, and on loopback at its own port for the providers.
+	var motoPorts []string
+	for _, port := range doc.Services["moto"].Ports {
+		motoPorts = append(motoPorts, splitColon(port)[0]+":"+splitColon(port)[1])
+	}
+	if want := []string{"${ORK_DEV_BRIDGE_ADDR-127.0.0.1}:${ORKSTACK_MOTO_PORT-4566}", "127.0.0.1:${ORKSTACK_MOTO_LOOPBACK_PORT-4567}"}; !slices.Equal(sorted(motoPorts), sorted(want)) {
+		t.Errorf("moto publishes on %v, want %v", motoPorts, want)
+	}
 	// Exactly the Temporal UI, the API (which serves the web UI), the
 	// registry the host's daemon pulls the activities from, and Dex, where
 	// the browser signs in; the Temporal frontend and the object store, which
 	// the Orker reaches from the host's network; and the brokers, NATS and
 	// Moto, which an event source's instance reads; the Collector's OTLP
 	// receiver, which the Orker pushes to from the host's network, and
-	// Grafana. The admin listeners stay inside the network.
+	// Grafana; and Moto again, and Vault, on loopback, where the Orker's
+	// providers reach them. The admin listeners stay inside the network.
 	want := map[string][]string{"temporal": {"8233", "7233"}, "ork": {"8080"}, "registry": {"5000"}, "dex": {"5554"},
-		"seaweedfs": {"8333"}, "nats": {"4222"}, "moto": {"5000"}, "otel-collector": {"4318"}, "grafana": {"3000"}}
+		"seaweedfs": {"8333"}, "nats": {"4222"}, "moto": {"5000", "5000"}, "vault": {"8200"}, "otel-collector": {"4318"}, "grafana": {"3000"}}
 	if len(published) != len(want) {
 		t.Errorf("published ports %v, want %v", published, want)
 	}
@@ -519,9 +530,9 @@ func TestQuickstartCompose_OnlyTheOrkerAndThePushSeeTheDockerSocket(t *testing.T
 			}
 		}
 	}
-	if v := doc.service(t, "orker").Volumes; len(v) != 5 || !slices.Contains(v, "orker-token:/orker:ro") ||
-		!slices.Contains(v, "orker-config:/orker-config:ro") {
-		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory, /dev/shm, and its token's and its configuration's volumes, read-only",
+	if v := doc.service(t, "orker").Volumes; len(v) != 6 || !slices.Contains(v, "orker-token:/orker:ro") ||
+		!slices.Contains(v, "orker-config:/orker-config:ro") || !slices.Contains(v, "vault-tls:/vault-tls:ro") {
+		t.Errorf("the orker has %d volumes (%v), want its socket, its work directory, /dev/shm, and its token's, its configuration's and Vault's CA's volumes, read-only",
 			len(v), v)
 	}
 }
@@ -535,7 +546,9 @@ func TestQuickstartCompose_EachCredentialVolumeOnlyItsReaders(t *testing.T) {
 	want := map[string][]string{
 		"identity":    {"identity identity:/identity", "ork identity:/identity:ro"},
 		"admin-token": {"identity admin-token:/admin", "orkctl admin-token:/admin:ro", "release admin-token:/admin:ro"},
-		"orker-token": {"identity orker-token:/orker", "orker orker-token:/orker:ro"},
+		// The Orker's token and its store key's secret; the step that grants
+		// that key on the store reads the secret.
+		"orker-token": {"identity orker-token:/orker", "orker orker-token:/orker:ro", "orker-store-key orker-token:/orker:ro"},
 		"dex-tls":     {"dex dex-tls:/etc/dex/tls:ro", "identity dex-tls:/dex", "ork dex-tls:/dex:ro"},
 	}
 	got := map[string][]string{}
@@ -605,6 +618,71 @@ func TestQuickstartCompose_TheOrkerWorkdirIsTheSamePathInsideAndOut(t *testing.T
 	}
 }
 
+// TestQuickstartCompose_TheOrkerHasItsOwnScopedKey: the quickstart's Orker
+// signs with a key of its own, which orker-store-key grants the documented
+// Orker policy on the stack's bucket and nothing else, as `make up` grants
+// its Orker one (scripts/stack.sh grant_orker_store_key), so the engine admits
+// runs that hold a task identity (docs/GETTING_STARTED.md). The admin key is
+// the engine's alone.
+func TestQuickstartCompose_TheOrkerHasItsOwnScopedKey(t *testing.T) {
+	t.Parallel()
+	doc := loadCompose(t)
+	ork, orker, grant := doc.service(t, "ork"), doc.service(t, "orker"), doc.service(t, "orker-store-key")
+	bucket := ork.Environment["ORK_S3_BUCKET"]
+	if want := strings.Join(s3scope.OrkerPolicy().SeaweedActions(bucket), ","); grant.Environment["ORKER_STORE_ACTIONS"] != want {
+		t.Errorf("orker-store-key grants %q, want the Orker policy on %s: %q", grant.Environment["ORKER_STORE_ACTIONS"], bucket, want)
+	}
+	user := orker.Environment["ORK_S3_ACCESS_KEY"]
+	if user == "" || user == ork.Environment["ORK_S3_ACCESS_KEY"] || grant.Environment["ORKER_STORE_USER"] != user {
+		t.Errorf("the Orker signs as %q, orker-store-key grants %q, the engine signs as %q: want the Orker's own key, granted",
+			user, grant.Environment["ORKER_STORE_USER"], ork.Environment["ORK_S3_ACCESS_KEY"])
+	}
+	// Its secret is never in the file: the Orker reads it from the identity
+	// step's file, through the configuration the push step writes.
+	if secret, ok := orker.Environment["ORK_S3_SECRET_KEY"]; ok {
+		t.Errorf("the Orker's environment sets ORK_S3_SECRET_KEY (%q): its secret is the identity step's file", secret)
+	}
+	const secretFile = `storage:\n  s3:\n    secret_key:\n      file: /orker/store.secret\n`
+	for _, cfg := range []struct {
+		doc     composeFile
+		service string
+	}{
+		{doc, "activities"},
+		{parseCompose(t, "deploy/release-smoke.yaml", readRepoFile(t, "deploy/release-smoke.yaml")), "activities"},
+	} {
+		if script := strings.Join(cfg.doc.service(t, cfg.service).Command, "\n"); !strings.Contains(script, secretFile) || !strings.Contains(script, ">/orker-config/orker.yaml") {
+			t.Errorf("%s: %s does not write the Orker's configuration reading its store secret from /orker/store.secret:\n%s", cfg.doc.source, cfg.service, script)
+		}
+	}
+	// SeaweedFS's own s3.configure, from the store's image, in its network
+	// namespace; the secret goes to it on stdin, never on a command line.
+	if store := doc.service(t, "seaweedfs"); grant.Image != store.Image {
+		t.Errorf("orker-store-key runs %q, want the store's own image %q", grant.Image, store.Image)
+	}
+	if mode := grant.Other["network_mode"]; mode != "service:seaweedfs" {
+		t.Errorf("orker-store-key's network_mode is %v, want service:seaweedfs", mode)
+	}
+	script := strings.Join(grant.Command, "\n")
+	for _, want := range []string{
+		`secret="$$(cat /orker/store.secret)"`,
+		`| weed shell >/dev/null 2>&1`,
+		`-secret_key=%s`,
+		// Asked of the store: a key the policy grants, and one it does not.
+		`"$$granted" = 404`, `"$$refused" = 403`, `metadata/schedules/`, `"$$identity" = 403`, `metadata/identity/`,
+		// Granted afresh: what an earlier, wider grant left is removed first.
+		`s3.configure -user=%s -delete -apply`,
+		// A first `up` has no key to remove: that answer alone passes.
+		`*"user $$ORKER_STORE_USER not found"*) ;;`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("orker-store-key's script lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "weed shell -") || strings.Contains(script, "curl -u") || strings.Contains(script, "--user") {
+		t.Errorf("orker-store-key passes its secret on a command line:\n%s", script)
+	}
+}
+
 func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 	t.Parallel()
 	doc := loadCompose(t)
@@ -617,7 +695,13 @@ func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 		"ORK_S3_ENDPOINT":      "http://127.0.0.1:${ORKSTACK_S3_PORT-8333}",
 		"ORK_TEMPORAL_ADDRESS": "127.0.0.1:${ORKSTACK_TEMPORAL_PORT-7233}",
 	}
+	// The one difference is the key: the Orker signs with its own, scoped
+	// (TestQuickstartCompose_TheOrkerHasItsOwnScopedKey).
+	ownKey := map[string]bool{"ORK_S3_ACCESS_KEY": true, "ORK_S3_SECRET_KEY": true}
 	for key := range ork.Environment {
+		if ownKey[key] {
+			continue
+		}
 		if strings.HasPrefix(key, "ORK_S3_") || strings.HasPrefix(key, "ORK_TEMPORAL_") {
 			if _, ok := orker.Environment[key]; !ok {
 				t.Errorf("the engine sets %s but the orker does not", key)
@@ -625,6 +709,9 @@ func TestQuickstartCompose_EngineAndOrkerShareOneStore(t *testing.T) {
 		}
 	}
 	for _, key := range sortedKeys(orker.Environment) {
+		if ownKey[key] {
+			continue
+		}
 		if strings.HasPrefix(key, "ORK_S3_") || strings.HasPrefix(key, "ORK_TEMPORAL_") {
 			want := ork.Environment[key]
 			if published, ok := sameService[key]; ok {
@@ -998,7 +1085,7 @@ func TestQuickstartCompose_EveryLongRunningServiceHasAHealthcheck(t *testing.T) 
 	// the forwarders, bare socats that `up --wait` sees running; and the
 	// Collector and Loki, whose images carry no shell and no probe of their
 	// own, and on which nothing waits (telemetry never blocks).
-	wantWithout := append([]string{"activities", "identity", "seed", "registry-forward", "dex-forward", "moto-forward", "engine-forward",
+	wantWithout := append([]string{"activities", "identity", "seed", "orker-store-key", "registry-forward", "dex-forward", "moto-forward", "vault-forward", "engine-forward",
 		"otel-collector", "loki"},
 		wantNotStarted...)
 	if !slices.Equal(withoutOne, sorted(wantWithout)) {
@@ -1067,19 +1154,25 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 		"activities": {"registry": healthy},
 		"ork": {"temporal": healthy, "seaweedfs": healthy, "activities": done, "identity": done, "dex": healthy,
 			"seed": done},
-		// The seed step writes into the brokers and Vault once they answer.
-		"seed": {"nats": healthy, "moto": healthy, "vault": healthy},
+		// The seed step writes into the brokers and Vault once they answer,
+		// and Vault's login trusts the key the identity step publishes.
+		"seed": {"nats": healthy, "moto": healthy, "vault": healthy, "identity": done},
 		// A forwarder joins its service's network, which exists once that
 		// service's container has started.
 		"registry-forward": {"registry": healthy, "ork": started},
 		"dex-forward":      {"dex": healthy, "ork": started},
 		"engine-forward":   {"ork": healthy},
 		"moto-forward":     {"moto": healthy, "ork": started},
+		"vault-forward":    {"vault": healthy, "ork": started},
 		// The Orker asks its engine at boot, on the API's published port, and
-		// waits for the push step, which writes its configuration.
+		// waits for the push step, which writes its configuration, and for
+		// the seed step, after which Vault's CA it reads is the one served.
 		"orker": {"temporal": healthy, "seaweedfs": healthy, "identity": done, "ork": healthy,
-			"activities": done},
-		"dex": {"identity": done},
+			"activities": done, "seed": done, "orker-store-key": done},
+		// The Orker's key is granted on the store once it serves, with the
+		// secret the identity step made.
+		"orker-store-key": {"seaweedfs": healthy, "identity": done},
+		"dex":             {"identity": done},
 		// The release step asks until the Orker has registered.
 		"release": {"engine-forward": started, "ork": healthy, "orker": healthy},
 		// The Collector and Grafana send to and read from the kit's
@@ -1106,7 +1199,7 @@ func TestQuickstartCompose_StartupFollowsHealth(t *testing.T) {
 	// old one would be cut off, so it restarts with the service it joins.
 	// The Orker restarts with the engine, as it would on a host: its first
 	// boot asks the engine.
-	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "moto-forward": "ork", "orker": "ork"}
+	joins := map[string]string{"registry-forward": "ork", "dex-forward": "ork", "moto-forward": "ork", "vault-forward": "ork", "orker": "ork"}
 	for joiner, service := range joins {
 		if !doc.service(t, joiner).DependsOn[service].Restart {
 			t.Errorf("%s does not restart with %s (depends_on: %s: restart: true)", joiner, service, service)
@@ -1482,9 +1575,11 @@ func TestQuickstartCompose_RetiresRunsAndExportsTelemetry(t *testing.T) {
 // engine has payload encryption in force as `make up`'s has: its own engine
 // key from the identity step, Moto declared as the provider aws on the
 // engine's own 127.0.0.1 (a provider reaches http only at a loopback
-// address), and one key allowed, the one examples/automation/encrypted.ork.yaml
-// selects. Encryption is not turned off, and nothing selects the key but that
-// document, so every other namespace's runs stay in plaintext.
+// address), and Vault as the provider vault over its TLS, and two keys
+// allowed, the ones examples/automation/encrypted.ork.yaml and
+// encrypted-vault.ork.yaml select. Encryption is not turned off, and nothing
+// selects a key but those documents, so every other namespace's runs stay in
+// plaintext. The Orker declares the same providers.
 func TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects(t *testing.T) {
 	doc := loadCompose(t)
 	env := doc.service(t, "ork").Environment
@@ -1494,22 +1589,36 @@ func TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects(t *testing.T) {
 	if got := env["ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES"]; got != "/identity/engine-payload.key" {
 		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES = %q, want the identity step's /identity/engine-payload.key", got)
 	}
-	const key = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev"
-	if got := env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"]; got != key {
-		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS = %q, want %q", got, key)
+	const keys = "aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev," +
+		"vault orkstack-payload-keys transit/orkstack-dev"
+	if got := env["ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS"]; got != keys {
+		t.Errorf("ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS = %q, want %q", got, keys)
 	}
+	const moto = "http://127.0.0.1:${ORKSTACK_MOTO_LOOPBACK_PORT-4567}"
 	providers := env["ORK_PROVIDERS"]
-	for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: http://127.0.0.1:4566", "endpoint: http://127.0.0.1:4566"} {
+	for _, want := range []string{"type: aws", "region: us-east-1", "sts_endpoint: " + moto, "endpoint: " + moto,
+		"type: vault", "address: https://127.0.0.1:${ORKSTACK_VAULT_PORT-8200}", "audience: vault.orkstack.invalid",
+		"ca_file: /vault-tls/vault-ca.pem"} {
 		if !strings.Contains(providers, want) {
 			t.Errorf("ORK_PROVIDERS lacks %q:\n%s", want, providers)
 		}
+	}
+	if got := doc.service(t, "orker").Environment["ORK_PROVIDERS"]; got != providers {
+		t.Errorf("the Orker declares the providers\n%s\nwant the engine's\n%s", got, providers)
 	}
 	forward := doc.service(t, "moto-forward")
 	if got := forward.Other["network_mode"]; got != "service:ork" {
 		t.Errorf("moto-forward's network_mode = %v, want service:ork", got)
 	}
-	if want := []string{"TCP4-LISTEN:4566,bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"}; !slices.Equal(forward.Command, want) {
+	if want := []string{"TCP4-LISTEN:${ORKSTACK_MOTO_LOOPBACK_PORT-4567},bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"}; !slices.Equal(forward.Command, want) {
 		t.Errorf("moto-forward runs %v, want %v", forward.Command, want)
+	}
+	vault := doc.service(t, "vault-forward")
+	if got := vault.Other["network_mode"]; got != "service:ork" {
+		t.Errorf("vault-forward's network_mode = %v, want service:ork", got)
+	}
+	if want := []string{"TCP4-LISTEN:${ORKSTACK_VAULT_PORT-8200},bind=127.0.0.1,fork,reuseaddr", "TCP:vault:8200"}; !slices.Equal(vault.Command, want) {
+		t.Errorf("vault-forward runs %v, want %v", vault.Command, want)
 	}
 	if registry := doc.service(t, "registry-forward"); forward.Image != registry.Image {
 		t.Errorf("moto-forward's image %q, want registry-forward's %q", forward.Image, registry.Image)

@@ -508,7 +508,7 @@
           "type": "integer"
         },
         "credentials": {
-          "description": "refused: a task holds credentials, an event source does not yet",
+          "description": "the credentials its instances hold, written and checked as a task's — absent means none",
           "maxItems": 0,
           "type": "array"
         },
@@ -539,7 +539,7 @@
           ]
         },
         "identities": {
-          "description": "refused: a task holds identities, an event source does not yet",
+          "description": "the identities its instances hold, written and checked as a task's — absent means none",
           "maxItems": 0,
           "type": "array"
         },
@@ -1019,7 +1019,7 @@
           "type": "integer"
         },
         "credentials": {
-          "description": "refused: a task holds credentials, an event source does not yet",
+          "description": "the credentials its instances hold, written and checked as a task's — absent means none",
           "maxItems": 0,
           "type": "array"
         },
@@ -1050,7 +1050,7 @@
           ]
         },
         "identities": {
-          "description": "refused: a task holds identities, an event source does not yet",
+          "description": "the identities its instances hold, written and checked as a task's — absent means none",
           "maxItems": 0,
           "type": "array"
         },

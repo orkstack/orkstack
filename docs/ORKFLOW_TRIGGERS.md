@@ -125,6 +125,10 @@ a slow function would only cost every caller latency.
 
 ## Invoking a trigger
 
+In a namespace that selects a payload key, a run a trigger starts is sealed
+like any other run of that namespace
+([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md#when-a-run-is-accepted)).
+
 ```text
 POST /v1/triggers/{id}
 Authorization: Bearer <token>

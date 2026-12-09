@@ -10,8 +10,10 @@ import { video as readVideo } from '../../lib/media';
 
 interface Props {
 	name: string;
+	/** Print the recording's title above its caption; off where a heading beside it already names it. */
+	titled?: boolean;
 }
-const { name } = Astro.props;
+const { name, titled = true } = Astro.props;
 const v = readVideo(name);
 const views = [v.light, v.dark];
 ---
@@ -43,7 +45,7 @@ const views = [v.light, v.dark];
 				</span>
 			)
 		}
-		<b>{v.title}</b>
+		{titled && <b>{v.title}</b>}
 		<span>{v.caption}</span>
 	</figcaption>
 </figure>

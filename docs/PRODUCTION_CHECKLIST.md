@@ -6,7 +6,7 @@ Read [LIMITATIONS.md](./LIMITATIONS.md) before you plan a deployment, because se
 
 ## Temporal
 
-- [ ] Operate the Temporal cluster yourself. OrkStack can reach it over TLS, mutual TLS or with an API key ([DEPLOY.md](./DEPLOY.md), "Temporal over TLS"), but it registers its namespace and sets its retention itself, which a hosted cluster administers on its own, so a hosted Temporal cluster is not supported yet ([LIMITATIONS.md](./LIMITATIONS.md), "Engine, cluster and gateway").
+- [ ] Operate the Temporal cluster yourself. OrkStack can reach it over TLS, mutual TLS or with an API key ([DEPLOY.md](./DEPLOY.md), "Temporal over TLS"), but it registers its namespace and sets its retention itself, which a hosted cluster administers on its own, so a hosted Temporal cluster is not verified yet ([LIMITATIONS.md](./LIMITATIONS.md), "Engine, cluster and gateway").
 - [ ] Give each environment its own Temporal namespace. `ORK_TEMPORAL_NAMESPACE` is the hard partition, and nothing crosses it ([DEPLOY.md](./DEPLOY.md), "5. Ops notes").
 - [ ] Run one OrkStack deployment per Temporal namespace. The engine's own channels are fixed, so two deployments in one namespace would compete for them ([DEPLOY.md](./DEPLOY.md), "5. Ops notes").
 - [ ] Grant the engine's identity the permissions the release commands need, if the cluster sits behind an authorizer. Without them those commands answer `permission_denied` ([DEPLOY.md](./DEPLOY.md), "Underneath: the cluster commands").
@@ -81,7 +81,7 @@ Read [LIMITATIONS.md](./LIMITATIONS.md) before you plan a deployment, because se
 ## Gateway and identity
 
 - [ ] Decide who authenticates callers. With `auth.mode: enforce` OrkStack authenticates every request and decides it against the access document ([AUTHENTICATION.md](./AUTHENTICATION.md), [ACCESS.md](./ACCESS.md)); go through `observe` first. In `asserted` mode, the default, put a gateway in front of `ork` that authenticates callers: the UI is served by `ork` on the same port, so the gateway's authentication covers it too ([ARCHITECTURE.md](../ARCHITECTURE.md), "API (`internal/api`, served by `cmd/ork`)").
-- [ ] Terminate TLS at the gateway. The engine's API listener serves plain HTTP/1.1 and unencrypted HTTP/2 ([LIMITATIONS.md](./LIMITATIONS.md), "Engine, cluster and gateway").
+- [ ] Terminate TLS at the gateway, or serve it from the engine as [DEPLOY.md](./DEPLOY.md), "The API listener's TLS", describes. Without either, the API is plain HTTP ([LIMITATIONS.md](./LIMITATIONS.md), "Engine, cluster and gateway").
 - [ ] In `asserted` mode, have the gateway overwrite `Ork-Principal` with the identity it established, and never pass a client's value through. The engine records the header verbatim, and it is an assertion, not a verified identity ([DEPLOY.md](./DEPLOY.md), "Attributing control-plane writes").
 - [ ] Decide what faces callers. `POST /v1/triggers/{id}` and the await callback are the two routes outside the operator's boundary, and OrkStack queues, retries and rate-limits neither. The UI at `/`, with its assets and routes, is operator surface on the same port, so a gateway that routes by path sends it to `ork` too ([DEPLOY.md](./DEPLOY.md), "5. Ops notes").
 - [ ] Keep `ORK_ADMIN_ADDR` on a private address. It serves the health, readiness and metrics endpoints and never the API port, and it must never be bound to a Docker bridge gateway in a deployment ([DEPLOY.md](./DEPLOY.md), "7. Telemetry"; [README.md](../README.md), "Linux hosts").
@@ -92,8 +92,15 @@ Read [LIMITATIONS.md](./LIMITATIONS.md) before you plan a deployment, because se
 - [ ] Apply Pod Security Admission `restricted` (or `baseline`) to every namespace that can reach an Orker node, and taint those nodes so other pods stay off them.
 - [ ] Keep SPIRE registration entries, the cluster-scoped `ClusterSPIFFEID` resources and SPIRE server administration to the operator. A workload that may write an entry under an Orker's SPIFFE prefix can become that Orker ([SECURITY_MODEL.md](./SECURITY_MODEL.md), "Attested Orkers").
 
+## Event sources, payload encryption and task identity
+
+- [ ] Turn event sources on only where they can run. A source is written only on a versioned release (`ORK_BUILD_ID` set on every process) with callers authenticated (`auth.mode: enforce`), and its instances run only then. Set `orker.event_sources.max_instances` on the Orkers that host sources, and leave `event_sources.allow_asserted` at `false` ([EVENT_SOURCES.md](./EVENT_SOURCES.md), "Before you start").
+- [ ] Allow a payload key before a namespace relies on encryption. Payload encryption is on by default, but no namespace can select a key until `payload_encryption.allowed_keys` lists one. Every engine needs the same `payload_encryption.engine_key_files` ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md), "Turning it on").
+- [ ] Set up task identity before a task declares `identities:` or reads a provider's credential. It needs an issuer (`identity.issuer`), signing keys, and `auth.mode: enforce`. Each Orker's object-storage credential must be scoped to what it writes and reads: with the default `identity.unscoped_orkers: refuse`, no run that uses identity is accepted while a live Orker's credential is not confirmed scoped ([TASK_IDENTITY.md](./TASK_IDENTITY.md), "The issuer"; [PROVIDERS.md](./PROVIDERS.md)).
+
 ## Run retention and cleanup
 
+- [ ] Preview the artifact GC before you let it delete. It starts in `dry_run`, which reports what a pass would delete. Set `engine.cleanup.artifact_gc` (`ORK_CLEANUP_ARTIFACT_GC`) to `delete` only once that report matches what you expect, with cleanup on and an S3-compatible artifact backend, since the local backend reclaims nothing ([STORAGE.md](./STORAGE.md), "Reclaiming space").
 - [ ] Set a deployment maximum with `orkctl admin retention set`, and a shorter run retention on any namespace that needs one ([DEPLOY.md](./DEPLOY.md), "Run retention: a deployment maximum, a value per namespace").
 - [ ] Enable cleanup on purpose. Retention is enforced only with `ORK_CLEANUP_ENABLED=true`, and cleanup deletes durable data. With it off, every run is kept for the deployment maximum plus the enforcement margin ([DEPLOY.md](./DEPLOY.md), "Run retention: a deployment maximum, a value per namespace").
 - [ ] Read the confirmation before you lower the maximum. It states what the next cleanup pass removes: the logs, attempt records, snapshots and commits of finished runs older than the new value, in each namespace without a run retention of its own ([DEPLOY.md](./DEPLOY.md), "Run retention: a deployment maximum, a value per namespace").

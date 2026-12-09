@@ -27,9 +27,10 @@ tasks:
 | `description` | no | Shown in the UI and by `orkctl`. |
 | `labels` | no | A map of strings, for filtering. |
 | `inputs` | no | The run's parameters: [Input](#input). |
-| `outputs` | no | What a run returns: a map from a name to a template. |
+| `outputs` | no | What a run returns: a map from a name to a template, or to `{artifact: <task>/<name>}` for an artifact a task of the run produced. [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#outputs). |
 | `concurrency` | no | How many runs may hold one key at once: [Concurrency](#concurrency). |
 | `pins` | no | Named groups of tasks that run on one Orker: [Pin](#pin). |
+| `shared_with` | no | Other namespaces, or their Orkflows, that may compose this one. [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#sharing-across-namespaces). |
 | `timeout` | no | A time limit for the whole run, a duration string such as `90s`, `45m` or `6h`: whole seconds, `10s` to `8760h`. An integer or `0s` is refused; omit it for no limit. [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#run-timeout-timeout). |
 | `tasks` | yes | The tasks: [Task](#task). |
 
@@ -72,7 +73,7 @@ Read an input as `{{ .inputs.<name> }}`.
 | `condition` | none | Runs the task only when this is true. **Templated.** |
 | `join` | `all_succeeded` | When the task may start, from how its needs ended: `all_succeeded`, `none_failed`, `any_failed`, `all_done`. |
 | `timeout_seconds` | `300` | The container's time limit. |
-| `retry` | one attempt | [Retry](#retry). |
+| `retry` | one attempt | [Retry](#retry). An interruption runs the task again without spending an attempt, unless `max_interruptions` is `0`. |
 | `each` | none | Run once per element of an array: [Fan out over a list](/docs/build/fan-out/). |
 | `await` | none | Wait for an outside resolution instead of running a container: [Await](#await). |
 | `sleep` | none | Wait a fixed time instead of running a container: [Sleep](#sleep). |
@@ -81,8 +82,13 @@ Read an input as `{{ .inputs.<name> }}`.
 | `pin` | none | Run on one Orker with the other tasks of this pin. |
 | `command` | the image's `CMD` | Replaces the image's default arguments (its `CMD`), as an argument list. The image's entrypoint still runs and receives them. |
 | `env` | none | Environment variables. Stored in the Orkflow, so never secrets. |
-| `secrets` | none | `[{name, source}]`: files under `/orkstack/input/secrets/`, resolved by the Orker. |
-| `resources` | the Orker's default | `cpu` and `memory`, for example `cpu: "2"`, `memory: 4Gi`. |
+| `secrets` | none | `[{name, source}]`: files under `/orkstack/input/secrets/`, resolved by the Orker. Optional `mask` (`false` leaves the value unmasked in logs), `grant` and `ciphertext`, which name a provider source: [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#secrets-from-a-provider). |
+| `identities` | none | Tokens the task holds, one for each audience: [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#task-identity-identities). |
+| `credentials` | none | Bundles of files the task holds, issued by the namespace's grants: [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#credentials-credentials). |
+| `devices` | none | Device and `gpu` profiles the pool's Orkers define, each a name or `name@contract`: [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#device-profiles). |
+| `concurrency` | none | `key`, `limit` and `queue_timeout`: how many tasks may share one key's slots at once. `on_limit` may only be `queue`. [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#concurrency-limits-concurrency). |
+| `artifacts` | none | For a composed task: binds each artifact input of the child run to an artifact of this run. |
+| `resources` | the Orker's default | `cpu`, `memory`, and `gpu` for the units of a `gpu` profile, from 1 to 64. Examples: `cpu: "2"`, `memory: 4Gi`. |
 | `network` | `default` | `default`, or `none` for no network. |
 | `cancellation_grace_period_seconds` | `30` | Time between SIGTERM and SIGKILL when a task is cancelled. |
 | `run_as_orker_user` | `false` | Run as the Orker's user instead of the image's `USER`. |
@@ -97,6 +103,7 @@ Read an input as `{{ .inputs.<name> }}`.
 | `initial_interval_seconds` | `1` | Wait before the first retry, in seconds; not negative. |
 | `backoff_coefficient` | `2.0` | Each wait is this many times the last; a finite number, at least 1. |
 | `maximum_interval_seconds` | `60` | The longest wait; not negative, never below the first. Left unset, it rises to meet it. |
+| `max_interruptions` | the deployment's budgets | How many lost-Orker and handed-back interruptions the task may run again through, without spending an attempt. From 0 to 100; `0` opts the task out. It lowers the budgets and never raises them. [Details](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#interruptions). |
 
 ## Fan-out
 

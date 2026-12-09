@@ -4,10 +4,10 @@
 // before or after a bundle's expiry, an answer that breaks the bundle rules,
 // a renewal that stops at a chosen count. The refresh engine's tests and the
 // self-test of providertest.Conformance use it; every built-in provider type
-// is tested against a real component instead (LocalStack or Moto for aws, a
+// is tested against a real component instead (Moto for aws, a
 // Vault dev server for vault). It is imported by tests only.
 //
-// Weighed and not used: a Vault dev server and LocalStack answer as their
+// Weighed and not used: a Vault dev server and Moto answer as their
 // policies say, so they cannot refuse the second refresh and not the first,
 // hang one call while answering the next, or hand back a bundle that breaks
 // the rules; toxiproxy cuts or slows a connection but cannot choose an

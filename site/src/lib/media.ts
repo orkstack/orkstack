@@ -125,7 +125,11 @@ export interface Video {
 /** A place for a recording on the landing page: planned until its files exist. */
 export function video(name: string): Video {
 	const item = items[name];
-	if (!item) throw new Error(`media ${name} has no entry in src/assets/media/manifest.json`);
+	if (!item) {
+		// As for a screenshot: a planned slot, labelled, where the media are not made yet.
+		if (allowMissing) return { title: name, alt: `${name} (not recorded yet)`, caption: name, duration: '0:00', width: 1280, height: 800, recorded: false, light: {}, dark: {} };
+		throw new Error(`media ${name} has no entry in src/assets/media/manifest.json (run make site-media)`);
+	}
 	const { width, height, title, duration } = item;
 	if (!width || !height || !title || !duration) throw new Error(`media ${name} needs a width, height, title and duration in src/assets/media/manifest.json`);
 	const light = { webm: served(item.webm, name), mp4: served(item.mp4, name), poster: served(item.poster, name), captions: served(item.captions, name) };

@@ -131,7 +131,7 @@ triggers ([ORKFLOW_TRIGGERS.md](ORKFLOW_TRIGGERS.md)), schedules
 
 A sidebar holds the namespace switch, then Runs (with how many runs are going
 now), Orkflows and Create Orkflow — the surfaces an author reads every day — then
-**Operate**, every page under Admin. Below 900 px it is a drawer the Menu
+**Operate**, every page under /admin. Below 900 px it is a drawer the Menu
 button opens. Every link carries the namespace in the switch, and the top
 bar's breadcrumb says where you are.
 
@@ -395,7 +395,7 @@ still there to recover.
 
 The filters live in the URL as one **repeated** key per list — `filter`, one
 value per filter in the CLI grammar, in canonical order, after `ns` — so a
-link is the listing. Admin → Webhooks holds two lists: the subscriptions
+link is the listing. Operate → Webhooks holds two lists: the subscriptions
 table's filters are `filter`, the Deliveries panel's `deliveryFilter`. Values are percent-encoded; in a hand-typed link write a
 `+` as `%2B` (or use `Z`), since a literal `+` decodes as a space and is then
 refused as not an instant. A parameter that does not parse is shown as an
@@ -747,7 +747,7 @@ runs** open it already filtered.
 
 #### Paging in the browser
 
-The Runs, Orkflows and Admin → Namespaces lists share one URL rule and one
+The Runs, Orkflows and Operate → Namespaces lists share one URL rule and one
 footer (`ui/src/lib/browsing.ts`, `Pagination.svelte`):
 
 - **The URL holds what the page shows, and nothing else**: `ns`, the filters,
@@ -769,7 +769,7 @@ footer (`ui/src/lib/browsing.ts`, `Pagination.svelte`):
 - **No totals.** Responses carry no count, so the footer never shows "of N":
   `Page 3 · 10 runs`, `Page 5 · 7 runs · last page`, or `7 runs`.
 - **Page size** is a field of the filter form on every paged list — Runs,
-  Orkflows and Admin → Namespaces — and applies with **Apply filters**, never
+  Orkflows and Operate → Namespaces — and applies with **Apply filters**, never
   on change, starting a new page 1 and clearing the stack of the filter set it
   leaves. One form never applies some fields on change and others on submit.
 
@@ -1264,7 +1264,7 @@ column; `orkflow get` a `CACHED` table; `cache stats [--orkflow] [--since]
 one selector is given, and confirmed after naming its scope. UI: **Cached** (linking the producing run), **Cache miss**
 with its reason, or **Cache bypassed** on the task's panel; Inspect shows the
 key, source commit and memo write; the submit panel offers *Ignore cached
-results*; **Admin → Cache** shows hit rate, reused time and memos and purges
+results*; **Operate → Cache** shows hit rate, reused time and memos and purges
 through a confirmed dialog.
 
 ### Joins and failure handlers
@@ -1350,7 +1350,7 @@ service; clients use the generated types.
   scope, because a deployment-wide subscription belongs to no namespace. It
   plays no part in delivery.
 - **Encrypted runs.** `acknowledge_plaintext_runs` (`webhook create|update
-  --acknowledge-plaintext-runs`; on **Admin → Webhooks**, "Send encrypted runs
+  --acknowledge-plaintext-runs`; on **Operate → Webhooks**, "Send encrypted runs
   to this address in plaintext" in the register form and the edit dialog)
   accepts encrypted runs' data in plaintext for that URL and scope only; the
   table marks a subscription "Accepts encrypted runs in plaintext", or
@@ -1396,7 +1396,7 @@ CLI: `webhook create URL [--event E…] [--secret S] [-n NS] [--orkflow]
 [--task] [--name]`, `webhook list [--filter F…]` (a `NAME` and a `SCOPE`
 column; `--filter namespace=` keeps the deployment-wide ones), `webhook
 update ID [--name] [--url] [--event…|--clear-events] [-n|--deployment-wide]
-[--orkflow] [--task]` (read-modify-write), `webhook delete ID`. UI: **Admin →
+[--orkflow] [--task]` (read-modify-write), `webhook delete ID`. UI: **Operate →
 Webhooks** — list (with the filter form), create (name disabled until a namespace scope is given,
 run and task event checkboxes), the one-time secret, an edit dialog opened from
 a webhook's id, at an address of its own (`?edit=ID`), stating the id and secret
@@ -1429,7 +1429,7 @@ times per task with task events subscribed.
 | Surface | Create | Read the scope | Refusal |
 | --- | --- | --- | --- |
 | CLI | `webhook create URL -n NS --orkflow NAME --task TASK --event E`; only an explicit `-n` narrows | `SCOPE`: `ns/orkflow/task`, `*` per unset component, `ALL` when unscoped; `--json` carries `namespace`/`orkflowName`/`taskId` when set | Local, before any request, with the server's message |
-| UI | Admin → Webhooks: three optional inputs and the event checkboxes, with the best-effort caveat under the task events | `Scope` column, `Deployment-wide` when unscoped | Server `InvalidArgument` in the create form |
+| UI | Operate → Webhooks: three optional inputs and the event checkboxes, with the best-effort caveat under the task events | `Scope` column, `Deployment-wide` when unscoped | Server `InvalidArgument` in the create form |
 
 #### Webhook deliveries
 
@@ -1478,7 +1478,7 @@ With no store configured, all three answer `FailedPrecondition`. CLI:
 the response's `since_is_run_start` is true, and its next-page line repeats every
 filter and `--limit`, never a window), `webhook delivery ID`, `webhook
 redeliver ID` (exit 1 when the receiver did not accept it). UI: the
-**Deliveries** panel on Admin → Webhooks — a caption with the resolved window
+**Deliveries** panel on Operate → Webhooks — a caption with the resolved window
 and scope, the filter form (`deliveryFilter` in the URL) with its CLI
 equivalent, a delivered/failed stamp, attempts and last
 status, an expanded row with the signature, body digest and byte count ("body
@@ -1498,7 +1498,7 @@ each actionable step's carried request to the existing write RPC it names, so
 both clients apply through exactly the calls a person makes by hand, each
 audited under its own action. Passing a directory, `--check` and
 `--secrets-out` are CLI affordances over operations both clients have: the
-Create Orkflow page creates Orkflows, and **Admin → Automation** (which respects the
+Create Orkflow page creates Orkflows, and **Operate → Automation** (which respects the
 namespace switcher) exports, plans and applies one document, re-planning on
 accept and refusing a plan that moved since it was shown. Triggers and webhooks
 are named and edited in place on the Triggers tab and the Webhooks page, from
@@ -1515,7 +1515,13 @@ replica. The recorded actions are:
 | Area | Actions |
 | --- | --- |
 | Orkflows | `orkflow.apply`, `orkflow.promote`, `orkflow.delete` |
-| Runs | `run.cancel`, `run.await.resolve` (values by digest only) |
+| Runs | `run.cancel`, `run.cancel.bulk.completed` (a confirmed bulk cancel), `run.cancel.force` with `.direct`, `.attached` or `.stopped` (the force cancel's path; a preview is not recorded), `run.pause`, `run.unpause`, `run.resume` (a dry run too; `.sequence_gap_accepted` or `.unverified_stop_accepted` when the resume accepts one), `run.await.resolve` (values by digest only) |
+| Event sources | `eventsource.create`, `.update`, `.delete`, `.pause`, `.resume`, `.restart` |
+| Access | `access.role.create`, `.update`, `.delete`; `access.binding.create`, `.update`, `.delete`; `access.principal.enable`, `.disable`; `access.signins.revoke`; `access.revision.acknowledge` |
+| Authentication | `auth.mode.lowered`; `auth.orker_attestation.raised`, `.lowered`, `.replaced` |
+| Keys and payloads | `identity.key.retire`; `payload.key.rotate`, `payload.key.rewrap`, `payload.key.rewrap_schedules` |
+| Concurrency | `concurrency.reset.requested` |
+| Recovery | `restore.reconcile` |
 | Namespaces | `namespace.create`, `namespace.update` (hold, cap, budget, secret list and signer in its detail), `namespace.delete` |
 | Triggers | `trigger.create`, `trigger.update`, `trigger.delete` |
 | Schedules | `schedule.create`, `.update`, `.pause`, `.resume`, `.fire`, `.backfill`, `.delete` (never the input) |
@@ -1556,7 +1562,7 @@ CLI: `admin audit [--filter F…] [--limit N] [--page-token TOKEN]`, e.g.
 `admin audit --filter 'action^namespace.' --filter 'at>=2026-10-01T00:00:00Z'`;
 it prints `Window: <since> to <until> (exclusive), newest first.` and, with no
 namespace filter, `Every namespace unless a namespace filter narrows it.`. UI:
-**Admin → Audit** — every namespace by default, the filter form (a
+**Operate → Audit** — every namespace by default, the filter form (a
 `namespace` filter narrows it) with its CLI equivalent,
 `refused {code}` for a refusal, pagination, the caption. Where the
 deployment authenticates, one-click Denied, Would deny (observed) and
@@ -1583,7 +1589,7 @@ CLI: `orker list [--filter F…]` (`--filter pool=build`), `orker get ID`
 (a blank reason is refused before any request), `orker uncordon ID`, `orker
 drain ID [--reason] [--timeout] [--watch]` — a client-side loop: exit 0
 drained, 4 timed out naming what remains, 1 unreachable, uncordoned or
-restarted. Orker commands ignore `--namespace`. UI: **Admin → Pools**, the
+restarted. Orker commands ignore `--namespace`. UI: **Operate → Pools**, the
 filter form over the pool register (`pool list [--filter F…]`), a
 per-pool **Show Orkers** disclosure with a state stamp (`ready`, `cordoned`,
 `object storage unreachable`, `unreachable`), tasks, pins, last seen and open
@@ -1606,7 +1612,7 @@ the CLI's `CREDENTIAL` (`kubernetes`, `spiffe`, `none`, `unknown`), with the
 reported principal in `PRINCIPAL` and `orker get`; `--filter attestor!=kubernetes`
 keeps every Orker that could not be asked, as the page's `Unknown` does
 ([AUTHENTICATION.md](AUTHENTICATION.md), "Attested Orkers"). `--json`
-carries `attestor` and `principalId`. On **Admin → Access**, an `auth.orkers`
+carries `attestor` and `principalId`. On **Operate → Access**, an `auth.orkers`
 entry that says `attested:` carries `attested by Kubernetes` or `attested by
 SPIFFE` beside **From configuration**, as `attested` in `GetAccess`.
 
@@ -1637,7 +1643,7 @@ target is a previous release; both name the current release and the target
 and confirm before writing), `release wait BUILD [--timeout]` — a client-side loop: exit 0
 drained, 4 timed out naming every run and pin left, 1 otherwise. A count that
 could not be read is `unknown`, never 0. Release commands ignore
-`--namespace`. UI: **Admin → Releases** — the filter form over the release
+`--namespace`. UI: **Operate → Releases** — the filter form over the release
 rows, one row per release with its role
 (current, ramping N%, previous, candidate), engines, Orkers, pools served,
 runs (with its event sources and their instances), and state (`serving`, `ready`, `not ready (N blockers)`, `draining`,
@@ -1677,7 +1683,7 @@ message's identity as text, never a link.
 ### Namespace policy
 
 Each is a field of the namespace document, set with `namespace create|update`
-or the **Admin → Namespaces** form, enforced at the one admission gate every
+or the **Operate → Namespaces** form, enforced at the one admission gate every
 door shares (`SubmitRun` preparation: `run submit`, `run again`, the submit
 dialog, a trigger invoke, a schedule fire), and audited through
 `namespace.update`. A refusal mints no run id and takes no claim, and both
@@ -1686,7 +1692,7 @@ clients show it verbatim. Operator semantics are in [DEPLOY.md](DEPLOY.md).
 | Policy | CLI | UI | Refusal |
 | --- | --- | --- | --- |
 | Hold and cap | `--hold REASON`, `--release-hold`, `--max-running N` | Hold and Max running columns; Hold / Release hold; a hold banner on Orkflows, the dashboard and the submit dialog, with submit disabled | `failed_precondition` `NAMESPACE_HELD` / `MAX_RUNNING_REACHED`, with the reason and the fix |
-| Budget | `--budget-cpu-seconds`, `--budget-gib-seconds`, `--budget-period`, `--budget-enforce[=false]`, `--clear-budget`; `stats usage` | Budget on the namespace's page, and its fields; dashboard Usage section; Admin → Usage ([STATS.md](STATS.md) §8) | `BUDGET_EXCEEDED` / `BUDGET_UNMEASURABLE`, with usage, budget, period and fix |
+| Budget | `--budget-cpu-seconds`, `--budget-gib-seconds`, `--budget-period`, `--budget-enforce[=false]`, `--clear-budget`; `stats usage` | Budget on the namespace's page, and its fields; dashboard Usage section; Operate → Usage ([STATS.md](STATS.md) §8) | `BUDGET_EXCEEDED` / `BUDGET_UNMEASURABLE`, with usage, budget, period and fix |
 | Secret sources | `--allow-secret PATTERN…`, `--clear-allowed-secrets` | Allowed secrets on the namespace's page, one per line, `unrestricted` caption | `invalid_argument` at create/validate/submit naming the task, secret and list; the Orker's own floor refuses with `SECRET_NOT_PERMITTED` before pulling |
 | Fair share weight | `--fair-share-weight W` (create, update); `namespace get` shows a set weight | not shown or edited; the edit form keeps the stored weight | `invalid_argument` outside 0 or [0.001, 1000] |
 | Required signer | `--require-signed-by cosign:KEY`, `--clear-require-signed-by` | Signed by on the namespace's page, and a signer select | see image policy below |
@@ -1694,7 +1700,7 @@ clients show it verbatim. Operator semantics are in [DEPLOY.md](DEPLOY.md).
 `orkflow validate`, the Create Orkflow page and the editor show a policy refusal as a
 field-anchored issue on the offending task.
 
-**The page.** A namespace's name in Admin → Namespaces links to
+**The page.** A namespace's name in Operate → Namespaces links to
 `/admin/namespaces/<name>`, which shows Signed by, Budget, Allowed secrets and
 Updated, and holds the edit form; a save returns to the page of the list it came
 from. The list shows Name, Hold, Max running, Run retention, Pools and Telemetry.
@@ -1705,8 +1711,8 @@ sink and the created/updated times; `default` is matched like any other name.
 With `page_size` 0 it answers every match in one response — what `namespace
 list` and the namespace switcher ask for. A positive
 `page_size` pages by name (`next_page_token`, bound to the filter set), which
-is how Admin → Namespaces and Admin → Usage list a registry of thousands
-(Admin → Usage asks `GetUsage` only for the namespaces on the page it shows,
+is how Operate → Namespaces and Operate → Usage list a registry of thousands
+(Operate → Usage asks `GetUsage` only for the namespaces on the page it shows,
 50 by default); its pages are
 presentation, as on Runs and Orkflows, and `namespace list [--filter F…]`
 still prints every match. What a page costs depends on its filters: the names
@@ -1715,7 +1721,7 @@ a page reads just the documents it shows (a page of 25 out of thousands is
 one listing and 25 reads); a filter on any other field reads documents in
 name order, eight at a time, until the page is full — at worst every
 document after the cursor. Every document, `default`'s included, is read the
-same way, so a `default` that was updated is listed as stored. Admin →
+same way, so a `default` that was updated is listed as stored. Operate →
 Namespaces renders the filter form with page size inside it, and a create in
 the browser lands on `filter=name=<created>` on a first page, so its row is on
 screen whichever page it sorts onto.
@@ -1738,7 +1744,7 @@ names is refused naming it.
 
 CLI: `admin image-policy get`, `admin image-policy set [--require-digest]
 [--allowed-registry PREFIX…|--clear-allowed-registries] [--signing-key
-NAME=PATH] [--remove-signing-key NAME]`. UI: **Admin → Image policy**, one
+NAME=PATH] [--remove-signing-key NAME]`. UI: **Operate → Image policy**, one
 form, deployment-wide caption, keys with fingerprints, refusals verbatim.
 
 ### Task identity
@@ -1751,14 +1757,14 @@ token, a key or a credential's value.
 
 | Surface | CLI | UI |
 | --- | --- | --- |
-| The issuer | `admin identity issuer get`, `admin identity issuer export --out DIR` | **Admin → Identity**: the issuer URL, whether the engine serves its documents, the subject format and trust domain, when the published keys and the issuer URL were last read, an example subject in each form, and the documents as served |
+| The issuer | `admin identity issuer get`, `admin identity issuer export --out DIR` | **Operate → Identity**: the issuer URL, whether the engine serves its documents, the subject format and trust domain, when the published keys and the issuer URL were last read, an example subject in each form, and the documents as served |
 | Signing keys | `admin identity keys list`, `admin identity keys retire [--compromised-from T] -- KID` | the keys table: each key's state (signing, can sign, not signing yet, published, not published, retired, compromised) by mark and word, when it was published, began signing and was retired, and the engines that hold it; **Retire** asks "rotated, or compromised?" and, for a compromise, from when, refusing a moment still to come, and says what stops verifying from then |
 | A namespace's identity policy | `namespace update NAME --audience … --grant NAME=PROVIDER:PRINCIPAL --grant-orkflow … --grant-origin … --grant-current-only … --attempts-extra N` | **Identity** on the namespace's page: its id, audiences, grants (whom each acts as, for which Orkflows, starts and versions), extra attempts and the deployment's bound on them, and revision; edited with the policy's own etag, in an update that changes nothing else, and a policy that changed since it was read is read again keeping the edit |
 | A namespace's payload key | `namespace get NAME --json` (`identity.payload_encryption`) | **Payload key** on the namespace's page: the key, its provider and principal, whether it admits new runs (admits, not answering, refused, not checked yet) by mark and word with the provider's code and since when, the current data key and its age, and the webhook subscriptions its runs are withheld from; **Select a key** and **Clear the key** save only the key, and a refusal is shown in the server's words ([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md)) |
 | A run whose results the engine records | `run get RUN --json` (`results_recorded`); `run list --filter 'results_recorded=true'` | the run header's **results recorded by the engine** plate |
 | Who bound a schedule or a trigger | `schedule get NAME` ("Bound by"), `trigger list` (BOUND BY) | the Orkflow's **Schedules** and **Triggers** tabs: "Bound by" with the principal from its binding record, verified or asserted as the record says, or — when none can be read |
-| What an Orker reports of identity | `orker list --json` (`identity_supported`, `identity_unsupported_reason`, `identity_storage`, `store_scope`, `store_scope_detail`, `store_scope_confirmed_at`, `results_scope`, `providers`) | **Admin → Pools**, each Orker's **Identity** column: whether it serves identity and why not, its store credential's verdict (scoped, unscoped, unclear, not checked) by mark and word with its detail, where it keeps tokens, how far it reaches among results, and the providers it declares |
-| The providers each pool declares | `admin identity providers [--pool P]` | **Admin → Identity**, **Providers**: per pool, each provider's type, the Orkers that declare it and how (an image's digest and contracts, an aws provider's session tags, a vault provider's write mounts) with each one's last call (ok or failed, with its code, and when; `-j` in the CLI), a mark where an Orker lacks it or declares it otherwise, and the Orkers that did not answer |
+| What an Orker reports of identity | `orker list --json` (`identity_supported`, `identity_unsupported_reason`, `identity_storage`, `store_scope`, `store_scope_detail`, `store_scope_confirmed_at`, `results_scope`, `providers`) | **Operate → Pools**, each Orker's **Identity** column: whether it serves identity and why not, its store credential's verdict (scoped, unscoped, unclear, not checked) by mark and word with its detail, where it keeps tokens, how far it reaches among results, and the providers it declares |
+| The providers each pool declares | `admin identity providers [--pool P]` | **Operate → Identity**, **Providers**: per pool, each provider's type, the Orkers that declare it and how (an image's digest and contracts, an aws provider's session tags, a vault provider's write mounts) with each one's last call (ok or failed, with its code, and when; `-j` in the CLI), a mark where an Orker lacks it or declares it otherwise, and the Orkers that did not answer |
 | A namespace's identity policy history | `namespace identity history NAME`, `namespace identity revision NAME N` | **History** on the namespace's **Identity**: each revision, newest first, with who wrote it (verified or asserted) and when, and on **Show** what it held, or that it was cleared; a history the store no longer holds in full ends with a note |
 | What a task waits for, in a run whose results the engine records | `run get RUN --json` (`follows` and, on a task refused for a result not on record, `unrecorded_upstream`) | the task's panel: "Starts once the engine has on record the results of" each task it follows, each one a link to that task; on a task refused for it, which task has no result on record, this run's as a link or the parent run's by name |
 | What a task holds | `run attempts RUN --task TASK`, `run inspect RUN`, `run tokens RUN --task TASK` | the task's panel: its identities and credentials as declared; while it runs, each one's state (fresh, refresh failing, expired) and expiry as its Orker last reported; what the last ended attempt's record says it was issued and how many occurrences of a secret were masked; and **Tokens issued**, the engine's records (time, identity, audience, key id, `jti`, expiry, Orker) |
@@ -1771,7 +1777,7 @@ An activity image may declare its `with:` interface in an OCI label
 ([ACTIVITY_IMAGES.md](ACTIVITY_IMAGES.md)). CLI: `activity list [--filter F…]` (an
 `INTERFACE` column: `-`, `none`, `malformed`, `N keys`, `N ops`) and
 `activity inspect <name-or-reference>`; `orkflow validate` prints its ERRORs
-and WARNINGs, and `orkflow create` prints the warnings. UI: **Admin → Activities**, the
+and WARNINGs, and `orkflow create` prints the warnings. UI: **Operate → Activities**, the
 filter form over the catalog, the same column with a disclosure of the declared table and an **Inspect a
 reference** form; the Create Orkflow page and the editor show the `tasks[i].with.<key>`
 issues, warnings kept after create.
@@ -1794,7 +1800,7 @@ and each key's and value's; a run page's rows draw the declared icon.
 Failure fingerprints (`stats failures`, the dashboard's **Fingerprints**
 disclosure), the flake index (`stats flakes`, the **Stability** disclosure
 and the run page's retry history), usage (`stats usage`, the **Usage** section
-and Admin → Usage) and cache statistics are specified, numbers and parity
+and Operate → Usage) and cache statistics are specified, numbers and parity
 both, in [STATS.md](STATS.md).
 
 ## Baseline operator flows
@@ -1811,7 +1817,7 @@ both, in [STATS.md](STATS.md).
 | Typed inputs | String/number/boolean controls with required/default hints; object and array use JSON editors, with a JSON alternative for the whole input. Switching modes preserves values; false/zero/empty string not dropped; invalid numeric/JSON data cannot silently coerce; unknown user-supplied keys are kept; unknown or complex declarations keep the JSON editor. The submitted JSON equals `run submit --input`'s. |
 | Retained logs | `run logs` (task, attempt, item, `--from-seq` cursor with its attempt) and a full retained-log download that bypasses the pane's scrollback cap; older chunks can be browsed; search says it covers loaded lines; truncation notices stay visible; a failed download never looks complete. |
 | Document header | The Create Orkflow page, the version editor and `orkctl orkflow create`/`orkctl orkflow validate` refuse an Orkflow without `apiVersion: orkstack/v1` and `kind: Orkflow` with the same message (the engine's, on `apiVersion`); `orkctl orkflow create` and `orkctl automation apply` refuse a file with no `kind` before sending anything. Both show the stored source verbatim. |
-| Editor protection | Warn on navigation with unsaved YAML, and on leaving Admin → Namespaces with a typed create or edit form (paging, filtering and the namespace switcher stay on the page and keep the form); import a local file; export the draft or source; conflict handling on create; a successful save clears dirty state. |
+| Editor protection | Warn on navigation with unsaved YAML, and on leaving Operate → Namespaces with a typed create or edit form (paging, filtering and the namespace switcher stay on the page and keep the form); import a local file; export the draft or source; conflict handling on create; a successful save clears dirty state. |
 | Run timing basics | Elapsed time from authoritative start/end, updating while running; missing timestamps render unknown; no invented retry schedule. |
 
 ## Parity exceptions

@@ -3,6 +3,7 @@ package dsl
 import (
 	"fmt"
 	"reflect"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -52,7 +53,8 @@ func refuseMergeTags(source []byte, doc any) error {
 	if yaml.Unmarshal(source, &root) != nil {
 		return nil
 	}
-	w := mergeTagWalk{walked: map[walkedNode]bool{}, fields: map[reflect.Type]map[string]reflect.Type{}}
+	w := mergeTagWalk{walked: map[walkedNode]bool{}, fields: map[reflect.Type]map[string]reflect.Type{},
+		lines: yamlLines(source)}
 	return w.walk(&root, reflect.TypeOf(doc), "")
 }
 
@@ -61,6 +63,50 @@ func refuseMergeTags(source []byte, doc any) error {
 type mergeTagWalk struct {
 	walked map[walkedNode]bool
 	fields map[reflect.Type]map[string]reflect.Type
+	// lines are the source's lines, which mergeLine reads.
+	lines []string
+}
+
+// yamlBreaks are the line breaks go-yaml counts a node's line by: CRLF, CR,
+// LF, NEL and the Unicode line and paragraph separators.
+var yamlBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+
+// yamlLines splits source into lines as go-yaml numbers them, with a leading
+// byte-order mark removed, since go-yaml does not count it in a column.
+func yamlLines(source []byte) []string {
+	return strings.Split(strings.TrimPrefix(yamlBreaks.Replace(string(source)), "\ufeff"), "\n")
+}
+
+// mergeLine is the line of a node's merge itself: its tag, or its << text.
+// go-yaml dates a node from its first property, so a node whose anchor and
+// tag (or anchor and <<) are on two lines starts on the anchor's, a line that
+// shows the author no merge. Reading from the node's start past its anchor,
+// white space, line breaks and comments reaches the tag or the text; a
+// position that does not fit the source keeps go-yaml's line.
+func (w *mergeTagWalk) mergeLine(node *yaml.Node) int {
+	line, col := node.Line, node.Column-1
+	for line >= 1 && line <= len(w.lines) {
+		text := []rune(w.lines[line-1])
+		if col < 0 || col > len(text) {
+			return node.Line
+		}
+		for col < len(text) && (text[col] == ' ' || text[col] == '\t') {
+			col++
+		}
+		switch {
+		case col == len(text):
+			line, col = line+1, 0 // the properties go on on the next line
+		case text[col] == '#' && (col == 0 || text[col-1] == ' ' || text[col-1] == '\t'):
+			line, col = line+1, 0 // a comment runs to the end of its line
+		case text[col] == '&':
+			for col < len(text) && text[col] != ' ' && text[col] != '\t' {
+				col++ // the anchor's name
+			}
+		default:
+			return line // the tag, or the << itself
+		}
+	}
+	return node.Line
 }
 
 // explicitMerge reports a node written with the !!merge tag.
@@ -94,7 +140,7 @@ func (w *mergeTagWalk) walk(node *yaml.Node, t reflect.Type, path string) error 
 		}
 	}
 	if explicitMerge(node) {
-		return &MergeTagError{Path: path, Line: node.Line, Reason: mergeTagReason}
+		return &MergeTagError{Path: path, Line: w.mergeLine(node), Reason: mergeTagReason}
 	}
 	at := walkedNode{node: node, t: t}
 	if w.walked[at] {
@@ -104,7 +150,7 @@ func (w *mergeTagWalk) walk(node *yaml.Node, t reflect.Type, path string) error 
 	switch node.Kind {
 	case yaml.ScalarNode:
 		if plainMerge(node) && t.Kind() != reflect.String {
-			return &MergeTagError{Path: path, Line: node.Line, Reason: mergeValueReason}
+			return &MergeTagError{Path: path, Line: w.mergeLine(node), Reason: mergeValueReason}
 		}
 	case yaml.MappingNode:
 		if t.Kind() != reflect.Struct && t.Kind() != reflect.Map {
@@ -116,7 +162,7 @@ func (w *mergeTagWalk) walk(node *yaml.Node, t reflect.Type, path string) error 
 				key = key.Alias
 			}
 			if explicitMerge(key) {
-				return &MergeTagError{Path: joinPath(path, key.Value), Line: key.Line, Reason: mergeTagReason}
+				return &MergeTagError{Path: joinPath(path, key.Value), Line: w.mergeLine(key), Reason: mergeTagReason}
 			}
 			if plainMerge(key) {
 				// The merged mappings deliver their keys here.

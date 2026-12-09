@@ -1,6 +1,6 @@
 # Publish the task identity issuer
 
-Make OrkStack an OpenID Connect issuer that clouds and secret stores can trust. This sets up the keys and the documents relying parties read. Tasks are not issued tokens yet.
+Make OrkStack an OpenID Connect issuer that clouds and secret stores can trust. This sets up the keys and the documents relying parties read. A task that declares `identities:` is issued its tokens from these keys, once the deployment runs with `auth.mode: enforce`. See [Give a task an identity or a credential](/docs/build/identity-and-credentials/).
 
 ## Example
 

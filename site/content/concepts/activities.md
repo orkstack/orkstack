@@ -30,6 +30,9 @@ OrkStack writes the inputs as files under `/orkstack/input/`. The container only
 | `upstream/<task>/values.json` | The result of each earlier task it depends on. |
 | `artifacts/<task>/` | The artifacts of those tasks. |
 | `secrets/` | The secret files the task declared. |
+| `run.json` | The run's input. |
+
+The container also gets `/orkstack/tmp` for scratch space, and a task of a pin gets `/orkstack/shared`, which every task of the pin shares. A task that declares identities or credentials gets their files too. The [activity contract](/docs/reference/activity-contract/) lists every path.
 
 ## What the container writes
 

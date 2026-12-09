@@ -23,6 +23,7 @@ orkctl release wait "$OLD" --timeout 2h   # exits 0 once the old release has dra
 - Every `ork` replica, and an Orker in every pool the release serves, must run the new build id.
 - A pool that hosts pins needs a pin host on the new build.
 - `orkctl release status` lists every blocker and what to start. `ramp` and `promote` refuse, with nothing changed, while a blocker stands.
+- Open runs that use task identity, or have encrypted payloads, block `promote` and `rollback` while an engine of the target release lacks that feature. `--abandon-identity-runs` and `--abandon-encrypted-runs` go ahead anyway. Those runs then stop until an engine that has the feature returns. Use them only when you accept that.
 
 ## The steps
 

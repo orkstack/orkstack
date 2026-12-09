@@ -12,7 +12,7 @@ These settings cover process logs, the admin listener that serves health and met
 | [`telemetry.exporters.logs`](/docs/configuration/#telemetry-exporters-logs) | Sends the process's own log lines to an OTLP collector when set to `otlp`. |
 | [`telemetry.high_cardinality`](/docs/configuration/#telemetry-high-cardinality) | Adds run and task labels to metrics. Leave it off unless you accept the label cost. |
 
-Telemetry never fails a task or a run. An exporter that cannot reach its collector is logged and counted, and a record the exporter cannot take is dropped.
+Telemetry does not hold up work. An exporter never waits in line to retry a collector, so a task or a run does not wait on telemetry or fail because of it. The exporter logs and counts the failure instead ([DEPLOY.md, "7. Telemetry"](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#7-telemetry)).
 
 ## Every telemetry setting
 

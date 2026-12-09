@@ -181,19 +181,21 @@ services:
       timeout: 5s
       retries: 30
 
-  # A development server: in memory, unsealed, plain HTTP on loopback, and a
-  # root token known to this host (ORK_DEV_VAULT_TOKEN, `orkstack-dev-root`
-  # unless set). Never a deployment's Vault.
+  # A development server: in memory, unsealed, on loopback, and a root token
+  # known to this host (ORK_DEV_VAULT_TOKEN, `orkstack-dev-root` unless set).
+  # It serves TLS (-dev-tls), as the provider vault requires, with a CA it
+  # makes at each start in /vault/file/vault-ca.pem, which `make up` copies
+  # to .run/vault-ca.pem. Never a deployment's Vault.
   vault:
     image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
-    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    command: ["server", "-dev", "-dev-tls", "-dev-tls-cert-dir=/vault/file", "-dev-tls-san=vault", "-dev-listen-address=0.0.0.0:8200"]
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: ${ORK_DEV_VAULT_TOKEN:-orkstack-dev-root}
       SKIP_SETCAP: "true"
     ports:
       - "127.0.0.1:8200:8200"
     healthcheck:
-      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      test: ["CMD", "vault", "status", "-address=https://127.0.0.1:8200", "-ca-cert=/vault/file/vault-ca.pem"]
       interval: 2s
       timeout: 5s
       retries: 30

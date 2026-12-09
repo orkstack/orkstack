@@ -36,7 +36,7 @@ temporal operator search-attribute create --namespace ork-main --name OrkflowCon
 temporal operator search-attribute create --namespace ork-main --name OrkflowConcurrencyQueued --type KeywordList
 ```
 
-`OrkflowPayloadEngineKey` is needed only with payload encryption on, and then it is required: the engine will not start without it. Then restart the engines, so each one finds them. On Temporal Cloud, which OrkStack does not support yet, the command is different: see DEPLOY.md below. Check with:
+`OrkflowPayloadEngineKey` is needed once `payload_encryption.engine_key_files` is set, and then it is required: the engine will not start without it. Payload encryption is on by default, but it has no key until you set one. Then restart the engines, so each one finds them. On Temporal Cloud, which OrkStack does not support yet, the command is different: see DEPLOY.md below. Check with:
 
 ```bash
 temporal operator search-attribute list --namespace ork-main

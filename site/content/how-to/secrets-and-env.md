@@ -38,6 +38,10 @@ orkctl run submit config-from-git -i repo=https://git.example.com/acme/app.git -
 - The task reads the secret at `/orkstack/input/secrets/<name>`. The file is read-only, and it holds the exact bytes.
 - The Orker resolves each secret when it starts the attempt. The value never appears in the Orkflow, the run's history or `task.json`.
 
+## Where secrets are held
+
+An Orker keeps a task's secret values in memory, on storage that is never written to disk (`orker.secrets.dir`, `memory` by default). An Orker with no such storage fails a task that names a secret with `SECRETS_STORAGE_UNAVAILABLE`, rather than write the value to disk.
+
 ## Masking in logs
 
 If the task prints a secret, its logs show `***` instead. That covers the live log, `stdout.log` and `stderr.log`, exported logs and failure messages, and the value's base64, hex and URL-encoded forms too.
@@ -66,6 +70,10 @@ A source must pass two lists. Each list matches `scheme:pattern`, and `*` matche
 |---|---|---|
 | The Orker's floor | `ORK_ORKER_SECRET_ALLOW` on each Orker. An empty value allows every `env` and `file` source except the Orker's own, and the Orker warns at boot. | When the Orker starts the attempt |
 | The namespace's list | `orkctl namespace update <name> --allow-secret 'env:GIT_*'`. An empty list is unrestricted. | At create and at every submit |
+
+## Read a secret from Vault or AWS
+
+A source can also name a provider the deployment declares, such as `vault:secret/data/app/db#password` or `aws:ssm:/app/api-token`. The task then reads the secret as itself, through a grant of its namespace, and the Orker holds no key that reads it. See [Read secrets from Vault](/docs/build/secrets-from-vault/) and [Read secrets from AWS](/docs/build/secrets-from-aws/).
 
 ## Set environment variables
 

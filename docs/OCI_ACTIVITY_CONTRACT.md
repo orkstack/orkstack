@@ -1439,7 +1439,7 @@ containers run.
 
 | Crash point | What survives | What happens next | Terminal state |
 |---|---|---|---|
-| Orker dies mid-container | **the container keeps running** (§14.17) | Heartbeat timeout (30 s) → Temporal retries per the task's policy. The new Orker finds no commit and re-runs. The abandoned container is reaped as below. | correct, container ran twice (at-least-once) |
+| Orker dies mid-container | **the container keeps running** (§14.17) | Heartbeat timeout (30 s) → the engine re-runs the task as an interruption under the `lost` budget, without spending an own attempt ([DSL.md, Interruptions](DSL.md#interruptions)). The new Orker finds no commit and re-runs. The abandoned container is reaped as below. | correct, container ran twice (at-least-once) |
 | Orker dies after exit, before upload | nothing | Same as above. | correct, container ran twice |
 | Orker dies mid artifact upload | some artifacts, no commit | Retry re-uploads. Orphans from the dead attempt are unreferenced. | correct |
 | Orker dies after `commit.json`, before Temporal completion | the commit | Retry's step 0 **adopts** it: no second container run. | correct, container ran once |
@@ -1450,7 +1450,7 @@ containers run.
 | Object storage unavailable at step 0 | — | `COMMIT_READ_FAILED`, retried. Execution never proceeds on an unknown commit state. | correct |
 | Temporal temporarily unavailable | the commit, if written | Worker retries the completion; on adoption the result is returned again. | correct |
 | Temporal unavailable or slow, with a container running, for less than the heartbeat timeout | logs (`a heartbeat did not reach the cluster`) | nothing: the container runs on and the attempt reports as usual once Temporal answers (§6.3). A pin's session has a shorter bound, 24 s | correct, no retry |
-| Temporal unanswered for the heartbeat timeout, with a container running | logs, the attempt record (`ORKER_HEARTBEAT_LOST`), no commit | SIGTERM → grace → SIGKILL (§6.3), though nobody cancelled the task; the task reports `ORKER_HEARTBEAT_TIMEOUT` (or `ORKER_HEARTBEAT_LOST`, if Temporal answers before it gave the attempt up). `InfrastructureError` → retried per policy, so a task with no `retry:` fails | explicit failure, or correct after a retry (container ran twice) |
+| Temporal unanswered for the heartbeat timeout, with a container running | logs, the attempt record (`ORKER_HEARTBEAT_LOST`), no commit | SIGTERM → grace → SIGKILL (§6.3), though nobody cancelled the task; the task reports `ORKER_HEARTBEAT_TIMEOUT` (or `ORKER_HEARTBEAT_LOST`, if Temporal answers before it gave the attempt up). An interruption: re-run under the `lost` budget ([DSL.md, Interruptions](DSL.md#interruptions)), so a task with no `retry:` runs again. It fails once the budget is spent, or at once with `retry.max_interruptions: 0`. | explicit failure, or correct after a re-run (container ran twice) |
 | The same, after `commit.json` | the commit | The attempt reports its committed result. | correct, container ran once |
 | Container exits 1 | logs + declared artifacts, no commit | `ActivityFailed` → retried per policy. | explicit failure |
 | Exit 0, no / malformed / oversize `values.json` | logs, no commit | `VALUES_MISSING` / `VALUES_MALFORMED` / `VALUES_TOO_LARGE` → never retried. | explicit failure |
@@ -1597,7 +1597,8 @@ one whose container had already ended by itself reports how it ended
 stopped nothing of it. The
 server's timer starts before the Orker's, from the last heartbeat it recorded, so
 a task usually ends `ORKER_HEARTBEAT_TIMEOUT`, with the attempt's record naming
-`ORKER_HEARTBEAT_LOST`. Both are retried under the task's policy.
+`ORKER_HEARTBEAT_LOST`. Both are re-run as interruptions under the `lost` budget
+([DSL.md, Interruptions](DSL.md#interruptions)), without spending an own attempt.
 
 A shorter silence costs nothing, whatever the tick: the container runs on, a cancel
 the server recorded meanwhile reaches it with the first heartbeat answered after,
@@ -1655,8 +1656,8 @@ only once every attempt has returned: the `SIGKILL` at the end of a grace is sen
 Orker that exited first would leave a container that ignores `SIGTERM`
 running. A report the cluster never takes is recorded `REPORT_UNDELIVERED`,
 and the cluster then sees what it sees of an Orker that died: a heartbeat
-timeout, and a retry under the task's policy (`ORKER_HEARTBEAT_TIMEOUT`,
-§8.1).
+timeout, and a re-run as an interruption under the `lost` budget
+(`ORKER_HEARTBEAT_TIMEOUT`, §8.1).
 
 Every runtime CLI the Orker starts leads a process group of its own, so a
 signal sent to the Orker's process group (a terminal's Ctrl-C, a process
@@ -1727,7 +1728,7 @@ directories). It ends by whichever of three paths comes first:
    a failure is logged and never fails the run, because cleanup is not
    orchestration.
 2. **Boot reap** — at every Orker start, unconditionally (also when
-   `ORK_ORKER_MAX_PINS` is now `0`), every `ork-pin-*` whose lease names this
+   `ORK_ORKER_MAX_PINS` is `0`), every `ork-pin-*` whose lease names this
    Orker's identity is removed. A pin can never outlive the process that opened
    its session — a fresh session resource id is minted per worker start — so such
    a directory is dead by construction, not by heuristic, once the boot holds the
@@ -1967,8 +1968,17 @@ same wall clock. Changing it is one line in `RetryableReason`.
 Temporal-produced timeout arrives as `*TimeoutError` and the engine maps
 `TIMEOUT_TYPE_{START_TO_CLOSE,HEARTBEAT}` to `TimedOut` on the reading side. A
 heartbeat timeout means the Orker died — a fact about the host, not the
-workload — so it stays retryable under the task's policy, which is what moves
-the task to a live Orker.
+workload — so it is an interruption, not an own attempt: the engine re-runs the
+task on a live Orker under the `lost` budget, and the task's `retry:` applies
+only once that budget is spent.
+
+**Interruptions sit outside the five categories.** An attempt ended by an
+infrastructure fact (its Orker handed it back, was lost, or never started it) runs
+again without spending an own attempt, within per-kind budgets
+(`engine.interruptions.*`: `lost`, `handed_back`, `never_started`,
+`never_started_faults`). Once a budget is spent, the next interruption spends an
+own attempt like any failure. `retry.max_interruptions: 0` opts a task out. See
+[DSL.md, Interruptions](DSL.md#interruptions).
 
 ### 8.2 Reason codes
 
@@ -2030,9 +2040,9 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 | `COMMIT_SCHEMA_UNSUPPORTED` | ContractViolation | no | existing commit has an unknown `schema_version` |
 | `COMMIT_IDENTITY_MISMATCH` | ContractViolation | no | existing commit differs on one of the seven identity fields (§5.4) |
 | `COMMIT_UNDECODABLE` | ContractViolation | no | an object at `commit_uri` is still not valid `ActivityCommit` JSON after the in-attempt reread |
-| `PAYLOAD_ENCRYPTION_NOT_CONFIGURED` | InfrastructureError | **no** | the task's run is encrypted and this Orker has no way to get its run's key; every Orker of a pool has the same settings, so another attempt would meet the same (payload encryption, not yet available) |
-| `PAYLOAD_KEY_UNAVAILABLE` | InfrastructureError | yes | the key of the task's encrypted run could not be had; tried again under the task's policy (payload encryption, not yet available) |
-| `PAYLOAD_UNREADABLE` | ContractViolation | no | the task's encrypted input does not open under its run's key, or names another run than it was sealed for (payload encryption, not yet available) |
+| `PAYLOAD_ENCRYPTION_NOT_CONFIGURED` | InfrastructureError | **no** | the task's run is encrypted and this Orker has no way to get its run's key; every Orker of a pool has the same settings, so another attempt would meet the same (unavailable until an engine payload key is set; [PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md)) |
+| `PAYLOAD_KEY_UNAVAILABLE` | InfrastructureError | yes | the key of the task's encrypted run could not be had; tried again under the task's policy (unavailable until an engine payload key is set; [PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md)) |
+| `PAYLOAD_UNREADABLE` | ContractViolation | no | the task's encrypted input does not open under its run's key, or names another run than it was sealed for (unavailable until an engine payload key is set; [PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md)) |
 | `COMMIT_TOO_LARGE` | ContractViolation | no | the projected `ActivityCommit` exceeds `limits.commitMaxBytes`, measured before any upload |
 | `COMMIT_STORE_NOT_CONDITIONAL` | InfrastructureError | **no** | the boot-time two-writer race proved the store lacks conditional create; the Orker refuses to start (§5.3) |
 | `COMMIT_STORE_UNAVAILABLE` | InfrastructureError | **no** | the boot-time probe got no answer about conditional writes, because the store could not be used at all; the Orker refuses to start (§5.3) |
@@ -2065,7 +2075,7 @@ The engine's own codes, independent of any one DSL feature:
 | `TASK_CANCELED` | task, Cancelled | the task was canceled (status `CANCELED`) |
 | `TASK_OUTPUT_INVALID` | task, ContractViolation | a committed or await-delivered `values.json` could not be converted to the task's output payload |
 | `ACTIVITY_TIMEOUT` | task, TimedOut, not retryable | Temporal's start-to-close timeout ended the activity (§8.1) |
-| `ORKER_HEARTBEAT_TIMEOUT` | task, InfrastructureError, retryable | the Orker stopped heartbeating — it died (§8.1) |
+| `ORKER_HEARTBEAT_TIMEOUT` | task, InfrastructureError, interruption (`lost` budget) | the Orker stopped heartbeating — it died (§8.1) |
 | `INVALID_POOL`, `RESERVED_QUEUE` | non-retryable refusal to dispatch; a fan-out node's own code | the task's pool has no route in the run's plan, or resolves to a channel the engine reserves for itself |
 | `INVALID_COMMIT_KEY` | non-retryable refusal to dispatch | the namespace, run ID and task ID cannot compose a commit key (§5.2) |
 | `INVALID_RUN`, `INVALID_ORKFLOW` | the run's workflow failure | input guards: no run ID, or an Orkflow with no tasks |

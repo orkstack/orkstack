@@ -52,6 +52,8 @@ const BEARER = process.env.ORK_TOKEN_FILE ? readFileSync(process.env.ORK_TOKEN_F
 const AUTH_HEADERS: Record<string, string> = BEARER ? { Authorization: `Bearer ${BEARER}` } : {};
 const NS = 'default';
 const ORKFLOWS = [
+	'examples/resume-after-failure.ork.yaml',
+	'examples/orders-nats.ork.yaml',
 	'examples/each-fan-out.ork.yaml',
 	'examples/notify-block.ork.yaml',
 	'examples/order-saga.ork.yaml',
@@ -94,7 +96,12 @@ interface Clip {
 }
 
 function orkctl(...args: string[]): string {
-	return execFileSync(path.join(repo, 'bin', 'orkctl'), ['--server', ENGINE, '-n', NS, ...args], {
+	return orkctlIn(NS, ...args);
+}
+
+/** orkctl in another namespace: an automation document names its own. */
+function orkctlIn(namespace: string, ...args: string[]): string {
+	return execFileSync(path.join(repo, 'bin', 'orkctl'), ['--server', ENGINE, '-n', namespace, ...args], {
 		cwd: repo,
 		encoding: 'utf8',
 		stdio: ['ignore', 'pipe', 'pipe'],
@@ -115,6 +122,34 @@ function finished(id: string): void {
 	} catch {
 		// A run that fails makes `run watch` exit non-zero; that is not this script's failure.
 	}
+}
+
+/** A failed run of resume-after-failure: deploy failed and verify never started. */
+function failedForResume(): string {
+	const id = submit('resume-after-failure');
+	finished(id);
+	return id;
+}
+
+/** The event source the event-source recording follows, made once (examples/orders-nats.source.yaml). */
+const SOURCE = 'orders';
+function ensureSource(): void {
+	try {
+		orkctl('event-source', 'get', SOURCE, '-j');
+	} catch {
+		orkctl('event-source', 'create', SOURCE, '-f', 'examples/orders-nats.source.yaml');
+	}
+}
+
+/** Publish one created order to the local stack's NATS, through its pinned nats-box (examples/orders-nats.ork.yaml). */
+function publishOrder(id: string): void {
+	const nats = execFileSync('docker', ['compose', '-f', 'deploy/docker-compose.yml', 'ps', '-q', 'nats'], { cwd: repo, encoding: 'utf8' }).trim();
+	if (!nats) throw new Error('the local stack runs no NATS: make up hosts event sources');
+	const image = readFileSync(path.join(repo, 'deploy', 'nats-box-image.txt'), 'utf8')
+		.split('\n')
+		.find((l) => l.trim() && !l.startsWith('#'))!
+		.trim();
+	execFileSync('docker', ['run', '--rm', '--network', `container:${nats}`, image, 'nats', 'pub', 'orders.created', JSON.stringify({ kind: 'created', id })], { cwd: repo, stdio: 'ignore' });
 }
 
 // The HTTP API order-saga and approval-gate call (media/api-stub.mjs): it listens
@@ -584,6 +619,27 @@ const shotGroups: ShotGroup[] = [
 			await status(resolver, 'Succeeded', 120_000);
 		},
 	},
+	{
+		// The landing page's recover band: a namespace's grants, each naming the
+		// principal its tasks act as and through which provider.
+		name: 'new-identity',
+		size: WIDE,
+		take: async (views) => {
+			orkctlIn('providers', 'automation', 'apply', 'examples/automation/providers.ork.yaml');
+			await all(views, (p) => p.goto(`${UI}/admin/namespaces/providers?ns=providers`));
+			await all(views, (p) => p.getByTestId('ns-identity-grants-providers').waitFor({ timeout: 30_000 }));
+			// The panel lies below the namespace's other cards: bring it to the top.
+			await all(views, (p) => p.getByTestId('ns-identity-providers').evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 32)));
+			await all(views, settled);
+			await shoot(
+				'new-identity',
+				'The identity panel of namespace providers: its audiences, and a table of two grants, each naming the principal its tasks act as, the provider it goes through and the Orkflows that may use it.',
+				'A namespace’s grants: which principal its tasks act as, through which provider.',
+				views,
+				(p) => around(p.getByTestId('ns-identity-providers')),
+			);
+		},
+	},
 ];
 
 async function screenshots(browser: Browser): Promise<void> {
@@ -855,6 +911,78 @@ const takes: Script[] = [
 			await t.say('5', 'Fix the cause, then Run again', 'Fix the cause, then Run again.');
 			await t.press(p.getByTestId('run-again'));
 			await p.getByTestId('run-again-dialog').waitFor();
+			await t.hold(READ);
+		},
+	},
+	// ---- The landing page's recover band.
+	{
+		name: 'video-resume',
+		title: 'Resume a failed run',
+		alt: 'A screen recording of a failed run of resume-after-failure: build succeeded and deploy failed, Resume opens a plan that runs deploy and verify again and keeps build, a reason is given, and the same run resumes and succeeds with build’s result kept.',
+		caption: 'Resume the failed run: what failed, and what follows it, runs again; every other task keeps its result.',
+		open: async (p) => {
+			const id = failedForResume();
+			await p.goto(run(id));
+			await status(p, 'Failed');
+		},
+		act: async (t, p) => {
+			await t.say('1', 'build succeeded, deploy failed', 'resume-after-failure failed: build succeeded, deploy failed, and verify never started.');
+			await t.glide(p.getByTestId('run-drawing'));
+			t.poster();
+			await t.hold(READ);
+			await t.say('2', 'Resume shows its plan first', 'Resume shows what will run again and what is kept, before anything runs.');
+			await t.press(p.getByTestId('run-resume'));
+			await p.getByTestId('resume-dialog').waitFor();
+			await p.getByTestId('resume-section-kept').waitFor({ timeout: 30_000 });
+			await t.glide(p.getByTestId('resume-section-kept'));
+			await t.hold(READ);
+			await t.say('3', 'Say why, then resume', 'The reason is recorded with the resume.');
+			await t.press(p.getByTestId('resume-reason'));
+			await p.getByTestId('resume-reason').pressSequentially('deploy fixed', { delay: 60 });
+			await t.hold(800);
+			await t.press(p.getByTestId('resume-confirm'), 0);
+			await p.getByTestId('resume-dialog').waitFor({ state: 'detached', timeout: 60_000 });
+			await t.say('4', 'The same run carries on', 'The same run carries on: deploy and verify run, and build keeps its result.');
+			await status(p, 'Succeeded', 120_000);
+			await t.glide(p.getByTestId('run-resumed'), true);
+			await t.hold(READ);
+		},
+	},
+	{
+		name: 'video-event-source',
+		title: 'A message starts a run',
+		alt: 'A screen recording of the event source orders: its instance reads the local NATS stream, an order is published, a receipt says the message was accepted and names its run, and the run of orders-nats opens and succeeds for that order.',
+		caption: 'An order arrives on NATS; the event source starts one run for it and leaves a receipt.',
+		open: async (p) => {
+			ensureSource();
+			await p.goto(`${UI}/admin/event-sources/${SOURCE}?ns=${NS}`);
+			await p.getByTestId('event-source-instance').first().waitFor({ timeout: 120_000 });
+		},
+		act: async (t, p) => {
+			await t.say('1', 'An event source reads a broker', 'The event source orders runs a NATS source image and starts orders-nats once per created order.');
+			await t.glide(p.getByTestId('event-source-instances'));
+			t.poster();
+			await t.hold(READ);
+			const order = `A-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+			await t.say('2', 'An order is published', `An order, ${order}, is published to the stream.`);
+			// The source is kept between takes, so earlier receipts may be listed:
+			// wait for one more accepted receipt than there were, the newest first.
+			const accepted = p.locator('[data-testid="receipt"][data-outcome="accepted"]');
+			const before = await accepted.count();
+			publishOrder(order);
+			for (let i = 0; i < 30 && (await accepted.count()) <= before; i++) {
+				await p.getByTestId('event-source-refresh').click();
+				await accepted.nth(before).waitFor({ timeout: 1000 }).catch(() => {});
+			}
+			if ((await accepted.count()) <= before) throw new Error(`no receipt accepted the order ${order} within 30 refreshes`);
+			const receipt = accepted.first();
+			await t.say('3', 'A receipt names its run', 'The message was accepted, and its receipt names the run it started.');
+			await t.scrollTo(receipt, 120);
+			await t.glide(receipt, true);
+			await t.hold(READ);
+			await t.say('4', 'One run for the order', 'One run for the order, started from the message.');
+			await t.press(receipt.locator('a').first());
+			await status(p, 'Succeeded', 120_000);
 			await t.hold(READ);
 		},
 	},

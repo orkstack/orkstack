@@ -37,7 +37,7 @@ orker --config orkstack.yaml --check
 
 ## Published images
 
-Each release publishes `ork`, `orker` and `orkctl`, plus six first-party activity images: `shell`, `http`, `file`, `json`, `git` and `template`. Each image is built for linux/amd64 and linux/arm64. Tags carry the release version, such as `ghcr.io/orkstack/orker:0.3.1`. Deploy by digest, or by the version tag, which does not move.
+Each release publishes `ork`, `orker` and `orkctl`, plus six first-party activity images: `shell`, `http`, `file`, `json`, `git` and `template`. Each image is built for linux/amd64 and linux/arm64. Tags carry the release version, such as `ghcr.io/orkstack/orker:0.4.0`. Deploy by digest, or by the version tag, which does not move.
 
 There is no UI image. `ork` serves the web UI itself. Each release's images are signed; see [Image policy](/docs/operate/image-policy/) to require the signature.
 
@@ -73,8 +73,8 @@ An Orker's boot can take a long time on an overloaded daemon. It runs a probe co
 
 The [production checklist](https://github.com/orkstack/orkstack/blob/main/docs/PRODUCTION_CHECKLIST.md) lists what to care for. Start with these:
 
-- Put a gateway in front of `ork` that authenticates callers. OrkStack does not authenticate callers.
-- Terminate TLS at that gateway. The engine serves plain HTTP.
+- Put a gateway in front of `ork` that authenticates callers. By default (`auth.mode: asserted`) OrkStack trusts the `Ork-Principal` header the gateway sets, and it does not check a credential. `observe` and `enforce` verify callers.
+- Terminate TLS at that gateway, unless `engine.tls` is set. The engine serves plain HTTP by default.
 - Keep `ORK_ADMIN_ADDR` on a private address.
 - Rehearse a rollout, a rollback, an Orker drain and a cleanup pass in a deployment that carries no real work.
 

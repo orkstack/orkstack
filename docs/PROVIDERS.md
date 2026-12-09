@@ -1,19 +1,35 @@
 # Credential and secret providers
 
 A **provider** is where a task's credentials and secrets come from when they
-are not in the Orker's environment or on its disk: a cloud's token service, a
-secret store. A provider logs in **as the attempt**, with the attempt's own
+are not in the Orker's environment or, when `orker.identity.dir` is `memory` or
+a memory-backed directory is found, on its disk
+([SECURITY_MODEL.md](./SECURITY_MODEL.md#where-task-credentials-live)): a cloud's
+token service, a secret store. A provider logs in **as the attempt**, with the attempt's own
 identity token ([TASK_IDENTITY.md](./TASK_IDENTITY.md)), reads a secret or
 issues a credential, and the Orker writes what it got as files. An activity
 reads files; it needs no SDK and no network path to the provider.
 
 **Status.** This release has the `providers` setting, its rules, the refresh
-rules below and two provider types, `aws` ("The `aws` type") and `vault`
-("The `vault` type"): a deployment can declare either, and its declaration is
-checked at boot. A document that declares another type refuses boot, naming
-it. A task reads them through `credentials:` and the provider sources of
-`secrets:` ([DSL.md](./DSL.md#credentials-credentials)), on a deployment that
-runs task identity. An event source does not yet.
+rules below and three provider types, `aws` ("The `aws` type"), `vault`
+("The `vault` type") and `image` ("The `image` type"): a deployment can declare
+any of them, and its declaration is checked at boot. A document that declares
+another type refuses boot, naming it. A task reads them through `credentials:`
+and the provider sources of `secrets:`
+([DSL.md](./DSL.md#credentials-credentials)), on a deployment that runs task
+identity. An event source reads them the same way, through a grant
+(see [Grants](#grants)).
+
+**Examples.** The local stack (`make up`) and the quickstart declare Moto, which
+stands in for AWS, as the provider `aws` and a Vault development server as
+the provider `vault`, and seed what these examples read, each in the namespace
+[examples/automation/providers.ork.yaml](../examples/automation/providers.ork.yaml)
+declares with one grant at each:
+[secrets-from-aws](../examples/secrets-from-aws.ork.yaml) (Parameter Store and
+Secrets Manager), [secrets-from-kms](../examples/secrets-from-kms.ork.yaml) (a
+KMS ciphertext), [aws-credentials](../examples/aws-credentials.ork.yaml) (a
+role's session), [secrets-from-vault](../examples/secrets-from-vault.ork.yaml)
+(KV version 1 and 2, and the login) and
+[vault-credentials](../examples/vault-credentials.ork.yaml) (a leased secret).
 
 ## The rule that makes it safe
 
@@ -492,6 +508,6 @@ is built: there is no plugin, no command run on the host and no discovery.
 To add one: implement it under `internal/provider/<type>/`, add one line to
 `internal/provider/types/types.go`, give it a `LoginScheme`, name in each bundle's `Secrets` what is certainly secret, give its `Parse` a fuzz target, and pass
 `providertest.Conformance` against the real system it talks to (for
-example LocalStack for AWS, a Vault dev server for Vault). A provider that
+example Moto for AWS, a Vault dev server for Vault). A provider that
 needs no release of OrkStack is a provider image instead
 ([PROVIDER_CONTRACT.md](PROVIDER_CONTRACT.md)).

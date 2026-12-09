@@ -164,6 +164,27 @@ ORKER_STORE_MARK="$RUN_DIR/orker-store-user"
 # TASK_AUDIENCE is the one token audience the default namespace allows, the
 # one deploy/dev/identity.ork.yaml asks for.
 TASK_AUDIENCE="dev.orkstack.invalid"
+# The task identity issuer the engine signs as, which Vault's JWT login
+# binds (scripts/dev-seed.sh).
+TASK_ISSUER="https://orkstack-dev.invalid"
+# VAULT_CA is the development Vault's CA, copied from it at each `make up`
+# (seed_examples): the provider vault's ca_file.
+VAULT_CA="$RUN_DIR/vault-ca.pem"
+# EXAMPLE_SECRET_FLOOR is the Orker's secret floor (orker.secret_allow): the
+# examples' env:EXAMPLE_* values, and the policy strings of what the provider
+# examples read (examples/README.md). compose.yaml's ORK_ORKER_SECRET_ALLOW
+# is the same list, comma-joined.
+EXAMPLE_SECRET_FLOOR=(
+	"env:EXAMPLE_*"
+	"aws:sts:arn:aws:iam::123456789012:role/orkstack-examples"
+	"aws:ssm:/orkstack/examples/*"
+	"aws:secretsmanager:orkstack/examples/*"
+	"aws:kms:alias/orkstack-dev"
+	"vault:auth:orkstack-examples"
+	"vault:secret/data/orkstack/*"
+	"vault:kv/orkstack/*"
+	"vault:aws/creds/orkstack-examples"
+)
 
 # The image the mount probe uses. A small image most machines already hold, so
 # the probe usually pulls nothing.
@@ -595,9 +616,22 @@ write_run_config() {
 			echo "    max_instances: 2"
 		fi
 		# examples/secret-on-memory.ork.yaml reads env:EXAMPLE_SECRET, which
-		# the Orker is started with; the floor admits that prefix alone.
-		echo "  secret_allow:"
-		echo "    - env:EXAMPLE_*"
+		# the Orker is started with; the floor admits that prefix and, with
+		# identity on, what the provider examples read through the providers
+		# namespace's grants (examples/automation/providers.ork.yaml), each by
+		# its policy string (docs/PROVIDERS.md). A floor names only schemes
+		# the Orker resolves, so the two providers' are listed too.
+		local entry
+		if [ -n "$IDENTITY" ]; then
+			echo "  secret_schemes: [env, file, aws, vault]"
+			echo "  secret_allow:"
+			for entry in "${EXAMPLE_SECRET_FLOOR[@]}"; do
+				echo "    - \"$entry\""
+			done
+		else
+			echo "  secret_allow:"
+			echo "    - env:EXAMPLE_*"
+		fi
 		# The development stack delivers webhooks to local stubs.
 		echo "webhooks:"
 		echo "  allowed_networks: [127.0.0.0/8, \"::1/128\"]"
@@ -712,7 +746,7 @@ write_run_config() {
 			# once. The Orker's storage key is its own and scoped, so an
 			# unscoped one is refused, as a deployment's default.
 			echo "identity:"
-			echo "  issuer: https://orkstack-dev.invalid"
+			echo "  issuer: $TASK_ISSUER"
 			echo "  serve_discovery: true"
 			echo "  signing:"
 			echo "    key_files:"
@@ -721,23 +755,33 @@ write_run_config() {
 			echo "    activation_delay: 0s"
 			echo "    verify_published: false"
 			# Moto, the stack's stand-in for AWS, as the provider aws, and
-			# payload encryption on with one key allowed: the one the
-			# encrypted example's namespace selects
-			# (examples/automation/encrypted.ork.yaml). No namespace selects a
-			# key until that document is applied, so every other run stays in
-			# plaintext.
+			# the development Vault, over its own TLS, as the provider vault
+			# (scripts/dev-seed.sh seeds both). Payload encryption is on with
+			# two keys allowed: the one each encrypted example's namespace
+			# selects (examples/automation/encrypted.ork.yaml,
+			# examples/automation/encrypted-vault.ork.yaml). No namespace
+			# selects a key until its document is applied, so every other run
+			# stays in plaintext.
 			echo "providers:"
 			echo "  aws:"
 			echo "    type: aws"
 			echo "    region: us-east-1"
 			echo "    sts_endpoint: http://127.0.0.1:4566"
 			echo "    endpoint: http://127.0.0.1:4566"
+			echo "  vault:"
+			echo "    type: vault"
+			echo "    address: https://127.0.0.1:8200"
+			echo "    audience: vault.orkstack.invalid"
+			echo "    ca_file: $VAULT_CA"
+			echo "    kv2_mounts:"
+			echo "      - secret"
 			echo "payload_encryption:"
 			echo "  enabled: true"
 			echo "  engine_key_files:"
 			echo "    - $IDENTITY_DIR/engine-payload.key"
 			echo "  allowed_keys:"
 			echo "    - \"aws arn:aws:iam::123456789012:role/orkstack-dev-payload-keys alias/orkstack-dev\""
+			echo "    - \"vault orkstack-payload-keys transit/orkstack-dev\""
 		fi
 		if wants_admin_addr; then
 			echo "telemetry:"
@@ -760,7 +804,28 @@ seed_examples() {
 		say "  the event-source and provider examples need them: scripts/dev-seed.sh seeds them once they are up"
 		return 0
 	fi
-	if ! "$REPO/scripts/dev-seed.sh" | sed 's/^dev-seed: /  /'; then
+	# Vault serves TLS with a CA it makes at each start: the seed, the
+	# engine and the Orker trust the copy taken here. Its JWT login trusts
+	# the engine's signing key, which identity's setup published.
+	# A copy from an earlier start names a CA this Vault no longer serves:
+	# it is removed first, and the new one moved into place whole.
+	rm -f "$VAULT_CA"
+	if ! "${COMPOSE[@]}" exec -T vault cat /vault/file/vault-ca.pem >"$VAULT_CA.tmp" 2>>"$log" || [ ! -s "$VAULT_CA.tmp" ]; then
+		rm -f "$VAULT_CA.tmp"
+		[ -z "$IDENTITY" ] || die "Vault's CA could not be read ($log): the engine and the Orker declare Vault as a provider and trust that CA"
+		say "  WARNING: Vault's CA could not be read ($log); the Vault examples need it: make up again"
+		return 0
+	fi
+	mv "$VAULT_CA.tmp" "$VAULT_CA"
+	local pubkey=""
+	if [ -n "$IDENTITY" ]; then
+		pubkey="$IDENTITY_DIR/engine-signing.pub.pem"
+	fi
+	if ! ORK_DEV_VAULT_CACERT="$VAULT_CA" ORK_DEV_VAULT_JWT_PUBKEY="$pubkey" ORK_DEV_VAULT_MOTO_URL=http://moto:5000 \
+		ORK_DEV_IDENTITY_ISSUER="$TASK_ISSUER" "$REPO/scripts/dev-seed.sh" | sed 's/^dev-seed: /  /'; then
+		# With identity on, the provider examples are what this stack
+		# declares: a seed that failed leaves them failing at run time.
+		[ -z "$IDENTITY" ] || die "seeding failed: run scripts/dev-seed.sh to see why"
 		say "  WARNING: seeding failed; run scripts/dev-seed.sh again to see why"
 	fi
 }
@@ -783,7 +848,6 @@ cmd_up() {
 	# seconds before it creates its -bucket, and the engine and the Orker each
 	# exit in that gap (deploy/docker-compose.yml).
 	wait_for "object store (SeaweedFS)" 60 curl -fs -o /dev/null --head --aws-sigv4 aws:amz:us-east-1:s3 --user orkstack:orkstack-secret http://localhost:9000/orkstack-artifacts
-	seed_examples
 
 	say "== binaries =="
 	make build >/dev/null
@@ -792,6 +856,8 @@ cmd_up() {
 		setup_identity
 		grant_orker_store_key
 	fi
+	# After identity's setup: Vault's JWT login trusts the key it publishes.
+	seed_examples
 
 	say "== engine and orker =="
 	# Both processes get the SAME artifact backend. The engine archives runs

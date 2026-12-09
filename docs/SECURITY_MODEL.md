@@ -410,11 +410,15 @@ host. Every other registry is reached over HTTPS (`internal/dsl/reference.go`,
   holds the source, never the value (`proto/orkstack/v1/activity.proto`,
   `SecretRef`).
 - The Orker resolves the value at dispatch. It writes the value to the attempt's
-  secrets directory, then seals the files read-only (`0444`, in a directory that is
+  secrets directory, which lies on memory-backed storage and never on disk
+  (`orker.secrets.dir`: `memory` by default, `$XDG_RUNTIME_DIR` or `/dev/shm`;
+  an absolute path must be tmpfs or ramfs). An Orker that finds no such storage
+  fails a task that names a secret `SECRETS_STORAGE_UNAVAILABLE`
+  (`internal/orker/secrets_storage.go`). It then seals the files read-only (`0444`, in a directory that is
   `0555`). The directory is removed on every exit path, including a panic and a
   cancellation (`internal/orker/workspace.go`; `internal/orker/oci_dispatcher.go`).
-  A process that is killed takes no exit path, so the values stay on the host,
-  readable by the Orker's user and root, until the next boot under its identity
+  A process that is killed takes no exit path, so the values stay in that
+  memory-backed directory, readable by the Orker's user and root, until the next boot under its identity
   removes them, or an operator does when none comes
   ([DEPLOY.md](DEPLOY.md#what-removes-a-tasks-container)).
 - What the platform itself writes never holds a secret value: no proto
@@ -868,16 +872,25 @@ binds; creating, updating or resuming one also needs `run.submit` on that
 Orkflow, because a source submits it on its binder's behalf
 ([ACCESS.md](ACCESS.md)). Its instances run on source hosts under the
 Orker Service Contract ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)).
-A source's own identities, credentials and
-grant-backed secrets are refused (a task holds them, a source does not yet), and
-`env:` holds configuration, never a secret ([EVENT_SOURCES.md](EVENT_SOURCES.md)).
+A source may declare its own identities, credentials and grant-backed secrets.
+Each is admitted when the source is saved
+([TASK_IDENTITY.md](TASK_IDENTITY.md#an-event-sources-instance)), and `env:` holds
+configuration, never a secret ([EVENT_SOURCES.md](EVENT_SOURCES.md)).
+
+The event-source feature is on by default (`event_sources.enabled`), but no
+instance runs until its prerequisites are met. The deployment reports the first
+one it lacks: `EVENT_SOURCES_DISABLED`, `EVENT_SOURCES_REQUIRE_VERSIONING` (no
+`ORK_BUILD_ID`), `EVENT_SOURCES_REQUIRE_AUTHENTICATION` (no `auth.mode: enforce`)
+or `EVENT_SOURCES_IDENTITY_UNAVAILABLE`, which stops only the sources that declare
+identities ([REASONS.md](REASONS.md#event-sources)).
 
 ### Service containers
 
 A source runs its image as a long-lived **service container**
 ([ORKER_SERVICE_CONTRACT.md](ORKER_SERVICE_CONTRACT.md)), whose image is
-chosen by whoever may write the source. No release yet starts one; when one
-runs, it is held to everything an activity container is
+chosen by whoever may write the source. An Orker hosts up to
+`orker.event_sources.max_instances` of them (2 by default), and each is held to
+everything an activity container is
 ([What the Orker refuses](#what-the-orker-refuses)) and to more, because it
 runs for long:
 
@@ -901,6 +914,9 @@ runs for long:
 - its secrets and its conversation are memory-backed and gone with the
   container. On a host with swap, memory can still reach the swap device, so
   use encrypted swap or none.
+
+Where an Orker keeps a task's credentials is described in
+[Where task credentials live](#where-task-credentials-live).
 
 **What a service container can reach is the operator's decision, not a
 property OrkStack guarantees of every host.** A service that needs a network
@@ -928,8 +944,26 @@ callers with no credential lets whoever reaches it take any tenant's tasks,
 signal and terminate anything. An Orker whose probe finds one is unfit to
 host services unless the operator accepts it with
 `orker.services.allow_open_cluster`, which accepts service ports only, never a
-reachable membership port, and is logged at every boot; run the
-cluster with mutual TLS ([DEPLOY.md](DEPLOY.md#temporal-over-tls)).
+reachable membership port, and is logged at every boot. The quickstart
+(`compose.yaml`) sets it, and `orker.services.allow_container_reach`, for its own
+single-host stack. Run any other cluster with mutual TLS
+([DEPLOY.md](DEPLOY.md#temporal-over-tls)).
+
+## Where task credentials live
+
+A task's identity tokens, and the credentials and secrets a provider issues it,
+are written as files for its container. `orker.identity.dir` chooses where the
+Orker keeps them:
+
+- `auto` (the default) uses the first memory-backed directory it finds,
+  `$XDG_RUNTIME_DIR/orkstack` and then `/dev/shm/orkstack-<uid>`. If it finds
+  none, it uses the Orker's work root, on disk, and logs a warning.
+- `memory` uses the same directories and never the work root. An Orker that
+  finds none serves no task identity.
+
+Memory-backed storage can still reach swap, so encrypt or disable swap on Orker
+hosts. An Orker that must never write these to disk sets `memory`
+([TASK_IDENTITY.md](TASK_IDENTITY.md)).
 
 ## Webhook secrets and destinations
 
@@ -990,7 +1024,9 @@ as a secret:
   can be guessed from the id alone.
 - Whoever holds `run.read` in the namespace reads the key through `orkctl
   concurrency`, a queued run and a refusal's message.
-- Payload encryption, which is not available yet, will not cover any of them.
+- Payload encryption is on by default and in force once a key is allowed
+  ([PAYLOAD_ENCRYPTION.md](PAYLOAD_ENCRYPTION.md#turning-it-on)). It does not
+  cover any of them.
 - No metric label or alert carries a rendered key.
 
 An author who renders a secret or personal data into a key discloses it, and
@@ -1166,7 +1202,8 @@ its own writes (`internal/api/audit.go`). A record is written once to
   cannot narrow it.
 - **Loopback is not an authentication boundary.** The quickstart publishes its
   ports on `127.0.0.1` only (`compose.yaml`). That keeps other machines out,
-  but any process on the machine reaches the API. A web page can reach it only
+  but any process on the machine reaches the API's port. The quickstart runs
+  `auth.mode: enforce`, so reaching the port does not authenticate a request. A web page can reach it only
   under a `Host` the engine answers to: by DNS rebinding through a name with a
   dot, never, since the `Host` allowlist (above) refuses such a name, and the
   admin listener's does too. Any

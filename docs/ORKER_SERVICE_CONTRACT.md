@@ -19,8 +19,8 @@ This release hosts contract version `1` and two profiles, each at version
 What this page says of readiness, the beat and the stop of a running service
 is a standing service's; a per-operation container's ending is in the table
 under "Liveness, stopping, and what an exit means".
-No release yet runs a service: the Orker side is in place, and the engine
-side that starts instances comes with a later release.
+The engine starts an event source's instances, and an Orker that hosts them
+runs each one under this contract ([EVENT_SOURCES.md](EVENT_SOURCES.md#how-its-instances-are-kept)).
 
 ## A service image
 

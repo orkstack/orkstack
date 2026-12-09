@@ -238,6 +238,11 @@ Some defaults changed after the setting was introduced. Read the setting in the 
 | `engine.definition_by_reference` (`ORK_DEFINITION_BY_REFERENCE`) | On by default from the release after the one that first had it | Before a rollback below that release, set it `false` on every replica and wait for the runs started with it ([DEPLOY.md](./DEPLOY.md), "4. Rolling back") |
 | A task's `retry:` with no `maximum_interval_seconds` | From v0.2.0 the longest wait between two attempts is 60 seconds, or the initial interval when that is longer. It was 100 seconds. A run keeps the number it was submitted with, so runs in flight across the upgrade keep 100 seconds | To keep 100 seconds for new runs, set `maximum_interval_seconds: 100` in the task's `retry:` ([DSL.md](./DSL.md), "Tasks") |
 | `engine.snapshot_overlays` (`ORK_SNAPSHOT_OVERLAYS`) | On by default from the release after the one that first had it | Before a rollback below that release, set it `false` on every replica and wait for the runs started while it was on ([DEPLOY.md](./DEPLOY.md), "4. Rolling back") |
+| `event_sources.enabled` (`ORK_EVENT_SOURCES_ENABLED`) (0.4.0) | On by default from 0.4.0. Nothing runs until a source is created, and a source is written only on a versioned release with authenticated callers | To refuse every source write, set it `false` ([DEPLOY.md](./DEPLOY.md), "1. Configuration"; [EVENT_SOURCES.md](./EVENT_SOURCES.md)) |
+| `payload_encryption.enabled` (`ORK_PAYLOAD_ENCRYPTION_ENABLED`) (0.4.0) | On by default from 0.4.0, and idle until a namespace may select a key (`payload_encryption.allowed_keys`) | Before a rollback below 0.4.0, follow "Rolling back past payload encryption" ([DEPLOY.md](./DEPLOY.md), "Rolling back past payload encryption") |
+| `orker.stop.grace` (`ORK_ORKER_STOP_GRACE`) (0.4.0) | 24 hours from 0.4.0. A stopping Orker now lets its running tasks finish for this long before it hands back what remains | Give the platform's stop timeout at least the grace plus about 12 minutes, or lower the grace ([DEPLOY.md](./DEPLOY.md), "Stop timeouts") |
+| `orker.pins.max_concurrent` (`ORK_ORKER_MAX_PINS`) (0.4.0) | One pin at a time per Orker by default, from 0.4.0 | Set it to the number your pool needs, the same on every Orker of the pool, or `0` where a pool must run no pins ([DEPLOY.md](./DEPLOY.md), "Pin hosting is a pool-wide setting") |
+| `orker.event_sources.max_instances` (`ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES`) (0.4.0) | Two event-source instances per Orker that hosts them, by default, from 0.4.0 | Set `0` on an Orker that should host none ([DEPLOY.md](./DEPLOY.md), "1. Configuration") |
 
 ## Upgrading from 0.1.0 to 0.2.0
 
@@ -397,3 +402,27 @@ Move the Orkflows and the automation document into separate directories, or name
 ### Flag shorthands
 
 orkctl gained shorthands for its most used flags, and the docs and the UI print them: `-j` `--json`, `-t` `--task`, `-s` `--since`, `-w` `--watch`, `-F` `--filter`, `-i` `--input`, `-g` `--group-by`, and `-o` `--output` and `-f` `--file` where they had none. The long forms keep working, so nothing needs changing ([CLI.md](./CLI.md)).
+
+## Upgrading from 0.3.0 to 0.4.0
+
+Every **BREAKING** entry of 0.4.0's [CHANGELOG.md](../CHANGELOG.md) section is listed here with what to do. Do these before the release's engines and Orkers start. A stored Orkflow version is immutable, so a step that changes a document means creating and promoting a new version ([Orkflow versions](#orkflow-versions)). The defaults that moved in this release are in [Defaults that moved](#defaults-that-moved).
+
+| Change | What to do |
+|---|---|
+| Webhooks with no event filter receive `RUN_RESUMED` | Order deliveries by run id and `X-Ork-Sequence`, and ignore or filter `RUN_RESUMED` if your receiver does not expect it ([WEBHOOKS.md](./WEBHOOKS.md), "Events") |
+| The quickstart's UI asks you to sign in, and `orkctl` uses an admin token | Sign in to the quickstart's UI with its development account, or use the admin token that `docker compose logs identity` prints ([GETTING_STARTED.md](./GETTING_STARTED.md), "3. Get orkctl") |
+| An Orkflow input's `type:` must be a known type | Write `number` where you wrote `integer`. A name outside string, number, boolean, object, array and artifact is refused, naming its path ([DSL.md](./DSL.md), "Inputs") |
+| Task secrets are never written to disk | Keep the default `orker.secrets.dir: memory`, which holds them on tmpfs. An Orker without that fails a task that names a secret with `SECRETS_STORAGE_UNAVAILABLE` ([DEPLOY.md](./DEPLOY.md), "1. Configuration") |
+| An API request's `traceparent` is a link, not a parent | Set `telemetry.trust_inbound_trace: true` on `ork` to keep joining the caller's trace ([DEPLOY.md](./DEPLOY.md), "Traces") |
+| Evidence bundles are `schema_version` 3 | Verify an older bundle with the `orkctl` that exported it, since `orkctl run evidence verify` reads only version 3 ([RUN_EVIDENCE.md](./RUN_EVIDENCE.md), "Versions") |
+| A webhook scoped to an Orkflow hears only its own namespace's | Drop the name, and read the payload's `orkflowNamespace` to hear a shared Orkflow of that name ([WEBHOOKS.md](./WEBHOOKS.md), "Scope") |
+| The metric `ork.archive.cleanup.runs` is gone | Read `ork.cleanup.runs`, by namespace and outcome, in your dashboards and alerts ([DEPLOY.md](./DEPLOY.md), "Lifecycle metrics") |
+| Runs have a new status, `PAUSED` | A client that treats any status but `PENDING` and `RUNNING` as finished must treat `PAUSED` as still running ([API.md](./API.md)) |
+| A top-level key that is a merge key, an alias, or anchored or tagged | Write each top-level key out as a plain name. Such an Orkflow is refused ([DSL.md](./DSL.md), "Top-level fields") |
+| An idempotency key reused for a different Orkflow, version or input | Use one key for one submission. A reuse is refused with `already_exists` ([DEPLOY.md](./DEPLOY.md), "5. Ops notes") |
+| Orkers stop drain-first, with a 24-hour grace by default | Give the platform's stop timeout at least `orker.stop.grace` plus about 12 minutes, or lower the grace to fit ([DEPLOY.md](./DEPLOY.md), "Stop timeouts") |
+| Task logs show `***` in place of a task's secrets | Set `mask: false` on a secret, or `orker.log.mask_secrets: false`, if you need the plain value in `stdout.log` ([SECURITY_MODEL.md](./SECURITY_MODEL.md), "Masking and its limits") |
+| A `values.json` that holds one of the task's own secrets fails `VALUES_CONTAIN_SECRET` | Return a reference to the secret, not its value ([OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "9.4 Secrets") |
+| Go runtime metrics use OpenTelemetry's names | Update dashboards and alerts by the mapping, for example `go_goroutines` is now `go_goroutine_count` ([DEPLOY.md](./DEPLOY.md), "Go runtime metrics") |
+| Telemetry that names a sink a process does not declare is dropped | Declare every sink a process uses in `ORK_TELEMETRY_SINKS`. Dropped records are counted on `ork.telemetry.records_dropped` ([DEPLOY.md](./DEPLOY.md), "Named sinks") |
+| Webhooks refuse loopback, link-local, private and other non-public addresses | List each receiver's network in `webhooks.allowed_networks` ([WEBHOOKS.md](./WEBHOOKS.md), "Where a delivery may go") |

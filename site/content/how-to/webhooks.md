@@ -106,7 +106,19 @@ A delivery record keeps the SHA-256 of the body. It does not keep the body.
 - Webhooks never delay or fail a run. A receiver that is down does not stop a run.
 - The receiver should answer without a redirect. A redirect copies the signature header to the new host.
 - Scope narrows by namespace, Orkflow and task only. You cannot filter on a field of the run.
-- Any reachable `http` or `https` URL is accepted. OrkStack does not check the destination.
+- Only public addresses are accepted by default. A private receiver needs [Private receivers](#private-receivers).
+
+## Private receivers
+
+A receiver on a loopback, private or other non-public address is refused unless its network is listed in `webhooks.allowed_networks` (`ORK_WEBHOOK_ALLOWED_NETWORKS`). List the networks as comma-separated CIDRs:
+
+```bash
+ORK_WEBHOOK_ALLOWED_NETWORKS=10.0.0.0/8,fd00::/8
+```
+
+A URL whose host is a refused address, or `localhost`, is refused at registration. A name is resolved at delivery, and a delivery to a refused address fails with `WEBHOOK_DESTINATION_BLOCKED`.
+
+The quickstart's example receiver is on its own network, which it lists this way.
 
 ## See also
 

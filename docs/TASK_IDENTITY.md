@@ -7,8 +7,7 @@ signing keys, and a relying party such as AWS or Vault trusts tokens that
 those keys signed.
 
 This document covers the issuer: its keys, what it publishes, and the
-subject a task's token names. A task cannot yet declare an identity, and no
-token is issued yet. That is the next part of task identity.
+subject a task's token names.
 
 ## The issuer
 

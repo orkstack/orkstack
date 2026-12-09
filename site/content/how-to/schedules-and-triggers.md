@@ -139,9 +139,11 @@ A failed request starts no run.
 | Status | `error.code` | What to do |
 |---|---|---|
 | `401` | `unauthenticated` | Send the `Authorization` header with the right token. |
+| `403` | `permission_denied` | The trigger's binder may no longer submit its Orkflow, or the Orkflow asks for an identity its binder did not consent to. Or the `Idempotency-Key` names a run this trigger did not start. Nothing started. Rebind the trigger, or use a new key. |
 | `404` | `not_found` | The trigger was deleted, or its Orkflow or pinned version no longer exists. |
 | `400` | `invalid_argument` | The body is not one JSON object, or it is over 1 MiB. Or `Ork-Origin-Reference` is invalid. |
 | `412` | `failed_precondition` | The namespace is on hold, at its run limit or over an enforced budget, or no live Orker serves the pool. Nothing started. |
+| `429` | `resource_exhausted` | The engine is shedding load, or its queue is full. Nothing started. Send the request again after the `Retry-After` delay, with the same `Idempotency-Key`. |
 | `409` | `already_exists` | The `Idempotency-Key` was used for another submission. Use one key per submission. Nothing started. |
 | `503` or `500` | `unavailable`, `internal` or `storage_error` | Storage or the engine is unavailable, retry the request with the same `Idempotency-Key`. Without a key, look for the run first: it may have started. The engine's log has the cause. Or an unexpected error, or the trigger store could not be read. |
 
@@ -163,7 +165,7 @@ A new description or new times bind nobody.
 
 ## Event sources
 
-An event source starts a run for each message a broker delivers. Its instances run on the deployment's source hosts; a source can also be evaluated against a sample message before it runs:
+An event source starts a run for each message a broker delivers. Event sources are on by default, but nothing runs until one is created. Its instances cannot run until four things hold: event sources are enabled, the deployment runs as a promoted release, callers are authenticated, and, for a source that declares identities, credentials or grant secrets, the identity settings leave room for them. `orkctl event-source list` names the first one missing. A source can also be evaluated against a sample message before it runs:
 
 ```bash
 orkctl event-source create orders --orkflow handle-order --uses ghcr.io/acme/source-orders:2 --with stream=ORDERS
@@ -180,5 +182,6 @@ An Orker that hosts sources runs each source's container on a network of its own
 - [docs/ORKFLOW_TRIGGERS.md, "What triggers do not do"](https://github.com/orkstack/orkstack/blob/main/docs/ORKFLOW_TRIGGERS.md#what-triggers-do-not-do): the limits in full
 - [docs/AUTOMATION.md, "schedules"](https://github.com/orkstack/orkstack/blob/main/docs/AUTOMATION.md#schedules) and [docs/AUTOMATION.md, "triggers"](https://github.com/orkstack/orkstack/blob/main/docs/AUTOMATION.md#triggers): declaring them in a document
 - [docs/ORKFLOW_SCHEDULES.md, "Who a schedule runs as"](https://github.com/orkstack/orkstack/blob/main/docs/ORKFLOW_SCHEDULES.md#who-a-schedule-runs-as): the binder, the consent, and the record beside the schedule
+- [Event sources](/docs/run/event-sources/): creating, checking and changing a source
 - [docs/EVENT_SOURCES.md, "Evaluate a message"](https://github.com/orkstack/orkstack/blob/main/docs/EVENT_SOURCES.md#evaluate-a-message): what an event source is, and what an evaluation says
 - [docs/DEPLOY.md, "Source hosts"](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#source-hosts): a source host's network, and the firewall rule that closes the host's own listeners to it

@@ -313,7 +313,7 @@ Slate neutrals and navy carry almost everything; orange is rationed to one butto
 
 ## Layout
 
-**The page.** The landing page's content, head and foot share one column: at most 1240px, centred, with `max(24px, env(safe-area-inset-*))` at the sides. Bands stand about 56px apart. The order is fixed: head, hero, facts band, tour, features, recordings, files in and out, limits, closing band, foot.
+**The page.** The landing page's content, head and foot share one column: at most 1240px, centred, with `max(24px, env(safe-area-inset-*))` at the sides. Bands stand about 56px apart. The order is fixed: head, hero, facts band, tour, recover, features, recordings, files in and out, limits, closing band, foot.
 
 **The hero.** A two-column grid (0.9 : 1.25, 56px gap) over a dotted ground, `--hero-line` dots on an 18px pitch: headline, lede, the two buttons and the install plate on the left, the run card on the right. The facts band overlaps its foot by 28px, so the hero and the page are joined by a card.
 
@@ -396,12 +396,15 @@ A `dl` in one card overlapping the hero: five cells parted by hairlines, each an
 Three blocks of text beside a real screenshot of the UI from `make site-media`: a headline, one paragraph, three short points with square `--navy-text` bullets. The `figure` is a `--surface` frame at 12px with a captioned foot.
 
 ### Features card (signature)
-Twelve features in one card. The grid's gap is 1px and its ground is `--line`, so the rules are the card's own colour showing through and the cells stay `--surface`. Each is a linked h3 and one sentence, and each links the docs page that holds the detail. Forced colours draw real borders.
+Fifteen features in one card. The grid's gap is 1px and its ground is `--line`, so the rules are the card's own colour showing through and the cells stay `--surface`. Each is a linked h3 and one sentence, and each links the docs page that holds the detail. Forced colours draw real borders.
+
+### Recover band
+Three things a run in production does, each shown from an example on the local stack: one recording beside its heading, a paragraph and three points (1.2 : 0.8; the text comes first in the source and on a phone), then a recording and a screenshot side by side, each under a linked h3 and one paragraph, so the headings line up. No kickers. The screenshot takes the recordings' 16 : 10 frame on `--surface-2` and keeps its captioned foot inside its border, as every screenshot does. Its recordings are video slots without their title, which the heading beside them already says. One column at 900px.
 
 ### Video slots (signature)
-Three recordings of the real UI, each a slot in a 16 : 10 box on `--surface-2`.
-- **Until recorded:** the poster, a `--radius-full` badge saying "Recording planned", its length and that captions are planned, and a heading paragraph that says the same. All three are in this state today.
-- **Once recorded:** when `make site-media` names its files in the manifest, the slot is a plain player in both themes, with no change to the component: `controls`, `playsinline`, `preload="none"`, a poster and captions. The paragraph changes with it. `check-site.mjs` holds three slots, each either planned or a player, and that no video anywhere autoplays.
+Five recordings of the real UI, three in Watch it work and two in the recover band, each a slot in a 16 : 10 box on `--surface-2`.
+- **Until recorded:** the poster, a `--radius-full` badge saying "Recording planned", its length and that captions are planned, and, in Watch it work, a heading paragraph that says the same.
+- **Once recorded:** when `make site-media` names its files in the manifest, the slot is a plain player in both themes, with no change to the component: `controls`, `playsinline`, `preload="none"`, a poster and captions. The paragraph changes with it. `check-site.mjs` holds five slots, each either planned or a player, and that no video anywhere autoplays.
 - **In the docs:** recordings are already players, framed at 12px and shown in a figure with a caption.
 
 ### Numbered steps and limits

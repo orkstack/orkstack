@@ -12,7 +12,7 @@ OrkStack has four parts. Each does one job, and no OrkStack process holds the on
 
 **Orkers** run each task's container. An Orker holds no durable state, so a task from a lost Orker can go to another Orker of its pool. Pinned tasks are the exception: they stay on the Orker that started them.
 
-**Object storage** holds artifacts, logs, stored Orkflow versions and the records of finished tasks. It is S3-compatible.
+**Object storage** holds artifacts, logs, stored Orkflow versions and the records of finished tasks. It also holds the access document, the public keys for identity tokens, sign-in records, event-source documents, and the saved state of runs that carry on. It is S3-compatible.
 
 ## What happens in a run
 
@@ -20,7 +20,7 @@ When you create an Orkflow, OrkStack checks it, resolves each image to a digest,
 
 Temporal starts each task once the tasks in its `needs:` have ended. The task goes to an Orker of its pool. The Orker runs the container, checks its outputs, saves them to object storage, and only then reports success to Temporal.
 
-The UI and `orkctl` read a live run from Temporal, and a finished run from the archive. When run cleanup is on (`ORK_CLEANUP_ENABLED`, off by default), OrkStack removes a run's logs, attempt records and commits once its retention ends. The archived run record stays.
+The UI and `orkctl` read a live run from Temporal, and a finished run from the archive. When run cleanup is on (`ORK_CLEANUP_ENABLED`, off by default), a retired run's stored data is reclaimed at the end of the cleanup pass if the cluster has then finished deleting its execution, otherwise on a later pass. A retired run's attempt records read as reclaimed, with its run retention, once the cluster no longer holds the run. A lost Orker's record reads as missing, never as reclaimed. Artifact bytes are reclaimed only when the artifact GC is set to delete (`engine.cleanup.artifact_gc`). The archived run record stays.
 
 ## What this means for you
 
