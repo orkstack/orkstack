@@ -153,7 +153,7 @@ func (c RunClose) rebuildsFailure(run *orkstackv1.Run) bool {
 // with its own code and category.
 func (c RunClose) recordedFailure(run *orkstackv1.Run) *orkstackv1.Error {
 	task := c.FailedTask
-	failure := &orkstackv1.Error{Code: "RUN_FAILED", Message: c.Failure.Error(), Details: fmt.Sprintf("task %q", task)}
+	failure := &orkstackv1.Error{Code: "RUN_FAILED", Message: ownWords(c.Failure), Details: fmt.Sprintf("task %q", task)}
 	row := endedRowOf(run, task)
 	if row.GetEach() != nil || row.GetChild() != nil {
 		if node := categoryOf(c.Failure); node.isApplication() {

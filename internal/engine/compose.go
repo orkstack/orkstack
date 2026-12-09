@@ -352,7 +352,7 @@ func renderFailure(prefix string, err error) (code string, category orkstackv1.F
 		}
 		return detail.GetReasonCode(), category, failure.appMessage()
 	}
-	message = err.Error()
+	message = ownWords(err)
 	if failure.isApplication() {
 		message = failure.appMessage()
 	}
@@ -808,7 +808,7 @@ func childInnerMessage(err error) string {
 	if failure.viaChild {
 		return failure.childInner
 	}
-	return err.Error()
+	return ownWords(err)
 }
 
 // childReasonCode is the reason code an ActivityFailureDetail in the chain

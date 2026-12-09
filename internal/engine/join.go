@@ -310,12 +310,12 @@ func (s *runState) failCondition(ctx workflow.Context, id string, err error) err
 	taskRun.FinishedAt = timestamppb.New(workflow.Now(ctx))
 	taskRun.Error = &orkstackv1.Error{
 		Code:     "CONDITION_FAILED",
-		Message:  err.Error(),
+		Message:  ownWords(err),
 		Details:  fmt.Sprintf("task %q", id),
 		Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION,
 	}
 	if emitErr := s.emit(ctx, orkstackv1.EventType_EVENT_TYPE_TASK_FAILED, id,
-		orkstackv1.Status_STATUS_FAILED, err.Error()); emitErr != nil {
+		orkstackv1.Status_STATUS_FAILED, ownWords(err)); emitErr != nil {
 		workflow.GetLogger(ctx).Error("emit condition failure failed",
 			"run_id", s.runID, "task_id", id, "error", emitErr)
 	}
@@ -345,7 +345,7 @@ func (s *runState) recordRefusedDispatch(ctx workflow.Context, id string, err er
 	s.closeSleep(id)
 	s.recordFailure(ctx, id, err)
 	if emitErr := s.emit(ctx, orkstackv1.EventType_EVENT_TYPE_TASK_FAILED, id,
-		s.taskRuns[id].GetStatus(), err.Error()); emitErr != nil {
+		s.taskRuns[id].GetStatus(), ownWords(err)); emitErr != nil {
 		workflow.GetLogger(ctx).Error("emit refused dispatch failed",
 			"run_id", s.runID, "task_id", id, "error", emitErr)
 	}

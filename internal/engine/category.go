@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"strings"
 
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/temporal"
@@ -97,7 +98,7 @@ func categoryOf(err error) failureReading {
 		r.viaChild = true
 		r.childInner = "the child run failed"
 		if inner := errors.Unwrap(childErr); inner != nil {
-			r.childInner = inner.Error()
+			r.childInner = ownWords(inner)
 		}
 	}
 	return r
@@ -165,4 +166,85 @@ func (r failureReading) timeoutType() enumspb.TimeoutType {
 // false without a TimeoutError, without details, or when they do not decode.
 func (r failureReading) heartbeatDetails(v any) bool {
 	return r.timeout != nil && r.timeout.HasLastHeartbeatDetails() && r.timeout.LastHeartbeatDetails(v) == nil
+}
+
+// ownWords is err as OrkStack says it: each link's own message, joined by
+// ": ", without what the cluster's SDK adds around them. The SDK's Error()
+// puts its activity and child-run wrappers before a failure ("activity error
+// (type: ExecuteTask, scheduledEventID: 55, …): ") and an application
+// error's type and retryable flag after it ("(type: ActivityFailed,
+// retryable: false)"); every one names a mechanism no user surface may name
+// (AGENTS.md §7), and the category and reason they repeat are on the Error's
+// own fields. A run's and a task's Error.message and every event a run
+// publishes are written from this, never from err.Error().
+//
+// A wrapper of OrkStack's own (fmt.Errorf with %w, errors.Join) keeps its
+// words, and what it wraps is read the same way. A link it does not know, it
+// renders whole.
+func ownWords(err error) string {
+	var parts []string
+	for err != nil {
+		var (
+			own  string
+			next error
+		)
+		switch e := err.(type) {
+		case *temporal.ActivityError:
+			next = e.Unwrap()
+		case *temporal.ChildWorkflowExecutionError:
+			next = e.Unwrap()
+		case *temporal.ApplicationError:
+			own, next = e.Message(), e.Unwrap()
+			// A message that already ends with its cause's text says it once.
+			if next != nil && own != "" && strings.HasSuffix(own, next.Error()) {
+				next = nil
+			}
+		case *temporal.TimeoutError:
+			own, next = timeoutWords(e.TimeoutType()), e.Unwrap()
+		case *temporal.CanceledError:
+			own = e.Error()
+		case *temporal.ServerError:
+			own, next = e.Message(), e.Unwrap()
+		default:
+			own = err.Error()
+			// A wrapper whose text holds what it wraps keeps its own words
+			// around what it wraps, read again; errors.Join's text is its
+			// errors' own, one a line.
+			if inner := errors.Unwrap(err); inner != nil {
+				if text := inner.Error(); text != "" && strings.Contains(own, text) {
+					own = strings.Replace(own, text, ownWords(inner), 1)
+				}
+			} else if joined, ok := err.(interface{ Unwrap() []error }); ok {
+				var texts, words []string
+				for _, one := range joined.Unwrap() {
+					if one != nil {
+						texts, words = append(texts, one.Error()), append(words, ownWords(one))
+					}
+				}
+				if own == strings.Join(texts, "\n") {
+					own = strings.Join(words, "\n")
+				}
+			}
+		}
+		if own != "" {
+			parts = append(parts, own)
+		}
+		err = next
+	}
+	return strings.Join(parts, ": ")
+}
+
+// timeoutWords is what a timeout the cluster reported means for a task, in
+// OrkStack's words: the timeout's type is the cluster's name for it.
+func timeoutWords(kind enumspb.TimeoutType) string {
+	switch kind {
+	case enumspb.TIMEOUT_TYPE_HEARTBEAT:
+		return "its Orker stopped answering for longer than the heartbeat timeout"
+	case enumspb.TIMEOUT_TYPE_SCHEDULE_TO_START:
+		return "no Orker started it in time"
+	case enumspb.TIMEOUT_TYPE_SCHEDULE_TO_CLOSE:
+		return "it did not finish in time, counting its wait for an Orker"
+	default:
+		return "it did not finish in time"
+	}
 }

@@ -2392,8 +2392,11 @@ func closedExecution(
 	case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED:
 		attrs := historyEvent.GetWorkflowExecutionFailedEventAttributes()
 		failure := &orkstackv1.Error{
-			Code:    "RUN_FAILED",
-			Message: attrs.GetFailure().GetMessage(),
+			Code: "RUN_FAILED",
+			// The close's whole chain in the run's own words: its top
+			// message alone is the cluster's ("activity error") whenever a
+			// task's failure ended the run.
+			Message: ownWords(failureConverter.FailureToError(attrs.GetFailure())),
 		}
 		failureType := attrs.GetFailure().GetApplicationFailureInfo().GetType()
 		switch {

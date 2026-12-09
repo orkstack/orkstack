@@ -104,14 +104,20 @@ func TestJoinHistory_CatchesAHandlerOnTheRunContext(t *testing.T) {
 // reproduce them.
 var activityErrorPrefix = regexp.MustCompile(`activity error \(type: [^,]*, scheduledEventID: \d+, startedEventID: \d+, identity: [^)]*\): `)
 
-// normalized is value as JSON with the activity error decoration removed.
+// applicationErrorSuffix is the SDK's decoration of an application error's
+// text: its type and retryable flag. The recorded build wrote it, with the
+// activity error prefix, into failure messages; current code writes each
+// failure in its own words (ownWords), so neither is compared.
+var applicationErrorSuffix = regexp.MustCompile(` \(type: [A-Za-z0-9_.]*, retryable: (?:true|false)\)`)
+
+// normalized is value as JSON with the SDK's activity error decoration removed.
 func normalized(t *testing.T, value any) map[string]any {
 	t.Helper()
 	encoded, err := stablejson.Marshal(value)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stripped := activityErrorPrefix.ReplaceAll(encoded, nil)
+	stripped := applicationErrorSuffix.ReplaceAll(activityErrorPrefix.ReplaceAll(encoded, nil), nil)
 	var out map[string]any
 	if err := json.Unmarshal(stripped, &out); err != nil {
 		t.Fatal(err)

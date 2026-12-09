@@ -135,7 +135,7 @@ func (s *runState) startEachLines(ctx, runCtx workflow.Context, id string, inFli
 	}
 	queue, err := s.queueForTask(t)
 	if err != nil {
-		code, message := ReasonInvalidPool, err.Error()
+		code, message := ReasonInvalidPool, ownWords(err)
 		if failure := categoryOf(err); failure.isApplication() {
 			code, message = failure.appType(), failure.appMessage()
 		}
@@ -225,7 +225,7 @@ func (s *runState) collectEachLines(ctx, runCtx workflow.Context, id string, fut
 		code := failure.reasonCode()
 		message := failure.appMessage()
 		if message == "" {
-			message = err.Error()
+			message = ownWords(err)
 		}
 		if !eachLinesReason(code) {
 			// Kept in the message: the index's own code, or what ended it.

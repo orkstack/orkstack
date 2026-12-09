@@ -431,7 +431,7 @@ func (s *runState) expandCounted(ctx, runCtx workflow.Context, id string, count 
 	// zero-item fan-out dispatches nothing and needs no route.
 	if count > 0 {
 		if _, err := s.queueForTask(t); err != nil {
-			code, message := ReasonInvalidPool, err.Error()
+			code, message := ReasonInvalidPool, ownWords(err)
 			if failure := categoryOf(err); failure.isApplication() {
 				code, message = failure.appType(), failure.appMessage()
 			}
@@ -651,12 +651,12 @@ func (s *runState) itemRefused(ctx workflow.Context, id string, index int32, cau
 	}
 	item.Error = &orkstackv1.Error{
 		Code:      code,
-		Message:   cause.Error(),
+		Message:   ownWords(cause),
 		Details:   fmt.Sprintf("task %q item %d", id, index),
 		Category:  orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION,
 		Retryable: false,
 	}
-	if err := s.emitItem(ctx, id, index, item.Status, fmt.Sprintf("item %d failed: %s", index, cause.Error()), true); err != nil {
+	if err := s.emitItem(ctx, id, index, item.Status, fmt.Sprintf("item %d failed: %s", index, ownWords(cause)), true); err != nil {
 		workflow.GetLogger(ctx).Error("emit item failure failed", "run_id", s.runID, "task_id", id, "error", err)
 	}
 	return s.itemFailedForGood(ctx, id, index)

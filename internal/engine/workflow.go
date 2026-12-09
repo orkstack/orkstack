@@ -2925,7 +2925,7 @@ func (s *runState) collect(ctx workflow.Context, id string, future workflow.Futu
 			}
 			account = d.message
 		}
-		message := err.Error()
+		message := ownWords(err)
 		// BEFORE recordFailure, because the two answers differ: a member of a
 		// pin whose session has failed did not fail on its own and did not get
 		// cancelled in the sense a client means — the platform lost the host
@@ -3168,7 +3168,7 @@ func (s *runState) recordFailureOn(ctx workflow.Context, taskRun *orkstackv1.Tas
 
 	failure := &orkstackv1.Error{
 		Code:    "TASK_FAILED",
-		Message: cause.Error(),
+		Message: ownWords(cause),
 		Details: label,
 	}
 
@@ -3511,7 +3511,7 @@ func (s *runState) runFailureFor(taskID string, cause error) *orkstackv1.Error {
 	}
 	failure := &orkstackv1.Error{
 		Code:    "RUN_FAILED",
-		Message: cause.Error(),
+		Message: ownWords(cause),
 	}
 	if taskID != "" {
 		failure.Details = fmt.Sprintf("task %q", taskID)
@@ -3962,7 +3962,7 @@ func (s *runState) refuseRoute(ctx workflow.Context, id string, err error) error
 	if refusedRouteGateDisabledForTest.Load() || s.version(ctx, RefusedRouteChange, 1) < 1 {
 		return err
 	}
-	code, message := ReasonInvalidPool, err.Error()
+	code, message := ReasonInvalidPool, ownWords(err)
 	if failure := categoryOf(err); failure.isApplication() {
 		code, message = failure.appType(), failure.appMessage()
 	}

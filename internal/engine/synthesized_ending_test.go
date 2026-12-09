@@ -307,7 +307,7 @@ func TestSynthesizedTerminalEvent_RecordedRunKeepsItsOwnFailure(t *testing.T) {
 				Status: orkstackv1.Status_STATUS_FAILED, Cause: legacy, Failure: failure, Plan: PlanRecorded,
 				FailedTask: task, At: closedAt}, 8)
 			// What the run writes itself, from the error it held.
-			want := &orkstackv1.Error{Code: "RUN_FAILED", Message: causeOf[task].Error(), Details: `task "` + task + `"`}
+			want := &orkstackv1.Error{Code: "RUN_FAILED", Message: ownWords(causeOf[task]), Details: `task "` + task + `"`}
 			if task == "child" {
 				want.Message = `child run "ork-c" failed`
 			}

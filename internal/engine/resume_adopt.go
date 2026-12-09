@@ -548,7 +548,7 @@ func resumeSentence(cause error, timedOut string) string {
 	case reading.timeout != nil:
 		return timedOut
 	}
-	return cause.Error()
+	return ownWords(cause)
 }
 
 // readBackCategory is the category of a read-back's reason: a result that is

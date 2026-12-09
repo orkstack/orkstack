@@ -542,9 +542,9 @@ func TestRunWorkflow_ChildFailureCarriesTheChildsCategory(t *testing.T) {
 		{"grandchild failed", applicationFailure(task.CategoryInfrastructureError, "child run ork-g (x@1) failed: lost"),
 			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR, "child run ork-g (x@1) failed: lost"},
 		{"activity timeout", temporal.NewTimeoutError(enumspb.TIMEOUT_TYPE_START_TO_CLOSE, nil),
-			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_TIMED_OUT, "timeout"},
+			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_TIMED_OUT, "it did not finish in time"},
 		{"heartbeat timeout", temporal.NewHeartbeatTimeoutError(),
-			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR, "timeout"},
+			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR, "its Orker stopped answering for longer than the heartbeat timeout"},
 		{"unknown type", errors.New("boom"),
 			orkstackv1.Status_STATUS_FAILED, engine.ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_UNSPECIFIED, "boom"},
 	}

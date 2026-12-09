@@ -220,6 +220,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Fixed
 
+- A failed task's and run's error, in `orkctl run get`, the API, the UI, events, webhooks and evidence, says what failed in OrkStack's words, without the execution service's "activity error (…)" wrapper ([REASONS.md](https://github.com/orkstack/orkstack/blob/main/docs/REASONS.md)).
 - The `ork.concurrency.queued_runs` gauge is reported on Temporal clusters whose visibility cannot group by OrkStack's own attributes, the quickstart's among them; it was missing there ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#the-concurrency-census)).
 - `orkctl run attempts`, `run timing`, run diffs, evidence bundles and the UI say a retired run's attempt records were reclaimed by retention (`attempt_record_reclaimed`), not that its Orker crashed ([UI_CLI_PARITY.md](https://github.com/orkstack/orkstack/blob/main/docs/UI_CLI_PARITY.md)).
 - The activity images' builds, and `docker compose up --build`, no longer fail when one Alpine mirror lags; `--build-arg ALPINE_MIRRORS` names others ([TROUBLESHOOTING.md](https://github.com/orkstack/orkstack/blob/main/docs/TROUBLESHOOTING.md#an-activitys-build-fails-with-breaks-world)).
