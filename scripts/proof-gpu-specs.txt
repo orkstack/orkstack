@@ -1,9 +1,7 @@
 # The Playwright spec files that need the GPU host (AGENTS.md §11, docs/PROOFS.md,
 # "The GPU-host tier"): the spec side of scripts/proof-gpu-tests.txt. A proof
 # without ORK_PROOF_GPU_HOST=1 leaves them out of its Playwright phase and
-# records each test of a spec both the base's list and the tree's list carry as
-# host-deferred; a spec only the tree carries is planned with no outcome, so the
-# change that adds it lands through a GPU-host-tier proof. A GPU-host-tier proof
+# records each of their tests as host-deferred. A GPU-host-tier proof
 # (a full proof with the flag, or make proof-gpu) runs them, one file at a time,
 # alone, after the gpuhost Go tests. The list changes only with the user's
 # approval, and it is parsed as strictly as the nightly spec list:

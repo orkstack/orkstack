@@ -144,8 +144,8 @@ func hostDeferredFiles(p uiPlan) []string {
 }
 
 // The Playwright phase never holds a GPU spec: it is left out of the run in
-// every mode, recorded host-deferred only where both lists carry it, and
-// planned (so it has no outcome) where only the tree's does.
+// every mode and recorded host-deferred, a row the change adds included, unless
+// the GPU host runs it.
 func TestUIPlan_GPUSpecsAreKeptOutOfThePlaywrightPhase(t *testing.T) {
 	listing := fixtureReport(
 		uiTestSpec{"a.spec.ts", "one", 0, 10},
@@ -163,8 +163,8 @@ func TestUIPlan_GPUSpecsAreKeptOutOfThePlaywrightPhase(t *testing.T) {
 	}{
 		{name: "defer, both lists", mode: nightlyDefer, base: gpu,
 			files: []string{"a.spec.ts", "orker-pool.spec.ts"}, tests: []string{"a.spec.ts", "orker-gpu.spec.ts", "orker-pool.spec.ts"}, hostDeferred: []string{"orker-gpu.spec.ts"}},
-		{name: "defer, only the tree's list: no outcome", mode: nightlyDefer, base: nil,
-			files: []string{"a.spec.ts", "orker-pool.spec.ts"}, tests: []string{"a.spec.ts", "orker-gpu.spec.ts", "orker-pool.spec.ts"}},
+		{name: "defer, a row the change adds", mode: nightlyDefer, base: nil,
+			files: []string{"a.spec.ts", "orker-pool.spec.ts"}, tests: []string{"a.spec.ts", "orker-gpu.spec.ts", "orker-pool.spec.ts"}, hostDeferred: []string{"orker-gpu.spec.ts"}},
 		{name: "include (pre-release), both lists", mode: nightlyInclude, base: gpu,
 			files: []string{"a.spec.ts", "orker-pool.spec.ts"}, tests: []string{"a.spec.ts", "orker-gpu.spec.ts", "orker-pool.spec.ts"}, hostDeferred: []string{"orker-gpu.spec.ts"}},
 		{name: "the GPU host: the gate's ledger holds them", mode: nightlyDefer, base: gpu, host: true,
@@ -336,8 +336,8 @@ func TestGPUSpecAnchorProblems(t *testing.T) {
 		{name: "a swapped base copy", mode: nightlyDefer, mutate: func(p *uiPlan) { p.GPUSpecs.BaseSHA256 = "ffff" }, want: "base's GPU spec list beside the UI plan is not the one it hashed"},
 		{name: "a row deferred that the plan should have run", mode: nightlyDefer, mutate: func(p *uiPlan) {
 			p.HostDeferred = append(p.HostDeferred, uiDeferredSpec{File: "other.spec.ts"})
-		}, want: "other.spec.ts was host-deferred, but both GPU spec lists do not carry it"},
-		{name: "a row both lists carry that was not deferred", mode: nightlyDefer, mutate: func(p *uiPlan) { p.HostDeferred = nil }, want: "is in both GPU spec lists and was not host-deferred"},
+		}, want: "other.spec.ts was host-deferred, and the GPU spec list does not carry it"},
+		{name: "a listed row that was not deferred", mode: nightlyDefer, mutate: func(p *uiPlan) { p.HostDeferred = nil }, want: "is on the GPU spec list and was not host-deferred"},
 		{name: "the nightly tier defers none", mode: nightlyOnly, want: "host-deferred, and the UI plan's nightly mode is only"},
 		{name: "a plan that ran on the GPU host defers none", mode: nightlyDefer, mutate: func(p *uiPlan) { p.GPUSpecs.Host = true }, want: "was host-deferred, and the plan ran on the GPU host"},
 	}

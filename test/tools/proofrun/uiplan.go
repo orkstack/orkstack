@@ -65,7 +65,7 @@ type uiPlan struct {
 	Deferred []uiDeferredSpec `json:"deferred,omitempty"`
 	// GPUSpecs is how the plan read the GPU spec list (gpuspecs.go); its
 	// listed specs are in no shard and no Playwright run of the merge gate.
-	// HostDeferred are those both lists carry, recorded host-deferred by the
+	// HostDeferred are the list's rows, recorded host-deferred by the
 	// ledger, unless the plan is of a GPU-host proof, whose GPU gate runs them.
 	GPUSpecs     *uiPlanGPUSpecs  `json:"gpu_specs,omitzero"`
 	HostDeferred []uiDeferredSpec `json:"host_deferred,omitempty"`
@@ -171,8 +171,7 @@ func buildUIPlanNightly(list pwReport, listBytes []byte, measured map[string]flo
 	runs := list
 	runs.Suites = nil
 	// A GPU spec is judged by the GPU gate on the GPU host (its own ledger),
-	// elsewhere recorded host-deferred or, where only the tree lists it, left
-	// planned with no outcome: either way it is in no Playwright run.
+	// elsewhere recorded host-deferred: either way it is in no Playwright run.
 	planned := list
 	planned.Suites = nil
 	var gpuLeftOut []string
@@ -214,7 +213,7 @@ func buildUIPlanNightly(list pwReport, listBytes []byte, measured map[string]flo
 		if in.Mode == nightlyOnly || g.Host {
 			p.GPUSpecs.BaseFile, p.GPUSpecs.BaseSHA256, p.GPUSpecs.BaseEntries = "", "", nil
 		} else {
-			hd := deferredSpecSet(g.Tree, g.Base)
+			hd := gpuSpecsByFile(g.Tree)
 			for _, f := range p.GPUSpecs.Files {
 				if row, ok := hd[f]; ok {
 					p.HostDeferred = append(p.HostDeferred, uiDeferredSpec{File: f, Entry: row.Text})

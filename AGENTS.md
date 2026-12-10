@@ -2113,8 +2113,12 @@ twin `scripts/proof-gpu-specs.txt`, need the GPU host it names: a
 proof without `ORK_PROOF_GPU_HOST=1` records them as `host-deferred`; a proof of
 the **GPU-host tier** (a full proof, or the GPU gate alone, `make proof-gpu`,
 run on that host with the flag) runs them; and a change to a path the list
-names merges only with a passing GPU-host proof of its tree
-(`make merge-check GPU=`).
+names, or to the lists themselves, merges only with a passing GPU-host proof
+of its tree (`make merge-check GPU=`). A change that adds a test or spec to
+them therefore merges on two proofs of one tree, a full proof, which CI can
+run, and `make proof-gpu`; it needs no full proof on the GPU host. It merges
+only through §11.3(b): GitHub's check fails a pull request or merge group that
+adds one, because it cannot see the second proof.
 
 The merge gate's absolute wall-clock budgets — the soaks' live `GetRun` p95,
 the run page's and the item list's 5 s — were calibrated on the 16-CPU
@@ -2613,8 +2617,8 @@ duration. A listed test without an outcome fails the gate. In the full tier,
 test the nightly list names, or a test of a spec file the nightly spec list
 names, and in every other tier it fails the gate.
 `host-deferred` is legal in the full, nightly and pre-release tiers only for
-an entry both the base's and the tree's `scripts/proof-gpu-tests.txt`
-(or `proof-gpu-specs.txt`) carry; in the GPU-host tier it fails the gate. With `ORK_PROOF_GPU_HOST=1` a missing
+an entry of the tree's `scripts/proof-gpu-tests.txt`
+(or `proof-gpu-specs.txt`); in the GPU-host tier it fails the gate. With `ORK_PROOF_GPU_HOST=1` a missing
 GPU device, spec or lock group exits 77, never `host-deferred`, and
 `proof.json` records whether the GPU gate ran. A skip
 also fails it, unless `scripts/proof-allowed-skips.txt` names the test and the
@@ -2671,7 +2675,8 @@ proof (`proof-label.yml`, docs/PROOFS.md §5); a required check must never be
 reported skipped, because GitHub counts that as passing. This path cannot
 check `GPU=`: a CI proof records every row of `scripts/proof-gpu-tests.txt`
 `host-deferred`, so a pull request that touches a path the list names merges
-only through path (b), with `make merge-check GPU=` locally.
+only through path (b), with `make merge-check GPU=` locally. The check itself
+refuses only an added row; the rest of this rule is the merger's to follow.
 
 **(b) Locally.** Branch from `main`'s tip and squash the feature branch onto it
 with `git merge --squash`, then one Conventional Commit. Several branches that

@@ -354,7 +354,7 @@ func cmdMerge(args []string) int {
 	}
 	attempts, unreadable := readGithubAttempts(*jobsDir)
 	m := &merger{
-		plan: plan, planPath: *planFile, uiPlan: uiP, uiPlanPath: *uiPlanFile, planSHA: planSHA, uiPlanSHA: uiPlanSHA,
+		plan: plan, planPath: *planFile, ciEvent: *ciEvent, uiPlan: uiP, uiPlanPath: *uiPlanFile, planSHA: planSHA, uiPlanSHA: uiPlanSHA,
 		nightlySpecsFile: *nightlySpecs,
 		parts:            parts, absent: absent,
 		attempts: attempts,
@@ -469,6 +469,7 @@ func isNilLedger(v any) bool {
 type merger struct {
 	plan             *integrationPlan
 	planPath         string
+	ciEvent          string // the CI event, "" for a local proof
 	uiPlan           *uiPlan
 	uiPlanPath       string
 	nightlySpecsFile string
@@ -494,6 +495,7 @@ type merger struct {
 	gpu             *ledger
 	gpuDir          string // the part directory the gpu ledger was read from
 	gpuSpecs        *uiLedger
+	gpuAdded        []string // the GPU-host list's entries the base's does not carry
 	ui              *uiLedger
 	notes           []string
 	digestNotes     []string
@@ -866,6 +868,7 @@ func (m *merger) merge(name string) {
 	}
 	m.mergeUI()
 	m.mergeGPUSpecs()
+	m.checkGitHubMergeGPU(m.ciEvent)
 	if m.ui != nil {
 		proof.GuardRetries, proof.GuardCeiling = &m.ui.GuardRetries, &m.ui.GuardRetryCeiling
 	}

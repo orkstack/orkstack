@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,9 +21,8 @@ import (
 
 // The GPU-host tier (AGENTS.md §11, docs/PROOFS.md, "The GPU-host tier"):
 // the tests scripts/proof-gpu-tests.txt lists need the GPU host, so a proof
-// without ORK_PROOF_GPU_HOST=1 records each entry both the base's and the
-// tree's list carry as host-deferred, and an entry only the tree carries as
-// having no outcome. A GPU-host-tier proof — a full proof with the flag, or
+// without ORK_PROOF_GPU_HOST=1 records each entry of the tree's list as
+// host-deferred, and says which the change adds. A GPU-host-tier proof — a full proof with the flag, or
 // the GPU gate alone (`--tier gpu`, `make proof-gpu`) — runs them, one at a
 // time, compiled with -tags=integration,gpuhost. Its ledger is the "gpu"
 // suite's, and a change touching a path the list's `paths:` header names
@@ -220,9 +220,11 @@ func listBaseCopyProblems(label, listFile, baseFile, baseCommit string) []string
 }
 
 // gpuDeferredLedger is the gpu ledger of a proof that did not run the gate:
-// each entry both lists carry is host-deferred, and each entry only the tree
-// carries has no outcome, which fails the proof (a change adding an entry
-// lands through a GPU-host-tier proof).
+// every entry of the tree's list is host-deferred, and one the base's list does
+// not carry says the change adds it. What makes the change run it is
+// merge-check: the list is a covered path (gpuHarnessPaths), so the change
+// merges only with a GPU-host-tier proof of its tree, whose ledger holds a
+// pass for every entry (checkGPULedger).
 func gpuDeferredLedger(tree, base []nightlyEntry) ledger {
 	inBase := map[testKey]bool{}
 	for _, e := range base {
@@ -231,25 +233,22 @@ func gpuDeferredLedger(tree, base []nightlyEntry) ledger {
 	l := ledger{Suite: suiteGPU, Tests: []entry{}, Problems: []string{}}
 	for _, e := range tree {
 		l.Summary.Expected++
-		if inBase[e.key()] {
-			l.Tests = append(l.Tests, entry{Package: e.Package, Test: e.Test, Outcome: outcomeHostDeferred, Reason: e.Text})
-			l.Summary.Deferred++
-			continue
+		l.Summary.Deferred++
+		reason := e.Text
+		if !inBase[e.key()] {
+			reason = "added by this change, which merges only with a GPU-host-tier proof of its tree (make merge-check GPU=): " + reason
 		}
-		l.Tests = append(l.Tests, entry{Package: e.Package, Test: e.Test, Outcome: outcomeNone,
-			Reason: "the change adds it to " + gpuListFile + ": only a GPU-host-tier proof (ORK_PROOF_GPU_HOST=1) runs it"})
-		l.Summary.NoOutcome++
-		l.Problems = append(l.Problems, fmt.Sprintf("%s is on this tree's GPU-host list and not on the base's: it needs a GPU-host-tier proof", e.key()))
+		l.Tests = append(l.Tests, entry{Package: e.Package, Test: e.Test, Outcome: outcomeHostDeferred, Reason: reason})
 	}
 	return l
 }
 
 // checkGPULedger holds a gpu ledger to the two lists it was judged on,
 // re-derived from the files themselves: the hashes it recorded, exactly the
-// tree's entries, a host-deferred entry only where both lists carry it and
-// the gate did not run (never in the gpu tier), and a pass only from a gate
+// tree's entries, a host-deferred entry only where the gate did not run
+// (never in the gpu tier), and a pass only from a gate
 // that ran on the GPU host.
-func checkGPULedger(l ledger, tree, base []nightlyEntry, treeSHA, baseSHA, tier string) []string {
+func checkGPULedger(l ledger, tree []nightlyEntry, treeSHA, baseSHA, tier string) []string {
 	var p []string
 	if l.Suite != suiteGPU {
 		p = append(p, fmt.Sprintf("the gpu ledger is of suite %q", l.Suite))
@@ -266,12 +265,9 @@ func checkGPULedger(l ledger, tree, base []nightlyEntry, treeSHA, baseSHA, tier 
 	if l.GPUHost && !l.GPUGateRan {
 		p = append(p, "the GPU-host flag was set and the GPU gate did not run")
 	}
-	inTree, inBase := map[testKey]bool{}, map[testKey]bool{}
+	inTree := map[testKey]bool{}
 	for _, e := range tree {
 		inTree[e.key()] = true
-	}
-	for _, e := range base {
-		inBase[e.key()] = true
 	}
 	seen := map[testKey]bool{}
 	for _, e := range l.Tests {
@@ -296,8 +292,6 @@ func checkGPULedger(l ledger, tree, base []nightlyEntry, treeSHA, baseSHA, tier 
 				p = append(p, fmt.Sprintf("%s is host-deferred in a GPU-host-tier proof", k))
 			case l.GPUHost:
 				p = append(p, fmt.Sprintf("%s is host-deferred in a proof that ran on the GPU host", k))
-			case !inBase[k]:
-				p = append(p, fmt.Sprintf("%s is host-deferred, and the base's GPU-host list does not carry it: an entry the change adds runs on the GPU host", k))
 			}
 		default:
 			p = append(p, fmt.Sprintf("%s has outcome %q in the gpu ledger", k, orDash(e.Outcome)))
@@ -411,7 +405,7 @@ func cmdGPU(args []string) int {
 		l.GPUHost, l.GPUGateRan = true, true
 	}
 	l.ListSHA256, l.BaseSHA256 = treeSHA, baseSHA
-	l.Problems = append(l.Problems, checkGPULedger(l, tree.Entries, base.Entries, treeSHA, baseSHA, *tier)...)
+	l.Problems = append(l.Problems, checkGPULedger(l, tree.Entries, treeSHA, baseSHA, *tier)...)
 	l.Problems = dedupe(l.Problems)
 	return writeLedgerAndReport(*out, l)
 }
@@ -534,7 +528,7 @@ func (m *merger) mergeGPU() {
 	}
 	baseFile := filepath.Join(filepath.Dir(m.planPath), gpuBaseFileName)
 	if _, err := os.Stat(baseFile); err != nil && len(tree.Entries) > 0 {
-		m.problems = append(m.problems, "the base's copy of the GPU-host list ("+gpuBaseFileName+") is not beside the plan, so no entry can be host-deferred: "+err.Error())
+		m.problems = append(m.problems, "the base's copy of the GPU-host list ("+gpuBaseFileName+") is not beside the plan, so which entries the change adds is not known: "+err.Error())
 	}
 	base, err := readGPUList(baseFile)
 	if err != nil {
@@ -553,10 +547,19 @@ func (m *merger) mergeGPU() {
 	}
 	// The two lists are judged only as the plan read them, and the base's
 	// copy only as the base commit holds it: a copy swapped into the plan
-	// artifact would otherwise host-defer the entries a change adds.
+	// artifact would otherwise hide which entries a change adds.
 	m.problems = append(m.problems, gpuAnchorProblems(m.plan.GPU, treeSHA, baseSHA, len(tree.Entries) > 0)...)
 	if len(tree.Entries) > 0 || len(base.Entries) > 0 {
 		m.problems = append(m.problems, gpuBaseCopyProblems(baseFile, m.plan.BaseCommit)...)
+	}
+	inBase := map[testKey]bool{}
+	for _, e := range base.Entries {
+		inBase[e.key()] = true
+	}
+	for _, e := range tree.Entries {
+		if !inBase[e.key()] {
+			m.gpuAdded = append(m.gpuAdded, e.key().String())
+		}
 	}
 	var l *ledger
 	for _, part := range []string{suiteGPU, "local"} {
@@ -582,12 +585,43 @@ func (m *merger) mergeGPU() {
 		d.ListSHA256, d.BaseSHA256 = treeSHA, baseSHA
 		l = &d
 	}
-	l.Problems = dedupe(append(l.Problems, checkGPULedger(*l, tree.Entries, base.Entries, treeSHA, baseSHA, m.plan.Tier)...))
+	l.Problems = dedupe(append(l.Problems, checkGPULedger(*l, tree.Entries, treeSHA, baseSHA, m.plan.Tier)...))
 	for _, p := range l.Problems {
 		m.problems = append(m.problems, "gpu: "+p)
 	}
 	m.gpu = l
 	m.proof.GPUHost, m.proof.GPUGateRan = l.GPUHost, l.GPUGateRan
+}
+
+// checkGitHubMergeGPU fails a pull request's or merge group's proof for a GPU
+// test or spec the change adds. GitHub merges on that check alone and cannot see
+// GPU=, so nothing there would show the row ever ran; the same tree merges
+// through make merge-check, on a proof of a pushed branch or a local one, which
+// this leaves alone. The specs are read from the two list files, which
+// gpuSpecAnchorProblems holds to the plan and the base commit, never from the
+// rows the plan repeats; with no base copy to read, every spec counts as added.
+func (m *merger) checkGitHubMergeGPU(event string) {
+	if event != "pull_request" && event != "merge_group" {
+		return
+	}
+	added := append([]string{}, m.gpuAdded...)
+	tree, terr := readGPUSpecs(gpuSpecFile)
+	base, berr := readGPUSpecs(filepath.Join(filepath.Dir(m.uiPlanPath), gpuSpecBaseFileName))
+	if err := errors.Join(terr, berr); err != nil {
+		m.problems = append(m.problems, "the GPU spec lists cannot be read to check what the change adds: "+err.Error())
+	}
+	inBase := map[string]bool{}
+	for _, e := range base {
+		inBase[e.Spec] = true
+	}
+	for _, e := range tree {
+		if !inBase[e.Spec] {
+			added = append(added, e.Spec)
+		}
+	}
+	for _, row := range added {
+		m.problems = append(m.problems, fmt.Sprintf("the change adds %s to a GPU-host list, and GitHub's merge cannot check that it ran: merge it with make merge-check PROOF= GPU= (AGENTS.md §11.3)", row))
+	}
 }
 
 // mergeGPUTierProof is the verdict of a GPU-host-tier proof (`--tier gpu`,
@@ -625,7 +659,7 @@ func mergeGPUTierProof(partsDir, out, name string) int {
 			problems = append(problems, "gate gpu did not run")
 		}
 		tree, terr := readGPUList(gpuListFile)
-		base, berr := readGPUList(filepath.Join(out, gpuBaseFileName))
+		_, berr := readGPUList(filepath.Join(out, gpuBaseFileName))
 		var l ledger
 		switch {
 		case terr != nil:
@@ -641,7 +675,7 @@ func mergeGPUTierProof(partsDir, out, name string) int {
 				problems = append(problems, fmt.Sprintf("the GPU-host lists cannot be hashed: %v %v", terr, berr))
 			}
 			problems = append(problems, gpuBaseCopyProblems(filepath.Join(out, gpuBaseFileName), rec.BaseCommit)...)
-			l.Problems = dedupe(append(l.Problems, checkGPULedger(l, tree.Entries, base.Entries, treeSHA, baseSHA, tierGPU)...))
+			l.Problems = dedupe(append(l.Problems, checkGPULedger(l, tree.Entries, treeSHA, baseSHA, tierGPU)...))
 			m.gpu = &l
 			proof.GPUHost, proof.GPUGateRan = l.GPUHost, l.GPUGateRan
 			proof.Ledgers.(map[string]any)[suiteGPU] = map[string]any{"summary": l.Summary, "problems": len(l.Problems)}

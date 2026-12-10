@@ -1,9 +1,9 @@
 # The tests that need the GPU host (AGENTS.md §11, docs/PROOFS.md, "The
-# GPU-host tier"). A proof without ORK_PROOF_GPU_HOST=1 records each entry
-# both the base's and the tree's list carry as host-deferred; an entry only the
-# tree carries has no outcome, so the change that adds it lands through a
-# GPU-host-tier proof. A GPU-host-tier proof (a full proof with the flag, or
-# make proof-gpu) runs them, one at a time, in a phase of their own. The list
+# GPU-host tier"). A proof without ORK_PROOF_GPU_HOST=1 records each entry as
+# host-deferred; a GPU-host-tier proof (make proof-gpu, or a full proof with the
+# flag) runs them, one at a time, in a phase of their own. A change to this list
+# merges with both: a full proof, CI's or a local one, and a GPU-host-tier proof
+# of the same tree (make merge-check PROOF=proof/<full> GPU=proof/<gpu>). The list
 # changes only with the user's approval, and it is parsed as strictly as the
 # nightly list:
 #
@@ -39,3 +39,4 @@ github.com/orkstack/orkstack/internal/orker	TestIntegrationGPU_ProbeAndBindOnOne
 github.com/orkstack/orkstack/internal/orker	TestIntegrationGPU_UnitHealthExclusion	TestProbeUnitsOnce_FlipsHealthUnderTheLedger,TestProfileState_UnitsBelowCeilingNamed	2026-11-18 Daniel Santos	a unit whose probe fails leaves service and returns after three good probes
 github.com/orkstack/orkstack/internal/orker	TestIntegrationGPU_DriftAtStart	TestProfileDrifted_NeverStartedOnlyBeforeStartIsCalled	2026-11-18 Daniel Santos	the spec changed between create and start: never started, PROFILE_DRIFTED (design Q18)
 github.com/orkstack/orkstack/internal/orker	TestIntegrationGPU_LockRecreatedWhileForeignUnitsRun	TestReapUnits_ActsOnlyUnderItsLock	2026-11-18 Daniel Santos	the lock directory recreated under a running unit container: the restarted Orker holds FOREIGN_UNITS_HELD until it is gone
+github.com/orkstack/orkstack/cmd/orkctl	TestIntegration_GPUContractRoll	TestIntegration_ProfileContractRollingChange	2026-11-20 Daniel Santos	a gpu profile rolls by contracts on the real units: the new Orker waits for the host lock, takes the units when the old one stops, and runs both images under contract 2 (E110 CP-8)

@@ -25,8 +25,8 @@ const gpuCandidateList = "# paths: internal/orker/gpu_boot.go\n" +
 
 // gpuCandidateRepo is a repository whose main carries gpuCandidateList and
 // the covered file, and a candidate branch, one commit on main's tip, that
-// changes file. It returns the repository, main's tip and the candidate's tree.
-func gpuCandidateRepo(t *testing.T, file string) (dir, mainTip, headTree string) {
+// writes content to file. It returns the repository, main's tip and the candidate's tree.
+func gpuCandidateRepo(t *testing.T, file, content string) (dir, mainTip, headTree string) {
 	t.Helper()
 	r := &squashRepo{t: t, dir: t.TempDir()}
 	r.git("init", "-q", "-b", "main")
@@ -37,7 +37,7 @@ func gpuCandidateRepo(t *testing.T, file string) (dir, mainTip, headTree string)
 	mainTip = r.git("rev-parse", "main")
 	r.git("checkout", "-q", "-b", "candidate")
 	must.OK(t, os.MkdirAll(filepath.Dir(filepath.Join(r.dir, file)), 0o755))
-	r.commit(file, "changed", "feat(orker): the candidate")
+	r.commit(file, content, "feat(orker): the candidate")
 	return r.dir, mainTip, r.git("rev-parse", "HEAD^{tree}")
 }
 
@@ -46,14 +46,14 @@ func gpuCandidateRepo(t *testing.T, file string) (dir, mainTip, headTree string)
 // -gpu, and accepted with a passing GPU-host-tier proof of its tree; one that
 // changes no covered path needs none.
 func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
-	dir, mainTip, headTree := gpuCandidateRepo(t, "internal/orker/gpu_boot.go")
+	dir, mainTip, headTree := gpuCandidateRepo(t, "internal/orker/gpu_boot.go", "changed")
 	full := ciMerged(t, tierFull, headTree, mainTip)
 	gpu := writeGPUProof(t, passingGPUProof(tierGPU, headTree))
 	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
 	// The merges run before either Chdir: a merge reads the list in its
 	// working directory, and these proofs are of trees whose lists are not
 	// the candidates'.
-	untouched, tip2, tree2 := gpuCandidateRepo(t, "README.md")
+	untouched, tip2, tree2 := gpuCandidateRepo(t, "README.md", "changed")
 	full2 := ciMerged(t, tierFull, tree2, tip2)
 	t.Chdir(dir)
 	quiet(t)
@@ -72,10 +72,36 @@ func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
 	}
 }
 
+// TestVerify_AnAddedGPUTestMergesOnACIProofAndAGPUProof: a full proof off the
+// GPU host passes with the entry a change adds host-deferred, so merge-check is
+// what makes the change run it: it refuses the full proof alone and one beside a
+// GPU-host proof of another tree, and accepts both proofs of the one tree.
+func TestVerify_AnAddedGPUTestMergesOnACIProofAndAGPUProof(t *testing.T) {
+	dir, mainTip, tree := gpuCandidateRepo(t, gpuListFile, gpuCandidateList+gpuRow("TestIntegrationGPU_New", "TestCover")+"\n")
+	full := ciMerged(t, tierFull, tree, mainTip)
+	gpu := writeGPUProof(t, passingGPUProof(tierGPU, tree))
+	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
+	t.Chdir(dir)
+	quiet(t)
+	for _, c := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"the full proof alone", []string{"-proof", full}, 1},
+		{"a GPU-host proof of another tree", []string{"-proof", full, "-gpu", other}, 1},
+		{"both proofs of the tree", []string{"-proof", full, "-gpu", gpu}, 0},
+	} {
+		if code := cmdVerify(c.args); code != c.want {
+			t.Errorf("%s: merge-check exited %d, want %d", c.name, code, c.want)
+		}
+	}
+}
+
 // TestMerge_WritesAndJudgesTheGPULedger drives a whole CI merge (cmdMerge,
 // merger.merge): with the tree's list and the base's copy anchored, the
 // proof carries a gpu ledger of host-deferred entries and passes; without the
-// base's copy beside the plan, no entry can be host-deferred and it fails.
+// base's copy beside the plan, which entries are added is not known and it fails.
 func TestMerge_WritesAndJudgesTheGPULedger(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
@@ -117,6 +143,76 @@ func TestMerge_WritesAndJudgesTheGPULedger(t *testing.T) {
 			}
 			if code == 0 || r.Result == "pass" {
 				t.Fatalf("merge without the base's GPU list passed (exit %d, result %s)", code, r.Result)
+			}
+		})
+	}
+}
+
+// TestMerge_GitHubsOwnMergeRefusesAnAddedGPUSpec: GitHub merges on its proof
+// check alone, which cannot see GPU=, so a pull request's or merge group's
+// proof fails for a GPU spec the change adds. The same proof of a pushed branch
+// passes: merge-check asks for the GPU proof. What is added comes from the list
+// files, so a plan that claims the base held the spec changes nothing.
+func TestMerge_GitHubsOwnMergeRefusesAnAddedGPUSpec(t *testing.T) {
+	for _, tt := range []struct {
+		name, event string
+		baseHasRow  bool
+		noBaseCopy  bool
+		forgePlan   bool
+		wantRefused bool
+	}{
+		{name: "a pull request that adds it", event: "pull_request", wantRefused: true},
+		{name: "a merge group that adds it", event: "merge_group", wantRefused: true},
+		{name: "a plan that claims the base held it", event: "pull_request", forgePlan: true, wantRefused: true},
+		{name: "no base copy beside the plan", event: "pull_request", baseHasRow: true, noBaseCopy: true, wantRefused: true},
+		{name: "a pull request whose base holds it", event: "pull_request", baseHasRow: true},
+		{name: "a pushed branch that adds it", event: "push"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := gpuSpecMerge(t, tt.baseHasRow, true)
+			if tt.forgePlan {
+				f.uiPlan.GPUSpecs.BaseEntries = f.uiPlan.GPUSpecs.Entries
+				f.save()
+			}
+			if tt.noBaseCopy {
+				must.OK(t, os.Remove(filepath.Join(f.dir, gpuSpecBaseFileName)))
+			}
+			f.writeLocalUI(hostDeferredUILedger(), fullGateRecords())
+			r, code := f.merge("-ci-event", tt.event)
+			if pass := code == 0 && r.Result == "pass"; pass == tt.wantRefused {
+				t.Errorf("merge exited %d, result %s, want refused %t: %v", code, r.Result, tt.wantRefused, r.Ineligible)
+			}
+			if got := strings.Contains(joined(r), "the change adds ui/e2e/orker-gpu.spec.ts to a GPU-host list"); got != tt.wantRefused {
+				t.Errorf("the verdict names the added spec: %t, want %t: %v", got, tt.wantRefused, r.Ineligible)
+			}
+		})
+	}
+}
+
+// TestMerge_AnAddedGPUTestByEvent drives the whole merge, from the lists on
+// disk: the one tree's proof fails as a pull request's and passes as a push's.
+func TestMerge_AnAddedGPUTestByEvent(t *testing.T) {
+	tree := gpuCandidateList + gpuRow("TestIntegrationGPU_New", "TestCover") + "\n"
+	for event, wantPass := range map[string]bool{"pull_request": false, "merge_group": false, "push": true} {
+		t.Run(event, func(t *testing.T) {
+			repo := t.TempDir()
+			base := gitRepo(t, repo, map[string]string{gpuListFile: gpuCandidateList})
+			must.OK(t, os.WriteFile(filepath.Join(repo, gpuListFile), []byte(tree), 0o644))
+			f := newMergeFixture(t, tierFull, true)
+			f.base, f.plan.BaseCommit = base, base
+			f.plan.GPU = gpuListRef{File: gpuListFile, SHA256: bytesSHA256([]byte(tree)), BaseSHA256: bytesSHA256([]byte(gpuCandidateList))}
+			must.OK(t, os.WriteFile(filepath.Join(f.dir, gpuBaseFileName), []byte(gpuCandidateList), 0o644))
+			f.save()
+			f.writeCI()
+			f.writeShard(1, []entry{passEntry("TestA")}, nil, 1)
+			f.writeShard(2, []entry{passEntry("TestB")}, nil, 1)
+			t.Chdir(repo)
+			r, code := f.merge("-ci-run-id", "4242", "-ci-attempt", "1", "-ci-event", event)
+			if pass := code == 0 && r.Result == "pass" && r.MergeEligible; pass != wantPass {
+				t.Fatalf("merge exited %d, result %s, want pass %t: %v", code, r.Result, wantPass, r.Ineligible)
+			}
+			if got := joined(r); !wantPass && !strings.Contains(got, "TestIntegrationGPU_New") {
+				t.Errorf("the verdict does not name the added test: %s", got)
 			}
 		})
 	}

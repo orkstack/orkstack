@@ -464,10 +464,15 @@ host.
 
 - **Without `ORK_PROOF_GPU_HOST=1`** (every CI proof, and a local proof on any
   other host) no `gpu` gate runs. The merger writes the `gpu` ledger itself:
-  each entry both the tree's list and the base's copy (`gpu-base.txt`, beside
-  the plan) carry is recorded `host-deferred`, never as passed. An entry only
-  the tree's list carries has no outcome and fails the proof: the change that
-  adds an entry lands through a GPU-host-tier proof.
+  each entry of the tree's list is recorded `host-deferred`, never as passed,
+  and one the base's copy (`gpu-base.txt`, beside the plan) does not carry says
+  the change adds it. The list is a covered path (Merging, below), so a change
+  that adds an entry merges with two proofs of its tree: a full proof, which CI
+  can run, and a GPU-host-tier proof, which `make proof-gpu` gives and which
+  ran every entry. It needs no full proof on the GPU host. GitHub's own merge
+  cannot check the second, so the proof of a pull request or a merge group that
+  adds an entry, or a spec to the twin below, fails and names it: prove a pushed
+  `validate/full/<name>` branch and merge it through `make merge-check`.
 - **With `ORK_PROOF_GPU_HOST=1`** a missing GPU device, CDI spec, lock
   directory or lock group exits 77 before anything is written, never
   `host-deferred`. The `gpu` gate runs after the integration phase:
@@ -493,7 +498,7 @@ GPU-host-tier proof is a passing full or release proof with all three, or a
 passing gpu-tier proof, of a clean tree. The plan records the SHA-256 of the
 tree's list and of `gpu-base.txt`, and the merger judges the `gpu` ledger only
 on those bytes, with `gpu-base.txt` byte for byte the list at the plan's base
-commit, so a swapped base copy cannot host-defer an entry the change adds.
+commit, so a swapped base copy cannot hide that the change adds an entry.
 
 **The spec twin.** `scripts/proof-gpu-specs.txt` lists Playwright spec files
 that need the GPU host, in the nightly spec list's format (spec, covering
@@ -505,14 +510,12 @@ header: its rows are the covered paths. It follows the test list's rules:
 
 - **The Playwright phase never holds a listed spec**, in any tier
   (`proofrun ui-plan -gpu-specs FILE -gpu-specs-base FILE`, `-gpu-host` on the
-  GPU host). Without `ORK_PROOF_GPU_HOST=1` each test of a listed spec that
-  both the tree's list and the base's copy (`gpu-specs-base.txt`, beside the UI
-  plan) carry is recorded `host-deferred` in the Playwright ledger, with the
-  row. A spec only the tree's list carries stays planned with no outcome and
-  fails the proof: its change lands through a GPU-host-tier proof. The nightly
-  tier lists the nightly specs alone, so it records none. The merger re-derives
-  the deferral from the two hashed files, with the base's copy byte for byte
-  the list at the plan's base commit.
+  GPU host). Without `ORK_PROOF_GPU_HOST=1` each test of a listed spec, one
+  the change adds included, is recorded `host-deferred` in the Playwright
+  ledger, with the row. The nightly tier lists the nightly specs alone, so it
+  records none. The merger re-derives the deferral from the hashed list, with
+  the base's copy (`gpu-specs-base.txt`, beside the UI plan) byte for byte the
+  list at the plan's base commit.
 - **On the GPU host** the `gpu` gate runs the listed specs after the gpuhost Go
   tests, still under the GPU lock and under the host-wide Playwright lock, one
   file at a time on one worker, and `proofrun gpu-specs` judges the reports
@@ -547,7 +550,8 @@ Rule for path (a): the GitHub merge path (AGENTS.md §11.3(a)) cannot check
 `GPU=`, so a pull request touching a listed path is merged through
 `make merge-check GPU=` locally (path (b)), or waits for the coordinator; a
 green `proof` check is never enough for it, because a CI proof records every
-row `host-deferred`. The rule's own call sites — merge-check's GPU check, the
+row `host-deferred`. The check refuses only a pull request or merge group
+that adds a row. The rule's own call sites — merge-check's GPU check, the
 merger's gpu ledger and the Makefile's `GPU=` pass-through — are not in the
 header; the merge gate's tests (`test/tools/proofrun/gpu_callsites_test.go`)
 fail if any of them is removed. Emptying the list, rather than deleting it,
@@ -2096,9 +2100,9 @@ listing with no bucket at all.
 |---|---|---|
 | `scripts/proof-allowed-skips.txt` | suite, package, test, reason | a skip with no entry, or an entry naming no listed test, fails |
 | `scripts/proof-nightly-tests.txt` | package, test, covering tests, approved, reason | a stale name or a missing covering test fails the plan |
-| `scripts/proof-gpu-tests.txt` | package, test, covering tests, approved, reason; a `# paths:` header | a stale name or a missing covering test fails the GPU gate; an entry the base's copy does not carry has no outcome without the GPU host (§2.4) |
+| `scripts/proof-gpu-tests.txt` | package, test, covering tests, approved, reason; a `# paths:` header | a stale name or a missing covering test fails the GPU gate; a proof off the GPU host records every row `host-deferred` (§2.4) |
 | `scripts/proof-nightly-specs.txt` | spec, covering specs, approved, reason | a stale spec or a missing covering spec fails the UI plan; a full proof defers the rows its base also carries |
-| `scripts/proof-gpu-specs.txt` | spec, covering specs, approved, reason | the same checks, and a spec on the nightly list too is refused; a proof off the GPU host records the rows its base also carries `host-deferred` (§2.4) |
+| `scripts/proof-gpu-specs.txt` | spec, covering specs, approved, reason | the same checks, and a spec on the nightly list too is refused; a proof off the GPU host records every row `host-deferred` (§2.4) |
 | `scripts/proof-quarantine.txt` | suite, package, test, owner, since, review-by, reason | structure, budget, a stale name, or an allowed-skip overlap fails; an expired entry stops excusing |
 | `scripts/proof-test-costs.tsv` | package, test, seconds | an unmeasured test gets the conservative default |
 | `scripts/proof-ui-costs.tsv` | spec file, wall seconds | an unmeasured spec gets 160 s |

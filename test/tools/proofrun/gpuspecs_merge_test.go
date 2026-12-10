@@ -55,28 +55,32 @@ func hostDeferredUILedger() uiLedger {
 // the Playwright ledger, anchored to both lists; proof.json says the spec
 // gate did not run.
 func TestMerge_AFullProofRecordsGPUSpecsHostDeferred(t *testing.T) {
-	f := gpuSpecMerge(t, true, true)
-	f.writeLocalUI(hostDeferredUILedger(), fullGateRecords())
-	r, code := f.merge()
-	if code != 0 || r.Result != "pass" || !r.MergeEligible {
-		t.Fatalf("code %d, result %s eligible %v: %v", code, r.Result, r.MergeEligible, r.Ineligible)
-	}
-	if r.GPUSpecsGateRan || r.GPUHost {
-		t.Errorf("a proof off the GPU host records the spec gate as run: %+v", r)
-	}
-	var ui uiLedger
-	must.OK(t, readJSON(filepath.Join(f.out, "ui-e2e-tests.json"), &ui))
-	n := 0
-	for _, e := range ui.Tests {
-		if e.File == gpuSpecTest.File {
-			n++
-			if e.Outcome != outcomeHostDeferred || e.Detail != gpuSpecRow {
-				t.Errorf("the GPU spec's entry = %+v", e)
+	for name, baseHasRow := range map[string]bool{"a row main carries": true, "a row the change adds": false} {
+		t.Run(name, func(t *testing.T) {
+			f := gpuSpecMerge(t, baseHasRow, true)
+			f.writeLocalUI(hostDeferredUILedger(), fullGateRecords())
+			r, code := f.merge()
+			if code != 0 || r.Result != "pass" || !r.MergeEligible {
+				t.Fatalf("code %d, result %s eligible %v: %v", code, r.Result, r.MergeEligible, r.Ineligible)
 			}
-		}
-	}
-	if n != 1 || ui.HostDeferred != 1 || ui.Deferred != 0 || ui.Listed != 2 || len(ui.Problems) != 0 {
-		t.Errorf("entries %d, host-deferred %d of %d, problems %v", n, ui.HostDeferred, ui.Listed, ui.Problems)
+			if r.GPUSpecsGateRan || r.GPUHost {
+				t.Errorf("a proof off the GPU host records the spec gate as run: %+v", r)
+			}
+			var ui uiLedger
+			must.OK(t, readJSON(filepath.Join(f.out, "ui-e2e-tests.json"), &ui))
+			n := 0
+			for _, e := range ui.Tests {
+				if e.File == gpuSpecTest.File {
+					n++
+					if e.Outcome != outcomeHostDeferred || e.Detail != gpuSpecRow {
+						t.Errorf("the GPU spec's entry = %+v", e)
+					}
+				}
+			}
+			if n != 1 || ui.HostDeferred != 1 || ui.Deferred != 0 || ui.Listed != 2 || len(ui.Problems) != 0 {
+				t.Errorf("entries %d, host-deferred %d of %d, problems %v", n, ui.HostDeferred, ui.Listed, ui.Problems)
+			}
+		})
 	}
 }
 
@@ -88,17 +92,15 @@ func TestMerge_AGPUSpecHostDeferralIsCheckedAgainstBothLists(t *testing.T) {
 		forgeBaseCopy, noPlan bool
 		want                  string
 	}{
-		{name: "a row only the tree carries is not deferred: no outcome", baseHasRow: false, deferIt: false,
+		{name: "a row only the tree carries, not deferred", baseHasRow: false, deferIt: false,
 			ui: func() uiLedger {
 				l := uiLedgerFixture()
 				l.Listed = 2
 				return l
 			}(),
-			want: "orker-gpu.spec.ts › binds a unit [chromium] has no outcome"},
-		{name: "a row only the tree carries, deferred anyway", baseHasRow: false, deferIt: true, ui: hostDeferredUILedger(),
-			want: "orker-gpu.spec.ts was host-deferred, but both GPU spec lists do not carry it"},
+			want: "is on the GPU spec list and was not host-deferred"},
 		{name: "a row both lists carry, not deferred", baseHasRow: true, deferIt: false, ui: uiLedgerFixture(),
-			want: "is in both GPU spec lists and was not host-deferred"},
+			want: "is on the GPU spec list and was not host-deferred"},
 		{name: "a deferred spec that ran", baseHasRow: true, deferIt: true,
 			ui: func() uiLedger {
 				l := hostDeferredUILedger()

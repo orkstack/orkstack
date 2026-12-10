@@ -13,11 +13,10 @@ import (
 // The GPU spec list (scripts/proof-gpu-specs.txt) is the Playwright twin of
 // the GPU-host test list (gpu.go): spec files that need the GPU host. It has
 // the nightly spec list's rows and is parsed as strictly (nightlyspecs.go),
-// and the same two-list anchor applies: a proof without ORK_PROOF_GPU_HOST=1
-// records each test of a listed spec that both the tree's list and the base's
-// copy carry as host-deferred in the Playwright ledger, and a spec only the
-// tree carries is planned with no outcome, so its change lands through a
-// GPU-host-tier proof. A GPU-host-tier proof runs the listed specs in its GPU
+// and the same rule applies: a proof without ORK_PROOF_GPU_HOST=1 records each
+// test of a listed spec as host-deferred in the Playwright ledger, and a change
+// to the list or to a listed spec merges only with a GPU-host-tier proof of its
+// tree. A GPU-host-tier proof runs the listed specs in its GPU
 // gate, after the gpuhost Go tests, one file at a time, into a ledger of its
 // own (gpu-specs).
 //
@@ -89,11 +88,21 @@ func gpuSpecPaths(lists ...[]nightlySpecEntry) []string {
 	return out
 }
 
+// gpuSpecsByFile is the list's rows by spec file: what a proof off the GPU
+// host records host-deferred.
+func gpuSpecsByFile(tree []nightlySpecEntry) map[string]nightlySpecEntry {
+	out := make(map[string]nightlySpecEntry, len(tree))
+	for _, e := range tree {
+		out[e.file()] = e
+	}
+	return out
+}
+
 // gpuSpecAnchorProblems is what makes the UI plan's host-deferral the one the
-// two lists give: the plan read the tree's list as it is now, and, unless
+// list gives: the plan read the tree's list as it is now, and, unless
 // it ran on the GPU host or in the nightly tier, the base's copy beside it,
-// byte for byte the list at the base commit, and deferred exactly the rows
-// both carry. A plan that recorded no list fails closed while the tree's has
+// byte for byte the list at the base commit, and deferred exactly the tree's
+// rows. A plan that recorded no list fails closed while the tree's has
 // rows: their deferral could not be checked. mode is the plan's nightly mode.
 func gpuSpecAnchorProblems(p uiPlan, mode, baseFile, baseCommit string) []string {
 	tree, err := readGPUSpecs(gpuSpecFile)
@@ -134,19 +143,12 @@ func gpuSpecAnchorProblems(p uiPlan, mode, baseFile, baseCommit string) []string
 	if len(tree) > 0 || len(base) > 0 {
 		problems = append(problems, listBaseCopyProblems("GPU spec list", gpuSpecFile, baseFile, baseCommit)...)
 	}
-	inTree, inBase := map[string]bool{}, map[string]bool{}
-	for _, e := range tree {
-		inTree[e.file()] = true
-	}
-	for _, e := range base {
-		inBase[e.file()] = true
-	}
-	want := deferredSpecSet(tree, base)
+	want := gpuSpecsByFile(tree)
 	deferred := map[string]bool{}
 	for _, d := range p.HostDeferred {
 		deferred[d.File] = true
 		if _, ok := want[d.File]; !ok {
-			problems = append(problems, fmt.Sprintf("%s was host-deferred, but both GPU spec lists do not carry it: a row the change adds runs on the GPU host", d.File))
+			problems = append(problems, fmt.Sprintf("%s was host-deferred, and the GPU spec list does not carry it", d.File))
 		}
 	}
 	files := make([]string, 0, len(want))
@@ -156,7 +158,7 @@ func gpuSpecAnchorProblems(p uiPlan, mode, baseFile, baseCommit string) []string
 	sort.Strings(files)
 	for _, f := range files {
 		if !deferred[f] {
-			problems = append(problems, fmt.Sprintf("%s is in both GPU spec lists and was not host-deferred", want[f].Spec))
+			problems = append(problems, fmt.Sprintf("%s is on the GPU spec list and was not host-deferred", want[f].Spec))
 		}
 	}
 	return problems

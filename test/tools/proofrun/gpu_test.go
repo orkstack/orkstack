@@ -157,21 +157,24 @@ func outcomes(l ledger) map[string]string {
 	return out
 }
 
-// TestGPUDeferredLedger: without the GPU host an entry both lists carry is
-// host-deferred, and one the change adds has no outcome and fails.
+// TestGPUDeferredLedger: without the GPU host every entry of the tree's list
+// is host-deferred, and one the change adds says so in its reason: merge-check
+// requires the GPU-host proof of the tree that ran it.
 func TestGPUDeferredLedger(t *testing.T) {
 	tree := gpuEntries(t, "TestIntegrationGPU_A", "TestIntegrationGPU_New")
 	base := gpuEntries(t, "TestIntegrationGPU_A", "TestIntegrationGPU_Removed")
 	l := gpuDeferredLedger(tree, base)
-	want := map[string]string{"TestIntegrationGPU_A": outcomeHostDeferred, "TestIntegrationGPU_New": outcomeNone}
+	want := map[string]string{"TestIntegrationGPU_A": outcomeHostDeferred, "TestIntegrationGPU_New": outcomeHostDeferred}
 	if got := outcomes(l); !mapsEqual(got, want) {
 		t.Fatalf("outcomes = %v, want %v", got, want)
 	}
-	if l.ok() || len(l.Problems) != 1 || !strings.Contains(l.Problems[0], "TestIntegrationGPU_New") {
-		t.Fatalf("problems = %v, want one naming the added entry", l.Problems)
+	if !l.ok() || l.Summary.Expected != 2 || l.Summary.Deferred != 2 || l.Summary.NoOutcome != 0 {
+		t.Fatalf("summary %+v, problems %v; want both host-deferred and no problem", l.Summary, l.Problems)
 	}
-	if ok := gpuDeferredLedger(base[:1], base); !ok.ok() || ok.Summary.Deferred != 1 {
-		t.Fatalf("a list the base carries whole: %+v", ok)
+	for _, e := range l.Tests {
+		if added := strings.Contains(e.Reason, "added by this change"); added != (e.Test == "TestIntegrationGPU_New") {
+			t.Errorf("%s: reason %q", e.Test, e.Reason)
+		}
 	}
 }
 
@@ -189,7 +192,6 @@ func mapsEqual(a, b map[string]string) bool {
 
 func TestCheckGPULedger(t *testing.T) {
 	tree := gpuEntries(t, "TestIntegrationGPU_A", "TestIntegrationGPU_B")
-	base := gpuEntries(t, "TestIntegrationGPU_A", "TestIntegrationGPU_B")
 	led := func(host bool, outcome ...string) ledger {
 		l := ledger{Suite: suiteGPU, GPUHost: host, GPUGateRan: host, ListSHA256: "t", BaseSHA256: "b"}
 		for i, o := range outcome {
@@ -200,24 +202,22 @@ func TestCheckGPULedger(t *testing.T) {
 	tests := []struct {
 		name string
 		l    ledger
-		base []nightlyEntry
 		tier string
 		want string // a problem contains it; "" is none
 	}{
-		{"host-deferred in the full tier", led(false, outcomeHostDeferred, outcomeHostDeferred), base, tierFull, ""},
-		{"passed on the GPU host", led(true, outcomePass, outcomePass), base, tierFull, ""},
-		{"passed on the GPU host, gpu tier", led(true, outcomePass, outcomePass), base, tierGPU, ""},
-		{"host-deferred in the gpu tier", led(true, outcomePass, outcomeHostDeferred), base, tierGPU, "host-deferred in a GPU-host-tier proof"},
-		{"the gpu tier without the host", led(false, outcomeHostDeferred, outcomeHostDeferred), base, tierGPU, "did not run on the GPU host"},
-		{"host-deferred on the GPU host", led(true, outcomePass, outcomeHostDeferred), base, tierFull, "proof that ran on the GPU host"},
-		{"a pass without the gate", led(false, outcomePass, outcomeHostDeferred), base, tierFull, "gate did not run"},
-		{"host-deferred, added by the change", led(false, outcomeHostDeferred, outcomeHostDeferred), base[:1], tierFull, "base's GPU-host list does not carry it"},
-		{"a failure", led(true, outcomePass, outcomeFail), base, tierFull, `outcome "fail"`},
-		{"a missing entry", led(true, outcomePass), base, tierFull, "not in the gpu ledger"},
+		{"host-deferred in the full tier", led(false, outcomeHostDeferred, outcomeHostDeferred), tierFull, ""},
+		{"passed on the GPU host", led(true, outcomePass, outcomePass), tierFull, ""},
+		{"passed on the GPU host, gpu tier", led(true, outcomePass, outcomePass), tierGPU, ""},
+		{"host-deferred in the gpu tier", led(true, outcomePass, outcomeHostDeferred), tierGPU, "host-deferred in a GPU-host-tier proof"},
+		{"the gpu tier without the host", led(false, outcomeHostDeferred, outcomeHostDeferred), tierGPU, "did not run on the GPU host"},
+		{"host-deferred on the GPU host", led(true, outcomePass, outcomeHostDeferred), tierFull, "proof that ran on the GPU host"},
+		{"a pass without the gate", led(false, outcomePass, outcomeHostDeferred), tierFull, "gate did not run"},
+		{"a failure", led(true, outcomePass, outcomeFail), tierFull, `outcome "fail"`},
+		{"a missing entry", led(true, outcomePass), tierFull, "not in the gpu ledger"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := checkGPULedger(tt.l, tree, tt.base, "t", "b", tt.tier)
+			got := checkGPULedger(tt.l, tree, "t", "b", tt.tier)
 			if tt.want == "" {
 				if len(got) != 0 {
 					t.Fatalf("problems = %v, want none", got)
@@ -229,12 +229,12 @@ func TestCheckGPULedger(t *testing.T) {
 			}
 		})
 	}
-	if got := checkGPULedger(led(false, outcomeHostDeferred, outcomeHostDeferred), tree, base, "other", "b", tierFull); len(got) == 0 {
+	if got := checkGPULedger(led(false, outcomeHostDeferred, outcomeHostDeferred), tree, "other", "b", tierFull); len(got) == 0 {
 		t.Fatal("a ledger judged on another list's bytes passed")
 	}
 	extra := led(true, outcomePass, outcomePass)
 	extra.Tests = append(extra.Tests, entry{Package: gpuPkg, Test: "TestIntegrationGPU_Gone", Outcome: outcomePass})
-	if got := checkGPULedger(extra, tree, base, "t", "b", tierFull); len(got) == 0 {
+	if got := checkGPULedger(extra, tree, "t", "b", tierFull); len(got) == 0 {
 		t.Fatal("a ledger entry the tree's list does not carry passed")
 	}
 }
@@ -396,8 +396,8 @@ func TestMergeGPUTierProof(t *testing.T) {
 
 // TestMergeGPU: the merger's gpu ledger is the local part's gate's when it
 // ran, and otherwise the host-deferred ledger of the tree's list and the
-// base's copy beside the plan, which fails for an entry the change adds or a
-// base copy that is missing.
+// base's copy beside the plan, which fails for a base copy that is missing or
+// is not the base commit's.
 func TestMergeGPU(t *testing.T) {
 	list := gpuHeader + gpuRow("TestIntegrationGPU_A", "TestCover") + "\n"
 	added := list + gpuRow("TestIntegrationGPU_New", "TestCover") + "\n"
@@ -410,11 +410,11 @@ func TestMergeGPU(t *testing.T) {
 		want     string // a merge problem contains it; "" is none
 	}{
 		{"host-deferred", list, &list, false, false, ""},
-		{"an entry the change adds", added, &list, false, false, "TestIntegrationGPU_New"},
+		{"an entry the change adds", added, &list, false, false, ""},
 		{"no base copy beside the plan", list, nil, false, false, gpuBaseFileName},
 		{"the local part ran the gate", added, &list, true, true, ""},
-		// The plan artifact's base copy swapped for the tree's list would
-		// host-defer the entry the change adds: the base commit refuses it.
+		// The plan artifact's base copy swapped for the tree's list would hide
+		// that the change adds the entry: the base commit refuses it.
 		{"a base copy that is not the base commit's", added, &added, false, false, "is not scripts/proof-gpu-tests.txt at the base commit"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -510,6 +510,11 @@ func TestMergeGPUProblems(t *testing.T) {
 			must.OK(t, os.WriteFile(filepath.Join(dir, "internal/orker/gpu_boot.go"), []byte("y"), 0o644))
 			must.OK(t, os.WriteFile(filepath.Join(dir, gpuListFile), []byte(trimmed), 0o644))
 		}, nil, "internal/orker/gpu_boot.go"},
+		// A CI proof records an added entry host-deferred, so this is what
+		// makes the change run it.
+		{"an entry added to the list", func(t *testing.T, dir string) {
+			must.OK(t, os.WriteFile(filepath.Join(dir, gpuListFile), []byte(list+gpuRow("TestIntegrationGPU_New", "TestCover")+"\n"), 0o644))
+		}, nil, gpuListFile},
 		{"the list deleted", func(t *testing.T, dir string) {
 			must.OK(t, os.Remove(filepath.Join(dir, gpuListFile)))
 		}, nil, "deletes " + gpuListFile},
