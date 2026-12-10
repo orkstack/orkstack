@@ -297,7 +297,8 @@ type RunContinuation struct {
 	// wrote: a gzipped Run under a content-addressed continuations/ key, never
 	// a {seq}.pb key.
 	Snapshot *ContinuationObject `protobuf:"bytes,9,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	// resume is set from E85; unset until it lands (v0.4.0 proto batch).
+	// resume is the run's newest resume, carried across a continuation. Unset for
+	// a run that has never been resumed.
 	Resume *RunResumeCarry `protobuf:"bytes,11,opt,name=resume,proto3" json:"resume,omitempty"`
 	// pause is the run's own pause at the switch; its expiry is an absolute
 	// instant, re-armed for what remains of it.
@@ -478,7 +479,9 @@ type RunCheckpointPart struct {
 	// items holds the item rows (task_id and item set), in (definition order,
 	// index) order.
 	Items []*TaskRun `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
-	// loss_events is set from E92; unset until it lands (v0.4.0 proto batch).
+	// loss_events is the run's lost-Orker events so far, on part 0 only and only
+	// when there are any. The next generation restores them unless the run was
+	// resumed, when its loss budget starts again.
 	LossEvents *RunLossEvents `protobuf:"bytes,4,opt,name=loss_events,json=lossEvents,proto3" json:"loss_events,omitempty"`
 	// resume_state is set on part 0 only, for a resumed run with units still to
 	// run that read no memo.
@@ -1253,14 +1256,14 @@ func (x *RunResumeCarry) GetResume() *RunResume {
 	return nil
 }
 
-// ResumeBlock is one resume's plan as the reset run executes it (E85 §4.1,
-// engine-internal): written into the resume's record before the reset and
+// ResumeBlock is one resume's plan as the reset run executes it
+// (engine-internal): written into the resume's record before the reset and
 // loaded at R (LoadResumePlan). It is the pin: nothing of it is re-read.
 type ResumeBlock struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// seq_base is the sequence RUN_RESUMED takes; the rerun commits under it.
 	SeqBase uint64 `protobuf:"varint,1,opt,name=seq_base,json=seqBase,proto3" json:"seq_base,omitempty"`
-	// scope is the first seq_base of the resume's scope (§28.22 E85-16).
+	// scope is the first seq_base of the resume's scope.
 	Scope      uint64          `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	Action     ResumeAction    `protobuf:"varint,5,opt,name=action,proto3,enum=orkstack.v1.ResumeAction" json:"action,omitempty"`
 	FromTaskId string          `protobuf:"bytes,6,opt,name=from_task_id,json=fromTaskId,proto3" json:"from_task_id,omitempty"`
@@ -1590,7 +1593,7 @@ func (x *ResumeRecordedUnit) GetRow() *TaskRun {
 	return nil
 }
 
-// ResumeReadback is the read-back's pinned bounds (E85 §4.1).
+// ResumeReadback is the read-back's pinned bounds.
 type ResumeReadback struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Deadline         *durationpb.Duration   `protobuf:"bytes,1,opt,name=deadline,proto3" json:"deadline,omitempty"`
@@ -1707,8 +1710,8 @@ func (x *ResumeReadback) GetCallsPerTask() int32 {
 	return 0
 }
 
-// ResumePlanRecord is one resume plan's immutable record (E85 §11, §30.3,
-// engine-internal), written create-only before the reset at
+// ResumePlanRecord is one resume plan's immutable record
+// (engine-internal), written create-only before the reset at
 // metadata/snapshots/{namespace}/{run-id}/resume-plans/{scope:020}.{n:03}.json.
 // The reset's reason names it by the SHA-256 of its stored bytes.
 type ResumePlanRecord struct {

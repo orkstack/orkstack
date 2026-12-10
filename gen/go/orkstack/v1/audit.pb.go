@@ -73,23 +73,37 @@ type AuditRecord struct {
 	// error_code is the Connect code name ("failed_precondition",
 	// "not_found", …) when succeeded is false; empty otherwise.
 	ErrorCode string `protobuf:"bytes,12,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	// principal_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// principal_verified is whether OrkStack authenticated principal. Set only
+	// when auth.mode is observe or enforce; it is false in asserted mode.
 	PrincipalVerified bool `protobuf:"varint,13,opt,name=principal_verified,json=principalVerified,proto3" json:"principal_verified,omitempty"`
-	// auth_method is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// auth_method is how a verified principal authenticated: oidc, jwt,
+	// service-account, mtls or break-glass. Empty when no principal was verified.
 	AuthMethod string `protobuf:"bytes,14,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`
-	// principal_issuer is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// principal_issuer is the name of the configured issuer that verified the
+	// principal, or config for break-glass. Empty when no principal was verified.
 	PrincipalIssuer string `protobuf:"bytes,15,opt,name=principal_issuer,json=principalIssuer,proto3" json:"principal_issuer,omitempty"`
-	// permission is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// permission is the access permission the request was checked for. Set only
+	// when auth.mode is observe or enforce, on a request the access check
+	// decided.
 	Permission string `protobuf:"bytes,16,opt,name=permission,proto3" json:"permission,omitempty"`
-	// scope is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// scope is the resource the access check decided the request for, in the
+	// policy's own form. Set only when auth.mode is observe or enforce, on a
+	// request the access check decided.
 	Scope string `protobuf:"bytes,17,opt,name=scope,proto3" json:"scope,omitempty"`
-	// decision is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// decision is allowed, denied, or would-deny, where would-deny is a request
+	// that observe mode let through and enforce mode would refuse. Set only when
+	// auth.mode is observe or enforce.
 	Decision string `protobuf:"bytes,18,opt,name=decision,proto3" json:"decision,omitempty"`
-	// rule is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// rule is the access policy rule that decided the request, or filtered when a
+	// list dropped rows the caller may not read. Set only when auth.mode is
+	// observe or enforce, on a request the access check decided.
 	Rule string `protobuf:"bytes,19,opt,name=rule,proto3" json:"rule,omitempty"`
-	// policy_generation is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// policy_generation is the revision of the access policy the decision was
+	// made under. Set only when auth.mode is observe or enforce, on a request the
+	// access check decided.
 	PolicyGeneration int64 `protobuf:"varint,20,opt,name=policy_generation,json=policyGeneration,proto3" json:"policy_generation,omitempty"`
-	// signin is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// signin is the public id of the cookie sign-in the request used, when it
+	// used one. Set only when auth.mode is observe or enforce.
 	Signin        string `protobuf:"bytes,21,opt,name=signin,proto3" json:"signin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

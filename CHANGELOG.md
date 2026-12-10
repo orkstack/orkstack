@@ -16,6 +16,8 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Features
 
 - Authentication and roles for people, services and Orkers, with web and terminal sign-in.
@@ -33,7 +35,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - Secrets masked in task logs, and kept on memory-backed storage, never on disk.
 - Reclaiming retired runs' artifact bytes (the artifact GC).
 
-**Upgrading:** upgrade every engine before any Orker and every Orker of a pool together, raise stop timeouts to `orker.stop.grace`, and read the **BREAKING** entries first ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#3-rolling-a-release-forward)).
+**Upgrading:** upgrade every engine before any Orker and every Orker of a pool together, raise stop timeouts to `orker.stop.grace`, and read the **BREAKING** entries and the upgrade guide first ([UPGRADING.md](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md#upgrading-from-030-to-040)).
 
 ### Added
 

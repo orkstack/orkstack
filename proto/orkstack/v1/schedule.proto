@@ -225,10 +225,12 @@ message Schedule {
   // as the record says; false for a binder a gateway asserted.
   bool created_by_verified = 20;
 
-  // overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch).
-  int64 overlap_skipped = 21;
+  reserved 21;
+  reserved "overlap_skipped";
 
-  // consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent_stale is true when the consent recorded with the binder is not to
+  // what the Orkflow asks for now. It is false when either digest is unknown,
+  // so a mismatch is not shown.
   bool consent_stale = 22;
 
   // consented is the consent recorded with the binder at its last bind;
@@ -262,10 +264,14 @@ message ScheduleFire {
   string refusal = 4;
   bool details_available = 5;
 
-  // skip_code is set from E88; unset until it lands (v0.4.0 proto batch).
+  // skip_code is the machine-readable reason a fire that completed started no
+  // run, such as FIRE_SKIPPED_CONCURRENCY when a concurrency limit skipped it.
+  // Empty when no skip was recorded.
   string skip_code = 6;
 
-  // skip_message is set from E88; unset until it lands (v0.4.0 proto batch).
+  // skip_message is the human-readable text of skip_code. Empty when no skip
+  // was recorded, and a fixed sealed-run text when the run's payloads are
+  // encrypted.
   string skip_message = 7;
 }
 
@@ -281,7 +287,10 @@ message CreateScheduleRequest {
   // `schedule get` — next fire times and all — before it ever fires.
   bool paused = 8;
 
-  // consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent is the digest of what the Orkflow asks for, as the caller was shown
+  // it. Empty gives none, which is refused when the save would bind an identity
+  // the Orkflow asks for; a digest that no longer matches is refused
+  // (IDENTITY_CONSENT_MISMATCH).
   string consent = 9;
 }
 message CreateScheduleResponse { Schedule schedule = 1; }
@@ -362,10 +371,15 @@ message UpdateScheduleRequest {
   string description = 5;
   ScheduleSpec spec = 6;
 
-  // consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent is the digest of what the Orkflow asks for, as the caller was shown
+  // it. Empty gives none, which is refused when the save would bind an identity
+  // the Orkflow asks for; a digest that no longer matches is refused
+  // (IDENTITY_CONSENT_MISMATCH).
   string consent = 7;
 
-  // rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // rebind makes the caller the schedule's binder, even when nothing the
+  // schedule submits changed. It never changes the consent, and is refused when
+  // no principal can be recorded.
   bool rebind = 8;
 }
 message UpdateScheduleResponse { Schedule schedule = 1; }
@@ -439,11 +453,11 @@ message ScheduledRunPreparation {
   bool namespace_indexed = 5;   // the engine's boot answers, so the child is stamped
   bool origin_indexed = 6;      //   exactly as StartRun stamps a top-level run
 
-  // fire_unavailable_retry is set from E88; unset until it lands (v0.4.0 proto batch).
-  google.protobuf.Duration fire_unavailable_retry = 7;
+  reserved 7;
+  reserved "fire_unavailable_retry";
 
-  // fire_record_retry is set from E88; unset until it lands (v0.4.0 proto batch).
-  google.protobuf.Duration fire_record_retry = 8;
+  reserved 8;
+  reserved "fire_record_retry";
 
   // sealed_start is set when the fired run is encrypted: its start, already
   // sealed under the run's own key. orkflow, input and plan are then unset,

@@ -13,7 +13,7 @@ apiVersion: orkstack/v1
 kind: EventSource
 name: orders
 orkflow: on-order
-uses: ghcr.io/orkstack/source-sqs:0.3
+uses: ghcr.io/orkstack/source-sqs:0.4
 with:
   queue_url: https://sqs.eu-west-1.amazonaws.com/123456789012/orders
   region: eu-west-1

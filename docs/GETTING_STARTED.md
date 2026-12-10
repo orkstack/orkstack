@@ -148,10 +148,14 @@ containers, once, before the stack starts. This filters only what containers
 send, not the VM's own traffic, and lasts until the firewall is reloaded:
 
 ```bash
-for address in 169.254.169.254 169.254.170.2 169.254.170.23 168.63.129.16; do
+for address in 169.254.169.254 169.254.170.2 169.254.170.23; do
   sudo iptables -I DOCKER-USER -d "$address" -j REJECT
 done
+sudo iptables -I DOCKER-USER -d 168.63.129.16 -p tcp -m multiport --dports 80,32526 -j REJECT --reject-with tcp-reset
 ```
+
+The last rule names ports because `168.63.129.16` is also an Azure VM's DNS
+resolver: blocking all of it leaves containers unable to resolve a name.
 
 The Orker runs each task as a container on this machine's Docker, through the
 Docker socket the compose file mounts into it. Whoever controls that socket

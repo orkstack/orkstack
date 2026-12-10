@@ -321,9 +321,9 @@ type Schedule struct {
 	// created_by_verified is output only: whether OrkStack verified the binder,
 	// as the record says; false for a binder a gateway asserted.
 	CreatedByVerified bool `protobuf:"varint,20,opt,name=created_by_verified,json=createdByVerified,proto3" json:"created_by_verified,omitempty"`
-	// overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch).
-	OverlapSkipped int64 `protobuf:"varint,21,opt,name=overlap_skipped,json=overlapSkipped,proto3" json:"overlap_skipped,omitempty"`
-	// consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent_stale is true when the consent recorded with the binder is not to
+	// what the Orkflow asks for now. It is false when either digest is unknown,
+	// so a mismatch is not shown.
 	ConsentStale bool `protobuf:"varint,22,opt,name=consent_stale,json=consentStale,proto3" json:"consent_stale,omitempty"`
 	// consented is the consent recorded with the binder at its last bind;
 	// output only.
@@ -505,13 +505,6 @@ func (x *Schedule) GetCreatedByVerified() bool {
 	return false
 }
 
-func (x *Schedule) GetOverlapSkipped() int64 {
-	if x != nil {
-		return x.OverlapSkipped
-	}
-	return 0
-}
-
 func (x *Schedule) GetConsentStale() bool {
 	if x != nil {
 		return x.ConsentStale
@@ -555,9 +548,13 @@ type ScheduleFire struct {
 	// or `pool "gpu" has no live Orker`.
 	Refusal          string `protobuf:"bytes,4,opt,name=refusal,proto3" json:"refusal,omitempty"`
 	DetailsAvailable bool   `protobuf:"varint,5,opt,name=details_available,json=detailsAvailable,proto3" json:"details_available,omitempty"`
-	// skip_code is set from E88; unset until it lands (v0.4.0 proto batch).
+	// skip_code is the machine-readable reason a fire that completed started no
+	// run, such as FIRE_SKIPPED_CONCURRENCY when a concurrency limit skipped it.
+	// Empty when no skip was recorded.
 	SkipCode string `protobuf:"bytes,6,opt,name=skip_code,json=skipCode,proto3" json:"skip_code,omitempty"`
-	// skip_message is set from E88; unset until it lands (v0.4.0 proto batch).
+	// skip_message is the human-readable text of skip_code. Empty when no skip
+	// was recorded, and a fixed sealed-run text when the run's payloads are
+	// encrypted.
 	SkipMessage   string `protobuf:"bytes,7,opt,name=skip_message,json=skipMessage,proto3" json:"skip_message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -654,7 +651,10 @@ type CreateScheduleRequest struct {
 	// paused creates the schedule paused, so a spec can be reviewed with
 	// `schedule get` — next fire times and all — before it ever fires.
 	Paused bool `protobuf:"varint,8,opt,name=paused,proto3" json:"paused,omitempty"`
-	// consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent is the digest of what the Orkflow asks for, as the caller was shown
+	// it. Empty gives none, which is refused when the save would bind an identity
+	// the Orkflow asks for; a digest that no longer matches is refused
+	// (IDENTITY_CONSENT_MISMATCH).
 	Consent       string `protobuf:"bytes,9,opt,name=consent,proto3" json:"consent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1007,9 +1007,14 @@ type UpdateScheduleRequest struct {
 	Input          *Payload               `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
 	Description    string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
 	Spec           *ScheduleSpec          `protobuf:"bytes,6,opt,name=spec,proto3" json:"spec,omitempty"`
-	// consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent is the digest of what the Orkflow asks for, as the caller was shown
+	// it. Empty gives none, which is refused when the save would bind an identity
+	// the Orkflow asks for; a digest that no longer matches is refused
+	// (IDENTITY_CONSENT_MISMATCH).
 	Consent string `protobuf:"bytes,7,opt,name=consent,proto3" json:"consent,omitempty"`
-	// rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// rebind makes the caller the schedule's binder, even when nothing the
+	// schedule submits changed. It never changes the consent, and is refused when
+	// no principal can be recorded.
 	Rebind        bool `protobuf:"varint,8,opt,name=rebind,proto3" json:"rebind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1785,10 +1790,6 @@ type ScheduledRunPreparation struct {
 	Plan             []byte                 `protobuf:"bytes,4,opt,name=plan,proto3" json:"plan,omitempty"`                                                  // engine.RunPlan, encoding/json
 	NamespaceIndexed bool                   `protobuf:"varint,5,opt,name=namespace_indexed,json=namespaceIndexed,proto3" json:"namespace_indexed,omitempty"` // the engine's boot answers, so the child is stamped
 	OriginIndexed    bool                   `protobuf:"varint,6,opt,name=origin_indexed,json=originIndexed,proto3" json:"origin_indexed,omitempty"`          //   exactly as StartRun stamps a top-level run
-	// fire_unavailable_retry is set from E88; unset until it lands (v0.4.0 proto batch).
-	FireUnavailableRetry *durationpb.Duration `protobuf:"bytes,7,opt,name=fire_unavailable_retry,json=fireUnavailableRetry,proto3" json:"fire_unavailable_retry,omitempty"`
-	// fire_record_retry is set from E88; unset until it lands (v0.4.0 proto batch).
-	FireRecordRetry *durationpb.Duration `protobuf:"bytes,8,opt,name=fire_record_retry,json=fireRecordRetry,proto3" json:"fire_record_retry,omitempty"`
 	// sealed_start is set when the fired run is encrypted: its start, already
 	// sealed under the run's own key. orkflow, input and plan are then unset,
 	// and run holds only the run's id and what its memo says. The whole
@@ -1874,20 +1875,6 @@ func (x *ScheduledRunPreparation) GetOriginIndexed() bool {
 		return x.OriginIndexed
 	}
 	return false
-}
-
-func (x *ScheduledRunPreparation) GetFireUnavailableRetry() *durationpb.Duration {
-	if x != nil {
-		return x.FireUnavailableRetry
-	}
-	return nil
-}
-
-func (x *ScheduledRunPreparation) GetFireRecordRetry() *durationpb.Duration {
-	if x != nil {
-		return x.FireRecordRetry
-	}
-	return nil
 }
 
 func (x *ScheduledRunPreparation) GetSealedStart() *SealedRunStart {
@@ -1983,7 +1970,7 @@ const file_orkstack_v1_schedule_proto_rawDesc = "" +
 	"\x06end_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x05endAt\x124\n" +
 	"\aoverlap\x18\a \x01(\x0e2\x1a.orkstack.v1.OverlapPolicyR\aoverlap\x12@\n" +
 	"\x0ecatchup_window\x18\b \x01(\v2\x19.google.protobuf.DurationR\rcatchupWindow\x12(\n" +
-	"\x10pause_on_failure\x18\t \x01(\bR\x0epauseOnFailure\"\xf5\a\n" +
+	"\x10pause_on_failure\x18\t \x01(\bR\x0epauseOnFailure\"\xe3\a\n" +
 	"\bSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -2009,11 +1996,10 @@ const file_orkstack_v1_schedule_proto_rawDesc = "" +
 	"\x12unavailable_reason\x18\x12 \x01(\tR\x11unavailableReason\x12\x1d\n" +
 	"\n" +
 	"created_by\x18\x13 \x01(\tR\tcreatedBy\x12.\n" +
-	"\x13created_by_verified\x18\x14 \x01(\bR\x11createdByVerified\x12'\n" +
-	"\x0foverlap_skipped\x18\x15 \x01(\x03R\x0eoverlapSkipped\x12#\n" +
+	"\x13created_by_verified\x18\x14 \x01(\bR\x11createdByVerified\x12#\n" +
 	"\rconsent_stale\x18\x16 \x01(\bR\fconsentStale\x126\n" +
 	"\tconsented\x18\x17 \x01(\v2\x18.orkstack.v1.ConsentViewR\tconsented\x12/\n" +
-	"\basks_for\x18\x18 \x01(\v2\x14.orkstack.v1.AsksForR\aasksFor\"\xa4\x02\n" +
+	"\basks_for\x18\x18 \x01(\v2\x14.orkstack.v1.AsksForR\aasksForJ\x04\b\x15\x10\x16R\x0foverlap_skipped\"\xa4\x02\n" +
 	"\fScheduleFire\x12=\n" +
 	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vscheduledAt\x127\n" +
 	"\tactual_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bactualAt\x12\x15\n" +
@@ -2102,19 +2088,17 @@ const file_orkstack_v1_schedule_proto_rawDesc = "" +
 	"\x0forkflow_version\x18\x05 \x01(\tR\x0eorkflowVersion\x12*\n" +
 	"\x05input\x18\x06 \x01(\v2\x14.orkstack.v1.PayloadR\x05input\x12 \n" +
 	"\vdescription\x18\a \x01(\tR\vdescription\x12-\n" +
-	"\x04spec\x18\b \x01(\v2\x19.orkstack.v1.ScheduleSpecR\x04spec\"\x93\x04\n" +
+	"\x04spec\x18\b \x01(\v2\x19.orkstack.v1.ScheduleSpecR\x04spec\"\xb2\x03\n" +
 	"\x17ScheduledRunPreparation\x12\"\n" +
 	"\x03run\x18\x01 \x01(\v2\x10.orkstack.v1.RunR\x03run\x12.\n" +
 	"\aorkflow\x18\x02 \x01(\v2\x14.orkstack.v1.OrkflowR\aorkflow\x12*\n" +
 	"\x05input\x18\x03 \x01(\v2\x14.orkstack.v1.PayloadR\x05input\x12\x12\n" +
 	"\x04plan\x18\x04 \x01(\fR\x04plan\x12+\n" +
 	"\x11namespace_indexed\x18\x05 \x01(\bR\x10namespaceIndexed\x12%\n" +
-	"\x0eorigin_indexed\x18\x06 \x01(\bR\roriginIndexed\x12O\n" +
-	"\x16fire_unavailable_retry\x18\a \x01(\v2\x19.google.protobuf.DurationR\x14fireUnavailableRetry\x12E\n" +
-	"\x11fire_record_retry\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0ffireRecordRetry\x12>\n" +
+	"\x0eorigin_indexed\x18\x06 \x01(\bR\roriginIndexed\x12>\n" +
 	"\fsealed_start\x18\t \x01(\v2\x1b.orkstack.v1.SealedRunStartR\vsealedStart\x128\n" +
 	"\x18run_concurrency_strategy\x18\n" +
-	" \x01(\tR\x16runConcurrencyStrategy\"m\n" +
+	" \x01(\tR\x16runConcurrencyStrategyJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\x16fire_unavailable_retryR\x11fire_record_retry\"m\n" +
 	"\x0eSealedRunStart\x12\x1c\n" +
 	"\targuments\x18\x01 \x03(\fR\targuments\x12\x19\n" +
 	"\bkey_memo\x18\x02 \x01(\fR\akeyMemo\x12\"\n" +
@@ -2226,32 +2210,30 @@ var file_orkstack_v1_schedule_proto_depIdxs = []int32{
 	31, // 35: orkstack.v1.ScheduledRunPreparation.run:type_name -> orkstack.v1.Run
 	32, // 36: orkstack.v1.ScheduledRunPreparation.orkflow:type_name -> orkstack.v1.Orkflow
 	27, // 37: orkstack.v1.ScheduledRunPreparation.input:type_name -> orkstack.v1.Payload
-	25, // 38: orkstack.v1.ScheduledRunPreparation.fire_unavailable_retry:type_name -> google.protobuf.Duration
-	25, // 39: orkstack.v1.ScheduledRunPreparation.fire_record_retry:type_name -> google.protobuf.Duration
-	24, // 40: orkstack.v1.ScheduledRunPreparation.sealed_start:type_name -> orkstack.v1.SealedRunStart
-	4,  // 41: orkstack.v1.ScheduleService.CreateSchedule:input_type -> orkstack.v1.CreateScheduleRequest
-	6,  // 42: orkstack.v1.ScheduleService.ListSchedules:input_type -> orkstack.v1.ListSchedulesRequest
-	8,  // 43: orkstack.v1.ScheduleService.GetSchedule:input_type -> orkstack.v1.GetScheduleRequest
-	10, // 44: orkstack.v1.ScheduleService.UpdateSchedule:input_type -> orkstack.v1.UpdateScheduleRequest
-	12, // 45: orkstack.v1.ScheduleService.PauseSchedule:input_type -> orkstack.v1.PauseScheduleRequest
-	14, // 46: orkstack.v1.ScheduleService.ResumeSchedule:input_type -> orkstack.v1.ResumeScheduleRequest
-	16, // 47: orkstack.v1.ScheduleService.FireSchedule:input_type -> orkstack.v1.FireScheduleRequest
-	18, // 48: orkstack.v1.ScheduleService.BackfillSchedule:input_type -> orkstack.v1.BackfillScheduleRequest
-	20, // 49: orkstack.v1.ScheduleService.DeleteSchedule:input_type -> orkstack.v1.DeleteScheduleRequest
-	5,  // 50: orkstack.v1.ScheduleService.CreateSchedule:output_type -> orkstack.v1.CreateScheduleResponse
-	7,  // 51: orkstack.v1.ScheduleService.ListSchedules:output_type -> orkstack.v1.ListSchedulesResponse
-	9,  // 52: orkstack.v1.ScheduleService.GetSchedule:output_type -> orkstack.v1.GetScheduleResponse
-	11, // 53: orkstack.v1.ScheduleService.UpdateSchedule:output_type -> orkstack.v1.UpdateScheduleResponse
-	13, // 54: orkstack.v1.ScheduleService.PauseSchedule:output_type -> orkstack.v1.PauseScheduleResponse
-	15, // 55: orkstack.v1.ScheduleService.ResumeSchedule:output_type -> orkstack.v1.ResumeScheduleResponse
-	17, // 56: orkstack.v1.ScheduleService.FireSchedule:output_type -> orkstack.v1.FireScheduleResponse
-	19, // 57: orkstack.v1.ScheduleService.BackfillSchedule:output_type -> orkstack.v1.BackfillScheduleResponse
-	21, // 58: orkstack.v1.ScheduleService.DeleteSchedule:output_type -> orkstack.v1.DeleteScheduleResponse
-	50, // [50:59] is the sub-list for method output_type
-	41, // [41:50] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	24, // 38: orkstack.v1.ScheduledRunPreparation.sealed_start:type_name -> orkstack.v1.SealedRunStart
+	4,  // 39: orkstack.v1.ScheduleService.CreateSchedule:input_type -> orkstack.v1.CreateScheduleRequest
+	6,  // 40: orkstack.v1.ScheduleService.ListSchedules:input_type -> orkstack.v1.ListSchedulesRequest
+	8,  // 41: orkstack.v1.ScheduleService.GetSchedule:input_type -> orkstack.v1.GetScheduleRequest
+	10, // 42: orkstack.v1.ScheduleService.UpdateSchedule:input_type -> orkstack.v1.UpdateScheduleRequest
+	12, // 43: orkstack.v1.ScheduleService.PauseSchedule:input_type -> orkstack.v1.PauseScheduleRequest
+	14, // 44: orkstack.v1.ScheduleService.ResumeSchedule:input_type -> orkstack.v1.ResumeScheduleRequest
+	16, // 45: orkstack.v1.ScheduleService.FireSchedule:input_type -> orkstack.v1.FireScheduleRequest
+	18, // 46: orkstack.v1.ScheduleService.BackfillSchedule:input_type -> orkstack.v1.BackfillScheduleRequest
+	20, // 47: orkstack.v1.ScheduleService.DeleteSchedule:input_type -> orkstack.v1.DeleteScheduleRequest
+	5,  // 48: orkstack.v1.ScheduleService.CreateSchedule:output_type -> orkstack.v1.CreateScheduleResponse
+	7,  // 49: orkstack.v1.ScheduleService.ListSchedules:output_type -> orkstack.v1.ListSchedulesResponse
+	9,  // 50: orkstack.v1.ScheduleService.GetSchedule:output_type -> orkstack.v1.GetScheduleResponse
+	11, // 51: orkstack.v1.ScheduleService.UpdateSchedule:output_type -> orkstack.v1.UpdateScheduleResponse
+	13, // 52: orkstack.v1.ScheduleService.PauseSchedule:output_type -> orkstack.v1.PauseScheduleResponse
+	15, // 53: orkstack.v1.ScheduleService.ResumeSchedule:output_type -> orkstack.v1.ResumeScheduleResponse
+	17, // 54: orkstack.v1.ScheduleService.FireSchedule:output_type -> orkstack.v1.FireScheduleResponse
+	19, // 55: orkstack.v1.ScheduleService.BackfillSchedule:output_type -> orkstack.v1.BackfillScheduleResponse
+	21, // 56: orkstack.v1.ScheduleService.DeleteSchedule:output_type -> orkstack.v1.DeleteScheduleResponse
+	48, // [48:57] is the sub-list for method output_type
+	39, // [39:48] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_schedule_proto_init() }

@@ -62,7 +62,9 @@ message Trigger {
   // as the record says; false for a binder a gateway asserted.
   bool created_by_verified = 9;
 
-  // consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent_stale is true when the consent recorded with the binder is not to
+  // what the Orkflow asks for now. It is false when either digest is unknown,
+  // so a mismatch is not shown.
   bool consent_stale = 10;
 
   // consented is the consent recorded with the binder at its last bind;
@@ -81,7 +83,10 @@ message CreateTriggerRequest {
   string description = 4;
   string name = 5;                         // optional; see Trigger.name
 
-  // consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent is the digest of what the Orkflow asks for, as the caller was shown
+  // it. Empty gives none, which is refused when the save would bind an identity
+  // the Orkflow asks for; a digest that no longer matches is refused
+  // (IDENTITY_CONSENT_MISMATCH).
   string consent = 6;
 }
 
@@ -153,10 +158,15 @@ message UpdateTriggerRequest {
   string orkflow_version = 4;
   string description = 5;
 
-  // consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // consent is the digest of what the Orkflow asks for, as the caller was shown
+  // it. Empty gives none, which is refused when the save would bind an identity
+  // the Orkflow asks for; a digest that no longer matches is refused
+  // (IDENTITY_CONSENT_MISMATCH).
   string consent = 6;
 
-  // rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // rebind makes the caller the trigger's binder, even when nothing the trigger
+  // submits changed. It never changes the consent, and is refused when no
+  // principal can be recorded.
   bool rebind = 7;
 }
 

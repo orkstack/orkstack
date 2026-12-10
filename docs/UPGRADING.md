@@ -405,6 +405,8 @@ orkctl gained shorthands for its most used flags, and the docs and the UI print 
 
 ## Upgrading from 0.3.0 to 0.4.0
 
+Upgrade every engine before any Orker, and every Orker of a pool together: an engine of 0.3.1 or earlier cannot read a 0.4.0 Orker's answers and lists it as unavailable ([DEPLOY.md](./DEPLOY.md), "3. Rolling a release forward").
+
 Every **BREAKING** entry of 0.4.0's [CHANGELOG.md](../CHANGELOG.md) section is listed here with what to do. Do these before the release's engines and Orkers start. A stored Orkflow version is immutable, so a step that changes a document means creating and promoting a new version ([Orkflow versions](#orkflow-versions)). The defaults that moved in this release are in [Defaults that moved](#defaults-that-moved).
 
 | Change | What to do |
@@ -426,3 +428,5 @@ Every **BREAKING** entry of 0.4.0's [CHANGELOG.md](../CHANGELOG.md) section is l
 | Go runtime metrics use OpenTelemetry's names | Update dashboards and alerts by the mapping, for example `go_goroutines` is now `go_goroutine_count` ([DEPLOY.md](./DEPLOY.md), "Go runtime metrics") |
 | Telemetry that names a sink a process does not declare is dropped | Declare every sink a process uses in `ORK_TELEMETRY_SINKS`. Dropped records are counted on `ork.telemetry.records_dropped` ([DEPLOY.md](./DEPLOY.md), "Named sinks") |
 | Webhooks refuse loopback, link-local, private and other non-public addresses | List each receiver's network in `webhooks.allowed_networks` ([WEBHOOKS.md](./WEBHOOKS.md), "Where a delivery may go") |
+
+`uses: shell`, the other first-party names and the source images resolve to the images' `0.4` tag when an Orkflow or an event source is created. A version already created keeps the image it pinned, so an image's new tools reach a task when you next create its Orkflow. A host that mirrors the images needs the `0.4` images, the two source images among them, before that create. 0.4.0 leaves the `0.3` tag on the v0.3.1 images, so a deployment that stays on 0.3 is unaffected by it.

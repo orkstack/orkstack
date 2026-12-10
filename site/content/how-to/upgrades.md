@@ -90,6 +90,7 @@ Upgrade every engine before any Orker, and every Orker of a pool together. Raise
 - **Metrics.** `ork.archive.cleanup.runs` is gone. Read `ork.cleanup.runs` instead.
 - **Runs.** A run can have the status `PAUSED`. A client must treat it as still running.
 - **Tracing.** An API request's `traceparent` starts a link, not a parent. Set `telemetry.trust_inbound_trace` to keep joining the caller's trace.
+- **Catalog names.** The built-in catalog of 0.4.0 names the first-party images by their `0.4` tag, when an Orkflow is created. A version already created keeps the image it pinned. A host that mirrors the images needs the `0.4` ones first.
 
 ## Upgrading from 0.2.0
 

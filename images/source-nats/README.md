@@ -13,7 +13,7 @@ apiVersion: orkstack/v1
 kind: EventSource
 name: orders
 orkflow: on-order
-uses: ghcr.io/orkstack/source-nats:0.3
+uses: ghcr.io/orkstack/source-nats:0.4
 with:
   url: nats://nats.example:4222
   stream: ORDERS

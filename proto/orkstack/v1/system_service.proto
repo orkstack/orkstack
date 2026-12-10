@@ -173,7 +173,8 @@ message GetSystemInfoResponse {
   // is comparing two clocks, which is what makes a skewed replica visible.
   google.protobuf.Timestamp server_time = 9;
 
-  // auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // auth_mode is the access mode this engine runs: observe or enforce. Empty
+  // when access control is off, which a client reads as asserted.
   string auth_mode = 10;
 
   // identity_issuer is identity.issuer, the task identity issuer; unset when
@@ -204,7 +205,9 @@ message GetRetentionPolicyResponse {
   // no effect yet. CONFIGURATION-DERIVED, like GetSystemInfo's fields.
   bool namespace_retention_enforced = 2;
 
-  // cluster_retention_warning is set from identity (E60); unset until it lands (v0.4.0 proto batch).
+  // cluster_retention_warning is the archive sweep's latest warning about the
+  // cluster's retention. Empty when there is no warning, including before the
+  // first sweep has checked.
   string cluster_retention_warning = 3;
 }
 
@@ -386,7 +389,9 @@ message Release {
   // while any is open (docs/DEPLOY.md §4, "Rolling back past task identity").
   int64 open_identity_runs = 16;
 
-  // queued_runs is set from E88; unset until it lands (v0.4.0 proto batch).
+  // queued_runs is how many live runs of this release wait for a concurrency
+  // slot, counted from the run index. Zero also means the index could not count
+  // them.
   int64 queued_runs = 17;
 
   // resumable_runs is how many failed runs are pinned to this release and

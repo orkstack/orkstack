@@ -84,7 +84,8 @@ message RunContinuation {
   // a {seq}.pb key.
   ContinuationObject snapshot = 9;
 
-  // resume is set from E85; unset until it lands (v0.4.0 proto batch).
+  // resume is the run's newest resume, carried across a continuation. Unset for
+  // a run that has never been resumed.
   RunResumeCarry resume = 11;
 
   // pause is the run's own pause at the switch; its expiry is an absolute
@@ -127,7 +128,9 @@ message RunCheckpointPart {
   // index) order.
   repeated TaskRun items = 3;
 
-  // loss_events is set from E92; unset until it lands (v0.4.0 proto batch).
+  // loss_events is the run's lost-Orker events so far, on part 0 only and only
+  // when there are any. The next generation restores them unless the run was
+  // resumed, when its loss budget starts again.
   RunLossEvents loss_events = 4;
 
   // resume_state is set on part 0 only, for a resumed run with units still to
@@ -249,15 +252,15 @@ message RunResumeCarry {
   RunResume resume = 4;
 }
 
-// ResumeBlock is one resume's plan as the reset run executes it (E85 §4.1,
-// engine-internal): written into the resume's record before the reset and
+// ResumeBlock is one resume's plan as the reset run executes it
+// (engine-internal): written into the resume's record before the reset and
 // loaded at R (LoadResumePlan). It is the pin: nothing of it is re-read.
 message ResumeBlock {
   reserved 3, 4;
   reserved "rerun", "dispositions";
   // seq_base is the sequence RUN_RESUMED takes; the rerun commits under it.
   uint64 seq_base = 1;
-  // scope is the first seq_base of the resume's scope (§28.22 E85-16).
+  // scope is the first seq_base of the resume's scope.
   uint64 scope = 2;
   ResumeAction action = 5;
   string from_task_id = 6;
@@ -318,7 +321,7 @@ message ResumeRecordedUnit {
   TaskRun row = 3;
 }
 
-// ResumeReadback is the read-back's pinned bounds (E85 §4.1).
+// ResumeReadback is the read-back's pinned bounds.
 message ResumeReadback {
   google.protobuf.Duration deadline = 1;
   int64 budget = 2;
@@ -332,8 +335,8 @@ message ResumeReadback {
   int32 calls_per_task = 10;
 }
 
-// ResumePlanRecord is one resume plan's immutable record (E85 §11, §30.3,
-// engine-internal), written create-only before the reset at
+// ResumePlanRecord is one resume plan's immutable record
+// (engine-internal), written create-only before the reset at
 // metadata/snapshots/{namespace}/{run-id}/resume-plans/{scope:020}.{n:03}.json.
 // The reset's reason names it by the SHA-256 of its stored bytes.
 message ResumePlanRecord {

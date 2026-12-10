@@ -131,63 +131,77 @@ export type AuditRecord = Message<"orkstack.v1.AuditRecord"> & {
   errorCode: string;
 
   /**
-   * principal_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * principal_verified is whether OrkStack authenticated principal. Set only
+   * when auth.mode is observe or enforce; it is false in asserted mode.
    *
    * @generated from field: bool principal_verified = 13;
    */
   principalVerified: boolean;
 
   /**
-   * auth_method is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * auth_method is how a verified principal authenticated: oidc, jwt,
+   * service-account, mtls or break-glass. Empty when no principal was verified.
    *
    * @generated from field: string auth_method = 14;
    */
   authMethod: string;
 
   /**
-   * principal_issuer is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * principal_issuer is the name of the configured issuer that verified the
+   * principal, or config for break-glass. Empty when no principal was verified.
    *
    * @generated from field: string principal_issuer = 15;
    */
   principalIssuer: string;
 
   /**
-   * permission is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * permission is the access permission the request was checked for. Set only
+   * when auth.mode is observe or enforce, on a request the access check
+   * decided.
    *
    * @generated from field: string permission = 16;
    */
   permission: string;
 
   /**
-   * scope is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * scope is the resource the access check decided the request for, in the
+   * policy's own form. Set only when auth.mode is observe or enforce, on a
+   * request the access check decided.
    *
    * @generated from field: string scope = 17;
    */
   scope: string;
 
   /**
-   * decision is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * decision is allowed, denied, or would-deny, where would-deny is a request
+   * that observe mode let through and enforce mode would refuse. Set only when
+   * auth.mode is observe or enforce.
    *
    * @generated from field: string decision = 18;
    */
   decision: string;
 
   /**
-   * rule is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * rule is the access policy rule that decided the request, or filtered when a
+   * list dropped rows the caller may not read. Set only when auth.mode is
+   * observe or enforce, on a request the access check decided.
    *
    * @generated from field: string rule = 19;
    */
   rule: string;
 
   /**
-   * policy_generation is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * policy_generation is the revision of the access policy the decision was
+   * made under. Set only when auth.mode is observe or enforce, on a request the
+   * access check decided.
    *
    * @generated from field: int64 policy_generation = 20;
    */
   policyGeneration: bigint;
 
   /**
-   * signin is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * signin is the public id of the cookie sign-in the request used, when it
+   * used one. Set only when auth.mode is observe or enforce.
    *
    * @generated from field: string signin = 21;
    */

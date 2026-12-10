@@ -296,7 +296,8 @@ type GetSystemInfoResponse struct {
 	// observed field in this message. A client comparing it with its own clock
 	// is comparing two clocks, which is what makes a skewed replica visible.
 	ServerTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
-	// auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// auth_mode is the access mode this engine runs: observe or enforce. Empty
+	// when access control is off, which a client reads as asserted.
 	AuthMode string `protobuf:"bytes,10,opt,name=auth_mode,json=authMode,proto3" json:"auth_mode,omitempty"`
 	// identity_issuer is identity.issuer, the task identity issuer; unset when
 	// task identity is off (docs/TASK_IDENTITY.md).
@@ -481,7 +482,9 @@ type GetRetentionPolicyResponse struct {
 	// plus the operator's enforcement margin and a tighter namespace value has
 	// no effect yet. CONFIGURATION-DERIVED, like GetSystemInfo's fields.
 	NamespaceRetentionEnforced bool `protobuf:"varint,2,opt,name=namespace_retention_enforced,json=namespaceRetentionEnforced,proto3" json:"namespace_retention_enforced,omitempty"`
-	// cluster_retention_warning is set from identity (E60); unset until it lands (v0.4.0 proto batch).
+	// cluster_retention_warning is the archive sweep's latest warning about the
+	// cluster's retention. Empty when there is no warning, including before the
+	// first sweep has checked.
 	ClusterRetentionWarning string `protobuf:"bytes,3,opt,name=cluster_retention_warning,json=clusterRetentionWarning,proto3" json:"cluster_retention_warning,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
@@ -1029,7 +1032,9 @@ type Release struct {
 	// PromoteRelease refuses a release whose engines cannot carry such runs
 	// while any is open (docs/DEPLOY.md §4, "Rolling back past task identity").
 	OpenIdentityRuns int64 `protobuf:"varint,16,opt,name=open_identity_runs,json=openIdentityRuns,proto3" json:"open_identity_runs,omitempty"`
-	// queued_runs is set from E88; unset until it lands (v0.4.0 proto batch).
+	// queued_runs is how many live runs of this release wait for a concurrency
+	// slot, counted from the run index. Zero also means the index could not count
+	// them.
 	QueuedRuns int64 `protobuf:"varint,17,opt,name=queued_runs,json=queuedRuns,proto3" json:"queued_runs,omitempty"`
 	// resumable_runs is how many failed runs are pinned to this release and
 	// still held by the cluster: one that can be resumed, can be only while the

@@ -236,7 +236,8 @@ export type RunContinuation = Message<"orkstack.v1.RunContinuation"> & {
   snapshot?: ContinuationObject | undefined;
 
   /**
-   * resume is set from E85; unset until it lands (v0.4.0 proto batch).
+   * resume is the run's newest resume, carried across a continuation. Unset for
+   * a run that has never been resumed.
    *
    * @generated from field: orkstack.v1.RunResumeCarry resume = 11;
    */
@@ -332,7 +333,9 @@ export type RunCheckpointPart = Message<"orkstack.v1.RunCheckpointPart"> & {
   items: TaskRun[];
 
   /**
-   * loss_events is set from E92; unset until it lands (v0.4.0 proto batch).
+   * loss_events is the run's lost-Orker events so far, on part 0 only and only
+   * when there are any. The next generation restores them unless the run was
+   * resumed, when its loss budget starts again.
    *
    * @generated from field: orkstack.v1.RunLossEvents loss_events = 4;
    */
@@ -723,8 +726,8 @@ export const RunResumeCarrySchema: GenMessage<RunResumeCarry> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_continuation, 15);
 
 /**
- * ResumeBlock is one resume's plan as the reset run executes it (E85 §4.1,
- * engine-internal): written into the resume's record before the reset and
+ * ResumeBlock is one resume's plan as the reset run executes it
+ * (engine-internal): written into the resume's record before the reset and
  * loaded at R (LoadResumePlan). It is the pin: nothing of it is re-read.
  *
  * @generated from message orkstack.v1.ResumeBlock
@@ -738,7 +741,7 @@ export type ResumeBlock = Message<"orkstack.v1.ResumeBlock"> & {
   seqBase: bigint;
 
   /**
-   * scope is the first seq_base of the resume's scope (§28.22 E85-16).
+   * scope is the first seq_base of the resume's scope.
    *
    * @generated from field: uint64 scope = 2;
    */
@@ -921,7 +924,7 @@ export const ResumeRecordedUnitSchema: GenMessage<ResumeRecordedUnit> = /*@__PUR
   messageDesc(file_orkstack_v1_continuation, 19);
 
 /**
- * ResumeReadback is the read-back's pinned bounds (E85 §4.1).
+ * ResumeReadback is the read-back's pinned bounds.
  *
  * @generated from message orkstack.v1.ResumeReadback
  */
@@ -985,8 +988,8 @@ export const ResumeReadbackSchema: GenMessage<ResumeReadback> = /*@__PURE__*/
   messageDesc(file_orkstack_v1_continuation, 20);
 
 /**
- * ResumePlanRecord is one resume plan's immutable record (E85 §11, §30.3,
- * engine-internal), written create-only before the reset at
+ * ResumePlanRecord is one resume plan's immutable record
+ * (engine-internal), written create-only before the reset at
  * metadata/snapshots/{namespace}/{run-id}/resume-plans/{scope:020}.{n:03}.json.
  * The reset's reason names it by the SHA-256 of its stored bytes.
  *

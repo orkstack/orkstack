@@ -51,7 +51,8 @@ export type RetryPolicy = Message<"orkstack.v1.RetryPolicy"> & {
   maximumIntervalSeconds: number;
 
   /**
-   * max_interruptions is set from E92; unset until it lands (v0.4.0 proto batch).
+   * max_interruptions is the most interruptions that re-run this task, from 0
+   * to 100. 0 opts the task out; unset takes the deployment's default budget.
    *
    * @generated from field: optional int32 max_interruptions = 5;
    */
@@ -416,7 +417,8 @@ export type Task = Message<"orkstack.v1.Task"> & {
   credentials: CredentialRef[];
 
   /**
-   * concurrency is set from E88's task-level limits; unset until they land.
+   * concurrency is the task's own concurrency limit, as its definition declares
+   * it. Unset when the task declares none.
    *
    * @generated from field: orkstack.v1.ConcurrencySpec concurrency = 32;
    */

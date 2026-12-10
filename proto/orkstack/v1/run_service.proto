@@ -1111,8 +1111,8 @@ message LiveAttempt {
   // heartbeat, or why there is none.
   LiveUsage usage = 22;
 
-  // reserved is set from E94; unset until it lands (v0.4.0 proto batch).
-  ReservedResources reserved = 23;
+  reserved 23;
+  reserved "reserved";
 
   // identity is each identity the attempt holds now, by name, with its
   // state; never a token.

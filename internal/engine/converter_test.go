@@ -118,7 +118,7 @@ func TestDataConverter_AnEngineDecodesAnswersFromANewerOrker(t *testing.T) {
 			OrkerId: "orker-a", BuildId: "build-new", Pool: "gpu", MaxConcurrent: 4,
 			EachSupported: true, CacheSupported: true, JoinSupported: true,
 			AttemptOrdinalsSupported: true, MasksSecrets: true, IdentitySupported: true,
-			RunContextSupported: true, EachLinesSupported: true,
+			EachLinesSupported:    true,
 			MetadataReachable:     []string{"169.254.169.254"},
 			StoreScopeDetail:      "prefix",
 			StoreScopeConfirmedAt: stamp,

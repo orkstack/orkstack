@@ -3575,8 +3575,8 @@ type CommitRef struct {
 	Uri   string                 `protobuf:"bytes,1,opt,name=uri,proto3" json:"uri,omitempty"`
 	// sha256 is the hex sha256 of the exact bytes written to, or read from, the
 	// store. It MUST NEVER be recomputed by re-marshalling a decoded
-	// ActivityCommit: protojson deliberately varies its output across builds
-	// (§14.10), so a rebuilt Orker would compute a different digest for an
+	// ActivityCommit: protojson deliberately varies its output across builds,
+	// so a rebuilt Orker would compute a different digest for an
 	// unchanged commit.
 	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	Etag          string                 `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"` // store etag observed at write or read
@@ -3671,7 +3671,7 @@ type ExecuteTaskResult struct {
 	// and a Struct round trip is lossy in four measured ways: key order is not
 	// preserved, number formatting is normalized, unicode escapes are decoded,
 	// and an integer outside float64's exact range is SILENTLY CORRUPTED
-	// (12345678901234567890 -> 12345678901234567000). See §14.9. A field that
+	// (12345678901234567890 -> 12345678901234567000). A field that
 	// promises byte identity cannot be a Struct.
 	ValuesJson    []byte `protobuf:"bytes,7,opt,name=values_json,json=valuesJson,proto3" json:"values_json,omitempty"`
 	ValuesInlined bool   `protobuf:"varint,8,opt,name=values_inlined,json=valuesInlined,proto3" json:"values_inlined,omitempty"`
@@ -4754,8 +4754,6 @@ type DescribeOrkerResult struct {
 	// metadata_reachable is every address in metadata_probes that answered.
 	// Empty when none did, or when no probe ran (orker.metadata_probe off).
 	MetadataReachable []string `protobuf:"bytes,36,rep,name=metadata_reachable,json=metadataReachable,proto3" json:"metadata_reachable,omitempty"`
-	// run_context_supported is set from E86; unset until it lands (v0.4.0 proto batch).
-	RunContextSupported bool `protobuf:"varint,31,opt,name=run_context_supported,json=runContextSupported,proto3" json:"run_context_supported,omitempty"`
 	// running lists the attempts this Orker has claimed and not ended, and those
 	// whose container it has not removed yet, for the engine's own checks: it is
 	// never part of an API answer, so run ids stay in their namespaces.
@@ -4810,7 +4808,8 @@ type DescribeOrkerResult struct {
 	// credential may write every namespace's results or only named ones. It
 	// decides nothing.
 	ResultsScope ResultsScope `protobuf:"varint,41,opt,name=results_scope,json=resultsScope,proto3,enum=orkstack.v1.ResultsScope" json:"results_scope,omitempty"`
-	// service_host is set from E90; unset until it lands (v0.4.0 proto batch).
+	// service_host is what this Orker hosts of services, and whether it is fit to
+	// host them now, as it answered. Unset on an Orker that hosts none.
 	ServiceHost   *ServiceHost `protobuf:"bytes,42,opt,name=service_host,json=serviceHost,proto3" json:"service_host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5096,13 +5095,6 @@ func (x *DescribeOrkerResult) GetMetadataReachable() []string {
 		return x.MetadataReachable
 	}
 	return nil
-}
-
-func (x *DescribeOrkerResult) GetRunContextSupported() bool {
-	if x != nil {
-		return x.RunContextSupported
-	}
-	return false
 }
 
 func (x *DescribeOrkerResult) GetRunning() []*RunningAttempt {
@@ -7640,7 +7632,7 @@ type ServiceHost struct {
 	ProbedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=probed_at,json=probedAt,proto3" json:"probed_at,omitempty"`
 	// metrics_exported is whether this source host's default telemetry sink
 	// exports metrics, which is where the deployment twins and the series of
-	// namespaces that select no sink go (09 §2 source_hosts{metrics}; the
+	// namespaces that select no sink go (the
 	// engine's gauge reads it).
 	MetricsExported bool `protobuf:"varint,9,opt,name=metrics_exported,json=metricsExported,proto3" json:"metrics_exported,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -8416,7 +8408,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"storeError\x12/\n" +
 	"\x13unrecorded_upstream\x18\x0f \x01(\tR\x12unrecordedUpstreamB\n" +
 	"\n" +
-	"\b_ordinal\"\xbb\x14\n" +
+	"\b_ordinal\"\xa4\x14\n" +
 	"\x13DescribeOrkerResult\x12\x19\n" +
 	"\borker_id\x18\x01 \x01(\tR\aorkerId\x12\x19\n" +
 	"\bbuild_id\x18\x02 \x01(\tR\abuildId\x12\x12\n" +
@@ -8456,8 +8448,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\"secrets_storage_unavailable_reason\x185 \x01(\tR\x1fsecretsStorageUnavailableReason\x127\n" +
 	"\tproviders\x18\" \x03(\v2\x19.orkstack.v1.ProviderInfoR\tproviders\x12#\n" +
 	"\rmasks_secrets\x18# \x01(\bR\fmasksSecrets\x12-\n" +
-	"\x12metadata_reachable\x18$ \x03(\tR\x11metadataReachable\x122\n" +
-	"\x15run_context_supported\x18\x1f \x01(\bR\x13runContextSupported\x125\n" +
+	"\x12metadata_reachable\x18$ \x03(\tR\x11metadataReachable\x125\n" +
 	"\arunning\x18/ \x03(\v2\x1b.orkstack.v1.RunningAttemptR\arunning\x12+\n" +
 	"\x11running_truncated\x180 \x01(\bR\x10runningTruncated\x12\x1e\n" +
 	"\n" +
@@ -8474,7 +8465,7 @@ const file_orkstack_v1_activity_proto_rawDesc = "" +
 	"\x1cpayload_encryption_supported\x186 \x01(\bR\x1apayloadEncryptionSupported\x12S\n" +
 	"\x18store_scope_confirmed_at\x18( \x01(\v2\x1a.google.protobuf.TimestampR\x15storeScopeConfirmedAt\x12>\n" +
 	"\rresults_scope\x18) \x01(\x0e2\x19.orkstack.v1.ResultsScopeR\fresultsScope\x12;\n" +
-	"\fservice_host\x18* \x01(\v2\x18.orkstack.v1.ServiceHostR\vserviceHost\"f\n" +
+	"\fservice_host\x18* \x01(\v2\x18.orkstack.v1.ServiceHostR\vserviceHostJ\x04\b\x1f\x10 R\x15run_context_supported\"f\n" +
 	"\x10ResourceQuantity\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\x01R\x03cpu\x12!\n" +
 	"\fmemory_bytes\x18\x02 \x01(\x03R\vmemoryBytes\x12\x15\n" +

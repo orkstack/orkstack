@@ -695,8 +695,8 @@ message CommitRef {
   string uri = 1;
   // sha256 is the hex sha256 of the exact bytes written to, or read from, the
   // store. It MUST NEVER be recomputed by re-marshalling a decoded
-  // ActivityCommit: protojson deliberately varies its output across builds
-  // (§14.10), so a rebuilt Orker would compute a different digest for an
+  // ActivityCommit: protojson deliberately varies its output across builds,
+  // so a rebuilt Orker would compute a different digest for an
   // unchanged commit.
   string sha256 = 2;
   string etag = 3;       // store etag observed at write or read
@@ -730,7 +730,7 @@ message ExecuteTaskResult {
   // and a Struct round trip is lossy in four measured ways: key order is not
   // preserved, number formatting is normalized, unicode escapes are decoded,
   // and an integer outside float64's exact range is SILENTLY CORRUPTED
-  // (12345678901234567890 -> 12345678901234567000). See §14.9. A field that
+  // (12345678901234567890 -> 12345678901234567000). A field that
   // promises byte identity cannot be a Struct.
   bytes values_json = 7;
   bool values_inlined = 8;
@@ -1099,8 +1099,8 @@ message DescribeOrkerResult {
   // Empty when none did, or when no probe ran (orker.metadata_probe off).
   repeated string metadata_reachable = 36;
 
-  // run_context_supported is set from E86; unset until it lands (v0.4.0 proto batch).
-  bool run_context_supported = 31;
+  reserved 31;
+  reserved "run_context_supported";
 
   // running lists the attempts this Orker has claimed and not ended, and those
   // whose container it has not removed yet, for the engine's own checks: it is
@@ -1165,7 +1165,8 @@ message DescribeOrkerResult {
   // decides nothing.
   ResultsScope results_scope = 41;
 
-  // service_host is set from E90; unset until it lands (v0.4.0 proto batch).
+  // service_host is what this Orker hosts of services, and whether it is fit to
+  // host them now, as it answered. Unset on an Orker that hosts none.
   ServiceHost service_host = 42;
 }
 
@@ -1802,7 +1803,7 @@ message ServiceHost {
   google.protobuf.Timestamp probed_at = 8;
   // metrics_exported is whether this source host's default telemetry sink
   // exports metrics, which is where the deployment twins and the series of
-  // namespaces that select no sink go (09 §2 source_hosts{metrics}; the
+  // namespaces that select no sink go (the
   // engine's gauge reads it).
   bool metrics_exported = 9;
 }

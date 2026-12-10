@@ -41,7 +41,7 @@ var (
 // BuiltinSourceTag is the tag every built-in source image carries: the
 // release series that publishes them, held to the activity catalog's tag
 // (internal/dist, CheckSourceCatalog).
-const BuiltinSourceTag = "0.3"
+const BuiltinSourceTag = "0.4"
 
 // BuiltinSourceImages maps each first-party name `uses:` may give to the
 // source image the release publishes under it. A deployment may point a name

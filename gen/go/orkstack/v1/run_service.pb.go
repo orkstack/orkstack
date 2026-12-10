@@ -4111,8 +4111,6 @@ type LiveAttempt struct {
 	// usage is the attempt's latest CPU and memory, from its Orker's last
 	// heartbeat, or why there is none.
 	Usage *LiveUsage `protobuf:"bytes,22,opt,name=usage,proto3" json:"usage,omitempty"`
-	// reserved is set from E94; unset until it lands (v0.4.0 proto batch).
-	Reserved *ReservedResources `protobuf:"bytes,23,opt,name=reserved,proto3" json:"reserved,omitempty"`
 	// identity is each identity the attempt holds now, by name, with its
 	// state; never a token.
 	Identity      []*LiveIdentity `protobuf:"bytes,24,rep,name=identity,proto3" json:"identity,omitempty"`
@@ -4300,13 +4298,6 @@ func (x *LiveAttempt) GetStoreOutageWait() *StoreOutageWait {
 func (x *LiveAttempt) GetUsage() *LiveUsage {
 	if x != nil {
 		return x.Usage
-	}
-	return nil
-}
-
-func (x *LiveAttempt) GetReserved() *ReservedResources {
-	if x != nil {
-		return x.Reserved
 	}
 	return nil
 }
@@ -7422,8 +7413,7 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x17\n" +
 	"\x04item\x18\x04 \x01(\x05H\x00R\x04item\x88\x01\x01B\a\n" +
-	"\x05_item\"\xa1\n" +
-	"\n" +
+	"\x05_item\"\xf5\t\n" +
 	"\vLiveAttempt\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x18\n" +
 	"\aattempt\x18\x02 \x01(\x05R\aattempt\x123\n" +
@@ -7448,10 +7438,9 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x04item\x18\x13 \x01(\x05H\x00R\x04item\x88\x01\x01\x12>\n" +
 	"\rcapacity_wait\x18\x14 \x01(\v2\x19.orkstack.v1.CapacityWaitR\fcapacityWait\x12H\n" +
 	"\x11store_outage_wait\x18\x15 \x01(\v2\x1c.orkstack.v1.StoreOutageWaitR\x0fstoreOutageWait\x12,\n" +
-	"\x05usage\x18\x16 \x01(\v2\x16.orkstack.v1.LiveUsageR\x05usage\x12:\n" +
-	"\breserved\x18\x17 \x01(\v2\x1e.orkstack.v1.ReservedResourcesR\breserved\x125\n" +
+	"\x05usage\x18\x16 \x01(\v2\x16.orkstack.v1.LiveUsageR\x05usage\x125\n" +
 	"\bidentity\x18\x18 \x03(\v2\x19.orkstack.v1.LiveIdentityR\bidentityB\a\n" +
-	"\x05_item\"o\n" +
+	"\x05_itemJ\x04\b\x17\x10\x18R\breserved\"o\n" +
 	"\x0fStoreOutageWait\x12\x12\n" +
 	"\x04pool\x18\x01 \x01(\tR\x04pool\x12\x16\n" +
 	"\x06orkers\x18\x02 \x01(\x05R\x06orkers\x120\n" +
@@ -7946,10 +7935,9 @@ var file_orkstack_v1_run_service_proto_goTypes = []any{
 	(*ArtifactRef)(nil),                   // 88: orkstack.v1.ArtifactRef
 	(*TaskAttempt)(nil),                   // 89: orkstack.v1.TaskAttempt
 	(*TimingQuantity)(nil),                // 90: orkstack.v1.TimingQuantity
-	(*ReservedResources)(nil),             // 91: orkstack.v1.ReservedResources
-	(*ResourceQuantity)(nil),              // 92: orkstack.v1.ResourceQuantity
-	(*durationpb.Duration)(nil),           // 93: google.protobuf.Duration
-	(*Event)(nil),                         // 94: orkstack.v1.Event
+	(*ResourceQuantity)(nil),              // 91: orkstack.v1.ResourceQuantity
+	(*durationpb.Duration)(nil),           // 92: google.protobuf.Duration
+	(*Event)(nil),                         // 93: orkstack.v1.Event
 }
 var file_orkstack_v1_run_service_proto_depIdxs = []int32{
 	80,  // 0: orkstack.v1.ResumeRunResponse.resume:type_name -> orkstack.v1.RunResume
@@ -8013,92 +8001,91 @@ var file_orkstack_v1_run_service_proto_depIdxs = []int32{
 	50,  // 58: orkstack.v1.LiveAttempt.capacity_wait:type_name -> orkstack.v1.CapacityWait
 	49,  // 59: orkstack.v1.LiveAttempt.store_outage_wait:type_name -> orkstack.v1.StoreOutageWait
 	79,  // 60: orkstack.v1.LiveAttempt.usage:type_name -> orkstack.v1.LiveUsage
-	91,  // 61: orkstack.v1.LiveAttempt.reserved:type_name -> orkstack.v1.ReservedResources
-	78,  // 62: orkstack.v1.LiveAttempt.identity:type_name -> orkstack.v1.LiveIdentity
-	83,  // 63: orkstack.v1.StoreOutageWait.since:type_name -> google.protobuf.Timestamp
-	92,  // 64: orkstack.v1.CapacityWait.reserved:type_name -> orkstack.v1.ResourceQuantity
-	92,  // 65: orkstack.v1.CapacityWait.capacity:type_name -> orkstack.v1.ResourceQuantity
-	82,  // 66: orkstack.v1.InspectRunResponse.run_status:type_name -> orkstack.v1.Status
-	48,  // 67: orkstack.v1.InspectRunResponse.attempts:type_name -> orkstack.v1.LiveAttempt
-	83,  // 68: orkstack.v1.InspectRunResponse.computed_at:type_name -> google.protobuf.Timestamp
-	86,  // 69: orkstack.v1.DiffRunsResponse.from:type_name -> orkstack.v1.Run
-	86,  // 70: orkstack.v1.DiffRunsResponse.to:type_name -> orkstack.v1.Run
-	53,  // 71: orkstack.v1.DiffRunsResponse.differences:type_name -> orkstack.v1.RunFieldDiff
-	86,  // 72: orkstack.v1.CancelRunResponse.run:type_name -> orkstack.v1.Run
-	87,  // 73: orkstack.v1.CancelRunsRequest.filters:type_name -> orkstack.v1.FieldFilter
-	61,  // 74: orkstack.v1.CancelRunsResponse.results:type_name -> orkstack.v1.CancelRunsResult
-	82,  // 75: orkstack.v1.CancelRunsResult.status:type_name -> orkstack.v1.Status
-	11,  // 76: orkstack.v1.CancelRunsResult.outcome:type_name -> orkstack.v1.CancelRunsOutcome
-	93,  // 77: orkstack.v1.ForceCancelRunRequest.grace:type_name -> google.protobuf.Duration
-	12,  // 78: orkstack.v1.ForceCancelRunBelow.state:type_name -> orkstack.v1.ForceCancelState
-	63,  // 79: orkstack.v1.ForceCancelSubtree.runs:type_name -> orkstack.v1.ForceCancelRunBelow
-	65,  // 80: orkstack.v1.ForceCancelSubtree.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
-	13,  // 81: orkstack.v1.ForceCancelCascade.state:type_name -> orkstack.v1.ForceCancelCascadeState
-	83,  // 82: orkstack.v1.ForceCancelCascade.as_of:type_name -> google.protobuf.Timestamp
-	63,  // 83: orkstack.v1.ForceCancelCascade.runs:type_name -> orkstack.v1.ForceCancelRunBelow
-	65,  // 84: orkstack.v1.ForceCancelCascade.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
-	67,  // 85: orkstack.v1.ForceCancelCascade.open_after:type_name -> orkstack.v1.ForceCancelOpenAfter
-	12,  // 86: orkstack.v1.ForceCancelRunResponse.state:type_name -> orkstack.v1.ForceCancelState
-	93,  // 87: orkstack.v1.ForceCancelRunResponse.grace:type_name -> google.protobuf.Duration
-	64,  // 88: orkstack.v1.ForceCancelRunResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
-	12,  // 89: orkstack.v1.GetForceCancelResponse.state:type_name -> orkstack.v1.ForceCancelState
-	83,  // 90: orkstack.v1.GetForceCancelResponse.started_at:type_name -> google.protobuf.Timestamp
-	93,  // 91: orkstack.v1.GetForceCancelResponse.grace:type_name -> google.protobuf.Duration
-	66,  // 92: orkstack.v1.GetForceCancelResponse.cascade:type_name -> orkstack.v1.ForceCancelCascade
-	64,  // 93: orkstack.v1.GetForceCancelResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
-	93,  // 94: orkstack.v1.PauseRunRequest.timeout:type_name -> google.protobuf.Duration
-	83,  // 95: orkstack.v1.LiveIdentity.last_refresh:type_name -> google.protobuf.Timestamp
-	83,  // 96: orkstack.v1.LiveIdentity.expires_at:type_name -> google.protobuf.Timestamp
-	14,  // 97: orkstack.v1.LiveIdentity.state:type_name -> orkstack.v1.LiveIdentityState
-	15,  // 98: orkstack.v1.LiveUsage.unavailable_reason:type_name -> orkstack.v1.LiveUsageUnavailableReason
-	83,  // 99: orkstack.v1.LiveUsage.sampled_at:type_name -> google.protobuf.Timestamp
-	27,  // 100: orkstack.v1.RunService.SubmitRun:input_type -> orkstack.v1.SubmitRunRequest
-	32,  // 101: orkstack.v1.RunService.GetRun:input_type -> orkstack.v1.GetRunRequest
-	34,  // 102: orkstack.v1.RunService.ListRuns:input_type -> orkstack.v1.ListRunsRequest
-	57,  // 103: orkstack.v1.RunService.CancelRun:input_type -> orkstack.v1.CancelRunRequest
-	62,  // 104: orkstack.v1.RunService.ForceCancelRun:input_type -> orkstack.v1.ForceCancelRunRequest
-	69,  // 105: orkstack.v1.RunService.GetForceCancel:input_type -> orkstack.v1.GetForceCancelRequest
-	59,  // 106: orkstack.v1.RunService.CancelRuns:input_type -> orkstack.v1.CancelRunsRequest
-	71,  // 107: orkstack.v1.RunService.PauseRun:input_type -> orkstack.v1.PauseRunRequest
-	73,  // 108: orkstack.v1.RunService.UnpauseRun:input_type -> orkstack.v1.UnpauseRunRequest
-	75,  // 109: orkstack.v1.RunService.StreamEvents:input_type -> orkstack.v1.StreamEventsRequest
-	76,  // 110: orkstack.v1.RunService.StreamTaskLogs:input_type -> orkstack.v1.StreamTaskLogsRequest
-	37,  // 111: orkstack.v1.RunService.ListRunArtifacts:input_type -> orkstack.v1.ListRunArtifactsRequest
-	39,  // 112: orkstack.v1.RunService.ReadArtifact:input_type -> orkstack.v1.ReadArtifactRequest
-	41,  // 113: orkstack.v1.RunService.ListTaskAttempts:input_type -> orkstack.v1.ListTaskAttemptsRequest
-	30,  // 114: orkstack.v1.RunService.ResolveAwait:input_type -> orkstack.v1.ResolveAwaitRequest
-	44,  // 115: orkstack.v1.RunService.GetArtifactProvenance:input_type -> orkstack.v1.GetArtifactProvenanceRequest
-	47,  // 116: orkstack.v1.RunService.InspectRun:input_type -> orkstack.v1.InspectRunRequest
-	52,  // 117: orkstack.v1.RunService.DiffRuns:input_type -> orkstack.v1.DiffRunsRequest
-	55,  // 118: orkstack.v1.RunService.ExportRunEvidence:input_type -> orkstack.v1.ExportRunEvidenceRequest
-	16,  // 119: orkstack.v1.RunService.ResumeRun:input_type -> orkstack.v1.ResumeRunRequest
-	25,  // 120: orkstack.v1.RunService.ListRecordedResults:input_type -> orkstack.v1.ListRecordedResultsRequest
-	29,  // 121: orkstack.v1.RunService.SubmitRun:output_type -> orkstack.v1.SubmitRunResponse
-	33,  // 122: orkstack.v1.RunService.GetRun:output_type -> orkstack.v1.GetRunResponse
-	35,  // 123: orkstack.v1.RunService.ListRuns:output_type -> orkstack.v1.ListRunsResponse
-	58,  // 124: orkstack.v1.RunService.CancelRun:output_type -> orkstack.v1.CancelRunResponse
-	68,  // 125: orkstack.v1.RunService.ForceCancelRun:output_type -> orkstack.v1.ForceCancelRunResponse
-	70,  // 126: orkstack.v1.RunService.GetForceCancel:output_type -> orkstack.v1.GetForceCancelResponse
-	60,  // 127: orkstack.v1.RunService.CancelRuns:output_type -> orkstack.v1.CancelRunsResponse
-	72,  // 128: orkstack.v1.RunService.PauseRun:output_type -> orkstack.v1.PauseRunResponse
-	74,  // 129: orkstack.v1.RunService.UnpauseRun:output_type -> orkstack.v1.UnpauseRunResponse
-	94,  // 130: orkstack.v1.RunService.StreamEvents:output_type -> orkstack.v1.Event
-	77,  // 131: orkstack.v1.RunService.StreamTaskLogs:output_type -> orkstack.v1.TaskLogChunk
-	38,  // 132: orkstack.v1.RunService.ListRunArtifacts:output_type -> orkstack.v1.ListRunArtifactsResponse
-	40,  // 133: orkstack.v1.RunService.ReadArtifact:output_type -> orkstack.v1.ArtifactChunk
-	42,  // 134: orkstack.v1.RunService.ListTaskAttempts:output_type -> orkstack.v1.ListTaskAttemptsResponse
-	31,  // 135: orkstack.v1.RunService.ResolveAwait:output_type -> orkstack.v1.ResolveAwaitResponse
-	46,  // 136: orkstack.v1.RunService.GetArtifactProvenance:output_type -> orkstack.v1.GetArtifactProvenanceResponse
-	51,  // 137: orkstack.v1.RunService.InspectRun:output_type -> orkstack.v1.InspectRunResponse
-	54,  // 138: orkstack.v1.RunService.DiffRuns:output_type -> orkstack.v1.DiffRunsResponse
-	56,  // 139: orkstack.v1.RunService.ExportRunEvidence:output_type -> orkstack.v1.EvidenceChunk
-	17,  // 140: orkstack.v1.RunService.ResumeRun:output_type -> orkstack.v1.ResumeRunResponse
-	26,  // 141: orkstack.v1.RunService.ListRecordedResults:output_type -> orkstack.v1.ListRecordedResultsResponse
-	121, // [121:142] is the sub-list for method output_type
-	100, // [100:121] is the sub-list for method input_type
-	100, // [100:100] is the sub-list for extension type_name
-	100, // [100:100] is the sub-list for extension extendee
-	0,   // [0:100] is the sub-list for field type_name
+	78,  // 61: orkstack.v1.LiveAttempt.identity:type_name -> orkstack.v1.LiveIdentity
+	83,  // 62: orkstack.v1.StoreOutageWait.since:type_name -> google.protobuf.Timestamp
+	91,  // 63: orkstack.v1.CapacityWait.reserved:type_name -> orkstack.v1.ResourceQuantity
+	91,  // 64: orkstack.v1.CapacityWait.capacity:type_name -> orkstack.v1.ResourceQuantity
+	82,  // 65: orkstack.v1.InspectRunResponse.run_status:type_name -> orkstack.v1.Status
+	48,  // 66: orkstack.v1.InspectRunResponse.attempts:type_name -> orkstack.v1.LiveAttempt
+	83,  // 67: orkstack.v1.InspectRunResponse.computed_at:type_name -> google.protobuf.Timestamp
+	86,  // 68: orkstack.v1.DiffRunsResponse.from:type_name -> orkstack.v1.Run
+	86,  // 69: orkstack.v1.DiffRunsResponse.to:type_name -> orkstack.v1.Run
+	53,  // 70: orkstack.v1.DiffRunsResponse.differences:type_name -> orkstack.v1.RunFieldDiff
+	86,  // 71: orkstack.v1.CancelRunResponse.run:type_name -> orkstack.v1.Run
+	87,  // 72: orkstack.v1.CancelRunsRequest.filters:type_name -> orkstack.v1.FieldFilter
+	61,  // 73: orkstack.v1.CancelRunsResponse.results:type_name -> orkstack.v1.CancelRunsResult
+	82,  // 74: orkstack.v1.CancelRunsResult.status:type_name -> orkstack.v1.Status
+	11,  // 75: orkstack.v1.CancelRunsResult.outcome:type_name -> orkstack.v1.CancelRunsOutcome
+	92,  // 76: orkstack.v1.ForceCancelRunRequest.grace:type_name -> google.protobuf.Duration
+	12,  // 77: orkstack.v1.ForceCancelRunBelow.state:type_name -> orkstack.v1.ForceCancelState
+	63,  // 78: orkstack.v1.ForceCancelSubtree.runs:type_name -> orkstack.v1.ForceCancelRunBelow
+	65,  // 79: orkstack.v1.ForceCancelSubtree.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
+	13,  // 80: orkstack.v1.ForceCancelCascade.state:type_name -> orkstack.v1.ForceCancelCascadeState
+	83,  // 81: orkstack.v1.ForceCancelCascade.as_of:type_name -> google.protobuf.Timestamp
+	63,  // 82: orkstack.v1.ForceCancelCascade.runs:type_name -> orkstack.v1.ForceCancelRunBelow
+	65,  // 83: orkstack.v1.ForceCancelCascade.exclusions:type_name -> orkstack.v1.ForceCancelExclusion
+	67,  // 84: orkstack.v1.ForceCancelCascade.open_after:type_name -> orkstack.v1.ForceCancelOpenAfter
+	12,  // 85: orkstack.v1.ForceCancelRunResponse.state:type_name -> orkstack.v1.ForceCancelState
+	92,  // 86: orkstack.v1.ForceCancelRunResponse.grace:type_name -> google.protobuf.Duration
+	64,  // 87: orkstack.v1.ForceCancelRunResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
+	12,  // 88: orkstack.v1.GetForceCancelResponse.state:type_name -> orkstack.v1.ForceCancelState
+	83,  // 89: orkstack.v1.GetForceCancelResponse.started_at:type_name -> google.protobuf.Timestamp
+	92,  // 90: orkstack.v1.GetForceCancelResponse.grace:type_name -> google.protobuf.Duration
+	66,  // 91: orkstack.v1.GetForceCancelResponse.cascade:type_name -> orkstack.v1.ForceCancelCascade
+	64,  // 92: orkstack.v1.GetForceCancelResponse.open_descendants:type_name -> orkstack.v1.ForceCancelSubtree
+	92,  // 93: orkstack.v1.PauseRunRequest.timeout:type_name -> google.protobuf.Duration
+	83,  // 94: orkstack.v1.LiveIdentity.last_refresh:type_name -> google.protobuf.Timestamp
+	83,  // 95: orkstack.v1.LiveIdentity.expires_at:type_name -> google.protobuf.Timestamp
+	14,  // 96: orkstack.v1.LiveIdentity.state:type_name -> orkstack.v1.LiveIdentityState
+	15,  // 97: orkstack.v1.LiveUsage.unavailable_reason:type_name -> orkstack.v1.LiveUsageUnavailableReason
+	83,  // 98: orkstack.v1.LiveUsage.sampled_at:type_name -> google.protobuf.Timestamp
+	27,  // 99: orkstack.v1.RunService.SubmitRun:input_type -> orkstack.v1.SubmitRunRequest
+	32,  // 100: orkstack.v1.RunService.GetRun:input_type -> orkstack.v1.GetRunRequest
+	34,  // 101: orkstack.v1.RunService.ListRuns:input_type -> orkstack.v1.ListRunsRequest
+	57,  // 102: orkstack.v1.RunService.CancelRun:input_type -> orkstack.v1.CancelRunRequest
+	62,  // 103: orkstack.v1.RunService.ForceCancelRun:input_type -> orkstack.v1.ForceCancelRunRequest
+	69,  // 104: orkstack.v1.RunService.GetForceCancel:input_type -> orkstack.v1.GetForceCancelRequest
+	59,  // 105: orkstack.v1.RunService.CancelRuns:input_type -> orkstack.v1.CancelRunsRequest
+	71,  // 106: orkstack.v1.RunService.PauseRun:input_type -> orkstack.v1.PauseRunRequest
+	73,  // 107: orkstack.v1.RunService.UnpauseRun:input_type -> orkstack.v1.UnpauseRunRequest
+	75,  // 108: orkstack.v1.RunService.StreamEvents:input_type -> orkstack.v1.StreamEventsRequest
+	76,  // 109: orkstack.v1.RunService.StreamTaskLogs:input_type -> orkstack.v1.StreamTaskLogsRequest
+	37,  // 110: orkstack.v1.RunService.ListRunArtifacts:input_type -> orkstack.v1.ListRunArtifactsRequest
+	39,  // 111: orkstack.v1.RunService.ReadArtifact:input_type -> orkstack.v1.ReadArtifactRequest
+	41,  // 112: orkstack.v1.RunService.ListTaskAttempts:input_type -> orkstack.v1.ListTaskAttemptsRequest
+	30,  // 113: orkstack.v1.RunService.ResolveAwait:input_type -> orkstack.v1.ResolveAwaitRequest
+	44,  // 114: orkstack.v1.RunService.GetArtifactProvenance:input_type -> orkstack.v1.GetArtifactProvenanceRequest
+	47,  // 115: orkstack.v1.RunService.InspectRun:input_type -> orkstack.v1.InspectRunRequest
+	52,  // 116: orkstack.v1.RunService.DiffRuns:input_type -> orkstack.v1.DiffRunsRequest
+	55,  // 117: orkstack.v1.RunService.ExportRunEvidence:input_type -> orkstack.v1.ExportRunEvidenceRequest
+	16,  // 118: orkstack.v1.RunService.ResumeRun:input_type -> orkstack.v1.ResumeRunRequest
+	25,  // 119: orkstack.v1.RunService.ListRecordedResults:input_type -> orkstack.v1.ListRecordedResultsRequest
+	29,  // 120: orkstack.v1.RunService.SubmitRun:output_type -> orkstack.v1.SubmitRunResponse
+	33,  // 121: orkstack.v1.RunService.GetRun:output_type -> orkstack.v1.GetRunResponse
+	35,  // 122: orkstack.v1.RunService.ListRuns:output_type -> orkstack.v1.ListRunsResponse
+	58,  // 123: orkstack.v1.RunService.CancelRun:output_type -> orkstack.v1.CancelRunResponse
+	68,  // 124: orkstack.v1.RunService.ForceCancelRun:output_type -> orkstack.v1.ForceCancelRunResponse
+	70,  // 125: orkstack.v1.RunService.GetForceCancel:output_type -> orkstack.v1.GetForceCancelResponse
+	60,  // 126: orkstack.v1.RunService.CancelRuns:output_type -> orkstack.v1.CancelRunsResponse
+	72,  // 127: orkstack.v1.RunService.PauseRun:output_type -> orkstack.v1.PauseRunResponse
+	74,  // 128: orkstack.v1.RunService.UnpauseRun:output_type -> orkstack.v1.UnpauseRunResponse
+	93,  // 129: orkstack.v1.RunService.StreamEvents:output_type -> orkstack.v1.Event
+	77,  // 130: orkstack.v1.RunService.StreamTaskLogs:output_type -> orkstack.v1.TaskLogChunk
+	38,  // 131: orkstack.v1.RunService.ListRunArtifacts:output_type -> orkstack.v1.ListRunArtifactsResponse
+	40,  // 132: orkstack.v1.RunService.ReadArtifact:output_type -> orkstack.v1.ArtifactChunk
+	42,  // 133: orkstack.v1.RunService.ListTaskAttempts:output_type -> orkstack.v1.ListTaskAttemptsResponse
+	31,  // 134: orkstack.v1.RunService.ResolveAwait:output_type -> orkstack.v1.ResolveAwaitResponse
+	46,  // 135: orkstack.v1.RunService.GetArtifactProvenance:output_type -> orkstack.v1.GetArtifactProvenanceResponse
+	51,  // 136: orkstack.v1.RunService.InspectRun:output_type -> orkstack.v1.InspectRunResponse
+	54,  // 137: orkstack.v1.RunService.DiffRuns:output_type -> orkstack.v1.DiffRunsResponse
+	56,  // 138: orkstack.v1.RunService.ExportRunEvidence:output_type -> orkstack.v1.EvidenceChunk
+	17,  // 139: orkstack.v1.RunService.ResumeRun:output_type -> orkstack.v1.ResumeRunResponse
+	26,  // 140: orkstack.v1.RunService.ListRecordedResults:output_type -> orkstack.v1.ListRecordedResultsResponse
+	120, // [120:141] is the sub-list for method output_type
+	99,  // [99:120] is the sub-list for method input_type
+	99,  // [99:99] is the sub-list for extension type_name
+	99,  // [99:99] is the sub-list for extension extendee
+	0,   // [0:99] is the sub-list for field type_name
 }
 
 func init() { file_orkstack_v1_run_service_proto_init() }

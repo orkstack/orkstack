@@ -645,7 +645,7 @@ it is never stored in a version document.
 | Field | Type | Description |
 |---|---|---|
 | `name` | `string` | catalog key, e.g. "shell"; empty for InspectActivity of a raw reference |
-| `reference` | `string` | as configured, e.g. ghcr.io/orkstack/activity-shell:0.3 |
+| `reference` | `string` | as configured, e.g. ghcr.io/orkstack/activity-shell:0.4 |
 | `index_digest` | `string` | resolved, "sha256:&lt;64 hex>" |
 | `media_type` | `string` |  |
 | `platforms` | repeated `string` |  |
@@ -816,15 +816,15 @@ the handler returned — succeeded or refused.
 | `detail` | `string` | detail is a short human-readable summary of what was asked — never a secret, never a token, never a request body. Bounded. |
 | `succeeded` | `bool` | succeeded is whether the handler returned success. A refused write is a record too: who tried is evidence. |
 | `error_code` | `string` | error_code is the Connect code name ("failed_precondition", "not_found", …) when succeeded is false; empty otherwise. |
-| `principal_verified` | `bool` | principal_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `auth_method` | `string` | auth_method is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `principal_issuer` | `string` | principal_issuer is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `permission` | `string` | permission is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `scope` | `string` | scope is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `decision` | `string` | decision is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `rule` | `string` | rule is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `policy_generation` | `int64` | policy_generation is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `signin` | `string` | signin is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `principal_verified` | `bool` | principal_verified is whether OrkStack authenticated principal. Set only when auth.mode is observe or enforce; it is false in asserted mode. |
+| `auth_method` | `string` | auth_method is how a verified principal authenticated: oidc, jwt, service-account, mtls or break-glass. Empty when no principal was verified. |
+| `principal_issuer` | `string` | principal_issuer is the name of the configured issuer that verified the principal, or config for break-glass. Empty when no principal was verified. |
+| `permission` | `string` | permission is the access permission the request was checked for. Set only when auth.mode is observe or enforce, on a request the access check decided. |
+| `scope` | `string` | scope is the resource the access check decided the request for, in the policy's own form. Set only when auth.mode is observe or enforce, on a request the access check decided. |
+| `decision` | `string` | decision is allowed, denied, or would-deny, where would-deny is a request that observe mode let through and enforce mode would refuse. Set only when auth.mode is observe or enforce. |
+| `rule` | `string` | rule is the access policy rule that decided the request, or filtered when a list dropped rows the caller may not read. Set only when auth.mode is observe or enforce, on a request the access check decided. |
+| `policy_generation` | `int64` | policy_generation is the revision of the access policy the decision was made under. Set only when auth.mode is observe or enforce, on a request the access check decided. |
+| `signin` | `string` | signin is the public id of the cookie sign-in the request used, when it used one. Set only when auth.mode is observe or enforce. |
 
 ### AutomationFieldChange
 
@@ -1148,7 +1148,7 @@ CommitRef points at a written ActivityCommit object.
 | Field | Type | Description |
 |---|---|---|
 | `uri` | `string` |  |
-| `sha256` | `string` | sha256 is the hex sha256 of the exact bytes written to, or read from, the store. It MUST NEVER be recomputed by re-marshalling a decoded ActivityCommit: protojson deliberately varies its output across builds (§14.10), so a rebuilt Orker would compute a different digest for an unchanged commit. |
+| `sha256` | `string` | sha256 is the hex sha256 of the exact bytes written to, or read from, the store. It MUST NEVER be recomputed by re-marshalling a decoded ActivityCommit: protojson deliberately varies its output across builds, so a rebuilt Orker would compute a different digest for an unchanged commit. |
 | `etag` | `string` | store etag observed at write or read |
 | `created_at` | `google.protobuf.Timestamp` |  |
 
@@ -1403,7 +1403,7 @@ binder: the digest of what its Orkflow asked for when it was bound.
 | `description` | `string` |  |
 | `spec` | [`ScheduleSpec`](#schedulespec) |  |
 | `paused` | `bool` | paused creates the schedule paused, so a spec can be reviewed with `schedule get` — next fire times and all — before it ever fires. |
-| `consent` | `string` | consent is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent` | `string` | consent is the digest of what the Orkflow asks for, as the caller was shown it. Empty gives none, which is refused when the save would bind an identity the Orkflow asks for; a digest that no longer matches is refused (IDENTITY_CONSENT_MISMATCH). |
 
 ### CreateScheduleResponse
 
@@ -1434,7 +1434,7 @@ binder: the digest of what its Orkflow asked for when it was bound.
 | `orkflow_version` | `string` |  |
 | `description` | `string` |  |
 | `name` | `string` | optional; see Trigger.name |
-| `consent` | `string` | consent is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent` | `string` | consent is the digest of what the Orkflow asks for, as the caller was shown it. Empty gives none, which is refused when the save would bind an identity the Orkflow asks for; a digest that no longer matches is refused (IDENTITY_CONSENT_MISMATCH). |
 
 ### CreateTriggerResponse
 
@@ -1699,7 +1699,6 @@ is alive by answering DescribeOrker (§6.5).
 | `providers` | repeated [`ProviderInfo`](#providerinfo) | providers are the providers this Orker declares (ORK_PROVIDERS), which submit asks every Orker of a pool a task that names one would run on. |
 | `masks_secrets` | `bool` | masks_secrets is whether this Orker masks a task's secrets in its logs (orker.log.mask_secrets). It reads secrets[].unmasked either way. |
 | `metadata_reachable` | repeated `string` | metadata_reachable is every address in metadata_probes that answered. Empty when none did, or when no probe ran (orker.metadata_probe off). |
-| `run_context_supported` | `bool` | run_context_supported is set from E86; unset until it lands (v0.4.0 proto batch). |
 | `running` | repeated [`RunningAttempt`](#runningattempt) | running lists the attempts this Orker has claimed and not ended, and those whose container it has not removed yet, for the engine's own checks: it is never part of an API answer, so run ids stay in their namespaces. |
 | `running_truncated` | `bool` | running_truncated says running may be short of some: an attempt missing from it then says nothing. |
 | `namespaces` | repeated `string` | namespaces are the namespaces this Orker serves (orker.namespaces), sorted; empty when it serves every namespace. A task or an event-source instance of another is refused NAMESPACE_NOT_SERVED. |
@@ -1713,7 +1712,7 @@ is alive by answering DescribeOrker (§6.5).
 | `payload_encryption_supported` | `bool` | payload_encryption_supported is true when this Orker can run a task of an encrypted run: it asks the engine for the run's key and seals the result. Submit refuses an encrypted run on a pool where an uncordoned Orker answers false, naming the Orker and its build. |
 | `store_scope_confirmed_at` | `google.protobuf.Timestamp` | store_scope_confirmed_at is when a round of the scope check last ended scoped; unset when none has. |
 | `results_scope` | [`ResultsScope`](#resultsscope) | results_scope is what the check's results request found: whether this credential may write every namespace's results or only named ones. It decides nothing. |
-| `service_host` | [`ServiceHost`](#servicehost) | service_host is set from E90; unset until it lands (v0.4.0 proto batch). |
+| `service_host` | [`ServiceHost`](#servicehost) | service_host is what this Orker hosts of services, and whether it is fit to host them now, as it answered. Unset on an Orker that hosts none. |
 
 ### DiffOrkflowVersionsRequest
 
@@ -1911,8 +1910,8 @@ server-streaming RPC and the WebSocket bridge.
 | `data` | [`Payload`](#payload) | optional structured detail |
 | `timestamp` | `google.protobuf.Timestamp` |  |
 | `item` | optional `int32` | item is set on an event about ONE ITEM of a fan-out task: the item's 0-based index. Such an event is EVENT_TYPE_TASK_LOG carrying the item's terminal status — the precedent markSkipped and markCanceled set, since the Event contract has no item type — and TaskRun.items is the authoritative record. Unset on every other event. |
-| `resumed` | [`RunResumed`](#runresumed) | resumed is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `interruption` | [`TaskInterruption`](#taskinterruption) | interruption is set from E92; unset until it lands (v0.4.0 proto batch). |
+| `resumed` | [`RunResumed`](#runresumed) | resumed is set on a RUN_RESUMED event and carries that resume's details. Unset on every other event. |
+| `interruption` | [`TaskInterruption`](#taskinterruption) | interruption is set on an event about a task's interruption: the lost or handed-back attempt and its phase. Unset on every other event. |
 | `request_id` | `string` | request_id is the pause or unpause request's id on RUN_PAUSED and RUN_UNPAUSED from the API; unset on every other event. |
 | `pause_transition` | [`PauseTransition`](#pausetransition) | pause_transition says what a RUN_PAUSED or RUN_UNPAUSED, or a terminal event that ended a pause, did to it; unset on every other event. |
 | `wait_end` | [`ConcurrencyWaitEnd`](#concurrencywaitend) | wait_end is set on the one event that ends a run's wait in a concurrency limit's line, unset on every other event: how the wait ended and how long it took. |
@@ -2697,7 +2696,7 @@ No fields.
 |---|---|---|
 | `policy` | [`RetentionPolicy`](#retentionpolicy) |  |
 | `namespace_retention_enforced` | `bool` | namespace_retention_enforced reports whether this deployment runs the worker that retires runs at their namespace's retention (ORK_CLEANUP_ENABLED). When false, every run is kept for the maximum plus the operator's enforcement margin and a tighter namespace value has no effect yet. CONFIGURATION-DERIVED, like GetSystemInfo's fields. |
-| `cluster_retention_warning` | `string` | cluster_retention_warning is set from identity (E60); unset until it lands (v0.4.0 proto batch). |
+| `cluster_retention_warning` | `string` | cluster_retention_warning is the archive sweep's latest warning about the cluster's retention. Empty when there is no warning, including before the first sweep has checked. |
 
 ### GetRunRequest
 
@@ -2814,7 +2813,7 @@ No fields.
 | `artifact_location` | `string` | artifact_location is the bucket or directory that backend addresses, never a credential. CONFIGURATION-DERIVED. |
 | `temporal_address` | `string` | temporal_address is the cluster endpoint this replica dials. CONFIGURATION-DERIVED — that the address is configured is not a claim that it answers; pool health is the read that proves the cluster is reachable, and a connectivity flag here would be stale the moment it was sent. |
 | `server_time` | `google.protobuf.Timestamp` | server_time is the answering replica's own clock, and is the ONLY observed field in this message. A client comparing it with its own clock is comparing two clocks, which is what makes a skewed replica visible. |
-| `auth_mode` | `string` | auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `auth_mode` | `string` | auth_mode is the access mode this engine runs: observe or enforce. Empty when access control is off, which a client reads as asserted. |
 | `identity_issuer` | `string` | identity_issuer is identity.issuer, the task identity issuer; unset when task identity is off (docs/TASK_IDENTITY.md). |
 | `payload_encryption_enabled` | `bool` | payload_encryption_enabled is payload_encryption.enabled: the engines hold the engines' payload keys, so a namespace may select a payload key (docs/PAYLOAD_ENCRYPTION.md). |
 | `payload_encryption_unavailable` | `string` | payload_encryption_unavailable says why no namespace may select a payload key, naming what is missing and the setting that supplies it: encryption turned off, an engine key, ORK_BUILD_ID, auth.mode enforce or identity.issuer missing, or no key allowed. Empty when a namespace may select one (docs/PAYLOAD_ENCRYPTION.md). |
@@ -3659,7 +3658,6 @@ answer is the TaskAttempt record the Orker writes.
 | `capacity_wait` | [`CapacityWait`](#capacitywait) | capacity_wait is set when this attempt is waiting for capacity: it has been SCHEDULED, with no next_attempt_at, for at least two seconds, its task is not pinned, and every Orker of its pool that takes new tasks declares a capacity, runs a task, and has no room for another task within it. Derived on read from the Orker inventory ListOrkers reports, in a reading at most five seconds old that one engine replica shares among every caller. Unset otherwise — including when the inventory could not be read in time, when any live Orker did not answer (it could serve this pool, with room), when one of the pool's Orkers declares no capacity, runs nothing (what it reserves is then its own polls, which take the next task), or has room but every task slot (max_concurrent) taken. The attempt is then waiting for an Orker, as it always was. |
 | `store_outage_wait` | [`StoreOutageWait`](#storeoutagewait) | store_outage_wait is set when this attempt is waiting out an object storage outage: it has been SCHEDULED, with no next_attempt_at, for at least two seconds, its task is not pinned, at least one Orker of its pool is cordoned only because the store does not answer it, and no Orker of the pool takes new tasks. Derived on read like capacity_wait, and unset for the same reasons. The attempt has used nothing while it waits, and starts once the store answers. |
 | `usage` | [`LiveUsage`](#liveusage) | usage is the attempt's latest CPU and memory, from its Orker's last heartbeat, or why there is none. |
-| `reserved` | [`ReservedResources`](#reservedresources) | reserved is set from E94; unset until it lands (v0.4.0 proto batch). |
 | `identity` | repeated [`LiveIdentity`](#liveidentity) | identity is each identity the attempt holds now, by name, with its state; never a token. |
 
 ### LiveIdentity
@@ -4930,7 +4928,7 @@ as a pool and a pin are (§7.1).
 | `drained` | `bool` | drained is the one condition under which this release's processes may be stopped: PREVIOUS with drain_state DRAINED (or a CANDIDATE with no runs), no run counted in flight, no open pin on any of its Orkers, and an Orker inventory in which every Orker answered. `orkctl release wait` exits 0 on it and on nothing else. |
 | `blockers` | repeated [`ReleaseBlocker`](#releaseblocker) | blockers are every reason this release may not take new runs now, in a stable order. Always empty for CURRENT. Empty for any other role means RampRelease and PromoteRelease would pass their check at the moment of this read. |
 | `open_identity_runs` | `int64` | open_identity_runs is how many runs executing on this release use task identity, counted by the cluster's run index. Meaningful only when identity_runs_unavailable_reason and runs_unavailable_reason are empty; otherwise it is 0 and MUST be rendered as unknown, never as zero. PromoteRelease refuses a release whose engines cannot carry such runs while any is open (docs/DEPLOY.md §4, "Rolling back past task identity"). |
-| `queued_runs` | `int64` | queued_runs is set from E88; unset until it lands (v0.4.0 proto batch). |
+| `queued_runs` | `int64` | queued_runs is how many live runs of this release wait for a concurrency slot, counted from the run index. Zero also means the index could not count them. |
 | `resumable_runs` | `int64` | resumable_runs is how many failed runs are pinned to this release and still held by the cluster: one that can be resumed, can be only while the release runs. It counts child runs, which are never resumed themselves. 0 where the engine resumes no runs. |
 | `paused_runs` | `int64` | paused_runs is how many of runs_in_flight are paused: each keeps this release from draining until its pause ends (at most the deployment's engine.run_pause_timeout_max). 0 where the cluster does not index paused runs. |
 | `event_source_instances` | `int64` | event_source_instances is how many event-source instances this release's Orkers host, as they answered; -1 where an Orker did not answer, so the figure is not known. |
@@ -5302,7 +5300,7 @@ RetryPolicy mirrors Temporal retry semantics for a task.
 | `initial_interval_seconds` | `int32` | default 1 |
 | `backoff_coefficient` | `double` | default 2.0 |
 | `maximum_interval_seconds` | `int32` | default 60, or initial_interval_seconds when longer |
-| `max_interruptions` | optional `int32` | max_interruptions is set from E92; unset until it lands (v0.4.0 proto batch). |
+| `max_interruptions` | optional `int32` | max_interruptions is the most interruptions that re-run this task, from 0 to 100. 0 opts the task out; unset takes the deployment's default budget. |
 
 ### RevisionFailure
 
@@ -5420,21 +5418,19 @@ Run is one execution of an Orkflow.
 | `orkflow_namespace` | `string` | orkflow_namespace is set only on a child run of an Orkflow another namespace shared through composition: the namespace that owns the definition it ran. Empty means the orkflow is namespace's own. A run whose orkflow belongs to another namespace is always a child run: nothing else starts one. |
 | `timing` | [`RunTiming`](#runtiming) | timing is the run's half of the task-timing derivation (RunTiming), set by GetRun and never stored; each TaskRun carries its own half. |
 | `input_artifacts` | repeated [`NamedArtifact`](#namedartifact) | input_artifacts are the artifacts a child run received from the task that composed it, by the name of the artifact input each binds. |
-| `output_artifacts` | repeated [`NamedArtifact`](#namedartifact) | output_artifacts is set from E87; unset until it lands (v0.4.0 proto batch). |
+| `output_artifacts` | repeated [`NamedArtifact`](#namedartifact) | output_artifacts are the artifacts a run returns to its parent, named as its outputs declare them. Set when the run succeeds with declared outputs; empty otherwise. |
 | `trace_id` | `string` | trace_id is the trace the run belongs to, as 32 hex digits: the one its submission was accepted in, and for a child run its parent's. Empty when the submission was not traced. |
 | `run_context` | [`RunContextState`](#runcontextstate) | run_context says whether the run's tasks can read its run context (their task.json and the .run and .task template roots). |
 | `canceled_by_verified` | `bool` | canceled_by_verified says canceled_by is a principal OrkStack authenticated (auth.mode observe or enforce). Unset, canceled_by is what the deployment's gateway asserted in Ork-Principal, unauthenticated. |
 | `queued` | [`ConcurrencyQueued`](#concurrencyqueued) | queued is present while the run waits in line for a slot of its concurrency limit's key (docs/DSL.md "Concurrency limits"): status PENDING, or RUNNING when an unpaused or resumed run waits again. |
-| `superseded_by` | `string` | superseded_by is set from E88; unset until it lands (v0.4.0 proto batch). |
+| `superseded_by` | `string` | superseded_by is the run that replaced this one under a concurrency limit's cancel_oldest or replace strategy. Empty unless this run was superseded. |
 | `resumes` | repeated [`RunResume`](#runresume) | resumes are the run's resumes, oldest first, each with how the run ended after it. A resume that never got going has no entry, nor has one whose ending's archive was lost before the next. |
-| `resume_hint` | [`ResumeHint`](#resumehint) | resume_hint is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `interruptions_off_reason` | `string` | interruptions_off_reason is set from E92; unset until it lands (v0.4.0 proto batch). |
+| `resume_hint` | [`ResumeHint`](#resumehint) | resume_hint says whether this failed run can be resumed, and which tasks offer resume or retry from here. Unset for a run that did not fail; it is advice, and a resume still decides. |
 | `pause` | [`RunPause`](#runpause) | pause is the run's own pause, present while it lasts. Never on a finished run. |
 | `last_pause` | [`RunPause`](#runpause) | last_pause is the most recent own pause that ended, and how (end). |
 | `pausable` | `bool` | pausable: the run was started by a release that can pause it. |
 | `paused_by_parent` | [`InheritedPause`](#inheritedpause) | paused_by_parent is present while the parent run's pause holds this run. Never on a finished run. |
-| `pause_warnings` | repeated [`PauseWarning`](#pausewarning) | pause_warnings is set from E103; unset until it lands (v0.4.0 proto batch). |
-| `pause_slot_kept` | `bool` | pause_slot_kept is set from E103; unset until it lands (v0.4.0 proto batch). |
+| `pause_warnings` | repeated [`PauseWarning`](#pausewarning) | pause_warnings are the composed child runs that a pause did not reach, shown while the run is paused. Empty when none did, or the run is not paused. |
 | `timeout` | [`RunTimeout`](#runtimeout) | timeout is the run's own time limit; unset when its Orkflow declares no `timeout:`. |
 | `dispatch_hold` | [`RunDispatchHold`](#rundispatchhold) | dispatch_hold is why the run itself is holding back work it could start, as of the last time it looked: it is at its in-flight limit, or it is carrying on. Unspecified when nothing is held, and while the run is paused (pause says why). A task waiting behind this hold reads PENDING. |
 | `force_cancel_record` | `string` | force_cancel_record is the record of the force cancel that ended this run (RUN_FORCE_CANCELED), as the engine that ended it signed it, or unsigned where the deployment signs nothing. Only the archive's own body carries it, and so an evidence bundle's run.jsonl: who ended the run can be checked after the run's history is gone, and a read of the archive answers canceled_by as verified only where this record verifies. It is unset on every run an API call, a list or a webhook answers. |
@@ -5505,8 +5501,8 @@ over its kind and schedule fire (docs/DSL.md, "The run and the task").
 | `parent_orkflow` | [`OrkflowRef`](#orkflowref) | parent_orkflow is the parent run's Orkflow, its version and definition digest; its namespace is set only when another namespace owns it. Set as parent_task_id is. |
 | `root_orkflow` | [`OrkflowRef`](#orkflowref) | root_orkflow is the Orkflow of the run root_run_id names, as parent_orkflow is the parent's. Set with root_run_id. |
 | `root_origin` | [`RunOrigin`](#runorigin) | root_origin is the whole origin of the run root_run_id names: what started the chain, and its principal, asserted or verified as it says. A child has no principal or reference of its own. It holds no parent or root of its own, so an origin nests one level. Absent when the root recorded no origin. |
-| `principal_verified` | `bool` | principal_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `auth_method` | `string` | auth_method is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `principal_verified` | `bool` | principal_verified is whether principal is one OrkStack authenticated. False for a principal the gateway asserted in Ork-Principal, which nothing verified. |
+| `auth_method` | `string` | auth_method is how the verified principal authenticated: oidc, jwt, service-account, mtls or break-glass. Empty unless principal_verified is true. |
 
 ### RunPause
 
@@ -5672,8 +5668,7 @@ the cluster's live state, merged for this one read and never stored.
 | `unavailable_reason` | `string` | unavailable_reason is set on a LIST row whose live state the cluster did not answer for. The identity fields (1–4) are then from the list entry and fields 5–17 are unset — never zero, never a guess. A GetSchedule that cannot describe is an error instead, because it would have nothing to return. |
 | `created_by` | `string` | created_by is output only: the schedule's binder, the principal recorded with the submission the cluster holds (docs/ORKFLOW_SCHEDULES.md, "Who a schedule runs as"), never the caller of the read. Empty when the record cannot be read, holds no entry for it, or names nobody. |
 | `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
-| `overlap_skipped` | `int64` | overlap_skipped is set from E88; unset until it lands (v0.4.0 proto batch). |
-| `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent_stale` | `bool` | consent_stale is true when the consent recorded with the binder is not to what the Orkflow asks for now. It is false when either digest is unknown, so a mismatch is not shown. |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
 | `asks_for` | [`AsksFor`](#asksfor) | asks_for is what the Orkflow asks for now, as a consent digest; output only. |
 
@@ -5693,8 +5688,8 @@ case a client renders "unavailable", never a blank that reads as success.
 | `run_id` | `string` | run_id is the run this fire started, once known. The run's own status is a run read (GetRun); this record does not repeat it. |
 | `refusal` | `string` | refusal is why this fire started no run: the ordinary submit refusal, e.g. `orkflow "reconcile" version "3" in namespace "payments" not found` or `pool "gpu" has no live Orker`. |
 | `details_available` | `bool` |  |
-| `skip_code` | `string` | skip_code is set from E88; unset until it lands (v0.4.0 proto batch). |
-| `skip_message` | `string` | skip_message is set from E88; unset until it lands (v0.4.0 proto batch). |
+| `skip_code` | `string` | skip_code is the machine-readable reason a fire that completed started no run, such as FIRE_SKIPPED_CONCURRENCY when a concurrency limit skipped it. Empty when no skip was recorded. |
+| `skip_message` | `string` | skip_message is the human-readable text of skip_code. Empty when no skip was recorded, and a fixed sealed-run text when the run's payloads are encrypted. |
 
 ### ScheduleKeyRemaining
 
@@ -5804,7 +5799,7 @@ not.
 | `instances` | `int32` | instances is how many it runs now. |
 | `max_request` | [`ResourceRequest`](#resourcerequest) | max_request is the largest request one instance may make. |
 | `probed_at` | `google.protobuf.Timestamp` | probed_at is when its last reach probe ended. |
-| `metrics_exported` | `bool` | metrics_exported is whether this source host's default telemetry sink exports metrics, which is where the deployment twins and the series of namespaces that select no sink go (09 §2 source_hosts{metrics}; the engine's gauge reads it). |
+| `metrics_exported` | `bool` | metrics_exported is whether this source host's default telemetry sink exports metrics, which is where the deployment twins and the series of namespaces that select no sink go (the engine's gauge reads it). |
 
 ### ServiceInterface
 
@@ -6141,7 +6136,7 @@ execution on an Orker, and an activity is an OCI image.
 | `input_artifacts` | repeated `string` | input_artifacts names, sorted, the artifact inputs of this task's Orkflow that its fields name literally ({{ artifact "_inputs/&lt;name>" }}); only those are staged for it, under the reserved producer _inputs. Part of canonicalOrkflow(Task) ONLY when set. |
 | `identities` | repeated [`IdentityRef`](#identityref) | identities are the tokens the task holds, one for each audience, minted for each attempt (docs/TASK_IDENTITY.md). |
 | `credentials` | repeated [`CredentialRef`](#credentialref) | credentials are the credentials the task holds, issued for each attempt by the namespace's grants (docs/PROVIDERS.md). In the canonical definition only when set. |
-| `concurrency` | [`ConcurrencySpec`](#concurrencyspec) | concurrency is set from E88's task-level limits; unset until they land. |
+| `concurrency` | [`ConcurrencySpec`](#concurrencyspec) | concurrency is the task's own concurrency limit, as its definition declares it. Unset when the task declares none. |
 | `device_contracts` | map&lt;`string`, `string`&gt; | device_contracts maps a profile the task names in devices to the contract label the task needs of it: the image's declaration, or the author's `name@label`. Written at create, only when non-empty. |
 
 ### TaskAttempt
@@ -6184,7 +6179,7 @@ change what the attempt itself reported.
 | `profiles` | repeated [`EffectiveProfile`](#effectiveprofile) | profiles are the profiles the attempt ran under. |
 | `measured` | [`MeasuredUsage`](#measuredusage) | measured is what the attempt's container used, as its cgroup reported it. Unset on a record an Orker older than v0.4.0 wrote. |
 | `identities` | repeated [`AttemptIdentity`](#attemptidentity) | identities are the tokens this attempt was issued, by name, as its Orker recorded them; never a token. |
-| `credentials` | repeated [`AttemptCredential`](#attemptcredential) | credentials is set from identity (E81); unset until it lands (v0.4.0 proto batch). |
+| `credentials` | repeated [`AttemptCredential`](#attemptcredential) | credentials lists the provider credentials this attempt was issued, as its Orker reported them at the attempt's end, never a value. Empty when it issued none or its Orker wrote no record. |
 | `masked_occurrences` | `int64` | masked_occurrences is how many runs of bytes the attempt's masker replaced with `***` in its two streams: a count, never which secret or where. 0 when nothing was masked. |
 
 ### TaskAttemptsTiming
@@ -6330,14 +6325,13 @@ TaskRun is the execution record of a single Task within a Run.
 | `join` | [`JoinPolicy`](#joinpolicy) | join is the task's join policy, set from the run's first snapshot for every task whose definition declares one other than all_succeeded, and UNSET otherwise — so a snapshot of a run with no join is byte-identical to what it was before this field existed. Its presence is how a client tells a failure handler from an ordinary task without reading the definition (the precedent of TaskRun.await, .each and .child). |
 | `timing` | [`TaskTiming`](#tasktiming) | timing is where this task's time went, derived from scheduled_at, started_at and finished_at above (TaskTiming). It is DERIVED ON READ: GetRun sets it on every row, a fan-out's items included, and nothing stores it — the engine never writes it, and a copy read back from anywhere else is not one GetRun answered. |
 | `sleep` | [`TaskSleep`](#tasksleep) | sleep is this task's sleep state, set for a task whose definition declares `sleep:` and unset otherwise (see TaskSleep). |
-| `interruptions` | [`TaskInterruptions`](#taskinterruptions) | interruptions is set from E92; unset until it lands (v0.4.0 proto batch). |
+| `interruptions` | [`TaskInterruptions`](#taskinterruptions) | interruptions is a task's (or a fan-out item's) interruptions so far. Unset for a task that no Orker interruption has touched. |
 | `queued` | [`ConcurrencyQueued`](#concurrencyqueued) | queued is present while the task waits in line for a slot of its own concurrency limit (status PENDING), or while a composed task's child run waits for a slot of its own: then it is the child's Run.queued, shown only to a caller who may read the child run. Its position is read live by GetRun only, for at most engine.concurrency.api_holders_shown of a run's tasks of each kind. |
 | `pending_reason` | `string` | pending_reason says why a task, or a fan-out item, of a live run is not running yet. GetRun derives it on read and nothing stores it. It is one of: the instant the task waits for to run again after an interruption; that no Orker of its pool (on a versioned fleet, of its run's release) takes work, for a task the run dispatched that no Orker has started; or that its pin waits for a pin host. It is empty when none applies, and when the reason cannot be known: the Orker inventory or the run's release could not be read, or a live Orker did not answer.<br><br>On a run that ended without recording its own ending (its last state could not be stored), it explains a row of any status that had not ended: "stopped when the run ended, as of an earlier event". The row keeps the status it last recorded, and the archive keeps the sentence. |
-| `result_epoch` | `int64` | result_epoch is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `resume_disposition` | [`ResumeDisposition`](#resumedisposition) | resume_disposition is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `wake_at` | `google.protobuf.Timestamp` | wake_at is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `adopted` | `bool` | adopted is set from E85; unset until it lands (v0.4.0 proto batch). |
-| `reading_back` | `bool` | reading_back is set from E85; unset until it lands (v0.4.0 proto batch). |
+| `result_epoch` | `int64` | result_epoch is the RUN_RESUMED sequence of the resume that produced the result this task holds. Zero for a task no resume touched. |
+| `resume_disposition` | [`ResumeDisposition`](#resumedisposition) | resume_disposition is what the latest resume did with this task: RERUN, ADOPT, SETTLE, KEEP_SKIPPED, WAIT or SLEEP_UNTIL. Unspecified for a task no resume touched. |
+| `adopted` | `bool` | adopted is true when a resume kept this task's result from its earlier commit or record instead of running it again. False for a task no resume touched. |
+| `reading_back` | `bool` | reading_back is true while a resume is still reading this task's kept result back from storage. False once that read has finished. |
 | `record` | [`RecordRef`](#recordref) | record is the engine's record an awaited or a composed task's result was taken from, of a run whose results the engine records; unset otherwise. |
 | `dispatch_held` | `bool` | dispatch_held is true while the run holds this ready task back from dispatch, or a fan-out's next items: its in-flight cap is reached, or it is quiescing before carrying on into a fresh history. A pause holds dispatch too, and is said by the run's own pause state, not here. The row stays PENDING (a fan-out RUNNING) with nothing emitted; the flag is cleared when the row dispatches, and on any row that starts or ends. It is in the run's saved state and snapshot only, and a run written before it reads false. |
 | `follows` | repeated `string` | follows is, for a run whose tree holds a task identity, the tasks of this run whose record of success this task needs before it starts, in the order its needs name them (docs/TASK_IDENTITY.md, "What a task follows"), as PlanTask.follows previews them, set by GetRun only; empty for any other read and any other run, for a task that follows only what the run's start follows, and when the caller may not read the definition the run pinned or it cannot be read. |
@@ -6448,7 +6442,7 @@ A zero duration is only ever a value somebody measured.
 | `name` | `string` | name is the operator's handle for this trigger: a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), unique among the named triggers of its namespace. Empty means unnamed, which every trigger created before this field existed is; an unnamed trigger is outside every automation document. The name is not part of the invoke URL and never selects what a run starts: the stored namespace and orkflow do, as before. |
 | `created_by` | `string` | created_by is output only: the trigger's binder, as its record holds it (docs/ORKFLOW_TRIGGERS.md), never the caller of the read. Empty for a trigger nobody has bound. |
 | `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
-| `consent_stale` | `bool` | consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent_stale` | `bool` | consent_stale is true when the consent recorded with the binder is not to what the Orkflow asks for now. It is false when either digest is unknown, so a mismatch is not shown. |
 | `consented` | [`ConsentView`](#consentview) | consented is the consent recorded with the binder at its last bind; output only. |
 | `asks_for` | [`AsksFor`](#asksfor) | asks_for is what the Orkflow asks for now, as a consent digest; output only. |
 
@@ -6580,8 +6574,8 @@ implying otherwise.
 | `input` | [`Payload`](#payload) |  |
 | `description` | `string` |  |
 | `spec` | [`ScheduleSpec`](#schedulespec) |  |
-| `consent` | `string` | consent is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `rebind` | `bool` | rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent` | `string` | consent is the digest of what the Orkflow asks for, as the caller was shown it. Empty gives none, which is refused when the save would bind an identity the Orkflow asks for; a digest that no longer matches is refused (IDENTITY_CONSENT_MISMATCH). |
+| `rebind` | `bool` | rebind makes the caller the schedule's binder, even when nothing the schedule submits changed. It never changes the consent, and is refused when no principal can be recorded. |
 
 ### UpdateScheduleResponse
 
@@ -6619,8 +6613,8 @@ trigger's orkflow cannot change.
 | `name` | `string` |  |
 | `orkflow_version` | `string` |  |
 | `description` | `string` |  |
-| `consent` | `string` | consent is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
-| `rebind` | `bool` | rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch). |
+| `consent` | `string` | consent is the digest of what the Orkflow asks for, as the caller was shown it. Empty gives none, which is refused when the save would bind an identity the Orkflow asks for; a digest that no longer matches is refused (IDENTITY_CONSENT_MISMATCH). |
+| `rebind` | `bool` | rebind makes the caller the trigger's binder, even when nothing the trigger submits changed. It never changes the consent, and is refused when no principal can be recorded. |
 
 ### UpdateTriggerResponse
 
@@ -7734,7 +7728,7 @@ ResumeCategory is the section of the plan a task is listed in.
 
 ### ResumeDisposition
 
-ResumeDisposition is how a resume treats one task or item (E85 §3.4).
+ResumeDisposition is how a resume treats one task or item.
 
 | Value | Number | Description |
 |---|---|---|

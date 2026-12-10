@@ -31,12 +31,12 @@ import (
 // workload names the image it wants directly.
 func BuiltinActivityCatalog() Catalog {
 	return Catalog{
-		"shell":    "ghcr.io/orkstack/activity-shell:0.3",
-		"http":     "ghcr.io/orkstack/activity-http:0.3",
-		"file":     "ghcr.io/orkstack/activity-file:0.3",
-		"json":     "ghcr.io/orkstack/activity-json:0.3",
-		"git":      "ghcr.io/orkstack/activity-git:0.3",
-		"template": "ghcr.io/orkstack/activity-template:0.3",
+		"shell":    "ghcr.io/orkstack/activity-shell:0.4",
+		"http":     "ghcr.io/orkstack/activity-http:0.4",
+		"file":     "ghcr.io/orkstack/activity-file:0.4",
+		"json":     "ghcr.io/orkstack/activity-json:0.4",
+		"git":      "ghcr.io/orkstack/activity-git:0.4",
+		"template": "ghcr.io/orkstack/activity-template:0.4",
 	}
 }
 

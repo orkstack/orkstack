@@ -236,7 +236,8 @@ message TaskRun {
   // declares `sleep:` and unset otherwise (see TaskSleep).
   TaskSleep sleep = 27;
 
-  // interruptions is set from E92; unset until it lands (v0.4.0 proto batch).
+  // interruptions is a task's (or a fan-out item's) interruptions so far. Unset
+  // for a task that no Orker interruption has touched.
   TaskInterruptions interruptions = 28;
 
   // queued is present while the task waits in line for a slot of its own
@@ -262,20 +263,26 @@ message TaskRun {
   // status it last recorded, and the archive keeps the sentence.
   string pending_reason = 30;
 
-  // result_epoch is set from E85; unset until it lands (v0.4.0 proto batch).
+  // result_epoch is the RUN_RESUMED sequence of the resume that produced the
+  // result this task holds. Zero for a task no resume touched.
   int64 result_epoch = 31;
 
-  // resume_disposition is set from E85; unset until it lands (v0.4.0 proto batch).
+  // resume_disposition is what the latest resume did with this task: RERUN,
+  // ADOPT, SETTLE, KEEP_SKIPPED, WAIT or SLEEP_UNTIL. Unspecified for a task no
+  // resume touched.
   ResumeDisposition resume_disposition = 32;
 
 
-  // wake_at is set from E85; unset until it lands (v0.4.0 proto batch).
-  google.protobuf.Timestamp wake_at = 34;
+  reserved 34;
+  reserved "wake_at";
 
-  // adopted is set from E85; unset until it lands (v0.4.0 proto batch).
+  // adopted is true when a resume kept this task's result from its earlier
+  // commit or record instead of running it again. False for a task no resume
+  // touched.
   bool adopted = 35;
 
-  // reading_back is set from E85; unset until it lands (v0.4.0 proto batch).
+  // reading_back is true while a resume is still reading this task's kept
+  // result back from storage. False once that read has finished.
   bool reading_back = 36;
 
   // record is the engine's record an awaited or a composed task's result was
@@ -704,7 +711,9 @@ message TaskAttempt {
   // recorded them; never a token.
   repeated AttemptIdentity identities = 24;
 
-  // credentials is set from identity (E81); unset until it lands (v0.4.0 proto batch).
+  // credentials lists the provider credentials this attempt was issued, as its
+  // Orker reported them at the attempt's end, never a value. Empty when it
+  // issued none or its Orker wrote no record.
   repeated AttemptCredential credentials = 25;
 
   // masked_occurrences is how many runs of bytes the attempt's masker
@@ -813,7 +822,9 @@ message Run {
   // that composed it, by the name of the artifact input each binds.
   repeated NamedArtifact input_artifacts = 20;
 
-  // output_artifacts is set from E87; unset until it lands (v0.4.0 proto batch).
+  // output_artifacts are the artifacts a run returns to its parent, named as
+  // its outputs declare them. Set when the run succeeds with declared outputs;
+  // empty otherwise.
   repeated NamedArtifact output_artifacts = 21;
 
   // trace_id is the trace the run belongs to, as 32 hex digits: the one its
@@ -835,7 +846,8 @@ message Run {
   // PENDING, or RUNNING when an unpaused or resumed run waits again.
   ConcurrencyQueued queued = 24;
 
-  // superseded_by is set from E88; unset until it lands (v0.4.0 proto batch).
+  // superseded_by is the run that replaced this one under a concurrency limit's
+  // cancel_oldest or replace strategy. Empty unless this run was superseded.
   string superseded_by = 25;
 
   // resumes are the run's resumes, oldest first, each with how the run ended
@@ -843,11 +855,13 @@ message Run {
   // ending's archive was lost before the next.
   repeated RunResume resumes = 26;
 
-  // resume_hint is set from E85; unset until it lands (v0.4.0 proto batch).
+  // resume_hint says whether this failed run can be resumed, and which tasks
+  // offer resume or retry from here. Unset for a run that did not fail; it is
+  // advice, and a resume still decides.
   ResumeHint resume_hint = 27;
 
-  // interruptions_off_reason is set from E92; unset until it lands (v0.4.0 proto batch).
-  string interruptions_off_reason = 28;
+  reserved 28;
+  reserved "interruptions_off_reason";
 
   // pause is the run's own pause, present while it lasts. Never on a
   // finished run.
@@ -863,11 +877,13 @@ message Run {
   // run. Never on a finished run.
   InheritedPause paused_by_parent = 32;
 
-  // pause_warnings is set from E103; unset until it lands (v0.4.0 proto batch).
+  // pause_warnings are the composed child runs that a pause did not reach,
+  // shown while the run is paused. Empty when none did, or the run is not
+  // paused.
   repeated PauseWarning pause_warnings = 33;
 
-  // pause_slot_kept is set from E103; unset until it lands (v0.4.0 proto batch).
-  bool pause_slot_kept = 34;
+  reserved 34;
+  reserved "pause_slot_kept";
 
   // timeout is the run's own time limit; unset when its Orkflow declares no
   // `timeout:`.
@@ -1048,10 +1064,14 @@ message RunOrigin {
   // recorded no origin.
   RunOrigin root_origin = 13;
 
-  // principal_verified is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // principal_verified is whether principal is one OrkStack authenticated.
+  // False for a principal the gateway asserted in Ork-Principal, which nothing
+  // verified.
   bool principal_verified = 7;
 
-  // auth_method is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+  // auth_method is how the verified principal authenticated: oidc, jwt,
+  // service-account, mtls or break-glass. Empty unless principal_verified is
+  // true.
   string auth_method = 8;
 }
 
@@ -1133,10 +1153,12 @@ message Event {
   // authoritative record. Unset on every other event.
   optional int32 item = 9;
 
-  // resumed is set from E85; unset until it lands (v0.4.0 proto batch).
+  // resumed is set on a RUN_RESUMED event and carries that resume's details.
+  // Unset on every other event.
   RunResumed resumed = 10;
 
-  // interruption is set from E92; unset until it lands (v0.4.0 proto batch).
+  // interruption is set on an event about a task's interruption: the lost or
+  // handed-back attempt and its phase. Unset on every other event.
   TaskInterruption interruption = 11;
 
   // request_id is the pause or unpause request's id on RUN_PAUSED and
@@ -1460,7 +1482,7 @@ enum ResumeAction {
   RESUME_ACTION_RETRY_FROM = 2;
 }
 
-// ResumeDisposition is how a resume treats one task or item (E85 §3.4).
+// ResumeDisposition is how a resume treats one task or item.
 enum ResumeDisposition {
   RESUME_DISPOSITION_UNSPECIFIED = 0;
   // RERUN runs it again, under the resume's scope.

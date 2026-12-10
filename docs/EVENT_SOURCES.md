@@ -150,8 +150,8 @@ Three names stand for the first-party source images, and every other
 
 | `uses:` | Resolves to |
 |---|---|
-| `nats`, `nats-jetstream` | `ghcr.io/orkstack/source-nats:0.3` ([its README](../images/source-nats/README.md)) |
-| `sqs` | `ghcr.io/orkstack/source-sqs:0.3` ([its README](../images/source-sqs/README.md)) |
+| `nats`, `nats-jetstream` | `ghcr.io/orkstack/source-nats:0.4` ([its README](../images/source-nats/README.md)) |
+| `sqs` | `ghcr.io/orkstack/source-sqs:0.4` ([its README](../images/source-sqs/README.md)) |
 
 A name is resolved to a digest when the source is saved, as a registry
 reference is, and the source keeps both: an update that leaves `uses:` as it

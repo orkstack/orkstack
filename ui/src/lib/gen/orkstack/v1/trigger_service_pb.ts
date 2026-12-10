@@ -86,7 +86,9 @@ export type Trigger = Message<"orkstack.v1.Trigger"> & {
   createdByVerified: boolean;
 
   /**
-   * consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * consent_stale is true when the consent recorded with the binder is not to
+   * what the Orkflow asks for now. It is false when either digest is unknown,
+   * so a mismatch is not shown.
    *
    * @generated from field: bool consent_stale = 10;
    */
@@ -148,7 +150,10 @@ export type CreateTriggerRequest = Message<"orkstack.v1.CreateTriggerRequest"> &
   name: string;
 
   /**
-   * consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * consent is the digest of what the Orkflow asks for, as the caller was shown
+   * it. Empty gives none, which is refused when the save would bind an identity
+   * the Orkflow asks for; a digest that no longer matches is refused
+   * (IDENTITY_CONSENT_MISMATCH).
    *
    * @generated from field: string consent = 6;
    */
@@ -301,14 +306,19 @@ export type UpdateTriggerRequest = Message<"orkstack.v1.UpdateTriggerRequest"> &
   description: string;
 
   /**
-   * consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * consent is the digest of what the Orkflow asks for, as the caller was shown
+   * it. Empty gives none, which is refused when the save would bind an identity
+   * the Orkflow asks for; a digest that no longer matches is refused
+   * (IDENTITY_CONSENT_MISMATCH).
    *
    * @generated from field: string consent = 6;
    */
   consent: string;
 
   /**
-   * rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * rebind makes the caller the trigger's binder, even when nothing the trigger
+   * submits changed. It never changes the consent, and is refused when no
+   * principal can be recorded.
    *
    * @generated from field: bool rebind = 7;
    */

@@ -15,7 +15,8 @@ message RetryPolicy {
   double backoff_coefficient = 3;        // default 2.0
   int32 maximum_interval_seconds = 4;    // default 60, or initial_interval_seconds when longer
 
-  // max_interruptions is set from E92; unset until it lands (v0.4.0 proto batch).
+  // max_interruptions is the most interruptions that re-run this task, from 0
+  // to 100. 0 opts the task out; unset takes the deployment's default budget.
   optional int32 max_interruptions = 5;
 }
 
@@ -191,7 +192,8 @@ message Task {
   // definition only when set.
   repeated CredentialRef credentials = 29;
 
-  // concurrency is set from E88's task-level limits; unset until they land.
+  // concurrency is the task's own concurrency limit, as its definition declares
+  // it. Unset when the task declares none.
   ConcurrencySpec concurrency = 32;
 
   // 27 was a field of a draft that recorded histories hold: never reuse it.

@@ -19,12 +19,12 @@ func TestCatalogResolveUses_AppliesTheFourRulesInOrder(t *testing.T) {
 		code string
 	}{
 		{"catalog name resolves to its reference", "shell",
-			"ghcr.io/orkstack/activity-shell:0.3", ""},
-		{"http", "http", "ghcr.io/orkstack/activity-http:0.3", ""},
-		{"file", "file", "ghcr.io/orkstack/activity-file:0.3", ""},
-		{"json", "json", "ghcr.io/orkstack/activity-json:0.3", ""},
-		{"git", "git", "ghcr.io/orkstack/activity-git:0.3", ""},
-		{"template", "template", "ghcr.io/orkstack/activity-template:0.3", ""},
+			"ghcr.io/orkstack/activity-shell:0.4", ""},
+		{"http", "http", "ghcr.io/orkstack/activity-http:0.4", ""},
+		{"file", "file", "ghcr.io/orkstack/activity-file:0.4", ""},
+		{"json", "json", "ghcr.io/orkstack/activity-json:0.4", ""},
+		{"git", "git", "ghcr.io/orkstack/activity-git:0.4", ""},
+		{"template", "template", "ghcr.io/orkstack/activity-template:0.4", ""},
 		{"a full reference is itself", "ghcr.io/acme/migrate:v3",
 			"ghcr.io/acme/migrate:v3", ""},
 		{"a pinned reference is itself", "ghcr.io/acme/m@sha256:" + strings.Repeat("a", 64),
@@ -63,12 +63,12 @@ func TestCatalogResolveUses_AppliesTheFourRulesInOrder(t *testing.T) {
 // TestNames_AreEveryFirstPartyImage and the config completeness tests.
 func TestBuiltinActivityCatalog_IsTheSixFirstPartyImages(t *testing.T) {
 	want := map[string]string{
-		"shell":    "ghcr.io/orkstack/activity-shell:0.3",
-		"http":     "ghcr.io/orkstack/activity-http:0.3",
-		"file":     "ghcr.io/orkstack/activity-file:0.3",
-		"json":     "ghcr.io/orkstack/activity-json:0.3",
-		"git":      "ghcr.io/orkstack/activity-git:0.3",
-		"template": "ghcr.io/orkstack/activity-template:0.3",
+		"shell":    "ghcr.io/orkstack/activity-shell:0.4",
+		"http":     "ghcr.io/orkstack/activity-http:0.4",
+		"file":     "ghcr.io/orkstack/activity-file:0.4",
+		"json":     "ghcr.io/orkstack/activity-json:0.4",
+		"git":      "ghcr.io/orkstack/activity-git:0.4",
+		"template": "ghcr.io/orkstack/activity-template:0.4",
 	}
 	got := BuiltinActivityCatalog()
 	if len(got) != len(want) {
@@ -88,7 +88,7 @@ func TestCatalogResolveUses_CatalogNameBeatsDockerHubRepository(t *testing.T) {
 	if got == "shell" || got == "library/shell" {
 		t.Fatalf("`uses: shell` resolved to %q — rule 3 beat rule 2", got)
 	}
-	if got != "ghcr.io/orkstack/activity-shell:0.3" {
+	if got != "ghcr.io/orkstack/activity-shell:0.4" {
 		t.Fatalf("resolve shell = %q", got)
 	}
 }

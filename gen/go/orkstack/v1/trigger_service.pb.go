@@ -44,7 +44,9 @@ type Trigger struct {
 	// created_by_verified is output only: whether OrkStack verified the binder,
 	// as the record says; false for a binder a gateway asserted.
 	CreatedByVerified bool `protobuf:"varint,9,opt,name=created_by_verified,json=createdByVerified,proto3" json:"created_by_verified,omitempty"`
-	// consent_stale is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent_stale is true when the consent recorded with the binder is not to
+	// what the Orkflow asks for now. It is false when either digest is unknown,
+	// so a mismatch is not shown.
 	ConsentStale bool `protobuf:"varint,10,opt,name=consent_stale,json=consentStale,proto3" json:"consent_stale,omitempty"`
 	// consented is the consent recorded with the binder at its last bind;
 	// output only.
@@ -177,7 +179,10 @@ type CreateTriggerRequest struct {
 	OrkflowVersion string                 `protobuf:"bytes,3,opt,name=orkflow_version,json=orkflowVersion,proto3" json:"orkflow_version,omitempty"`
 	Description    string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	Name           string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"` // optional; see Trigger.name
-	// consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent is the digest of what the Orkflow asks for, as the caller was shown
+	// it. Empty gives none, which is refused when the save would bind an identity
+	// the Orkflow asks for; a digest that no longer matches is refused
+	// (IDENTITY_CONSENT_MISMATCH).
 	Consent       string `protobuf:"bytes,6,opt,name=consent,proto3" json:"consent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -504,9 +509,14 @@ type UpdateTriggerRequest struct {
 	Name           string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	OrkflowVersion string                 `protobuf:"bytes,4,opt,name=orkflow_version,json=orkflowVersion,proto3" json:"orkflow_version,omitempty"`
 	Description    string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
-	// consent is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// consent is the digest of what the Orkflow asks for, as the caller was shown
+	// it. Empty gives none, which is refused when the save would bind an identity
+	// the Orkflow asks for; a digest that no longer matches is refused
+	// (IDENTITY_CONSENT_MISMATCH).
 	Consent string `protobuf:"bytes,6,opt,name=consent,proto3" json:"consent,omitempty"`
-	// rebind is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+	// rebind makes the caller the trigger's binder, even when nothing the trigger
+	// submits changed. It never changes the consent, and is refused when no
+	// principal can be recorded.
 	Rebind        bool `protobuf:"varint,7,opt,name=rebind,proto3" json:"rebind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

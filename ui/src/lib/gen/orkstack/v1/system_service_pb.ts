@@ -122,7 +122,8 @@ export type GetSystemInfoResponse = Message<"orkstack.v1.GetSystemInfoResponse">
   serverTime?: Timestamp | undefined;
 
   /**
-   * auth_mode is set from identity (E61); unset until it lands (v0.4.0 proto batch).
+   * auth_mode is the access mode this engine runs: observe or enforce. Empty
+   * when access control is off, which a client reads as asserted.
    *
    * @generated from field: string auth_mode = 10;
    */
@@ -198,7 +199,9 @@ export type GetRetentionPolicyResponse = Message<"orkstack.v1.GetRetentionPolicy
   namespaceRetentionEnforced: boolean;
 
   /**
-   * cluster_retention_warning is set from identity (E60); unset until it lands (v0.4.0 proto batch).
+   * cluster_retention_warning is the archive sweep's latest warning about the
+   * cluster's retention. Empty when there is no warning, including before the
+   * first sweep has checked.
    *
    * @generated from field: string cluster_retention_warning = 3;
    */
@@ -547,7 +550,9 @@ export type Release = Message<"orkstack.v1.Release"> & {
   openIdentityRuns: bigint;
 
   /**
-   * queued_runs is set from E88; unset until it lands (v0.4.0 proto batch).
+   * queued_runs is how many live runs of this release wait for a concurrency
+   * slot, counted from the run index. Zero also means the index could not count
+   * them.
    *
    * @generated from field: int64 queued_runs = 17;
    */

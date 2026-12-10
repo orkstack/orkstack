@@ -144,7 +144,8 @@ type RetryPolicy struct {
 	InitialIntervalSeconds int32                  `protobuf:"varint,2,opt,name=initial_interval_seconds,json=initialIntervalSeconds,proto3" json:"initial_interval_seconds,omitempty"` // default 1
 	BackoffCoefficient     float64                `protobuf:"fixed64,3,opt,name=backoff_coefficient,json=backoffCoefficient,proto3" json:"backoff_coefficient,omitempty"`              // default 2.0
 	MaximumIntervalSeconds int32                  `protobuf:"varint,4,opt,name=maximum_interval_seconds,json=maximumIntervalSeconds,proto3" json:"maximum_interval_seconds,omitempty"` // default 60, or initial_interval_seconds when longer
-	// max_interruptions is set from E92; unset until it lands (v0.4.0 proto batch).
+	// max_interruptions is the most interruptions that re-run this task, from 0
+	// to 100. 0 opts the task out; unset takes the deployment's default budget.
 	MaxInterruptions *int32 `protobuf:"varint,5,opt,name=max_interruptions,json=maxInterruptions,proto3,oneof" json:"max_interruptions,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -513,7 +514,8 @@ type Task struct {
 	// by the namespace's grants (docs/PROVIDERS.md). In the canonical
 	// definition only when set.
 	Credentials []*CredentialRef `protobuf:"bytes,29,rep,name=credentials,proto3" json:"credentials,omitempty"`
-	// concurrency is set from E88's task-level limits; unset until they land.
+	// concurrency is the task's own concurrency limit, as its definition declares
+	// it. Unset when the task declares none.
 	Concurrency *ConcurrencySpec `protobuf:"bytes,32,opt,name=concurrency,proto3" json:"concurrency,omitempty"`
 	// device_contracts maps a profile the task names in devices to the
 	// contract label the task needs of it: the image's declaration, or the
