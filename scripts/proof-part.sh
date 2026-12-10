@@ -299,9 +299,22 @@ part_save_temporal_log() {
 		part_say "proof: the Temporal server's log could not be kept"
 }
 
+# part_stop_task_sampler stops the integration shard's task sampler, by its
+# pid, and waits for it, so its last peaks are written before the upload.
+part_stop_task_sampler() {
+	[ -n "${TASK_SAMPLER:-}" ] || return 0
+	kill -TERM "$TASK_SAMPLER" 2>/dev/null
+	wait "$TASK_SAMPLER" 2>/dev/null
+	TASK_SAMPLER=""
+}
+
 part_cleanup() {
 	local code=$?
 	trap '' TERM INT HUP
+	part_stop_task_sampler
+	if [ "$code" -ne 0 ] || grep -q "$(printf '\tfail\t')" "$DIR/gates.tsv" 2>/dev/null; then
+		"$PR" task-limits -out "$DIR/task-limits.tsv" -when failure || true
+	fi
 	if [ -n "$PART_TEMPORAL_RAN" ]; then
 		part_save_temporal_log
 		docker stop "$TEMPORAL_NAME" >/dev/null 2>&1
@@ -337,6 +350,9 @@ part_main() { # <part>
 	fi
 	mv "$PR" "$DIR/bin/proofrun"
 	PR="$DIR/bin/proofrun"
+	# The limits that can refuse a thread (docs/PROOFS.md §7): recorded at the
+	# start, and again by part_cleanup when a gate failed. Never a gate.
+	"$PR" task-limits -out "$DIR/task-limits.tsv" -when start || true
 	printf '%s %s %s %s\n' "$$" "$$" "$(part_proc_start $$)" "$PROOF_ID" >"$DIR/proof.pid"
 
 	PART_TEMPORAL_RAN=""
@@ -467,10 +483,16 @@ part_main() { # <part>
 		part_run images images.log part_push_images || true
 		PART_IMAGES=1
 		git show "$BASE_COMMIT:scripts/proof-quarantine.txt" >"$DIR/quarantine-base.txt" 2>/dev/null || : >"$DIR/quarantine-base.txt"
+		# The host's, the user's and the job's tasks while the shard runs, and
+		# their peaks (docs/PROOFS.md §7); stopped, by its pid, once it ends.
+		"$PR" task-sample -out "$DIR/tasks.tsv" -peak "$DIR/tasks-peak.tsv" \
+			</dev/null >>"$DIR/task-sample.log" 2>&1 &
+		TASK_SAMPLER=$!
 		PART_STREAM='^proofrun: (start|outcome) ' part_run integration integration.log env "${STACK_ENV[@]}" ORK_REQUIRE_INFRA=1 \
 			"$PR" integration -plan "$PLAN" -shard "$k" -out "$DIR" -jobs "$PROOF_JOBS" \
 			-quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt" \
 			-namespace-prefix "$PROOF_ID-s$k" -print-progress || true
+		part_stop_task_sampler
 		;;
 	ui-e2e:*)
 		local k="${PART#ui-e2e:}" image

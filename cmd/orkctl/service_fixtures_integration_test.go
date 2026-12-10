@@ -140,9 +140,11 @@ func TestIntegration_ServiceTest_FixturesGiveBack(t *testing.T) {
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			t.Parallel()
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			// The build is outside the deadline: it installs packages from the
+			// network, so a loaded host takes minutes over it.
+			image := buildServiceFixture(t.Context(), t, root, registry, f)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 			defer cancel()
-			image := buildServiceFixture(ctx, t, root, registry, f)
 			t.Run("stop", func(t *testing.T) { giveBack(ctx, t, f, image, 120, "0", (*fixtureRun).terminate) })
 			t.Run("lost beat", func(t *testing.T) { giveBack(ctx, t, f, image, 20, "3", (*fixtureRun).loseBeat) })
 		})

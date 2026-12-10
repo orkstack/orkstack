@@ -22,6 +22,8 @@
 //	proofrun clean        list, or remove, what test processes that are gone left
 //	proofrun job-log      bound a GitHub job log to what the merger reads
 //	proofrun pr-title     refuse a pull request title that is not a Conventional Commit
+//	proofrun task-limits  record the limits that can refuse a thread, never failing
+//	proofrun task-sample  sample the host's, the user's and the cgroup's tasks, and their peaks
 //
 // Exit status: 0 pass, 1 a gate failed, 2 an invalid invocation.
 package main
@@ -60,6 +62,8 @@ var subcommands = []subcommand{
 	{"clean", "list, or remove, what test processes that are gone left behind", cmdClean},
 	{"job-log", "bound a GitHub job log to what the merger reads from it", cmdJobLog},
 	{"pr-title", "refuse a pull request title that is not a Conventional Commit", cmdPRTitle},
+	{"task-limits", "record the limits that can refuse a thread, never failing", cmdTaskLimits},
+	{"task-sample", "sample the host's, the user's and the cgroup's tasks, and their peaks", cmdTaskSample},
 }
 
 func main() {

@@ -76,22 +76,6 @@ type tlsGitServer struct {
 	stallOnce      sync.Once
 }
 
-// gitTestEnv is the environment of every host git command the helper runs:
-// no system or global configuration, and a fixed identity, so neither a
-// developer's configuration nor a CI machine without one changes what it
-// builds.
-func gitTestEnv() []string {
-	return append(os.Environ(),
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=orkstack-test",
-		"GIT_COMMITTER_NAME=orkstack-test",
-		"GIT_AUTHOR_EMAIL=test@example.invalid",
-		"GIT_COMMITTER_EMAIL=test@example.invalid",
-		"GIT_TERMINAL_PROMPT=0",
-	)
-}
-
 // startTLSGitServer builds the repositories and starts both listeners. A host
 // without git is a missing prerequisite (infraAbsent).
 func startTLSGitServer(t *testing.T) *tlsGitServer {
@@ -143,7 +127,10 @@ func startTLSGitServer(t *testing.T) *tlsGitServer {
 	backend := &cgi.Handler{
 		Path: gitPath,
 		Args: []string{"http-backend"},
-		Env:  []string{"GIT_PROJECT_ROOT=" + s.root, "GIT_HTTP_EXPORT_ALL=1"},
+		// cgi passes on none of the shell's GIT_* variables; the host's
+		// configuration files are kept out here.
+		Env: []string{"GIT_PROJECT_ROOT=" + s.root, "GIT_HTTP_EXPORT_ALL=1",
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
 	}
 	s.main, s.port = startTLSListener(t, leaf, s.middleware(backend, false))
 	s.elsewhere, s.elsewherePort = startTLSListener(t, leaf, s.middleware(backend, true))
@@ -373,7 +360,7 @@ func (s *tlsGitServer) run(dir string, args ...string) string {
 	s.t.Helper()
 	cmd := exec.Command(s.git, args...)
 	cmd.Dir = dir
-	cmd.Env = gitTestEnv()
+	cmd.Env = gitTestEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		s.t.Fatalf("git %s (in %s): %v\n%s", strings.Join(args, " "), dir, err, out)

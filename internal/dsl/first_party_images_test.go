@@ -1,11 +1,14 @@
 package dsl
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -633,27 +636,47 @@ var apkImages = []string{
 	"test/fixtures/provider-bash", "test/fixtures/source-bash", "test/fixtures/source-hostile",
 }
 
-// alpineMirrors are the mirrors every image reads by default.
-const alpineMirrors = "https://dl-cdn.alpinelinux.org/alpine https://mirrors.edge.kernel.org/alpine"
+// alpineMirrors are the mirrors every image reads by default: Alpine's CDN and
+// two mirrors of its official list run apart from it and from each other,
+// each found carrying every pin on 2026-12-09. That day a CDN edge served a
+// GitHub runner an index without the pinned fixes while mirrors.edge.kernel.org
+// had not synced for 13 days, and the two together failed main's nightly.
+const alpineMirrors = "https://dl-cdn.alpinelinux.org/alpine https://mirror.leaseweb.com/alpine https://mirrors.dotsrc.org/alpine"
 
 // apkMirrors is the ARG naming the Alpine mirrors apk reads as one.
 var apkMirrors = regexp.MustCompile(`(?m)^ARG ALPINE_MIRRORS="([^"]+)"$`)
 
-// apkInstall is the apk add instruction's fixed part: every mirror of
-// ALPINE_MIRRORS, and nothing else, as the repositories of the image's own
-// release, then the packages, then what to do when none carries a pinned fix.
-var apkInstall = regexp.MustCompile(`RUN set -f -- --no-cache --repositories-file /dev/null; \\\n` +
-	`    release="\$\(cut -d\. -f1,2 /etc/alpine-release\)"; \\\n` +
-	`    for m in \$ALPINE_MIRRORS; do set -- "\$@" -X "\$m/v\$release/main" -X "\$m/v\$release/community"; done; \\\n` +
-	`    apk add "\$@" ([^\n]+) \\\n` +
-	`    \|\| \{ echo "([^"]+)" >&2; exit 1; \}`)
+// apkInstallForm is the apk add instruction every Alpine image writes,
+// PACKAGES and MESSAGE aside: every mirror of ALPINE_MIRRORS, and nothing
+// else, as the repositories of the image's own release; then the packages,
+// tried again, a bounded number of times, only when apk could not fetch an
+// index; then what to do when none carries a pinned fix.
+const apkInstallForm = `RUN set -f -- --no-cache --repositories-file /dev/null; \
+    release="$(cut -d. -f1,2 /etc/alpine-release)"; \
+    for m in $ALPINE_MIRRORS; do set -- "$@" -X "$m/v$release/main" -X "$m/v$release/community"; done; \
+    log="$(mktemp)" || exit 1; try=1; pause=5; \
+    until apk add "$@" PACKAGES >"$log" 2>&1; do \
+        cat "$log"; \
+        grep -q '^WARNING: fetching .*/APKINDEX\.tar\.gz: ' "$log" && [ "$try" -lt 4 ] \
+        || { rm -f "$log"; echo "MESSAGE" >&2; exit 1; }; \
+        echo "apk could not fetch an Alpine index (attempt $try of 4); trying again in $pause s" >&2; \
+        sleep "$pause"; try=$((try + 1)); pause=$((pause * 2)); \
+    done; \
+    cat "$log"; rm -f "$log"`
+
+// apkInstall matches apkInstallForm, capturing the packages and the message.
+var apkInstall = regexp.MustCompile(strings.NewReplacer(
+	regexp.QuoteMeta("PACKAGES"), `([^\n]+)`,
+	regexp.QuoteMeta("MESSAGE"), `([^"]+)`,
+).Replace(regexp.QuoteMeta(apkInstallForm)))
 
 // TestAlpineImages_ReadEveryMirrorAsOne: a package pinned to a fixed version
 // installs while any one mirror of ALPINE_MIRRORS carries it, so a mirror
 // that lags (each has, by hours) or cannot be reached breaks no build; and when
 // none carries it yet, the build says so and what to do. apk merges every
 // repository it is given and takes the newest version that satisfies a pin:
-// that is the whole mechanism, and nothing retries.
+// that is the whole mechanism. A lag is never retried: only an index apk could
+// not fetch is (TestAlpineImages_TryAgainOnlyWhenAnIndexCouldNotBeFetched).
 func TestAlpineImages_ReadEveryMirrorAsOne(t *testing.T) {
 	for _, dir := range apkImages {
 		t.Run(dir, func(t *testing.T) {
@@ -674,8 +697,8 @@ func TestAlpineImages_ReadEveryMirrorAsOne(t *testing.T) {
 				host, _, _ := strings.Cut(strings.TrimPrefix(mirror, "https://"), "/")
 				hosts[host] = true
 			}
-			if len(hosts) < 2 {
-				t.Errorf("ALPINE_MIRRORS names %d host(s); want at least two, so one that lags is not the build's only source", len(hosts))
+			if len(hosts) < 3 {
+				t.Errorf("ALPINE_MIRRORS names %d host(s); want at least three, so two that lag at once still leave the build a source", len(hosts))
 			}
 			if m[1] != alpineMirrors {
 				t.Errorf("ALPINE_MIRRORS = %q; want %q", m[1], alpineMirrors)
@@ -699,5 +722,140 @@ func TestAlpineImages_ReadEveryMirrorAsOne(t *testing.T) {
 				t.Error("an instruction touches /etc/apk/repositories; the image keeps the one its base wrote")
 			}
 		})
+	}
+}
+
+// runInstruction returns the shell command of the Dockerfile's RUN
+// instruction whose text contains needle, as Docker hands it to /bin/sh -c:
+// its continuation lines joined. It returns "" when no RUN has needle.
+func runInstruction(dockerfile, needle string) string {
+	var cmd strings.Builder
+	in := false
+	for _, line := range strings.Split(dockerfile, "\n") {
+		if !in && !strings.HasPrefix(line, "RUN ") {
+			continue
+		}
+		if !in {
+			cmd.Reset()
+			line = strings.TrimPrefix(line, "RUN ")
+		}
+		body, continued := strings.CutSuffix(line, `\`)
+		cmd.WriteString(body)
+		if in = continued; !in && strings.Contains(cmd.String(), needle) {
+			return cmd.String()
+		}
+	}
+	return ""
+}
+
+// fakeApk stands in for apk where a real mirror cannot fail on demand: a fetch
+// of an index that fails for a moment (DNS, as in buildkit), then succeeds.
+// Call n acts as the n-th outcome of FAKE_OUTCOMES (the last one repeats).
+const fakeApk = `#!/bin/sh
+n=$(( $(cat "$FAKE/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE/calls"
+outcome=$(echo "$FAKE_OUTCOMES" | cut -d, -f"$n"); [ -n "$outcome" ] || outcome=${FAKE_OUTCOMES##*,}
+case $outcome in
+fetch) echo "WARNING: fetching https://m/alpine/v3.24/main/x86_64/APKINDEX.tar.gz: DNS: transient error (try again later)"
+	echo "ERROR: unable to select packages:"; echo "    breaks: world[zlib~1.4]"; exit 1 ;;
+fetch-ok) echo "WARNING: fetching https://m/alpine/v3.24/main/x86_64/APKINDEX.tar.gz: DNS: transient error (try again later)"
+	echo "OK: call $n"; exit 0 ;;
+breaks) echo "ERROR: unable to select packages:"; echo "    breaks: world[zlib~1.4]"; exit 1 ;;
+ok) echo "OK: call $n"; exit 0 ;;
+esac
+exit 99
+`
+
+// TestAlpineImages_TryAgainOnlyWhenAnIndexCouldNotBeFetched runs each image's
+// apk add instruction, as Docker hands it to /bin/sh, against fakeApk: apk does
+// not try a failed index fetch again, so one DNS blip in a build would fail
+// it. The instruction tries again, a bounded number of times with a growing
+// pause, only when apk said it could not fetch an index; a refusal with every
+// index read (a lagging mirror's breaks: world) fails at once with the
+// message, and nothing is left in the image. It runs under the host's sh, so it
+// checks the logic as POSIX; busybox ash, which a build runs it under, is
+// checked by building the images.
+func TestAlpineImages_TryAgainOnlyWhenAnIndexCouldNotBeFetched(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh: ", err)
+	}
+	cases := []struct {
+		name, outcomes string
+		wantOK         bool
+		wantCalls      int
+		wantSleeps     string
+	}{
+		{"installs at once", "ok", true, 1, ""},
+		{"an index fetch failed and the install still succeeded", "fetch-ok", true, 1, ""},
+		{"an index fetch failed for a moment", "fetch,ok", true, 2, "5\n"},
+		{"index fetches failed twice, then a lag refused", "fetch,fetch,breaks", false, 3, "5\n10\n"},
+		{"index fetches never succeed", "fetch", false, 4, "5\n10\n20\n"},
+		{"a lag refuses with every index read", "breaks", false, 1, ""},
+	}
+	for _, dir := range apkImages {
+		raw, err := os.ReadFile(filepath.Join("..", "..", dir, "Dockerfile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The instruction as written, not as apkInstallForm says it should be,
+		// so the behaviour is checked even where the form is not.
+		script := runInstruction(string(raw), "apk add")
+		if script == "" {
+			t.Fatalf("%s: no RUN instruction runs apk add", dir)
+		}
+		message := regexp.MustCompile(`echo "(apk could not install[^"]+)" >&2; exit 1;`).FindStringSubmatch(script)
+		if message == nil {
+			t.Fatalf("%s: the apk add instruction says nothing when it fails", dir)
+		}
+		for _, tc := range cases {
+			t.Run(dir+"/"+tc.name, func(t *testing.T) {
+				fake, tmp := t.TempDir(), t.TempDir()
+				bin := filepath.Join(fake, "bin")
+				if err := os.Mkdir(bin, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for name, body := range map[string]string{
+					"apk":   fakeApk,
+					"sleep": "#!/bin/sh\necho \"$1\" >> \"$FAKE/sleeps\"\n",
+				} {
+					if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command("sh", "-c", script)
+				cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+					"FAKE="+fake, "FAKE_OUTCOMES="+tc.outcomes, "TMPDIR="+tmp, "ALPINE_MIRRORS="+alpineMirrors)
+				var stdout, stderr strings.Builder
+				cmd.Stdout, cmd.Stderr = &stdout, &stderr
+				err := cmd.Run()
+				if ok := err == nil; ok != tc.wantOK {
+					t.Fatalf("succeeded = %v (%v); want %v\nstdout:\n%s\nstderr:\n%s", ok, err, tc.wantOK, stdout.String(), stderr.String())
+				}
+				if !tc.wantOK {
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+						t.Errorf("failed with %v; want exit status 1", err)
+					}
+				}
+				calls, _ := os.ReadFile(filepath.Join(fake, "calls"))
+				if got := strings.TrimSpace(string(calls)); got != strconv.Itoa(tc.wantCalls) {
+					t.Errorf("apk ran %s time(s); want %d", got, tc.wantCalls)
+				}
+				sleeps, _ := os.ReadFile(filepath.Join(fake, "sleeps"))
+				if string(sleeps) != tc.wantSleeps {
+					t.Errorf("paused %q; want %q", sleeps, tc.wantSleeps)
+				}
+				// What apk said on each attempt is in the build's log.
+				if got := strings.Count(stdout.String(), "OK: call") + strings.Count(stdout.String(), "ERROR: unable"); got != tc.wantCalls {
+					t.Errorf("the output of %d apk attempt(s) is shown; want %d\nstdout:\n%s", got, tc.wantCalls, stdout.String())
+				}
+				want := strings.ReplaceAll(message[1], "$ALPINE_MIRRORS", alpineMirrors)
+				if got := strings.Contains(stderr.String(), want); got == tc.wantOK {
+					t.Errorf("the failure message shown = %v; want %v\nstderr:\n%s", got, !tc.wantOK, stderr.String())
+				}
+				if left, _ := os.ReadDir(tmp); len(left) != 0 {
+					t.Errorf("left %d file(s) in TMPDIR, which would be in the image", len(left))
+				}
+			})
+		}
 	}
 }

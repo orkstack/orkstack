@@ -578,18 +578,26 @@ to the committed code.
 
 **Cause.** The first-party activity images install Alpine packages at versions
 that fix known vulnerabilities, from every mirror their `ALPINE_MIRRORS` build
-argument names (by default `dl-cdn.alpinelinux.org` and
-`mirrors.edge.kernel.org`), taking each package's newest version across them.
+argument names (by default `dl-cdn.alpinelinux.org`, `mirror.leaseweb.com`
+and `mirrors.dotsrc.org`), taking each package's newest version across them.
 A mirror that lags or cannot be reached breaks nothing while another carries
 the fix. The build fails only when none of them carries it yet, a lag of hours
-([images/activity-shell/Dockerfile](../images/activity-shell/Dockerfile)).
+([images/activity-shell/Dockerfile](../images/activity-shell/Dockerfile)). An
+index none of them could be read from for a moment (a DNS blip in the builder)
+is fetched again: apk runs up to four times, 5, 10 and 20 s apart, saying
+`apk could not fetch an Alpine index (attempt N of 4)` before each pause, and
+the build fails with what the last attempt said only if no attempt succeeds.
+A mirror that never answers therefore adds about 35 s to a build that fails
+for another reason.
 
 **Confirm.** The output names the package and version none of them has, as
 `breaks: world[libssl3>=3.5.9-r1]`, followed by `apk could not install this
 image's packages from the Alpine mirrors of ALPINE_MIRRORS`.
 
-**Fix.** Run the same command again later, or name a mirror that carries the
-fix: `docker compose build --build-arg ALPINE_MIRRORS=https://<mirror>/alpine`,
+**Fix.** If the output shows `WARNING: fetching …/APKINDEX.tar.gz:` above it,
+the builder could not reach the mirrors: check its network and DNS, then run
+the same command again. Otherwise run it again later, or name a mirror that
+carries the fix: `docker compose build --build-arg ALPINE_MIRRORS=https://<mirror>/alpine`,
 then `docker compose up --build -d --wait`. A builder that can reach only its
 own mirror names that one the same way.
 

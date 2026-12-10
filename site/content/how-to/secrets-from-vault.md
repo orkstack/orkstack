@@ -2,6 +2,8 @@
 
 A task can read a Vault secret as itself. The Orker logs in at Vault's JWT auth with the attempt's identity token, as the role a grant of the namespace names, and reads each secret with that login. It writes each value to a file on memory. The Orker holds no Vault token of its own, and the task's log shows each value as `***`.
 
+A value read once when the attempt starts is a secret; anything with an expiry OrkStack keeps fresh (an STS session, a Vault login or lease) is a credential, held under `credentials:` ([Hold AWS and Vault credentials](/docs/build/provider-credentials/)). The value's lifetime decides which block an entry goes in, not the provider.
+
 ## Try it on the local stack
 
 `make up` and the quickstart run a Vault development server, declare it as the provider `vault`, and seed the secrets that [secrets-from-vault](/docs/examples/secrets-from-vault/) reads. The example runs in the namespace `providers`, which [automation/providers](/docs/examples/automation-providers/) declares with the grant `vault-examples`:

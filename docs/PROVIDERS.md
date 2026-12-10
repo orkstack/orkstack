@@ -29,7 +29,7 @@ Secrets Manager), [secrets-from-kms](../examples/secrets-from-kms.ork.yaml) (a
 KMS ciphertext), [aws-credentials](../examples/aws-credentials.ork.yaml) (a
 role's session), [secrets-from-vault](../examples/secrets-from-vault.ork.yaml)
 (KV version 1 and 2, and the login) and
-[vault-credentials](../examples/vault-credentials.ork.yaml) (a leased secret).
+[vault-credentials](../examples/vault-credentials.ork.yaml) (a leased credential).
 
 ## The rule that makes it safe
 

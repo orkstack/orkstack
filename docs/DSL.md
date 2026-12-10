@@ -2555,6 +2555,12 @@ logging in with the attempt's identity token, and the Orker keeps it fresh
 while the container runs ([PROVIDERS.md](./PROVIDERS.md)). It lands in
 `/orkstack/credentials/<name>/`.
 
+A value read once when the attempt starts is a secret; anything with an
+expiry OrkStack keeps fresh (an STS session, a Vault login or lease) is a
+credential. The value's lifetime decides which block an entry goes in, never
+its provider's type. An `aws:` secret source (Parameter Store, Secrets
+Manager, KMS) is a one-time read, even for a secret Secrets Manager rotates.
+
 ```yaml
 tasks:
   - id: migrate

@@ -455,7 +455,7 @@ target that time instead), keeping its logs and crashers under `FUZZ_OUT`.
 
 The tests `scripts/proof-gpu-tests.txt` lists need a real GPU host: this
 project's proof host, with an AMD and an Intel GPU, set up as below. They are
-files `internal/orker/*_gpuhost_test.go` built with
+files `internal/orker/*_gpuhost_test.go` and `cmd/orkctl/*_gpuhost_test.go` built with
 `-tags=integration,gpuhost`, so no other binary lists them, and they never
 `t.Skip`. The list has the nightly list's format (package, test, covering
 merge-gate tests, approved, reason), changes only with the user's approval,
@@ -480,9 +480,12 @@ host.
   single-user proof host: on a host other users share, any of them could hold
   or remove it. In this tier `host-deferred` fails the gate.
 - **`make proof-gpu`** (`ORK_PROOF_GPU_HOST=1 scripts/proof.sh --tier gpu`) runs
-  the `gpu` gate alone, in 10 to 15 minutes, in its own proof directory; its
-  verdict is `proofrun merge -gpu-tier`'s, from its local part. It is never
-  merge evidence on its own.
+  the `gpu` gate alone, with the setup its stack tests need (its own Temporal,
+  this tree's binaries and its first-party images pushed under the proof's
+  tag, so the dev object store and registry of `make infra-up` must be up), in
+  30 to 45 minutes, in its own proof directory; its verdict is
+  `proofrun merge -gpu-tier`'s, from its local part. It is never merge
+  evidence on its own.
 
 `proof.json` records `gpu_host` (the flag was set), `gpu_gate_ran` and
 `gpu_specs_gate_ran`. A
@@ -1286,10 +1289,24 @@ Retention is chosen from `github.event.repository.private`:
 | `part-race-a<n>` | `race-tests.json`, `part.json`; the log and events only when the race gate failed (removed from a part whose gate passed, as the fast part's are) | 1 d / 7 d |
 | `part-race-repeat-a<n>` | `race-repeat-tests.json`, `part.json`; the log and events only when the lane failed | 1 d / 14 d |
 | `part-fuzz-a<n>` | `fuzz-tests.json`, `part.json`, each target's log under `fuzz/`, and `crashers/`: the input of every target the lane broke | 1 d / 14 d |
-| `part-integration-<k>-a<n>` | the shard's ledger, `part.json`, gates, `integration/*.log`, events, its `artifacts/`, its Temporal's `temporal-server.log.gz` (§2.1) | 1 d / 14 d |
+| `part-integration-<k>-a<n>` | the shard's ledger, `part.json`, gates, `integration/*.log`, events, its `artifacts/`, its Temporal's `temporal-server.log.gz` (§2.1), and `tasks.tsv` and `tasks-peak.tsv` (below) | 1 d / 14 d |
 | `part-ui-e2e-<k>-a<n>` | ledger, logs, its Temporal's `temporal-server.log.gz`; under `artifacts/ui/`, each spec file's own directory (its transcript, screenshots, and every engine and Orker log it started; a worker Playwright restarted after a failure appends to them, under a `==== … ====` line, so the failing window stays) and each failed test's trace, screenshot and error context: `test-results/` for the parallel pass, `test-results-solo/` for the solo projects | 1 d / 14 d |
 | `part-activity-fixture-<A>-a<n>`, `part-observability-a<n>` | logs, `part.json`; the observability part's Temporal's `temporal-server.log.gz` | 1 d / 14 d |
 | `proof-<run_id>-a<n>` | the merged proof (below) | 30 d / 90 d |
+
+Every part also keeps `task-limits.tsv`: the limits that can refuse a thread
+(`pthread_create failed: Resource temporarily unavailable`, EAGAIN), read
+when the part starts and again when a gate failed: the user's process limit
+(`ulimit -u`, which counts every thread of the runner's uid, containers'
+included), `kernel.threads-max`, `kernel.pid_max`, and the `pids.max` and
+`pids.current` of the part's cgroup and of every cgroup above it (a systemd
+unit's `TasksMax` is its cgroup's `pids.max`). While an integration shard
+runs, `proofrun task-sample` writes the host's tasks, the runner user's
+threads and the cgroup's `pids.current` to `tasks.tsv` every 5 s, and each
+one's peak and when it was first seen to `tasks-peak.tsv`, rewritten whenever
+a peak rises, so a sampler that is killed has kept them. Neither ever fails a
+gate: a value it cannot read is `unreadable` or `-1`, and what went wrong is
+in `task-sample.log`.
 
 Every other part's upload leaves its `bin/` out — the stack binaries,
 proofrun and the adopted test binaries, about 500 MB a shard beside 100 KB
@@ -2109,6 +2126,8 @@ listing with no bucket at all.
 | `touches` | `-base REF`, `-gate-files` |
 | `clean` | `-remove`, `-proof-containers` |
 | `job-log` | none: the job log on standard input, the bounded log on standard output (§7) |
+| `task-limits` | `-out FILE`, `-when start` or `-when failure`: rows appended under one header; exit 0 whatever it could read or write, 2 for a wrong invocation |
+| `task-sample` | `-out FILE`, `-peak FILE`, `-interval D` (default 5s): samples until SIGTERM, SIGINT or SIGHUP, rewriting the peaks file whenever a peak rises; exit 0 whatever it could read or write |
 | `pr-title` | `-title` the pull request's title: exit 0 for a Conventional Commit, 1 for anything else, an empty title included, 2 with no `-title` (§5, §6) |
 
 ### 11.4 The scripts

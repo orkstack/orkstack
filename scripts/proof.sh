@@ -321,8 +321,13 @@ if [ "$TIER" = nightly ]; then
 	if [ ${#SPEC_ARGS[@]} -gt 0 ]; then RUN[ui-e2e]=1; fi
 fi
 if [ "$TIER" = gpu ]; then
-	# The GPU gate alone: the GPU-host list's tests, nothing else.
+	# The GPU gate alone: the GPU-host list's tests, and the setup its stack
+	# tests need (cmd/orkctl's run engines and Orkers on a Temporal of the
+	# proof's own, from this tree's binaries and images), nothing else.
 	RUN=()
+	RUN[temporal]=1
+	RUN[images]=1
+	RUN[binaries]=1
 fi
 # On the GPU host every tier runs the GPU gate; elsewhere no proof does, and
 # the merger records the list host-deferred.

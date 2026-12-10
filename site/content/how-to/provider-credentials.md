@@ -1,6 +1,6 @@
 # Hold AWS and Vault credentials
 
-A secret is one value, read once when the attempt starts. A credential is a set of files that a provider issues for one attempt and the Orker keeps fresh while the container runs: an AWS role's temporary keys, a Vault login, or a key from one of Vault's secrets engines. The task logs in as itself, with its attempt's identity token. The Orker holds no AWS key or Vault token of its own.
+A credential is a set of files that a provider issues for one attempt and the Orker keeps fresh while the container runs: an AWS role's temporary keys, a Vault login, or a key from one of Vault's secrets engines. A value read once when the attempt starts is a secret; anything with an expiry OrkStack keeps fresh (an STS session, a Vault login or lease) is a credential. The value's lifetime decides which block an entry goes in, not the provider. The task logs in as itself, with its attempt's identity token. The Orker holds no AWS key or Vault token of its own.
 
 ## Try it on the local stack
 
@@ -49,7 +49,7 @@ A `vault` credential with no `path` is the login itself:
 
 The task finds `token` and `address` in `/orkstack/credentials/vault/`. The Orker renews the login while the container runs and revokes it when the attempt ends. [secrets-from-vault](/docs/examples/secrets-from-vault/)'s `login` task holds one.
 
-## Hold a leased secret from Vault
+## Hold a leased credential from Vault
 
 A `path` reads a secrets engine's path that answers with a lease:
 

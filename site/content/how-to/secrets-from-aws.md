@@ -2,6 +2,8 @@
 
 A task can read Parameter Store parameters, Secrets Manager secrets, and KMS ciphertexts as itself. The Orker exchanges the attempt's identity token at STS for a session of the role a grant of the namespace names, reads each secret with that session, and writes each value to a file on memory. The Orker reads no AWS key from its own environment, and the task's log shows each value as `***`.
 
+Each read happens once, when the attempt starts, even for a secret Secrets Manager rotates. Anything with an expiry OrkStack keeps fresh (an STS session, a Vault login or lease) is a credential, held under `credentials:` ([Hold AWS and Vault credentials](/docs/build/provider-credentials/)). The value's lifetime decides which block an entry goes in, not the provider.
+
 ## Try it on the local stack
 
 `make up` and the quickstart run Moto in place of AWS, declare it as the provider `aws`, and seed the values the examples read. The examples run in the namespace `providers`, which [automation/providers](/docs/examples/automation-providers/) declares with the grant `aws-examples`:
