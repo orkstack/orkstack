@@ -25,10 +25,12 @@
 		RECEIPT_FILTER_PARAM,
 		binderBindingLine,
 		brokerFigure,
+		brokerRetention,
 		deliveryWord,
 		eventSourceCommands,
 		handoverWords,
 		instanceStateWord,
+		instancesWanted,
 		receiptMarks,
 		receiptOutcomeWord,
 		receiptRun,
@@ -294,7 +296,7 @@
 			{ label: 'Bound by', value: boundBy, testid: 'event-source-bound-by' },
 			{ label: 'Image', value: source.uses, testid: 'event-source-image' },
 			{ label: 'Pool', value: source.pool || '-' },
-			{ label: 'Instances', value: `${status?.instancesReady ?? 0} of ${source.instances} consuming`, testid: 'event-source-instances-ready' },
+			{ label: 'Instances', value: `${status?.instancesReady ?? 0} of ${instancesWanted(source)} consuming`, testid: 'event-source-instances-ready' },
 			{ label: 'Delivery', value: deliveryWord(status?.delivery ?? source.delivery) },
 			{ label: 'Revision', value: status?.appliedRevision ? String(status.appliedRevision) : 'none yet' },
 			{ label: 'Release', value: status?.release || 'not started yet' }
@@ -313,7 +315,7 @@
 					<div><dt>Unacknowledged</dt><dd class="num">{brokerFigure(status.unacknowledged)}</dd></div>
 					<div><dt>Redelivered</dt><dd class="num">{brokerFigure(status.redelivered)}</dd></div>
 					<div><dt>Waiting consumers</dt><dd class="num">{brokerFigure(status.waitingConsumers)}</dd></div>
-					<div><dt>Retention</dt><dd class="num">{seconds(status.retention)}</dd></div>
+					<div><dt>Retention</dt><dd class="num">{brokerRetention(status.retention)}</dd></div>
 					<div><dt>Lease</dt><dd class="num">{seconds(status.lease)}</dd></div>
 					<div><dt>Max deliveries</dt><dd class="num">{brokerFigure(status.maxDeliveries)}</dd></div>
 					<div><dt>Dead letter</dt><dd><span class="font-mono">{status.deadLetter || '-'}</span>{#if status.deadLetter}, <span class="num">{brokerFigure(status.deadLetterDepth)}</span> held{/if}</dd></div>

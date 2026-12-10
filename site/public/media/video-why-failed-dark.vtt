@@ -1,16 +1,16 @@
 WEBVTT
 
-00:00.086 --> 00:04.930
+00:00.103 --> 00:04.825
 order-saga failed. The banner names the task and the reason, as a code and in words.
 
-00:04.930 --> 00:12.063
+00:04.825 --> 00:11.358
 View stderr opens the failed task’s own output: the API answered 503.
 
-00:12.063 --> 00:19.049
+00:11.358 --> 00:17.906
 How it failed lists what ran and what never started. Seen before counts failures like it.
 
-00:19.049 --> 00:24.686
+00:17.906 --> 00:23.247
 The failure handlers released and refunded the order. The run still ends Failed.
 
-00:24.686 --> 00:30.387
+00:23.247 --> 00:28.654
 Fix the cause, then Run again.

@@ -9,5 +9,5 @@ version="${1:-}"
 if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	exit 0
 fi
-printf 'site-media: the engine calls itself %q, which every UI capture would show; restart the stack as a release: make down && VERSION=vX.Y.Z ORK_ORKER_ID=orker-example make up\n' "$version" >&2
+printf 'site-media: the engine calls itself %q, which every UI capture would show; restart the stack as a release: make down && VERSION=vX.Y.Z make up\n' "$version" >&2
 exit 77

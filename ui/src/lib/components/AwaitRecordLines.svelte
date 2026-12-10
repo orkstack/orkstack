@@ -6,8 +6,9 @@
 	// it, with Deliver now. A run whose results the engine does not record has
 	// no record, and this draws nothing. A listing that came back incomplete
 	// says so: what could not be read is never drawn as nothing.
+	import { onDestroy } from 'svelte';
 	import Principal from './Principal.svelte';
-	import { deadlinePassedLine, deliverWords, instantMs, recordLine, type Instant } from '#lib/awaitRecord.ts';
+	import { askAgainMs, deadlinePassedLine, deliverWords, instantMs, recordLine, type Instant } from '#lib/awaitRecord.ts';
 	import { errorMessage } from '#lib/client.ts';
 	import { runClient } from '#lib/clients/runs.ts';
 	import { Status } from '#lib/gen/orkstack/v1/common_pb.ts';
@@ -28,9 +29,15 @@
 	let deliverError = $state('');
 	// Only the latest read lands: one for an earlier task or status never overwrites it.
 	let seq = 0;
+	let askAgain: ReturnType<typeof setTimeout> | undefined;
+	// Deliver now reads again when it is answered, which may be after the page has left.
+	let gone = false;
+	onDestroy(() => (gone = true));
 
-	async function read() {
+	async function read(asked = 1) {
+		if (gone) return;
 		const mine = ++seq;
+		clearTimeout(askAgain);
 		try {
 			const res = await runClient(fetch).listRecordedResults({ runId, namespace, taskId });
 			if (mine !== seq) return;
@@ -44,14 +51,24 @@
 			more = res.nextPageToken !== '';
 		} catch (e) {
 			if (mine !== seq) return;
+			const wait = askAgainMs(e, asked);
+			if (wait !== undefined) {
+				askAgain = setTimeout(() => void read(asked + 1), wait);
+				return;
+			}
 			rows = [];
 			readError = errorMessage(e);
 		}
 	}
 
-	// A new task starts with nothing of the last one's.
+	// Another run's task, or another task, starts with nothing of the last one's.
 	$effect(() => {
+		void runId;
+		void namespace;
 		void taskId;
+		rows = [];
+		readError = incomplete = '';
+		more = false;
 		told = '';
 		deliverError = '';
 	});
@@ -62,9 +79,12 @@
 		void status;
 		void taskId;
 		void read();
-		if (status !== Status.AWAITING) return;
-		const timer = setInterval(() => void read(), AWAITING_REREAD_MS);
-		return () => clearInterval(timer);
+		const timer = status === Status.AWAITING ? setInterval(() => void read(), AWAITING_REREAD_MS) : undefined;
+		return () => {
+			clearInterval(timer);
+			clearTimeout(askAgain);
+			seq++; // an answer still on its way is for what was shown before
+		};
 	});
 
 	const past = $derived(rows.length ? deadlinePassedLine(status, deadline, instantMs(now)) : '');

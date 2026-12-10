@@ -1746,9 +1746,9 @@ before a release is dispatched: a change to `main`, proved and merged like any
 other, runs `make site-media` and commits what it wrote, after a look at every
 asset. It records a stack started as the release, because the sidebar shows
 the engine's version on every frame:
-`make down && VERSION=vX.Y.Z ORK_ORKER_ID=orker-example make up` (it needs
-`make infra-up` and `make -C images push` first, and a deployment whose
-recorded authentication mode is `asserted`).
+`make down && VERSION=vX.Y.Z make up` (it needs
+`make infra-up` and `make -C images push` first). It signs in as the
+administrator `make up` sets up, from `.data/identity/admin.token`.
 
 **Write the release notes.** A release's notes on its GitHub release page
 are its CHANGELOG.md section, word for word. Each change that may affect the

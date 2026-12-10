@@ -48,7 +48,8 @@ const ENGINE = 'http://127.0.0.1:18353';
 const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('run-pause');
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `run-pause-${STAMP}`;
+// Long enough to be cut short beside a running run's actions (the header checks below).
+const ORKFLOW = `run-pause-${STAMP}-a-name-longer-than-the-room-beside-the-actions-of-a-running-run`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-pause')
@@ -130,12 +131,18 @@ test('a run is paused and unpaused from its page', async ({ page }) => {
 	await page.goto(`${UI_ORIGIN}/runs/${run}?ns=default`);
 	await expect(page.getByTestId('task-slow-status')).toHaveText('Running', { timeout: 120_000 });
 
-	// The header keeps one line: the name, cut short beside a live run's
-	// actions, stays whole as the link's name and in the tooltip, on hover
-	// and on keyboard focus.
+	// Where the actions have a row of their own, a long name is drawn whole.
 	const title = page.getByTestId('pinned-orkflow-link');
+	const cut = () => title.evaluate((e) => e.scrollWidth > e.clientWidth && e.clientWidth > 0);
 	await expect(title).toHaveAccessibleName(ORKFLOW);
-	expect(await title.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+	expect(await cut()).toBe(false);
+	// Wider, the header keeps one line: the name, cut short beside a live
+	// run's actions, stays whole as the link's name and in the tooltip, on
+	// hover and on keyboard focus.
+	const narrow = page.viewportSize()!;
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(title).toHaveAccessibleName(ORKFLOW);
+	expect(await cut()).toBe(true);
 	await title.hover();
 	await expect(page.getByRole('tooltip')).toHaveText(ORKFLOW);
 	await page.mouse.move(0, 0);
@@ -144,6 +151,7 @@ test('a run is paused and unpaused from its page', async ({ page }) => {
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('tooltip')).toHaveText(ORKFLOW);
 	await page.keyboard.press('Escape');
+	await page.setViewportSize(narrow);
 
 	// R1 — the dialog asks the engine first, and its back button sends nothing.
 	const pauseButton = page.getByTestId('pause-run');

@@ -54,7 +54,7 @@ Screenshot out/poster.png
 Sleep 2s
 
 Hide
-Type "RUN=$(orkctl run list --limit 1 -j | grep -o 'ork-[0-9]*-[0-9]*' | head -1) && orkctl run watch $RUN >/dev/null 2>&1; clear"
+Type "RUN=$(orkctl run list --limit 1 -j | grep -o 'ork-[0-9a-z-]*' | head -1) && orkctl run watch $RUN >/dev/null 2>&1; clear"
 Enter
 Sleep 2s
 Show

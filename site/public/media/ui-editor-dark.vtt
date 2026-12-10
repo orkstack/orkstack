@@ -1,13 +1,13 @@
 WEBVTT
 
-00:00.105 --> 00:07.087
+00:00.060 --> 00:07.045
 Name a task that does not exist
 
-00:07.087 --> 00:11.356
+00:07.045 --> 00:11.211
 The engine flags it, at its line
 
-00:11.356 --> 00:17.795
+00:11.211 --> 00:17.529
 The list says what is wrong
 
-00:17.795 --> 00:25.860
+00:17.529 --> 00:24.908
 Fix it, and the problem clears

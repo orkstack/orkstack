@@ -402,6 +402,26 @@ test('cancelling the parent cancels the child', async ({ page }) => {
 	const childId = await childRunId(page, 'release');
 	await page.getByTestId('task-release-child').scrollIntoViewIfNeeded();
 	await expect(page.getByTestId('task-release-child-task-wait-status')).toHaveText('Running', { timeout: 120_000 });
+	// A running composed run offers the most actions a run can: at every width
+	// its name still shows whole, beside or above them, and nothing covers it.
+	for (const width of [390, 1120, 1280, 1366, 1440, 1639, 1640, 1920]) {
+		await page.setViewportSize({ width, height: 800 });
+		const header = await page.getByTestId('run-header').evaluate((h) => {
+			const box = (id: string) => h.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+			const name = h.querySelector<HTMLElement>('[data-testid="pinned-orkflow-link"]')!;
+			const status = box('run-status');
+			const actions = [...h.querySelectorAll('.rh-actions > *')].map((a) => a.getBoundingClientRect()).filter((a) => a.width > 0 && a.height > 0);
+			return {
+				name: name.clientWidth || name.getBoundingClientRect().width,
+				cut: name.scrollWidth > name.clientWidth && name.clientWidth > 0,
+				covered: actions.some((a) => a.left < status.right && a.right > status.left && a.top < status.bottom && a.bottom > status.top)
+			};
+		});
+		expect(header.name, `the run's name is drawn at ${width} px`).toBeGreaterThan(100);
+		expect(header.cut, `the run's name is not cut at ${width} px`).toBe(false);
+		expect(header.covered, `no action covers the status at ${width} px`).toBe(false);
+	}
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await page.getByTestId('cancel-run').click();
 	await expect(page.getByTestId('cancel-run-confirm')).toBeVisible();
 	await page.getByTestId('cancel-run-accept').click();

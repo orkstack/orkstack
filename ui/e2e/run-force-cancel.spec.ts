@@ -140,12 +140,16 @@ test('a run is force-canceled from its page', async ({ page }) => {
 	await page.goto(`${ENGINE}/runs/${run}?ns=default`);
 
 	// The header keeps its room: the name is there, and the status never runs
-	// into the actions.
-	await page.setViewportSize({ width: 1280, height: 720 });
-	expect((await page.getByTestId('pinned-orkflow-link').boundingBox())!.width).toBeGreaterThan(20);
-	const pill = (await page.getByTestId('run-status').boundingBox())!;
-	const first = (await page.getByTestId('run-evidence').boundingBox())!;
-	expect(pill.x + pill.width).toBeLessThanOrEqual(first.x);
+	// into the actions, which sit beside it on a wide window and below it on a
+	// narrower one.
+	for (const { width, beside } of [{ width: 1440, beside: true }, { width: 1280, beside: false }]) {
+		await page.setViewportSize({ width, height: 720 });
+		expect((await page.getByTestId('pinned-orkflow-link').boundingBox())!.width).toBeGreaterThan(20);
+		const pill = (await page.getByTestId('run-status').boundingBox())!;
+		const first = (await page.getByTestId('run-evidence').boundingBox())!;
+		if (beside) expect(pill.x + pill.width, `the status ends before the actions at ${width} px`).toBeLessThanOrEqual(first.x);
+		else expect(pill.y + pill.height, `the status ends above the actions at ${width} px`).toBeLessThanOrEqual(first.y);
+	}
 
 	// F1
 	await openForceCancel(page);

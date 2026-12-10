@@ -101,13 +101,14 @@ fi
 	need "no engine with a live Orker at $ENGINE: run make infra-up, make -C images push, make up"
 ! curl -s -o /dev/null "$UI/" || need "something already answers at $UI; set SITE_MEDIA_UI_PORT to a free port"
 [ "$ONLY" = ui ] || docker image inspect "$VHS_IMAGE" >/dev/null 2>&1 || need "the VHS image is not on this host: docker pull $VHS_IMAGE"
-# No frame may show a real host name, and an Orker's default id embeds this
-# host's (internal/orker defaultOrkerID). Nor a development build, which is what
-# make up calls itself unless told otherwise. Start the stack as a release, with
-# a neutral id:
-#   make down && VERSION=vX.Y.Z ORK_ORKER_ID=orker-example make up
+# No frame may show a real host name. make up's Orker is named by the identity
+# SPIRE gives it (spire/main/orker-0); only one started with IDENTITY=0 takes
+# its default id, which embeds this host's name (internal/orker
+# defaultOrkerID). Nor may one show a development build, which is what make up
+# calls itself unless told otherwise. Start the stack as a release:
+#   make down && VERSION=vX.Y.Z make up
 if "$REPO/bin/orkctl" --server "$ENGINE" orker list --json 2>/dev/null | grep -qi -- "$(hostname)"; then
-	need "an Orker's id names this host ($(hostname)); restart the stack with ORK_ORKER_ID=orker-example make up"
+	need "an Orker's id names this host ($(hostname)); restart the stack with identity on (make up), or with IDENTITY=0 ORK_ORKER_ID=orker-example make up"
 fi
 [ "$ONLY" = terminal ] || "$SITE/media/check-engine-version.sh" "$("$REPO/bin/orkctl" --server "$ENGINE" admin info --json 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0)).engineVersion' 2>/dev/null)" || exit $?
 

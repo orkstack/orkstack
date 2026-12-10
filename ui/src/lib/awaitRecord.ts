@@ -4,6 +4,7 @@
 // record's (ListRecordedResults); "could not be read" is never "not on
 // record", and a state this page does not know is never shown as on record.
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { Status } from '#lib/gen/orkstack/v1/common_pb.ts';
 import { AwaitResolvedVia } from '#lib/gen/orkstack/v1/run_pb.ts';
 import { RecordedResultKind, RecordedResultState, type RecordedResult, type ResolveAwaitResponse } from '#lib/gen/orkstack/v1/run_service_pb.ts';
@@ -96,4 +97,17 @@ export function resolveWords(res: ResolveAwaitResponse): string {
 /** deliverWords is Deliver now's answer: when the run was told, never that it applied it. */
 export function deliverWords(res: ResolveAwaitResponse): string {
 	return res.toldAt ? `The run was told at ${when(res.toldAt)}; check the task.` : 'The run was told; check the task.';
+}
+
+/** How long to wait before each asking again of a listing the engine was too busy to answer. */
+const ASK_AGAIN_MS = [1_200, 2_500, 5_000];
+
+/**
+ * askAgainMs is how long to wait before listing again after the failure of the
+ * asked-th listing in a row, or undefined to say it failed. Only a listing the
+ * engine put off (one caller's listings are limited, and a page that follows a
+ * run can ask faster) is asked again: it says nothing is wrong.
+ */
+export function askAgainMs(err: unknown, asked: number): number | undefined {
+	return ConnectError.from(err).code === Code.ResourceExhausted ? ASK_AGAIN_MS[asked - 1] : undefined;
 }

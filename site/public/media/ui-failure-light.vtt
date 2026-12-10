@@ -1,13 +1,13 @@
 WEBVTT
 
-00:00.110 --> 00:19.014
+00:00.056 --> 00:17.822
 An order the API will refuse to ship
 
-00:19.014 --> 00:23.038
+00:17.822 --> 00:21.122
 The shipment is refused, and shipped fails
 
-00:23.038 --> 00:35.404
+00:21.122 --> 00:33.082
 Failure handlers run, and the run still fails
 
-00:35.404 --> 00:41.095
+00:33.082 --> 00:38.566
 The failed task, with its error and log

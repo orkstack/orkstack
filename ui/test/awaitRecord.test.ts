@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { Status } from '../src/lib/gen/orkstack/v1/common_pb';
 import { AwaitResolvedVia } from '../src/lib/gen/orkstack/v1/run_pb';
 import { RecordedResultKind, RecordedResultSchema, RecordedResultState, ResolveAwaitResponseSchema } from '../src/lib/gen/orkstack/v1/run_service_pb';
-import { deadlinePassedLine, deliverWords, recordLine, resolveWords } from '../src/lib/awaitRecord';
+import { askAgainMs, deadlinePassedLine, deliverWords, recordLine, resolveWords } from '../src/lib/awaitRecord';
 
 const at = (iso: string) => timestampFromMs(Date.parse(iso));
 const rec = (o: Parameters<typeof create<typeof RecordedResultSchema>>[1]) =>
@@ -79,4 +80,19 @@ test('resolveWords says what a resolve request did in a run whose results the en
 test('deliverWords names when the run was told, never that it applied it', () => {
 	expect(deliverWords(create(ResolveAwaitResponseSchema, { toldAt: at('2026-12-01T12:00:00Z') }))).toBe('The run was told at 2026-12-01 12:00 UTC; check the task.');
 	expect(deliverWords(create(ResolveAwaitResponseSchema, {}))).toBe('The run was told; check the task.');
+});
+
+test('a listing the engine put off is asked again, later each time, and then said to have failed', () => {
+	const busy = new ConnectError('too many listings of recorded results; ask again in a second', Code.ResourceExhausted);
+	const waits = [1, 2, 3].map((asked) => askAgainMs(busy, asked) ?? 0);
+	expect(waits[0] > 1_000).toBe(true);
+	expect(waits[1] > waits[0]).toBe(true);
+	expect(waits[2] > waits[1]).toBe(true);
+	expect(askAgainMs(busy, 4)).toBeUndefined();
+});
+
+test('any other failure of a listing is said at once', () => {
+	expect(askAgainMs(new ConnectError('no', Code.PermissionDenied), 1)).toBeUndefined();
+	expect(askAgainMs(new ConnectError('away', Code.Unavailable), 1)).toBeUndefined();
+	expect(askAgainMs(new Error('offline'), 1)).toBeUndefined();
 });

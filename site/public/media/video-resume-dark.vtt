@@ -1,13 +1,13 @@
 WEBVTT
 
-00:00.051 --> 00:04.763
+00:00.054 --> 00:04.747
 resume-after-failure failed: build succeeded, deploy failed, and verify never started.
 
-00:04.763 --> 00:12.772
+00:04.747 --> 00:11.604
 Resume shows what will run again and what is kept, before anything runs.
 
-00:12.772 --> 00:18.452
+00:11.604 --> 00:17.322
 The reason is recorded with the resume.
 
-00:18.452 --> 00:25.781
+00:17.322 --> 00:25.093
 The same run carries on: deploy and verify run, and build keeps its result.

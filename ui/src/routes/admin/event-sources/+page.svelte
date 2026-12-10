@@ -11,7 +11,7 @@
 	import ScopeNote from '#lib/components/ScopeNote.svelte';
 	import SheetHeader from '#lib/components/SheetHeader.svelte';
 	import { listHref } from '#lib/browsing.ts';
-	import { deliveryWord, eventSourceHref } from '#lib/eventSources.ts';
+	import { deliveryWord, eventSourceHref, instancesWanted } from '#lib/eventSources.ts';
 	import { ListEventSourcesRequestSchema } from '#lib/gen/orkstack/v1/eventsource_service_pb.ts';
 	import { filterFlags, type FieldFilter } from '#lib/listFilter.ts';
 	import { namespaceLabel, withNamespace } from '#lib/namespace.ts';
@@ -87,7 +87,7 @@
 							<td data-label="Orkflow"><a class="font-mono text-sm" href={withNamespace(`/orkflows/${encodeURIComponent(s.orkflowName)}`, data.namespace)}>{s.orkflowName}</a></td>
 							<td data-label="Image" class="max-sm:col-span-2"><span class="font-mono text-sm break-all">{s.uses}</span></td>
 							<td data-label="Pool" class="font-mono text-sm">{s.pool || '-'}</td>
-							<td data-label="Instances" class="num">{s.instances}</td>
+							<td data-label="Instances" class="num">{instancesWanted(s)}</td>
 							<td data-label="Delivery">{deliveryWord(s.delivery)}</td>
 						</tr>
 					{/each}

@@ -2770,7 +2770,7 @@
 	{#snippet supersededBy()}{#if run?.supersededBy}<a class="link font-mono" data-testid="run-superseded-by-link" href={runHref(run.supersededBy)} title={run.supersededBy}>{shortRunId(run.supersededBy)}</a>{/if}{/snippet}
 	{#snippet canceledBy()}{#if run?.canceledBy}<span data-testid="run-canceled-by">by <Principal name={run.canceledBy} verified={run.canceledByVerified} /></span>{/if}{/snippet}
 
-	<header class="rh" data-testid="run-header">
+	<header class="rh" class:rh-composed={composesAny} data-testid="run-header">
 		<h1 class="page-h1 rh-title">
 			<a
 				href={withNamespace(`/orkflows/${encodeURIComponent(run.orkflowName)}?version=${encodeURIComponent(run.orkflowVersion)}`, orkflowOwner(run, data.namespace))}
@@ -4282,8 +4282,12 @@
 	   tooltip, tipWhenTruncated) rather than wrapping, so the header keeps
 	   its height when a live run's Pause and Cancel leave at its end and
 	   nothing below it moves under the reader's pointer. Narrower, the
-	   actions have a row of their own and the name wraps whole. */
-	@media (min-width: 1100px) {
+	   actions have a row of their own and the name wraps whole.
+	   The two widths leave the name room beside every action a running run
+	   offers: a composed run offers two more (Child runs, Chain runs). They
+	   follow what the run is, never its status, so a run that ends keeps its
+	   layout. */
+	@media (min-width: 1440px) {
 		.rh-title {
 			flex-wrap: nowrap;
 		}
@@ -4337,7 +4341,7 @@
 			grid-column: 1 / -1;
 		}
 	}
-	@media (max-width: 1099px) {
+	@media (max-width: 1439px) {
 		.rh {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -4345,12 +4349,44 @@
 			grid-column: 1;
 			grid-row: 2;
 			justify-self: start;
-			margin-top: 10px;
+			gap: 6px;
+			margin: 10px 0 0 -15px; /* a quiet button's own inset: its word starts where the name does */
+		}
+		.rh-actions > .act-gap {
+			margin-inline: 2px;
 		}
 		.rh-plates {
 			grid-row: 3;
 		}
 		.rh-facts {
+			grid-row: 4;
+		}
+	}
+	@media (max-width: 1639px) {
+		.rh-composed > .rh-title {
+			flex-wrap: wrap;
+		}
+		.rh-composed > .rh-title > a {
+			overflow: visible;
+			white-space: normal;
+		}
+		.rh-composed {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.rh-composed > .rh-actions {
+			grid-column: 1;
+			grid-row: 2;
+			justify-self: start;
+			gap: 6px;
+			margin: 10px 0 0 -15px; /* a quiet button's own inset: its word starts where the name does */
+		}
+		.rh-composed > .rh-actions > .act-gap {
+			margin-inline: 2px;
+		}
+		.rh-composed > .rh-plates {
+			grid-row: 3;
+		}
+		.rh-composed > .rh-facts {
 			grid-row: 4;
 		}
 	}

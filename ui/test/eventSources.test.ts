@@ -19,12 +19,14 @@ import {
 	appendLog,
 	LOG_PARTIAL_MAX,
 	brokerFigure,
+	brokerRetention,
 	deliveryWord,
 	eventSourceCommands,
 	eventSourceHref,
 	handoverWords,
 	heldOffRelease,
 	instanceStateWord,
+	instancesWanted,
 	receiptMarks,
 	receiptOutcomeWord,
 	receiptRun,
@@ -62,6 +64,16 @@ test('a state that is not running as it should has a banner with the server\'s o
 
 test('a broker figure the image did not report says so, and a zero is a zero', () => {
 	expect([brokerFigure(-1n), brokerFigure(-1), brokerFigure(0n), brokerFigure(1234n), brokerFigure(7)]).toEqual(['not reported', 'not reported', '0', '1,234', '7']);
+});
+
+test('a source that names no instance count runs one, as the engine reads it', () => {
+	expect([instancesWanted({ instances: 0 }), instancesWanted({ instances: 1 }), instancesWanted({ instances: 3 })]).toEqual([1, 1, 3]);
+});
+
+test('a broker that keeps messages with no time limit is never said to keep them for 0 s', () => {
+	expect(brokerRetention(undefined)).toBe('no time limit reported');
+	expect(brokerRetention({ seconds: 0n })).toBe('no time limit reported');
+	expect(brokerRetention({ seconds: 604800n })).toBe('604800 s');
 });
 
 test('an instance state, a delivery class and a receipt outcome each have their word', () => {

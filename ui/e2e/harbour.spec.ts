@@ -237,11 +237,14 @@ test('the live control swaps its name, announces its state, explains itself on f
 
 test('a hovered tooltip stays while the pointer crosses onto it, the next tip follows a sweep, and no element carries a native title', async ({ page }) => {
 	// Regression: native titles came back beside the one tooltip, or the tip vanished as the pointer moved onto it.
+	// A scroll dismisses a tip, and this is about the pointer alone: the window
+	// is tall enough to hold both controls, so no hover has to scroll.
+	const usual = page.viewportSize()!;
+	await page.setViewportSize({ width: usual.width, height: 1000 });
 	await page.goto(at(`/runs/${fanRun}`));
-	// A scroll dismisses a tip, and this is about the pointer alone: both controls
-	// are in view before it moves.
-	await page.getByTestId('run-tasks-more').scrollIntoViewIfNeeded();
 	const copy = page.getByRole('button', { name: 'Copy run id' });
+	await expect(copy).toBeInViewport({ ratio: 1 });
+	await expect(page.getByTestId('run-tasks-more')).toBeInViewport({ ratio: 1 });
 	await copy.hover();
 	const tip = page.getByRole('tooltip');
 	await expect(tip).toHaveText('Copy run id');

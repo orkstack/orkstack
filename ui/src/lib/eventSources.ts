@@ -68,6 +68,16 @@ export function brokerFigure(n: bigint | number): string {
 	return Number(n) === -1 ? 'not reported' : Number(n).toLocaleString('en-US');
 }
 
+/** How long a broker keeps a message nobody read; 0 is an image that keeps by size only or does not know. */
+export function brokerRetention(d: { seconds: bigint } | undefined): string {
+	return d && d.seconds > 0n ? `${String(d.seconds)} s` : 'no time limit reported';
+}
+
+/** How many instances a source asks for; 0 on the wire is unset, which the engine runs as one. */
+export function instancesWanted(source: Pick<EventSource, 'instances'>): number {
+	return source.instances || 1;
+}
+
 const INSTANCE_STATES: Record<Exclude<InstanceState, InstanceState.UNSPECIFIED>, string> = {
 	[InstanceState.STARTING]: 'Starting',
 	[InstanceState.ACTIVE]: 'Active',
