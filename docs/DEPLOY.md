@@ -6918,8 +6918,8 @@ tasks, all plain tasks with small outputs — met every threshold below. What
   history plus reserve within its prediction;
 - `GetRun` p95 within 2 s live and from the archive, and the whole event
   stream (`Events(0)`) within 30 s, in every shape;
-- the run page of a flat run at 4,000 tasks interactive within 5 s, live and
-  finished.
+- the run page of a flat run at 4,000 tasks interactive within 7.5 s while it
+  runs and within 5 s once it has finished.
 
 These measurements come from the task soak, which runs in the nightly and
 pre-release proofs, not in every merge proof (docs/PROOFS.md).

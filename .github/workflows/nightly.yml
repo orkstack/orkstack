@@ -66,7 +66,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: vuln
         timeout-minutes: 10
         run: make vuln
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       # The OCI layouts make release-images writes need a BuildKit builder:
       # release.yml's, pinned by digest (Dependabot does not see an image in
       # `with:`; keep the two equal by hand).
@@ -159,7 +159,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: release-notes
         timeout-minutes: 5
         env:
@@ -189,7 +189,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: cdi-hook-table
         timeout-minutes: 20
         env:

@@ -257,6 +257,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - An await's callback URL, a trigger's URL and the web UI no longer tell a caller with no credential why a read failed; the engine's log has the cause.
 - `ORK_ORKER_NAMESPACES` makes an honest Orker refuse other namespaces' tasks; any Orker can still write results every namespace reads, so give each trust zone its own deployment and bucket ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#trust-zones-a-deployment-per-zone)).
 - An oversized or undecodable attempt record now reads as a placeholder (`ATTEMPT_RECORD_OVER_BOUND`, `ATTEMPT_RECORD_UNREADABLE`) instead of failing the listing, and exports without its bytes ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#invariants-the-layout-carries)).
+- `ork`, `orker`, `orkctl` and the event-source images are built with Go 1.27.5, which fixes six ways a request or response could exhaust CPU or memory or reuse the wrong proxy connection.
 - The six first-party activity images now carry OpenSSL 3.5.9-r1, which fixes CVE-2026-88823, CVE-2026-95691, CVE-2026-95692 and CVE-2026-107496.
 - The six first-party activity images now carry BusyBox 1.37.0-r32, which fixes CVE-2026-140044.
 

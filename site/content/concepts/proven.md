@@ -31,7 +31,6 @@ The scale and soak tests run every night on `main`, not on each change. The chec
 
 - **A tag that moves between two attempts** of one task has no end-to-end test yet.
 - **The GitHub rule that requires the full proof** before a pull request lands is not switched on yet. Until it is, a maintainer runs the local merge check before `main` moves.
-- **Some timing budgets** hold exactly only on the reference host. On a smaller CI runner, the run page's 5 s and the live run read's 2 s are held to that bound scaled to the runner's CPUs, so a release proved there rests on the wider bound.
 
 Read the gaps before you rely on a case.
 

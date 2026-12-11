@@ -330,13 +330,24 @@ body:has(#starlight__sidebar:popover-open) {
 }
 
 /* ------------------------------------------- the page's three columns */
+/* The page and its contents are one group, centred in the space beside the
+   tree: on a wide screen the spare width falls on both sides of it. */
 @media (min-width: 72rem) {
+	[data-has-sidebar][data-has-toc] :has(> .main-pane) {
+		justify-content: center;
+	}
 	.right-sidebar-container {
 		width: var(--toc-width);
 		margin-inline-start: 0;
 	}
+	/* The contents stay in view and leave with the page, above the foot. */
 	.right-sidebar {
+		position: sticky;
+		top: var(--sl-nav-height);
 		width: var(--toc-width);
+		height: auto;
+		max-height: calc(100vh - var(--sl-nav-height));
+		padding-top: 0;
 		border-inline-start: 0;
 	}
 	[data-has-sidebar][data-has-toc] .main-pane {
@@ -868,14 +879,19 @@ mobile-starlight-toc nav {
 		margin-inline-start: var(--sl-sidebar-width);
 	}
 	[data-has-sidebar] .foot-site .wrapw {
-		max-width: none;
+		max-width: var(--sl-content-width);
 		padding-inline: var(--sl-content-pad-x) 1.5rem;
 	}
+	/* Beside the tree its line always takes a second row: it starts that row. */
+	[data-has-sidebar] .foot-site .end {
+		margin-inline-start: 0;
+	}
 }
-/* The fixed contents panel runs the page's whole height: the foot keeps clear. */
+/* The foot's words line up with the page's column, beside the contents; its
+   ground runs on to the edge. */
 @media (min-width: 72rem) {
 	[data-has-toc] .foot-site {
-		margin-inline-end: var(--toc-width);
+		padding-inline-end: var(--toc-width);
 	}
 }
 body:has(#starlight__sidebar:popover-open) .foot-site {

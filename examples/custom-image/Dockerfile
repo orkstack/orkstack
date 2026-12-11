@@ -3,7 +3,7 @@
 # OrkStack's. Build, push and pin it with (the quickstart's registry; make up's
 # is at localhost:5001):
 #   orkctl activity build examples/custom-image --tag 127.0.0.1:5002/orkstack-examples/custom-image:dev
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
 WORKDIR /src
 COPY main.go ./
 ENV CGO_ENABLED=0

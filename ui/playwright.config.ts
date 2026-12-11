@@ -100,7 +100,7 @@ export default defineConfig({
 	},
 	// Three projects, one browser. `chromium` holds every spec file but the
 	// two that assert an absolute render budget (the run page at the task
-	// ceiling, the fan-out at the item ceiling: "interactive within 5 s"). Each
+	// ceiling, the fan-out at the item ceiling). Each
 	// of those files holds nothing but its budget test, so nothing that could
 	// run beside the others is serialised behind them (the fan-out's
 	// functional tests are each-fan-out.spec.ts, in `chromium`). A

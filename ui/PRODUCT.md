@@ -24,7 +24,7 @@ Two things a neighbouring product could not truthfully copy, both to be shown by
 ## Operating Context
 - Engineers work beside a terminal (`orkctl`) and an editor; the CLI and the UI are two surfaces of one contract (`docs/UI_CLI_PARITY.md`), so a copied CLI command reproduces what the UI submitted.
 - Authored documents (an Orkflow, an automation document) are YAML. Structured runtime data (a run's input, its output, `values.json`) is always JSON. The UI has a typed JSON input editor and no YAML input mode.
-- Runs are long-lived and live: events and task logs stream. Finished runs come from an archive; a run may be large (the task ceiling is 4000 and the run page is held to a 5 s budget at that size).
+- Runs are long-lived and live: events and task logs stream. Finished runs come from an archive; a run may be large (the task ceiling is 4000 and the run page is held at that size to a 7.5 s budget while the run is live and 5 s once it has finished).
 - Routes today: runs (list, run page, compare), Orkflows (list, detail, Create Orkflow at /orkflows/+new), admin (namespaces, pools, activities, releases, retention, usage, cache, image policy, webhooks, audit, automation, access), and sign-in (/signin, /signin/no-access) where authentication is on.
 
 ## Capabilities and Constraints

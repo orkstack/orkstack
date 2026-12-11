@@ -36,7 +36,7 @@ COPY --from=ui-build /src/ui/build/ /
 # database linked in). The context never carries internal/webui/dist, so the
 # UI ork embeds (internal/webui) is always the ui stage's, never a build left
 # in the checkout.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS binaries
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS binaries
 ARG TARGETARCH
 ARG VERSION=dev
 # The context holds no .git, so a build reports a commit only when told one:
@@ -90,7 +90,7 @@ ENTRYPOINT ["/usr/local/bin/orker"]
 # (compose.yaml's identity service), and orkctl, which makes the release
 # current (its release service), on the docker CLI's Alpine base above, for
 # the shell their compose services run them from.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS tools
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS tools
 ARG TARGETARCH
 WORKDIR /src
 COPY --from=binaries /src/ ./

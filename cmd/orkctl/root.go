@@ -445,7 +445,7 @@ const goAwayEnded = "http2: server sent GOAWAY and closed the connection"
 // clientConnClosed is the text of the error Go's HTTP/2 client gives a stream
 // whose connection had already closed when the stream's request still had a
 // write to make: errClientConnClosed in net/http/internal/http2/transport.go
-// (awaitFlowControl), as of Go 1.27.4, the toolchain go.mod pins. A FIN reaches
+// (awaitFlowControl), as of Go 1.27.5, the toolchain go.mod pins. A FIN reaches
 // a stream either as that or as io.ErrUnexpectedEOF, whichever aborts the
 // stream first, so both are the connection's end. The error is unexported and
 // neither net/http nor golang.org/x/net/http2 exports a sentinel for it, so its

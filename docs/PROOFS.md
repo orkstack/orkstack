@@ -2261,14 +2261,16 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
   reference host) in `TestIntegration_AFanOutAtAReducedItemCeilingMeetsItsThresholds`,
   `TestIntegration_AnItemCeilingRunCarriesOnAtAReducedCeiling`,
   `TestIntegration_ATaskCeilingRunCarriesOnAtAReducedCeiling` and the
-  default-ceiling soaks, and the 5 s render budgets of
-  `run-page-ceiling.spec.ts`, `run-page-reduced-ceiling.spec.ts` and
-  `each-fan-out-ceiling.spec.ts`. The run page's 60 s wait for its header to
+  default-ceiling soaks, and the render budgets of
+  `run-page-ceiling.spec.ts` and `run-page-reduced-ceiling.spec.ts` (7.5 s
+  while the run is live, raised from 5 s on 2026-12-10, and 5 s once it has
+  finished) and of `each-fan-out-ceiling.spec.ts` (5 s). The run page's 60 s wait for its header to
   draw is not scaled: a header that never draws within 60 s fails on any host.
   The other soak bounds (`getrun-archive-p95`, `events0-read` and
   `replay-slowest`) use `Timing.CheckReference` and are held to the reference
   on every host. On a 4-vCPU CI runner the scaled bounds are 8 s for the
-  `GetRun` live p95 and 20 s for the run page. A reference bound changes only
+  `GetRun` live p95, 30 s for a live run page at the task ceiling, and 20 s for
+  a finished one and for the fan-out's pages. A reference bound changes only
   with the user's approval. A proof on a host of at least 16 CPUs enforces the
   reference budgets exactly; a tag proved on a smaller CI runner rests only on
   the scaled bound.
@@ -2286,7 +2288,7 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
   saved state shows only in the wall-clock numbers, which a proof on the
   reference host enforces, and the evidence records the cost per thousand events
   (`ms_per_1000_events`) and the saved-state bytes to read it by. The run
-  page's 5 s has no structural counterpart at all.
+  page's budgets, live and finished, have no structural counterpart at all.
 - **The scale tests are never raced.** The race gate runs `-short`, which
   skips the history-guard, ten-thousand-item and closure-cost tests, so those
   run under the race detector nowhere; the unit gate passes them without it

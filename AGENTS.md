@@ -2121,8 +2121,9 @@ only through §11.3(b): GitHub's check fails a pull request or merge group that
 adds one, because it cannot see the second proof.
 
 The merge gate's absolute wall-clock budgets — the soaks' live `GetRun` p95,
-the run page's and the item list's 5 s — were calibrated on the 16-CPU
-reference host. Each is checked by the test that measures it, against its
+the run page's 7.5 s while a run at the task ceiling is live (raised from 5 s
+on 2026-12-10) and 5 s once it has finished, and the 5 s of the fan-out's run
+page and item list — were calibrated on the 16-CPU reference host. Each is checked by the test that measures it, against its
 reference bound scaled by the reference's 16 CPUs over the host's own when the
 host has fewer, never below the reference bound
 (`internal/testsupport/proof.Timing.Check`, and its twin `ui/e2e/budget.ts`;
