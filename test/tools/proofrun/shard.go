@@ -1,20 +1,70 @@
 package main
 
-import "sort"
+import (
+	"math"
+	"sort"
+)
 
 // splitShards deals plan()'s jobs into shards. Heavy jobs fill heavy-only
-// shards, up to half the requested count, one heavy test at a time inside a
-// shard; light jobs fill the rest, longest first, each into the least loaded,
-// a tie going to the lowest index. A heavy shard therefore never measures a
-// soak with ordinary work on the same Temporal, and the plan does not grow to
-// one shard per heavy test. Jobs arrive longest first already; they are
-// sorted again with plan()'s own tie breaks so any input order gives the same
-// shards. Each job's Shard is set (1-based).
+// shards, one heavy test at a time inside a shard; light jobs fill the rest,
+// longest first, each into the least loaded, a tie going to the lowest index.
+// A heavy shard therefore never measures a soak with ordinary work on the same
+// Temporal, and the plan does not grow to one shard per heavy test.
+//
+// How many shards are heavy is searched, not fixed: every count from one up to
+// the most that still leaves the light jobs a shard is dealt for real, and the
+// count whose slowest shard (a heavy shard's wall is its sum, a light shard's
+// the makespan of its jobs over the slots) finishes soonest wins, a tie going
+// to the fewest heavy shards. The search is a loop over additions in a fixed
+// order, so the same jobs give the same shards. Jobs arrive longest first
+// already; they are sorted again with plan()'s own tie breaks so any input
+// order gives the same shards. Each job's Shard is set (1-based).
 func splitShards(jobs []job, n int, slots int) []planShard {
 	sortJobs(jobs)
 	if len(jobs) == 0 {
 		return []planShard{{Index: 1, Jobs: []string{}}}
 	}
+	heavyN, lightN := 0, 0
+	for i := range jobs {
+		if jobs[i].Heavy {
+			heavyN++
+		} else {
+			lightN++
+		}
+	}
+	if heavyN == 0 {
+		return dealShards(jobs, n, slots, 0)
+	}
+	lo, hi := 1, heavyN
+	if lightN > 0 && hi > n-1 {
+		hi = n - 1
+	}
+	if hi > n {
+		hi = n
+	}
+	if hi < lo {
+		// A one-shard plan keeps one heavy shard (and one light one when light
+		// jobs exist), as it always has.
+		return dealShards(jobs, n, slots, lo)
+	}
+	best, bestWall := lo, math.Inf(1)
+	for h := lo; h <= hi; h++ {
+		wall := 0.0
+		for _, s := range dealShards(append([]job{}, jobs...), n, slots, h) {
+			if s.EstimatedMakespan > wall {
+				wall = s.EstimatedMakespan
+			}
+		}
+		if wall < bestWall {
+			best, bestWall = h, wall
+		}
+	}
+	return dealShards(jobs, n, slots, best)
+}
+
+// dealShards deals jobs (sorted) into n shards of which heavyShards hold only
+// heavy jobs; the light shards clamp to the number of light jobs.
+func dealShards(jobs []job, n, slots, heavyShards int) []planShard {
 	var heavyIdx, lightIdx []int
 	for i := range jobs {
 		if jobs[i].Heavy {
@@ -23,7 +73,6 @@ func splitShards(jobs []job, n int, slots int) []planShard {
 			lightIdx = append(lightIdx, i)
 		}
 	}
-	heavyShards := n / 2
 	if heavyShards < 1 && len(heavyIdx) > 0 {
 		heavyShards = 1
 	}

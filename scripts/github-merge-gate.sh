@@ -201,6 +201,13 @@ else
 	warn "nightly.yml is ${nightly:-missing}; GitHub disables a schedule after 60 days without activity: gh workflow enable nightly.yml"
 fi
 
+full_main="$(gh api "$api/actions/workflows/full-main.yml" 2>/dev/null | jq -r '.state // ""' 2>/dev/null)"
+if [ "$full_main" = active ]; then
+	ok "full-main.yml is active"
+else
+	warn "full-main.yml is ${full_main:-missing}; GitHub disables a schedule after 60 days without activity: gh workflow enable full-main.yml"
+fi
+
 # Precondition 6: the GitHub Actions app has reported a successful `proof`
 # check on some commit: main's tip, or the head of the newest successful run
 # of proof.yml (a pull request's head, or a validate/full push). A required

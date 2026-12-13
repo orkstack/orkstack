@@ -2,6 +2,7 @@ import { expect, test, type Page } from './test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { FIELD_SELECTOR } from './formFields';
 import {
 	bin,
 	catalogEnv,
@@ -589,7 +590,7 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3440, 1440]] as cons
 				await page.goto(url(p));
 				await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 				await expect(page.getByTestId(ready).first()).toBeVisible();
-				const measured = await page.evaluate(() => {
+				const measured = await page.evaluate((fieldSelector) => {
 					const root = document.documentElement;
 					const main = document.querySelector('main#content')!;
 					const box = main.getBoundingClientRect();
@@ -604,10 +605,10 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3440, 1440]] as cons
 						gap: Math.round(main.parentElement!.getBoundingClientRect().width - box.width),
 						pad,
 						tooWide: prose.filter((el) => el.getBoundingClientRect().width > 860).map((el) => `${el.dataset.testid ?? el.innerText.slice(0, 40)}: ${Math.round(el.getBoundingClientRect().width)}`),
-						tooWideForms: [...main.querySelectorAll<HTMLElement>('form')].filter((f) => f.querySelectorAll('input, textarea, select').length >= 3 && f.getBoundingClientRect().width > 900).map((f) => `${f.dataset.testid ?? f.querySelector('input')?.dataset.testid ?? 'a form'}: ${Math.round(f.getBoundingClientRect().width)}`),
+						tooWideForms: [...main.querySelectorAll<HTMLElement>('form')].filter((f) => f.querySelectorAll(fieldSelector).length >= 3 && f.getBoundingClientRect().width > 900).map((f) => `${f.dataset.testid ?? f.querySelector<HTMLElement>(fieldSelector)?.dataset.testid ?? 'a form'}: ${Math.round(f.getBoundingClientRect().width)}`),
 						tables: [...main.querySelectorAll<HTMLElement>('table')].filter((t) => t.getBoundingClientRect().width > 1 && t.parentElement!.getBoundingClientRect().width > 1).map((t) => ({ id: t.dataset.testid ?? 'a table', fill: t.getBoundingClientRect().width / t.parentElement!.getBoundingClientRect().width }))
 					};
-				});
+				}, FIELD_SELECTOR);
 				if (measured.sideways) found.push(`${p}: the page scrolls sideways`);
 				if (measured.gap > 1) found.push(`${p}: ${measured.gap} px of unused width beside the content column`);
 				for (const text of measured.tooWide) found.push(`${p}: running text is too wide: ${text}`);

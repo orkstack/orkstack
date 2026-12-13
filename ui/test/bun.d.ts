@@ -62,3 +62,10 @@ interface ImportMeta {
 	/** Bun (and Node 24+): whether this module is the entry point. */
 	readonly main: boolean;
 }
+
+// Bun's streaming HTML rewriter, which formFields.test.ts counts a CSS
+// selector's matches with.
+declare class HTMLRewriter {
+	on(selector: string, handlers: { element?(element: unknown): void }): HTMLRewriter;
+	transform(response: Response): Response;
+}

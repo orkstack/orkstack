@@ -5,14 +5,20 @@ package main
 import (
 	"context"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/testsupport/listenaddr"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/internal/testsupport/s3bucket"
 	"github.com/orkstack/orkstack/internal/testsupport/testbin"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // TestIntegration_AnEngineThatDoesNotManageTheNamespace boots engines with
@@ -37,6 +43,30 @@ func TestIntegration_AnEngineThatDoesNotManageTheNamespace(t *testing.T) {
 	queue, err := task.QueueForPool(privateTaskPool(), "")
 	must.OKf(t, err, "map test pool")
 	ork := testbin.Path(t, "./cmd/ork")
+
+	// The bucket is this test's own. An engine that has the retention policy
+	// stored adopts it and never derives one from the cluster's retention, so
+	// in the process's shared bucket (which every engine another test boots
+	// writes its policy to) the 48h below is only true of whichever engine
+	// boots first.
+	cfg := artifacts.ConfigFromEnv()
+	cfg.Backend = artifacts.BackendS3
+	requireObjectStoreForIdempotency(t, cfg)
+	bucket := s3bucket.Name("orkctl", os.Getpid(), time.Now().UnixNano())
+	raw, err := s3bucket.Client(ctx, cfg)
+	must.OK(t, err)
+	_, err = raw.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
+	must.OKf(t, err, "create bucket %s", bucket)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("kept bucket %s for the post-mortem", bucket)
+			return
+		}
+		if err := s3bucket.Remove(context.Background(), raw, bucket); err != nil {
+			t.Logf("remove bucket %s: %v", bucket, err)
+		}
+	})
+	t.Setenv("ORK_S3_BUCKET", bucket)
 
 	t.Run("a missing namespace refuses the boot", func(t *testing.T) {
 		missing := privateTemporalNamespace()

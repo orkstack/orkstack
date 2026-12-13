@@ -870,6 +870,12 @@ func planAndMaybeRun(o *integrationPlanOptions, patterns []string) int {
 	for _, s := range shards {
 		fmt.Fprintf(stdout, "  shard %d: %d jobs, estimated %.0fs, makespan %.0fs\n", s.Index, len(s.Jobs), s.EstimatedSeconds, s.EstimatedMakespan)
 	}
+	if o.ci {
+		// The limit is GitHub's step timeout: a local proof has none.
+		for _, n := range shardLimitNotes(shards, o.tier) {
+			fmt.Fprintln(stdout, "plan note:", n)
+		}
+	}
 	fmt.Fprintf(stdout, "planned %d jobs on %d shards (%d slots each); estimated %.0fs of work, floor %.0fs\n",
 		len(jobs), len(shards), o.jobs, totalCost(jobs), floorSeconds(jobs))
 	if o.planOnly {

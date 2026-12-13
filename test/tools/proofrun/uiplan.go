@@ -317,6 +317,12 @@ func parseUICosts(r io.Reader, name string) (map[string]float64, string, error) 
 		if err != nil {
 			return nil, "", fmt.Errorf("%s:%d: seconds: %v", name, n, err)
 		}
+		if !plainName(fields[0]) || !validCostSeconds(s) {
+			return nil, "", fmt.Errorf("%s:%d: %q, %v: a plain file name and a duration between 0 and %v are required", name, n, fields[0], s, maxCostSeconds)
+		}
+		if _, dup := out[fields[0]]; dup {
+			return nil, "", fmt.Errorf("%s:%d: %s is listed twice", name, n, fields[0])
+		}
 		out[fields[0]] = s
 	}
 	return out, source, sc.Err()
@@ -552,11 +558,16 @@ func cmdUIPlan(args []string) int {
 // UI ledger's files array, which a merged CI artifact carries on its own, or
 // else the Playwright report beside an older ledger. why says what was found
 // when there is nothing to read.
-func uiFilesFrom(dir string) (files []uiFileEntry, why string) {
+func uiFilesFrom(dir string, ci bool) (files []uiFileEntry, why string) {
 	var l uiLedger
 	ledgerErr := readJSON(dir+"/ui-e2e-tests.json", &l)
 	if ledgerErr == nil && len(l.Files) > 0 {
 		return l.Files, ""
+	}
+	if ci {
+		// A merged CI proof carries its file walls in its ledger or has none;
+		// a report found beside it is not part of what GitHub vouched for.
+		return nil, "it is a CI proof whose Playwright ledger carries no spec file walls (a CI source never falls back to ui-e2e-report.json)"
 	}
 	var report pwReport
 	if err := readJSON(dir+"/ui-e2e-report.json", &report); err == nil {
@@ -574,4 +585,20 @@ func uiFilesFrom(dir string) (files []uiFileEntry, why string) {
 		return nil, "it has no Playwright ledger"
 	}
 	return nil, "its Playwright ledger carries no spec file walls and there is no ui-e2e-report.json beside it"
+}
+
+// validUIFiles refuses the rows parseUICosts would refuse, before a refresh
+// truncates the file they would be written to.
+func validUIFiles(files []uiFileEntry) error {
+	seen := map[string]bool{}
+	for _, f := range files {
+		if !plainName(f.File) || !validCostSeconds(f.WallSeconds) {
+			return fmt.Errorf("spec file %q, %v s: a plain file name and a duration between 0 and %v are required", f.File, f.WallSeconds, maxCostSeconds)
+		}
+		if seen[f.File] {
+			return fmt.Errorf("spec file %s is listed twice", f.File)
+		}
+		seen[f.File] = true
+	}
+	return nil
 }

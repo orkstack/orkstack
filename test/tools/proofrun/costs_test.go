@@ -105,10 +105,10 @@ func TestCosts_OnlyATestNoSourcePlanListsIsDropped(t *testing.T) {
 	if _, ok := rows["TestGone"]; ok {
 		t.Errorf("a test no source's plan lists kept its row: %v", rows)
 	}
-	// The newest source that measured a test wins.
+	// Every source that measured a test counts: its cost is their median.
 	newer := costSourceDir(t, tierNightly, map[string]float64{"TestA": 7}, []string{"TestA", "TestB"}, false)
-	if rows, _ := refreshCosts(t, committedCosts(), full, newer); rows["TestA"] != "7.00" {
-		t.Errorf("TestA = %q, want the newer source's 7.00", rows["TestA"])
+	if rows, _ := refreshCosts(t, committedCosts(), full, newer); rows["TestA"] != "9.50" {
+		t.Errorf("TestA = %q, want the median 9.50 of 12 and 7", rows["TestA"])
 	}
 }
 

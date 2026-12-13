@@ -2214,6 +2214,14 @@ dispatched on its branch), which runs those tests. A regression that only a
 deferred test can see is found by the next nightly run rather than at merge.
 That is the accepted cost (2026-10-15).
 
+The full tier also runs on `main` every day, in a workflow of its own
+(`full-main.yml`), on the commit it proves and with nothing carried from an
+earlier run. It is evidence about `main` only: it proves a tree that is
+already `main`'s, so no merge or release check accepts it for another tree,
+and `release.yml` does not read it. A red run is a regression on `main`,
+cleared only by a later passing run; it holds no merge and no release. GPU-host
+tests stay `host-deferred` in it.
+
 Every execution must eventually reach either a correct durable state or an
 explicit actionable failure. There is no documented third state such as stuck,
 half-completed, unknown, or needing database surgery.

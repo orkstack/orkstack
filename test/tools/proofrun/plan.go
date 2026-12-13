@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Planning turns "every test of these packages" into jobs: a test that took
@@ -57,7 +59,13 @@ func readCosts(file string) (costs, error) {
 		return nil, err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
+	return parseCosts(f, file)
+}
+
+// parseCosts reads the rows of a costs file; file names the source in errors.
+func parseCosts(r io.Reader, file string) (costs, error) {
+	c := costs{}
+	sc := bufio.NewScanner(r)
 	n := 0
 	for sc.Scan() {
 		n++
@@ -66,14 +74,21 @@ func readCosts(file string) (costs, error) {
 			continue
 		}
 		fields := strings.Split(line, "\t")
-		if len(fields) < 3 {
+		if len(fields) != 3 {
 			return nil, fmt.Errorf("%s:%d: want \"package<TAB>test<TAB>seconds\"", file, n)
 		}
 		s, err := strconv.ParseFloat(fields[2], 64)
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: seconds: %v", file, n, err)
 		}
-		c[testKey{fields[0], fields[1]}] = s
+		if err := validCostLine(costLine{fields[0], fields[1], s}); err != nil {
+			return nil, fmt.Errorf("%s:%d: %v", file, n, err)
+		}
+		k := testKey{fields[0], fields[1]}
+		if _, dup := c[k]; dup {
+			return nil, fmt.Errorf("%s:%d: %s %s is listed twice", file, n, k.Package, k.Test)
+		}
+		c[k] = s
 	}
 	return c, sc.Err()
 }
@@ -122,10 +137,19 @@ func plan(tests map[string][]string, measured costs, kinds map[string]map[string
 		for _, name := range tests[p] {
 			s, known := measured[testKey{p, name}]
 			switch {
+			case heavyByName(name) && known:
+				// A heavy test keeps a job of its own whatever it measured, so
+				// it stays on a heavy shard.
+				jobs = append(jobs, job{Package: p, Tests: []string{name}, Cost: s, Known: true, Heavy: true})
 			case !known:
 				cost := unmeasuredCost
 				if kinds[p][name] == "unit" {
 					cost = unmeasuredUnitCost
+				}
+				if heavyByName(name) {
+					// A soak nobody has measured is assumed to take as long
+					// as a job may: its heavy shard is planned for that.
+					cost = unknownTimeout.Seconds()
 				}
 				jobs = append(jobs, job{Package: p, Tests: []string{name}, Cost: cost,
 					Heavy: heavyByName(name)})
@@ -202,6 +226,43 @@ func runPattern(names []string) string {
 	return "^(?:" + strings.Join(q, "|") + ")$"
 }
 
+// maxCostSeconds bounds a measured duration: a cost sets a job's timeout
+// (three times the cost) and a shard's estimate, so a number beyond a day is
+// a corrupt measurement, never a test.
+const maxCostSeconds = 24 * 3600.0
+
+// validCostSeconds reports whether s is a plain measured duration. It is
+// written so that NaN fails it.
+func validCostSeconds(s float64) bool { return s >= 0 && s <= maxCostSeconds }
+
+// plainName reports whether s is a non-empty name with no control character
+// (a tab or newline in one would split or add a row of a tab-separated file).
+func plainName(s string) bool {
+	if s == "" {
+		return false
+	}
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return false
+		}
+	}
+	return true
+}
+
+// validCostLine refuses a row a costs file must never hold.
+func validCostLine(c costLine) error {
+	switch {
+	case !plainName(c.Package) || !plainName(c.Test):
+		return fmt.Errorf("package %q, test %q: a name must be non-empty and hold no control character", c.Package, c.Test)
+	case !validCostSeconds(c.Seconds):
+		return fmt.Errorf("%s %s: %v seconds is not a duration between 0 and %v", c.Package, c.Test, c.Seconds, maxCostSeconds)
+	}
+	return nil
+}
+
 // costLine is one row of the cost ledger.
 type costLine struct {
 	Package string
@@ -213,13 +274,25 @@ type costLine struct {
 // measured too (it takes no time), so it is batched rather than given a
 // process of its own as an unknown would be.
 func costsFromLedger(l ledger) []costLine {
-	var out []costLine
+	out, _ := costsFromLedgerFailed(l)
+	return out
+}
+
+// costsFromLedgerFailed is costsFromLedger plus the tests that failed: a
+// failed test's duration is how long it hung, never what it costs, so it has
+// no row, and a refresh says so. A skipped heavy test is no measurement
+// either: it would cost 0 s and replace a real one.
+func costsFromLedgerFailed(l ledger) (out []costLine, failed []testKey) {
 	for _, e := range l.Tests {
-		if e.Outcome == outcomePass || e.Outcome == outcomeFail || e.Outcome == outcomeSkip {
+		switch {
+		case e.Outcome == outcomeFail:
+			failed = append(failed, testKey{e.Package, e.Test})
+		case e.Outcome == outcomeSkip && heavyByName(e.Test):
+		case e.Outcome == outcomePass || e.Outcome == outcomeSkip:
 			out = append(out, costLine{e.Package, e.Test, e.Seconds})
 		}
 	}
-	return out
+	return out, failed
 }
 
 var (
@@ -239,7 +312,14 @@ func costsFromGoTestLog(r io.Reader) ([]costLine, error) {
 	for sc.Scan() {
 		line := sc.Text()
 		if m := goTestTop.FindStringSubmatch(line); m != nil {
-			s, _ := strconv.ParseFloat(m[3], 64)
+			s, err := strconv.ParseFloat(m[3], 64)
+			if err != nil {
+				return nil, fmt.Errorf("%q: seconds: %v", line, err)
+			}
+			if m[1] == "FAIL" || (m[1] == "SKIP" && heavyByName(m[2])) {
+				// Not a measurement (see costsFromLedgerFailed).
+				continue
+			}
 			pending = append(pending, costLine{Test: m[2], Seconds: s})
 			continue
 		}

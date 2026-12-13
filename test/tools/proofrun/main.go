@@ -23,6 +23,7 @@
 //	proofrun job-log      bound a GitHub job log to what the merger reads
 //	proofrun pr-title     refuse a pull request title that is not a Conventional Commit
 //	proofrun task-limits  record the limits that can refuse a thread, never failing
+//	proofrun read-audit   report which repository files a proof part reads (a report, never a gate)
 //	proofrun task-sample  sample the host's, the user's and the cgroup's tasks, and their peaks
 //
 // Exit status: 0 pass, 1 a gate failed, 2 an invalid invocation.
@@ -55,6 +56,7 @@ var subcommands = []subcommand{
 	{"verify", "refuse a merge or a tag whose proof does not cover it", cmdVerify},
 	{"temporal-args", "the temporal service's image and arguments", cmdTemporalArgs},
 	{"temporal-log", "keep a proof's own Temporal server's log, its end bounded and compressed", cmdTemporalLog},
+	{"read-audit", "report which repository files a proof part reads (a report, never a gate)", cmdReadAudit},
 	{"costs", "regenerate the cost ledgers and the slow list", cmdCosts},
 	{"push-layout", "push OCI layouts byte for byte and check their digests", cmdPushLayout},
 	{"layout-digests", "the images.tsv a layout push would produce", cmdLayoutDigests},

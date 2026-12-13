@@ -151,7 +151,7 @@ ok  	github.com/x/two	0.2s
 	for _, l := range lines {
 		got = append(got, l.Package+"."+l.Test)
 	}
-	if strings.Join(got, " ") != "github.com/x/one.TestA github.com/x/one.TestRecorder github.com/x/one.TestB github.com/x/two.TestC" {
+	if strings.Join(got, " ") != "github.com/x/one.TestA github.com/x/one.TestRecorder github.com/x/two.TestC" {
 		t.Errorf("got %v", got)
 	}
 	var sb strings.Builder

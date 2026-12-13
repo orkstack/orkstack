@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json/v2"
 	"flag"
 	"fmt"
@@ -860,11 +861,14 @@ func cmdTemporalArgs(args []string) int {
 func cmdCosts(args []string) int {
 	fs := flag.NewFlagSet("costs", flag.ContinueOnError)
 	var from multiFlag
-	fs.Var(&from, "from", "a full, release or nightly proof's directory, or a merged CI proof's (repeatable; a later source is newer)")
+	fs.Var(&from, "from", "a full, release or nightly proof's directory, or a merged CI proof's (repeatable; each test's cost is the median over the sources that measured it, a spec file's wall comes from the last source that measured it)")
 	costsOut := fs.String("costs-out", "scripts/proof-test-costs.tsv", "where to write the cost ledger (its committed rows are kept where no source measured)")
 	uiCostsOut := fs.String("ui-costs-out", "scripts/proof-ui-costs.tsv", "where to write the spec files' measured walls")
+	runID := fs.String("run-id", "", "the GitHub run a single merged CI proof came from: GitHub confirms it (workflow, repository, commit, proof job) before any cost is read")
+	repo := fs.String("repo", "", "the repository of -run-id, owner/name (default: the one gh resolves)")
+	allowUnlanded := fs.Bool("allow-unlanded", false, "accept a -run-id proof whose tree is not a tree of main (costs from a branch proof)")
 	if err := fs.Parse(args); err != nil || len(from) == 0 {
-		fmt.Fprintln(os.Stderr, "proofrun costs -from proof/<name> [-from proof/<newer>]...")
+		fmt.Fprintln(os.Stderr, "proofrun costs -from proof/<name> [-from proof/<newer>]... [-run-id N [-repo owner/name] [-allow-unlanded]]")
 		return 2
 	}
 	var sources []costSource
@@ -875,6 +879,29 @@ func cmdCosts(args []string) int {
 			return 2
 		}
 		sources = append(sources, src)
+	}
+	// A proof made by GitHub is read only once GitHub confirms its run.
+	var ciSources []*costSource
+	for i := range sources {
+		if sources[i].ci {
+			ciSources = append(ciSources, &sources[i])
+		}
+	}
+	switch {
+	case len(ciSources) > 1:
+		fmt.Fprintln(os.Stderr, "proofrun costs: one CI proof at a time: -run-id names one run")
+		return 2
+	case len(ciSources) == 1 && *runID == "":
+		fmt.Fprintf(os.Stderr, "proofrun costs: %s is a CI proof: give -run-id so GitHub confirms its run\n", ciSources[0].dir)
+		return 2
+	case len(ciSources) == 0 && *runID != "":
+		fmt.Fprintln(os.Stderr, "proofrun costs: -run-id names a CI proof, and none of the sources is one")
+		return 2
+	case len(ciSources) == 1:
+		if err := verifyCostSource(ciSources[0], *runID, *repo, *allowUnlanded); err != nil {
+			fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+			return 2
+		}
 	}
 	committed, err := readCosts(*costsOut)
 	if err != nil {
@@ -894,36 +921,117 @@ func cmdCosts(args []string) int {
 	for _, n := range notes {
 		fmt.Println("note:", n)
 	}
-	cf, err := os.Create(*costsOut)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
-	}
-	writeCosts(cf, append([]costLine{}, lines...), source)
+	// Everything is decided and rendered before either file is written, so a
+	// refusal leaves both as they were; each write goes through a temporary
+	// file, so a failed one leaves its own file as it was.
+	var costsBuf bytes.Buffer
+	writeCosts(&costsBuf, append([]costLine{}, lines...), source)
 	for _, n := range notes {
-		fmt.Fprintf(cf, "# note: %s\n", n)
+		fmt.Fprintf(&costsBuf, "# note: %s\n", n)
 	}
-	_ = cf.Close()
-	fmt.Printf("wrote %s from %s (%d tests)\n", *costsOut, source, len(lines))
-	// The UI costs come from the newest source with a Playwright ledger.
-	for i := len(sources) - 1; i >= 0; i-- {
-		files, why := uiFilesFrom(sources[i].dir)
+	var uiFiles [][]uiFileEntry
+	var uiNames []string
+	for _, src := range sources {
+		files, why := uiFilesFrom(src.dir, src.ci)
 		if len(files) == 0 {
-			fmt.Printf("%s: %s\n", sources[i].name, why)
+			fmt.Printf("%s: %s\n", src.name, why)
 			continue
 		}
-		uf, err := os.Create(*uiCostsOut)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		if err := validUIFiles(files); err != nil {
+			fmt.Fprintf(os.Stderr, "proofrun costs: %s: %v\n", src.dir, err)
 			return 2
 		}
-		writeUICosts(uf, files, sources[i].name)
-		_ = uf.Close()
-		fmt.Printf("wrote %s from %s (%d spec files)\n", *uiCostsOut, sources[i].name, len(files))
+		uiFiles = append(uiFiles, files)
+		uiNames = append(uiNames, src.name)
+	}
+	var uiBuf bytes.Buffer
+	uiCount := 0
+	if len(uiFiles) > 0 {
+		committedUI, _, err := readUICosts(*uiCostsOut)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+			return 2
+		}
+		root, err := repoRoot()
+		if err == nil {
+			if fi, serr := os.Stat(filepath.Join(root, "ui", "e2e")); serr != nil || !fi.IsDir() {
+				err = fmt.Errorf("%s has no ui/e2e directory: run this from the repository", root)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+			return 2
+		}
+		merged, uiNotes := mergeUIFiles(committedUI, uiFiles, func(f string) bool {
+			_, err := os.Stat(filepath.Join(root, "ui", "e2e", f))
+			return err == nil
+		})
+		for _, n := range uiNotes {
+			fmt.Println("note:", n)
+		}
+		if err := validUIFiles(merged); err != nil {
+			fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+			return 2
+		}
+		writeUICosts(&uiBuf, merged, strings.Join(uiNames, "; "))
+		uiCount = len(merged)
+	}
+	if err := writeFileAtomic(*costsOut, func(w io.Writer) error { _, err := w.Write(costsBuf.Bytes()); return err }); err != nil {
+		fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+		return 2
+	}
+	fmt.Printf("wrote %s from %s (%d tests)\n", *costsOut, source, len(lines))
+	if uiCount == 0 {
+		fmt.Printf("left %s as it is: no source has a Playwright ledger with file walls\n", *uiCostsOut)
 		return 0
 	}
-	fmt.Printf("left %s as it is: no source has a Playwright ledger with file walls\n", *uiCostsOut)
+	if err := writeFileAtomic(*uiCostsOut, func(w io.Writer) error { _, err := w.Write(uiBuf.Bytes()); return err }); err != nil {
+		fmt.Fprintln(os.Stderr, "proofrun costs:", err)
+		return 2
+	}
+	fmt.Printf("wrote %s from %s (%d spec files)\n", *uiCostsOut, strings.Join(uiNames, "; "), uiCount)
 	return 0
+}
+
+// verifyCostSource has GitHub confirm that src is the CI proof of run id, and
+// records the run in the source's name, which heads both files.
+func verifyCostSource(src *costSource, id, repo string, allowUnlanded bool) error {
+	var rec proofRecord
+	if err := readJSON(filepath.Join(src.dir, "proof.json"), &rec); err != nil {
+		return fmt.Errorf("%s: %w", src.dir, err)
+	}
+	if repo == "" {
+		out, err := exec.Command("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").Output()
+		if err != nil {
+			return fmt.Errorf("gh repo view: %w", withStderr(err))
+		}
+		repo = strings.TrimSpace(string(out))
+	}
+	if rec.CI == nil {
+		return fmt.Errorf("%s: the proof records no CI run", src.dir)
+	}
+	if err := validRunArgs(id, repo); err != nil {
+		return err
+	}
+	info, err := fetchRunInfo(repo, id, rec.CI.Attempt)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(info.Repo, repo) {
+		return fmt.Errorf("run %s belongs to %q, not %q", id, info.Repo, repo)
+	}
+	onMain, err := treeOnMain(rec.Tree)
+	if err != nil {
+		return err
+	}
+	if err := verifyCIRun(info, id, rec, onMain, allowUnlanded); err != nil {
+		return err
+	}
+	src.name += fmt.Sprintf(", GitHub run %s", id)
+	if !onMain {
+		src.name += ", tree not yet on main"
+	}
+	return nil
 }
 
 // costSource is one proof a costs refresh reads: what it measured, and what
@@ -935,6 +1043,10 @@ type costSource struct {
 	// a format-1 plan, or none, the source's ledger entries.
 	listed   map[testKey]bool
 	fallback bool
+	// ci is a merged CI proof: its proof.json records a GitHub run.
+	ci bool
+	// failed is every test the source ran and failed: it has no row from it.
+	failed []testKey
 }
 
 // readCostSource reads one source directory: a local proof, or a merged CI
@@ -942,15 +1054,25 @@ type costSource struct {
 func readCostSource(dir string) (costSource, error) {
 	src := costSource{dir: dir, name: filepath.Base(dir), listed: map[testKey]bool{}}
 	var r proofRecord
-	if readJSON(filepath.Join(dir, "proof.json"), &r) == nil {
+	rerr := readJSON(filepath.Join(dir, "proof.json"), &r)
+	if _, statErr := os.Stat(filepath.Join(dir, "proof.json")); statErr == nil && rerr != nil {
+		return src, fmt.Errorf("%s: proof.json cannot be read: %v", dir, rerr)
+	}
+	if rerr == nil {
 		if r.Tier != tierFull && r.Tier != tierRelease && r.Tier != tierNightly {
 			return src, fmt.Errorf("%s: only a full, release or nightly proof measures tests in full; this is a %s proof", dir, r.Tier)
 		}
 		src.name = fmt.Sprintf("proof/%s (commit %s)", r.Name, short(r.Commit))
+		src.ci = r.CI != nil
+	}
+	// A merged CI proof has its parts beside it: a directory that has them is
+	// read as GitHub's, whatever its proof.json says about itself.
+	if fi, err := os.Stat(filepath.Join(dir, "parts")); err == nil && fi.IsDir() {
+		src.ci = true
 	}
 	var l ledger
 	if err := readJSON(filepath.Join(dir, "integration-tests.json"), &l); err == nil {
-		src.measured = costsFromLedger(l)
+		src.measured, src.failed = costsFromLedgerFailed(l)
 		for _, e := range l.Tests {
 			if e.Outcome != "deferred" {
 				src.listed[testKey{e.Package, e.Test}] = true
@@ -970,6 +1092,11 @@ func readCostSource(dir string) (costSource, error) {
 		}
 		if src.name == filepath.Base(dir) {
 			src.name = "proof/" + src.name + readmeCommit(filepath.Join(dir, "README.md"))
+		}
+	}
+	for _, c := range src.measured {
+		if err := validCostLine(c); err != nil {
+			return src, fmt.Errorf("%s: %v", dir, err)
 		}
 	}
 	if listed, ok := planListing(dir); ok {
@@ -1011,18 +1138,19 @@ func planListing(dir string) (map[testKey]bool, bool) {
 	return nil, false
 }
 
-// mergeCosts is the costs refresh (plan §2.1, costs): per test, the newest
-// source that measured it wins; a test some source's plan lists and no source
-// measured keeps its committed row; a committed test no source lists is
+// mergeCosts is the costs refresh (plan §2.1, costs): per test, every
+// source that measured it counts and its cost is the median of their
+// measurements; a test some source's plan lists and no source measured keeps its committed row; a committed test no source lists is
 // dropped, because it no longer exists. So a nightly proof alone rewrites only
 // the rows it measured.
 func mergeCosts(committed costs, sources []costSource) ([]costLine, []string) {
 	var notes []string
-	measured := map[testKey]float64{}
+	all := map[testKey][]float64{}
 	listed := map[testKey]bool{}
 	for _, src := range sources {
 		for _, c := range src.measured {
-			measured[testKey{c.Package, c.Test}] = c.Seconds
+			k := testKey{c.Package, c.Test}
+			all[k] = append(all[k], c.Seconds)
 		}
 		for k := range src.listed {
 			listed[k] = true
@@ -1030,6 +1158,25 @@ func mergeCosts(committed costs, sources []costSource) ([]costLine, []string) {
 		if src.fallback {
 			notes = append(notes, src.name+" has no format-2 plan: the tests it lists are its ledger's entries")
 		}
+	}
+	// A failed test has no row from the source that failed it. It is noted
+	// only when no source measured it at all, because otherwise the others'
+	// median is its cost.
+	for _, src := range sources {
+		for _, k := range src.failed {
+			if _, ok := all[k]; ok {
+				continue
+			}
+			if _, ok := committed[k]; ok {
+				notes = append(notes, fmt.Sprintf("%s: %s failed in %s: it keeps its older cost", k.Package, k.Test, src.name))
+			} else {
+				notes = append(notes, fmt.Sprintf("%s: %s failed in %s and has no older cost: it stays unmeasured", k.Package, k.Test, src.name))
+			}
+		}
+	}
+	measured := map[testKey]float64{}
+	for k, v := range all {
+		measured[k] = medianSeconds(v)
 	}
 	var out []costLine
 	for k := range listed {

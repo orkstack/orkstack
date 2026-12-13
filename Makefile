@@ -498,6 +498,6 @@ proof-clean: ## List what test processes that are gone left (buckets, work roots
 	@scripts/proof-clean.sh $(if $(REMOVE),--remove)
 
 .PHONY: proof-costs
-proof-costs: ## Regenerate scripts/proof-test-costs.tsv and scripts/proof-ui-costs.tsv from a full proof: FROM=proof/<name>
-	go run ./test/tools/proofrun costs -from $(FROM)
+proof-costs: ## Regenerate scripts/proof-test-costs.tsv and scripts/proof-ui-costs.tsv from a full proof: FROM=proof/<name> [RUN_ID=<GitHub run id> [ALLOW_UNLANDED=1]]
+	go run ./test/tools/proofrun costs -from $(FROM) $(if $(RUN_ID),-run-id $(RUN_ID)) $(if $(ALLOW_UNLANDED),-allow-unlanded)
 

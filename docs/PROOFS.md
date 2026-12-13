@@ -640,13 +640,25 @@ name.
 `splitShards` sorts jobs longest first and puts each into the least-loaded
 shard, a tie going to the lowest index. The floor is the longest single job;
 no number of shards goes below it. The same inputs always give the same plan.
-A heavy job goes into a heavy-only shard, at most half the requested count,
-one heavy test at a time.
+A heavy job goes into a heavy-only shard, one heavy test at a time. How many
+shards are heavy is searched: every count from one up to the most that still
+leaves the light jobs a shard (at most the number of heavy jobs, and `n-1`
+when light jobs exist) is dealt, and the count whose slowest shard finishes
+soonest wins, a tie going to the fewest heavy shards. A heavy shard's wall is
+the sum of its jobs; a light shard's is the makespan of its jobs over the
+slots. A heavy test keeps a job of its own however short its measurement.
 
 `costs` reads `scripts/proof-test-costs.tsv`. An unmeasured test costs 300 s
 when it is declared in an integration-tagged file and 30 s otherwise. The
 costs file is regenerated from a proof's ledger; the plan reproduces from the
-commit.
+commit. A row is `package<TAB>test<TAB>seconds` and nothing else: exactly three
+fields, a name with no control character, a finite duration between 0 and a
+day, and each test once; the reader and the refresh both refuse anything else.
+A failed test's duration is never taken as its cost, because it is how long it
+hung.
+The plan prints a note for every shard whose estimated makespan is over 70% of
+its step's limit in `proof.yml` (45 minutes in a full proof, 105 in a nightly or
+release proof): a note, never a failure, because an estimate is only an estimate.
 
 `proofrun ui-plan -list FILE -shards M -out FILE` splits Playwright spec files
 by their measured wall — their tests' seconds plus the gap before each test in
@@ -677,6 +689,7 @@ flowchart LR
   build --> integration & ui_e2e & activity_fixture["activity-fixture"] & observability
   base & plan & build & fast & cancel & race & race_repeat & fuzz & integration & ui_e2e & activity_fixture & observability --> proof
   nightly["nightly.yml › nightly"] -. calls .-> callee["proof.yml"]
+  fullmain["full-main.yml › full"] -. calls .-> callee
   gate["release.yml › gate"] -. calls .-> callee
   prove["proof-label.yml › prove"] -. calls .-> callee
   prove --> label_verdict["proof-label.yml › verdict"]
@@ -1043,7 +1056,13 @@ bundle, which OrkStack's verifier reads, and nothing in a public
 transparency log), verifies each signature by digest with
 `deploy/cosign.pub`, reads back every signature the registry holds for each
 digest (`cosign download signature`) and refuses one that is not a bundle or
-that records a transparency-log entry, moves `X.Y` to each image only once
+that records a transparency-log entry (ghcr.io can lag behind a push, so both
+reads are tried up to 7 times, waiting 5, 10, 20, 40, 60 and 60 s between them,
+195 s in all, and then fail with cosign's own error: a signature that never
+appears is never success; `internal/dist/release_retry_test.go` proves the
+bounded failure, and only a release run exercises it against ghcr.io; only
+whether a signature shows yet is waited for, so the bundle check runs once on
+one read), moves `X.Y` to each image only once
 every one is signed and verified (so a deployment that follows `X.Y`, as the
 built-in catalog does, never meets this release's images unsigned), and only
 then creates the GitHub release (`gh release
@@ -1190,6 +1209,61 @@ The required `proof` check has two modes:
   `MERGE_GATE_MODE=queue`, which only the enablement script sets, lifts the
   pull request's containment check, because there the merge group is what
   lands. It never makes `proof` trivial.
+
+**The full tier on `main`, every day.** `full-main.yml` runs the full proof on
+`main`'s tip at 11:43 UTC (clear of the nightly, which runs from 05:17 for
+about three hours), on a schedule and by dispatch, only from `main`. It is a
+workflow of its own: two calls of `proof.yml` in one caller run share a run
+id, so their artifacts, their job keys in the merger and `cancel` would
+collide, and a failure would cancel the nightly and the release's checks. It
+calls `proof.yml` once with `tier: full` and `base: ${{ github.sha }}`, the
+commit it proves (`github.sha` is fixed for the run and its re-runs; the base
+job would otherwise resolve `main`'s tip when it starts), passes no secrets
+and grants only `contents: read`, `actions: write` and `checks: read`. Its
+verdict is its `proof.json`, judged as any full proof's. It is evidence about
+`main` only: it proves a tree that is already `main`'s, and `merge-check
+PROOF=` needs the proof's tree to be the candidate's and main's tip to be both
+the proof's base and the candidate's parent, so no merge accepts it for any
+other tree; `release.yml` looks only at `nightly.yml` runs and the release
+tier, so it holds no release. A red run is a regression on `main`, cleared by
+a later passing run, never by "Re-run failed jobs" outside the lost-runner and
+setup-failed exceptions. A failing `fast` gate cancels the run, so a red run
+may show as cancelled or failed: judge it by its `proof.json`. GPU-host tests
+stay `host-deferred`. A scheduled run's `github.sha` is `main`'s tip when it
+was triggered, and the tier runs everything whatever the diff: with the base
+the commit itself the diff is empty, so a change that selected tests by diff
+would have to leave this run out. Cite a run only through the API
+(`--workflow full-main.yml --branch main`, its `head_sha` an ancestor of
+`main`) and only with a `proof-<run>-a<n>` artifact whose `proof.json`
+passes (a skipped run has none), never by what the artifact says about
+itself. The one thing this proof can gate is an empty commit on the proved
+tree, which lands that tree and nothing else.
+`make github-merge-gate` reports whether GitHub has disabled the schedule.
+
+**The read audit.** `read-audit.yml › audit` (weekly, on `main`, and by dispatch;
+`scripts/read-audit.sh`) reports which repository files the unit lane reads. It
+is a report and never a gate: it is in no proof, no `parts_expected` and no
+merger, it holds no merge and no release, and nothing may skip a test on the
+strength of it until a reviewed, committed file says so. It unites three
+sources, because none sees everything: each package's test binary run with
+`-test.testlogfile` (the record `go test` keeps to decide a cached result is
+stale), `go list -test -deps -json` (the compiled and embedded files no
+run-time trace shows), and the whole directories a container reads (the docker
+build contexts and bind-mount sources). `proofrun read-audit` also reduces
+`strace -f -e trace=%file` logs of a job's own descendants, but the workflow
+does not run strace yet: strace is not installed on the runner image, and a
+pinned, hash-checked build is a decision still open. The report opens by
+saying what no source sees (processes the container daemon starts, files read
+by processes a test starts, raw syscall and cgo reads, io_uring reads, a
+browser's sandbox, and the integration lane, which is not audited yet), and by
+naming every package whose test log was incomplete (a panic, a timeout), so a
+path missing from it is never read as "not read". It runs each unit test
+binary without `-short`, as the unit gate does; a broken module or toolchain
+fails the run rather than publishing a near-empty report. It is a public
+artifact: it holds repository-relative paths only, no argument or environment,
+and a path shaped like a token stops it. Cite a report only through the API
+(its run's workflow, branch `main` and an ancestor `head_sha`), never by what
+the artifact says about itself.
 
 A proof binds a **tree, not a commit**. GitHub does not document which commit
 a merge queue lands, and a squash commit made at merge time is not the commit a
@@ -1558,12 +1632,28 @@ Then refresh the costs and commit the two files.
 ```bash
 gh run view <run_id> --json attempt -q .attempt
 gh run download <run_id> -n proof-<run_id>-a<attempt> -D /tmp/p
-make proof-costs FROM=/tmp/p
+make proof-costs FROM=/tmp/p RUN_ID=<run_id>
 ```
 
 It rewrites `scripts/proof-test-costs.tsv` and, from the merged UI ledger's
-file walls, `scripts/proof-ui-costs.tsv`. Commit
-with the run URL as the source.
+file walls, `scripts/proof-ui-costs.tsv`. A proof made by GitHub is read only
+with `RUN_ID`: GitHub confirms the run the proof names (through `gh api`, for the
+attempt the proof records) before any cost is read. The proof's run must be of
+`proof.yml`, `nightly.yml`, `full-main.yml` or `release.yml` of this repository (a
+`pull_request` run is refused, since it proves a merge commit GitHub makes), its
+commit and that commit's tree must be the proof's, its `proof` job (`nightly /
+proof`, `full / proof` for the callers) must have concluded success, and the
+proof's own result must be pass. The proof's tree must be a tree of a
+first-parent commit of the fetched `origin/main` of a full clone, or the refresh
+is refused unless `ALLOW_UNLANDED=1` says the costs come from a branch proof.
+This confirms the run the directory names, not the bytes of the ledgers in it:
+costs only balance shards and can never pass or fail a proof. The run id heads
+both files as their source. A CI source never falls back to a Playwright report
+found beside its ledger. Every proof given counts: a test's cost is the median
+over the proofs that measured it, a spec file's wall comes from the newest that
+measured it, and a committed spec row stays while its file exists. Both files
+are rendered before either is written, and each is written through a temporary
+file. Commit with the run URL as the source.
 
 **Quarantine a test.** It needs the user's approval. Add a row to
 `scripts/proof-quarantine.txt`: suite, package, test, owner, since,
@@ -2088,7 +2178,7 @@ listing with no bucket at all.
 | `make release-smoke` | build both for this machine and run `compose.yaml` on those images |
 | `make quickstart-smoke` | run the README's Quickstart as written on a fresh clone of the working tree; `nightly.yml` › `quickstart` and `release.yml` › `artifacts` run it (§5) |
 | `make examples-smoke` | the same, then every shipped example with no inputs on that stack, reaching `httpbin.org` and `github.com`; `nightly.yml` › `examples` runs it (§5) |
-| `make proof-costs` | regenerate the integration and UI cost ledgers from a proof |
+| `make proof-costs` | regenerate the integration and UI cost ledgers from a proof (`FROM=`, and for a CI proof `RUN_ID=`, `ALLOW_UNLANDED=1`) |
 | `make proof-observability` | only the observability gate; never merge-eligible |
 | `make proof-stop` | stop one proof and everything it started |
 | `make proof-clean` | list, or with `REMOVE=1` remove, what test processes that are gone left (`proofrun clean`) |
@@ -2124,13 +2214,14 @@ listing with no bucket at all.
 | `verify` | `-proof DIR`, `-nightly DIR`, `-gpu DIR`, `-release`, `-tag S`; or, for `release.yml`'s nightly check, `-commit SHA` with `-nightly DIR` and `-nightly-jobs FILE` |
 | `temporal-args` | `-compose FILE` |
 | `temporal-log` | `-container NAME`, `-out FILE`, `-max-bytes N`, `-timeout D` |
-| `costs` | `-from DIR`, `-costs-out FILE`, `-ui-costs-out FILE` |
+| `costs` | `-from DIR`, `-costs-out FILE`, `-ui-costs-out FILE`, `-run-id N`, `-repo OWNER/NAME`, `-allow-unlanded` |
 | `push-layout` | `-layouts DIR`, `-registry HOST`, `-namespace S`, `-tag TAG`, `-out FILE` |
 | `layout-digests` | `-layouts DIR`, `-registry HOST`, `-namespace S`, `-tag TAG`, `-out FILE` |
 | `touches` | `-base REF`, `-gate-files` |
 | `clean` | `-remove`, `-proof-containers` |
 | `job-log` | none: the job log on standard input, the bounded log on standard output (§7) |
 | `task-limits` | `-out FILE`, `-when start` or `-when failure`: rows appended under one header; exit 0 whatever it could read or write, 2 for a wrong invocation |
+| `read-audit` | `-root DIR`, `-out FILE`, `-golist FILE`, `-testlog DIR=FILE` (repeatable), `-strace FILE` (repeatable), `-dir PATH` (repeatable), `-note TEXT` (repeatable, a header line): unites the files a test run, a traced process tree and `go list -test -deps -json` read, plus whole directories, into one report of repository-relative paths; a report and never a gate, and a path missing from it is not shown to be unread |
 | `task-sample` | `-out FILE`, `-peak FILE`, `-interval D` (default 5s): samples until SIGTERM, SIGINT or SIGHUP, rewriting the peaks file whenever a peak rises; exit 0 whatever it could read or write |
 | `pr-title` | `-title` the pull request's title: exit 0 for a Conventional Commit, 1 for anything else, an empty title included, 2 with no `-title` (§5, §6) |
 

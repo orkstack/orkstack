@@ -114,8 +114,10 @@ func TestSplitShards_HeavyJobsStayOffTheLightShards(t *testing.T) {
 			light++
 		}
 	}
-	if heavy != 5 || light != 4 {
-		t.Errorf("%d heavy and %d light shards, want 5 and 4 (light shards clamp to the light jobs): %+v", heavy, light, got)
+	// Four heavy shards already reach the longest heavy job (500 s), so the
+	// search stops there; light shards clamp to the four light jobs.
+	if heavy != 4 || light != 4 {
+		t.Errorf("%d heavy and %d light shards, want 4 and 4 (light shards clamp to the light jobs): %+v", heavy, light, got)
 	}
 	// A one-shard plan keeps one heavy and one light shard when both exist.
 	got = splitShards(jobs, 1, 4)
@@ -208,5 +210,93 @@ func TestPlan_OnlyWallClockSensitiveScaleTestsAreHeavy(t *testing.T) {
 		if !j[0].Heavy {
 			t.Errorf("%s is not marked heavy", name)
 		}
+	}
+}
+
+func heavyJobs(heavyCosts []float64, lightCosts []float64) []job {
+	jobs := testJobs(append(append([]float64{}, heavyCosts...), lightCosts...)...)
+	for i := range heavyCosts {
+		jobs[i].Heavy = true
+	}
+	return jobs
+}
+
+func countHeavyShards(jobs []job, shards []planShard) int {
+	heavy := map[string]bool{}
+	for _, j := range jobs {
+		heavy[j.ID] = j.Heavy
+	}
+	n := 0
+	for _, s := range shards {
+		for _, id := range s.Jobs {
+			if heavy[id] {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// The merge gate has three short heavy tests and a lot of light work: one
+// heavy shard runs them in turn, and the light work is spread over the other
+// nine shards, not seven.
+func TestSplitShards_FewShortHeavyJobsShareOneShard(t *testing.T) {
+	light := make([]float64, 60)
+	for i := range light {
+		light[i] = 600
+	}
+	jobs := heavyJobs([]float64{331, 164, 86}, light)
+	got := splitShards(jobs, 10, 3)
+	if len(got) != 10 {
+		t.Fatalf("%d shards, want 10", len(got))
+	}
+	if h := countHeavyShards(jobs, got); h != 1 {
+		t.Errorf("%d heavy shards, want 1: %+v", h, got)
+	}
+}
+
+// Heavy work that dominates takes more shards, up to n-1 when light work
+// exists, and never leaves the light jobs without one.
+func TestSplitShards_HeavyWorkDominatingTakesMoreShards(t *testing.T) {
+	jobs := heavyJobs([]float64{2081, 2000, 1900, 1800, 1700, 1600}, []float64{30, 20, 10})
+	got := splitShards(jobs, 10, 3)
+	h := countHeavyShards(jobs, got)
+	if h != 6 {
+		t.Errorf("%d heavy shards, want 6 (one per heavy job): %+v", h, got)
+	}
+}
+
+func TestSplitShards_EdgeCasesNeverPanic(t *testing.T) {
+	cases := []struct {
+		name  string
+		jobs  []job
+		n     int
+		slots int
+	}{
+		{"all heavy", heavyJobs([]float64{300, 200, 100}, nil), 10, 3},
+		{"no heavy", heavyJobs(nil, []float64{300, 200, 100}), 10, 3},
+		{"one shard both kinds", heavyJobs([]float64{300}, []float64{100}), 1, 3},
+		{"extreme heavy cost", heavyJobs([]float64{1e15, 5}, []float64{1, 1}), 10, 3},
+		{"zero cost heavy", heavyJobs([]float64{0, 0}, []float64{50}), 4, 1},
+		{"more heavy than shards", heavyJobs([]float64{9, 8, 7, 6, 5}, []float64{1}), 3, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := splitShards(append([]job{}, c.jobs...), c.n, c.slots)
+			seen := map[string]int{}
+			for _, s := range got {
+				for _, id := range s.Jobs {
+					seen[id]++
+				}
+			}
+			if len(seen) != len(c.jobs) {
+				t.Fatalf("%d of %d jobs placed: %+v", len(seen), len(c.jobs), got)
+			}
+			again := splitShards(append([]job{}, c.jobs...), c.n, c.slots)
+			if !reflect.DeepEqual(got, again) {
+				t.Errorf("not deterministic:\n%+v\n%+v", got, again)
+			}
+		})
 	}
 }
