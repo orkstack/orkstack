@@ -232,7 +232,11 @@ type countingStore struct {
 	hooks                     []webhooks.Webhook
 	lists, deliveryRead, gets int
 	updates                   int
-	// deliveryErr, when set, is what ListForDelivery answers with.
+	// deliveryGets counts GetForDelivery, apart from ListForDelivery's
+	// deliveryRead, so a test can say which a lookup used.
+	deliveryGets int
+	// deliveryErr, when set, is what ListForDelivery and GetForDelivery
+	// answer with.
 	deliveryErr error
 }
 
@@ -249,6 +253,21 @@ func (s *countingStore) List(context.Context) ([]webhooks.Webhook, error) {
 		out = append(out, hook.Public())
 	}
 	return out, nil
+}
+
+func (s *countingStore) GetForDelivery(_ context.Context, id string) (webhooks.Webhook, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deliveryGets++
+	if s.deliveryErr != nil {
+		return webhooks.Webhook{}, false, s.deliveryErr
+	}
+	for _, hook := range s.hooks {
+		if hook.ID == id {
+			return hook, true, nil
+		}
+	}
+	return webhooks.Webhook{}, false, nil
 }
 
 func (s *countingStore) ListForDelivery(context.Context) ([]webhooks.Webhook, error) {
@@ -307,6 +326,12 @@ func (s *countingStore) getCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gets
+}
+
+func (s *countingStore) deliveryGetCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deliveryGets
 }
 
 func (s *countingStore) calls() (lists, deliveryReads int) {

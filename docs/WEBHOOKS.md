@@ -388,8 +388,15 @@ them.
   are then unknown, it leaves no delivery record, so nothing can be redelivered
   for it. A delivery that could not be queued, for any reason (its body could
   not be encoded or stored, its id could not be made, the engine could not
-  start it), is never sent; its record has one attempt row saying so, and
-  `orkctl webhook redeliver` sends it. A run that failed to start announces its
+  start it, its id is already held by something other than this delivery), is
+  not sent; its record has one attempt row saying so, and
+  `orkctl webhook redeliver` sends it. That record has an id of its own, never
+  the one the delivery was to be sent under, and a refusal recorded again
+  keeps the one record. A start the cluster never answered may still land
+  after the delivery was recorded as not queued; it is then sent, and its own
+  record lists beside the not-queued one, so before redelivering, look for a
+  delivery record of the same run, webhook and event.
+  A run that failed to start announces its
   `RUN_FAILED` the same way.
 - At shutdown the engine waits up to 15 s for deliveries it is still matching
   or queuing (`webhookDrainTimeout`, `cmd/ork/main.go`). A delivery already
@@ -455,7 +462,9 @@ them.
 A webhook URL often carries a credential, so none of a delivery's state in
 the execution cluster names it. The delivery's workflow input, its
 activities' arguments and results, each attempt's heartbeat and each failure
-hold the webhook's id, the delivery's id, the body's digest and length, and,
+(and the workflow's memo, which names the body's digest so a repeat
+announcement can tell its own stored body from the one being sent) hold the
+webhook's id, the delivery's id, the body's digest and length, and,
 for each attempt, a code and OrkStack's own sentence for it — never the URL
 and never the HTTP client's error, which quotes the URL
 (`internal/engine/webhook_delivery.go`;

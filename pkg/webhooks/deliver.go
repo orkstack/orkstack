@@ -339,7 +339,7 @@ func (d *Dispatcher) Deliver(ctx context.Context, hook Webhook, delivery Deliver
 	result.Attempts = []Attempt{attempt}
 	result.Delivered = attempt.Delivered()
 	if !result.Delivered {
-		return result, fmt.Errorf("webhooks: deliver %s to %s: %w", delivery.ID, hook.URL, attempt.Failure())
+		return result, fmt.Errorf("webhooks: deliver %s to webhook %s: %w", delivery.ID, hook.ID, attempt.Failure())
 	}
 	return result, nil
 }

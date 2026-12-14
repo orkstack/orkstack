@@ -322,7 +322,6 @@ func writeWebhookError(w http.ResponseWriter, status int, code, message string) 
 type WebhookNotifier struct {
 	notifier *webhooks.Notifier
 	logger   *slog.Logger
-	now      func() time.Time
 }
 
 // Compile-time proof that the adapter satisfies the engine's seam.
@@ -337,7 +336,7 @@ func NewWebhookNotifier(notifier *webhooks.Notifier, logger *slog.Logger) *Webho
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &WebhookNotifier{notifier: notifier, logger: logger, now: time.Now}
+	return &WebhookNotifier{notifier: notifier, logger: logger}
 }
 
 // NotifyRunEvent queues one delivery per matching subscription, for a run

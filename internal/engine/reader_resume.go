@@ -204,17 +204,39 @@ func (r *TemporalRunReader) adoptSetAside(ctx context.Context, runID string, st 
 		return true, nil
 	}
 	earlier = proto.Clone(earlier).(*orkstackv1.Run)
-	// What its archive did not hold, the resumed run does not hold either: the
-	// run says so as a loss of its own, not as the field of a run read from the archive.
-	for _, loss := range earlier.GetArchiveLosses() {
-		st.lose(loss)
-	}
+	// What its archive did not hold of its record, the resumed run does not
+	// hold either: the run says so as a loss of its own, not as the field of a
+	// run read from the archive.
+	losses := earlier.GetArchiveLosses()
 	earlier.ArchiveLosses = nil
+	for _, loss := range losses {
+		if !isReduction(loss) {
+			st.lose(loss)
+		}
+	}
 	// The close says how it ended now; its rows are the earlier ending's.
 	earlier.Status, earlier.Error, earlier.FinishedAt = orkstackv1.Status_STATUS_RUNNING, nil, nil
 	earlier.CanceledBy, earlier.CanceledByVerified, earlier.ForceCancelRecord = "", false, ""
 	st.projection.run = mergeRunSnapshot(st.projection.run, earlier)
+	// Of what that archive reduced, the run states before every other loss
+	// what still holds for it as it now reads (reductionsHeld), so
+	// ArchiveDroppedRows and ArchiveDroppedPayloads find it among the leading
+	// losses its archive is read with.
+	st.loseFirst(true, reductionsHeld(losses, st.projection.run)...)
 	return true, nil
+}
+
+// carrySnapshotReductions keeps, as the archive's leading losses, those of
+// the reductions a resumed run's ending was written with from its base's
+// archive (archivedBaseEnding, carried off the run by readSnapshotAt) that
+// still hold for the run, as the archive write does (PublishEvent), and says
+// them in the run's error, as adoptSetAside does, so a closed run with no
+// rows is never read as one that had no task. It runs only at the close.
+func (st *scanState) carrySnapshotReductions() {
+	if st.projection.run == nil || len(st.projection.carriedReductions) == 0 {
+		return
+	}
+	st.loseFirst(true, reductionsHeld(st.projection.carriedReductions, st.projection.run)...)
 }
 
 // clipGaps are the parts of gaps between first and last.

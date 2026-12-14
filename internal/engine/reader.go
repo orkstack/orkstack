@@ -1208,10 +1208,14 @@ func quotedExecutionStatuses(statuses []enumspb.WorkflowExecutionStatus) string 
 
 // runProjection is one run's history, decoded.
 type runProjection struct {
-	run            *orkstackv1.Run
-	events         []*orkstackv1.Event
-	snapshotURI    string
-	snapshotLoaded bool
+	run *orkstackv1.Run
+	// carriedReductions are the reductions the last snapshot that carried
+	// any brought from a base's archive, off the run (readSnapshotAt); they
+	// are judged against the run as it is at the close (reductionsHeld).
+	carriedReductions []string
+	events            []*orkstackv1.Event
+	snapshotURI       string
+	snapshotLoaded    bool
 	// priorSnapshotURI is the newest snapshot URI DIFFERENT from snapshotURI —
 	// the one referenced by the second-newest lifecycle event, unless that
 	// event reused the newest one's object (a lean-path TASK_STARTED). Nearly
@@ -1665,6 +1669,7 @@ func (r *TemporalRunReader) scanExecution(
 					return "", err
 				}
 			}
+			st.carrySnapshotReductions()
 			closed := RunClose{Status: status, Cause: cause, Forced: forced, FailedTask: st.failedTask}
 			if at := historyEvent.GetEventTime(); at != nil {
 				closed.At = at.AsTime()
@@ -1914,6 +1919,17 @@ func (r *TemporalRunReader) readSnapshotAt(
 			return nil, fmt.Errorf("engine: read snapshot of run %s: %w", runID, err)
 		}
 		BoundErrorCauses(run)
+		if losses := run.GetArchiveLosses(); len(losses) > 0 {
+			// A resumed run's ending carries its base archive's reductions
+			// (archivedBaseEnding): the close states those that still hold
+			// (carrySnapshotReductions), and no read hands on the field, which
+			// is said only of a run read from its archive.
+			run = proto.Clone(run).(*orkstackv1.Run)
+			run.ArchiveLosses = nil
+			if projection != nil {
+				projection.carriedReductions = losses
+			}
+		}
 		return run, nil
 	}
 	data, err := r.snapshots.ReadSnapshot(ctx, uri)

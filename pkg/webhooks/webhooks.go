@@ -30,6 +30,11 @@ type Store interface {
 	// else's: no handler, adapter, CLI or client calls it, and its result is
 	// never serialized. Registry.MatchingContext is its only caller.
 	ListForDelivery(context.Context) ([]Webhook, error)
+	// GetForDelivery reads one subscription WITH its signing secret, for
+	// an attempt, its settling and a redelivery: Registry.LookupForDelivery
+	// is its only caller. A record that cannot be read is an error, never
+	// absence: absence ends a delivery as deleted.
+	GetForDelivery(context.Context, string) (Webhook, bool, error)
 	Get(context.Context, string) (Webhook, bool, error)
 	Delete(context.Context, string) (bool, error)
 	// Update applies change to the subscription with this id and stores the
@@ -766,22 +771,17 @@ func (r *Registry) MatchingContext(ctx context.Context, m Match) ([]Webhook, err
 // LookupForDelivery returns the subscription with the given id WITH its
 // signing secret, or ok=false when no such subscription is registered. It is
 // the redelivery read and nobody else's: RedeliverWebhook is its only
-// caller, and its result is never serialized. The durable branch reads
-// through Store.ListForDelivery and filters in front of the caller — the
-// same "list everything, filter here" shape ListTriggers uses — so a Store
-// needs no new method; the in-memory branch reads byID under the lock.
+// caller, and its result is never serialized. The durable branch reads the
+// one record by id (Store.GetForDelivery), so a record the store cannot read
+// is an error here, never a subscription that was deleted, even where the
+// delivery listing skips it; the in-memory branch reads byID under the lock.
 func (r *Registry) LookupForDelivery(ctx context.Context, id string) (Webhook, bool, error) {
 	if r.store != nil {
-		hooks, err := r.store.ListForDelivery(ctx)
+		hook, found, err := r.store.GetForDelivery(ctx, id)
 		if err != nil {
 			return Webhook{}, false, fmt.Errorf("lookup webhook %s for delivery: %w", id, err)
 		}
-		for _, hook := range hooks {
-			if hook.ID == id {
-				return hook, true, nil
-			}
-		}
-		return Webhook{}, false, nil
+		return hook, found, nil
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()

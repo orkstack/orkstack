@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
@@ -37,6 +38,9 @@ const (
 	// WebhookAttemptFailedType is the error type of an attempt that failed in
 	// a way worth repeating, which is what asks Temporal for the next one.
 	WebhookAttemptFailedType = "WebhookAttemptFailed"
+	// WebhookDeliveryBodyMemo is the memo field naming, by its SHA-256, the
+	// body a delivery's workflow sends.
+	WebhookDeliveryBodyMemo = "webhookBodySha256"
 )
 
 // WebhookDeliveryPolicy is every number that decides what a delivery's
@@ -509,16 +513,17 @@ func NewWebhookLauncher(c client.Client, queue string, bodies artifacts.Delivery
 	return &WebhookLauncher{client: c, queue: queue, bodies: bodies, policy: policy}
 }
 
-// Launch stores the body and starts the workflow. A body stored for a
-// workflow that could not start is deleted again.
+// Launch stores the body and starts the workflow. Whatever the start answers,
+// a body this call stored is deleted unless a delivery workflow reads it.
 func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, delivery webhooks.Delivery) error {
 	body, err := delivery.Body()
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be encoded", Code: webhooks.NotQueuedBodyUnencodable, Err: err}
 	}
-	// created: this call wrote the body. A delivery queued again (an ending
-	// the archive sweep queues on another pass or replica) must not lose the
-	// body its workflow sends, nor leave one behind that no workflow will.
+	// created: this call wrote the body. A delivery queued again (an event
+	// announced by two replicas, an ending the archive sweep queues on
+	// another pass) must not lose the body its workflow sends, nor leave one
+	// behind that no workflow will.
 	sum, created, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
 	if errors.Is(err, artifacts.ErrObjectTooLarge) {
 		// Not an outage: the same body is refused every time.
@@ -539,37 +544,183 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 		ID:                    delivery.ID,
 		TaskQueue:             l.queue,
 		WorkflowIDReusePolicy: enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+		// Without it the client swallows the cluster's "started before" and
+		// answers with a handle to whatever holds the id (internal/engine
+		// temporal.go, StartRun), so a repeat would never be told apart.
+		WorkflowExecutionErrorWhenAlreadyStarted: true,
+		// The body this workflow sends, by digest: a later Launch under the
+		// same id tells from it whether the body it stored is that one.
+		Memo: map[string]any{WebhookDeliveryBodyMemo: sum},
 	}, WebhookDeliveryWorkflowType, in)
-	if categoryOf(err).alreadyStarted {
-		// Started before under this one id: an ending's delivery the archive
-		// sweep queued on another replica or an earlier pass
-		// (webhooks.EndingDeliveryID). It is queued. A body this call stored
-		// is deleted only once that workflow has closed: while it runs, the
-		// body at this key may be the one it sends, whoever stored it.
-		if created && l.closed(ctx, delivery.ID) {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			_ = l.bodies.DeleteDeliveryBody(cleanup, delivery.ID, sum)
+	if err == nil {
+		return nil
+	}
+	// The start was refused, or its answer lost: what holds the delivery's
+	// id now decides. Started before under this one id is an event another
+	// replica announced, or an ending the archive sweep queued on another
+	// replica or an earlier pass (webhooks.EventDeliveryID,
+	// webhooks.EndingDeliveryID).
+	alreadyStarted := categoryOf(err).alreadyStarted
+	notStarted := &webhooks.NotQueuedError{Reason: "the engine could not start it", Code: webhooks.NotQueuedNotStarted, Err: err}
+	held, describeErr := l.holder(ctx, delivery.ID)
+	switch {
+	case describeErr != nil:
+		// Nothing can say which body a workflow under the id reads, so the
+		// body stays: deleting the one a workflow sends would lose the
+		// delivery, keeping one no workflow sends costs an object.
+		if alreadyStarted {
+			l.warn("webhook delivery assumed queued, its body kept: the cluster refused its start as started before, and the workflow under its id could not be described",
+				"delivery_id", delivery.ID, "webhook_id", hook.ID, "body_sha256", sum, "error", describeErr)
+			return nil
+		}
+		l.warn("webhook delivery recorded as not queued, its body kept: its start failed, and whether it reached the cluster could not be told",
+			"delivery_id", delivery.ID, "webhook_id", hook.ID, "body_sha256", sum, "error", describeErr)
+		return &webhooks.NotQueuedError{
+			Reason: "the engine could not start it, or could not tell whether it started",
+			Code:   webhooks.NotQueuedNotStarted, Err: errors.Join(err, describeErr),
+		}
+	case held.absent && !alreadyStarted && !startRefused(err):
+		// No workflow holds the id yet, but a start the cluster gave no
+		// answer to may still commit: the body stays for it (one object at
+		// worst), and the delivery is recorded as not queued under a record
+		// id of its own, which shadows nothing if it does land.
+		l.warn("webhook delivery recorded as not queued, its body kept: its start went unanswered and may still reach the cluster",
+			"delivery_id", delivery.ID, "webhook_id", hook.ID, "body_sha256", sum, "error", err)
+		return notStarted
+	case held.absent:
+		// No workflow reads it. Refused as started before yet gone: one
+		// the cluster has since forgotten (past its retention, or deleted
+		// from the cluster by hand, which AGENTS.md §6 trusts), counted as
+		// queued.
+		l.dropBody(ctx, created, delivery.ID, hook.ID, sum)
+		if alreadyStarted {
+			l.info("webhook delivery counted as queued: the cluster refused its start as started before, and no longer holds anything under its id",
+				"delivery_id", delivery.ID, "webhook_id", hook.ID)
+			return nil
+		}
+		return notStarted
+	case !held.delivery:
+		// Anything may start a workflow under a predictable id with a
+		// credential of the cluster's (AGENTS.md §6). One that is not this
+		// delivery's will never send it.
+		// Its type is whatever its starter chose: this log names it, the
+		// record does not.
+		l.warn("webhook delivery not queued: a workflow of another type holds its id",
+			"delivery_id", delivery.ID, "webhook_id", hook.ID, "workflow_type", held.workflowType)
+		l.dropBody(ctx, created, delivery.ID, hook.ID, sum)
+		return &webhooks.NotQueuedError{
+			Reason: "its id is already held by something other than this delivery", Code: webhooks.NotQueuedNotStarted,
+			Err: fmt.Errorf("the workflow under delivery id %s is not a %s", delivery.ID, WebhookDeliveryWorkflowType),
+		}
+	}
+	// The delivery's workflow holds the id: it is queued. The body this call
+	// stored is the one it sends only while it runs and its memo names this
+	// digest; one it does not name is read by nothing. A memo that cannot
+	// be read names nothing for certain, so a running workflow keeps it.
+	if !held.closed && held.bodySHA256 == sum {
+		return nil
+	}
+	if !held.closed && held.bodySHA256 == "" {
+		if created {
+			l.warn("webhook delivery's body kept: the running workflow under its id names no body in its memo",
+				"delivery_id", delivery.ID, "webhook_id", hook.ID, "body_sha256", sum, "memo_error", held.memoErr)
 		}
 		return nil
 	}
-	if err != nil {
-		// Detached: the caller's deadline may be what failed the start.
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = l.bodies.DeleteDeliveryBody(cleanup, delivery.ID, sum)
-		return &webhooks.NotQueuedError{Reason: "the engine could not start it", Code: webhooks.NotQueuedNotStarted, Err: err}
-	}
+	l.dropBody(ctx, created, delivery.ID, hook.ID, sum)
 	return nil
 }
 
-// closed reports that the cluster says delivery id's workflow has closed, so
-// it reads no body again; false when it runs or cannot be described.
-func (l *WebhookLauncher) closed(ctx context.Context, id string) bool {
-	described, err := l.client.DescribeWorkflow(ctx, id, "")
-	if err != nil || described == nil {
-		return false
+// startRefused reports that the cluster refused a start outright, so it never
+// reaches the cluster later. Every other failure (a deadline, a cancel, an
+// unavailable or internal error, one the client made up) may still commit:
+// keeping its body then costs an object, deleting it could lose the
+// delivery.
+func startRefused(err error) bool {
+	var (
+		invalid      *serviceerror.InvalidArgument
+		denied       *serviceerror.PermissionDenied
+		noNamespace  *serviceerror.NamespaceNotFound
+		badNamespace *serviceerror.NamespaceInvalidState
+		inactive     *serviceerror.NamespaceNotActive
+		precondition *serviceerror.FailedPrecondition
+	)
+	return errors.As(err, &invalid) || errors.As(err, &denied) || errors.As(err, &noNamespace) ||
+		errors.As(err, &badNamespace) || errors.As(err, &inactive) || errors.As(err, &precondition)
+}
+
+// webhookLaunchCleanupTimeout bounds each step Launch takes after a failed
+// start, on a context of its own: describing the id, deleting a body.
+const webhookLaunchCleanupTimeout = 5 * time.Second
+
+// deliveryHolder is what holds a delivery's workflow id.
+type deliveryHolder struct {
+	absent       bool   // no workflow holds the id
+	delivery     bool   // a delivery workflow holds it
+	workflowType string // the holder's type
+	closed       bool   // the holder has closed, so it reads no body again
+	bodySHA256   string // the body its memo names, "" when it names none
+	memoErr      error  // why a memo field that is there could not be read
+}
+
+// holder describes the workflow under id. Detached, and bounded on its own:
+// the caller's deadline running out is a common reason the start failed, and
+// the question is then whether that start reached the cluster after all.
+func (l *WebhookLauncher) holder(ctx context.Context, id string) (deliveryHolder, error) {
+	describeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), webhookLaunchCleanupTimeout)
+	defer cancel()
+	described, err := l.client.DescribeWorkflow(describeCtx, id, "")
+	var notFound *serviceerror.NotFound
+	switch {
+	case errors.As(err, &notFound):
+		return deliveryHolder{absent: true}, nil
+	case err != nil:
+		return deliveryHolder{}, err
+	case described == nil:
+		return deliveryHolder{}, fmt.Errorf("describe webhook delivery %s: no answer", id)
 	}
-	status := described.Status
-	return status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING && status != enums.WORKFLOW_EXECUTION_STATUS_UNSPECIFIED
+	held := deliveryHolder{
+		workflowType: described.WorkflowType.Name,
+		delivery:     described.WorkflowType.Name == WebhookDeliveryWorkflowType,
+		closed: described.Status != enums.WORKFLOW_EXECUTION_STATUS_RUNNING &&
+			described.Status != enums.WORKFLOW_EXECUTION_STATUS_UNSPECIFIED,
+	}
+	if payload, ok := described.Memo.GetFields()[WebhookDeliveryBodyMemo]; ok {
+		var sum string
+		if err := DataConverter().FromPayload(payload, &sum); err != nil {
+			held.memoErr = err
+		} else {
+			held.bodySHA256 = sum
+		}
+	}
+	return held, nil
+}
+
+// dropBody deletes the body this Launch stored, when it stored it: a body it
+// found already there is someone else's. Detached, since the caller's
+// deadline may be what failed the start.
+func (l *WebhookLauncher) dropBody(ctx context.Context, created bool, deliveryID, webhookID, sum string) {
+	if !created {
+		return
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), webhookLaunchCleanupTimeout)
+	defer cancel()
+	if err := l.bodies.DeleteDeliveryBody(cleanup, deliveryID, sum); err != nil {
+		l.warn("webhook delivery's body that no workflow reads could not be deleted",
+			"delivery_id", deliveryID, "webhook_id", webhookID, "body_sha256", sum, "error", err)
+	}
+}
+
+// info logs to the launcher's logger, when it has one.
+func (l *WebhookLauncher) info(msg string, args ...any) {
+	if l.Logger != nil {
+		l.Logger.Info(msg, args...)
+	}
+}
+
+// warn logs to the launcher's logger, when it has one.
+func (l *WebhookLauncher) warn(msg string, args ...any) {
+	if l.Logger != nil {
+		l.Logger.Warn(msg, args...)
+	}
 }

@@ -103,8 +103,13 @@ func (s *Service) identityIssues(ctx context.Context, ns *orkstackv1.Namespace, 
 	}
 	all, err := s.namespaces.List(ctx)
 	if err != nil {
-		return append(issues, composeIssue("tasks", fmt.Sprintf(
-			"how many namespaces may use the pools of its identity tasks could not be checked: %v", err), warning))
+		// The caller reads a plain sentence; the store's own error (its
+		// bucket, key and backend's words) is the operator's, in the log.
+		s.logger.WarnContext(ctx, "the namespace registry could not be read; the identity pool-sharing check was not made",
+			"namespace", ns.GetName(), "error", err)
+		return append(issues, composeIssue("tasks",
+			"how many namespaces may use the pools of its identity tasks could not be checked: the namespace registry could not be read. "+
+				"Try again; the engine's log has the cause", warning))
 	}
 	for _, pool := range sortedKeys(pools) {
 		n := 0
@@ -146,8 +151,12 @@ func (s *Service) credentialEnvIssues(ctx context.Context, ns *orkstackv1.Namesp
 	}
 	policy, err := s.namespacePolicy(ctx, ns)
 	if err != nil {
+		// The caller reads a plain sentence; the store's own error (its
+		// bucket, key and backend's words) is the operator's, in the log.
+		s.logger.WarnContext(ctx, "a namespace's identity policy could not be read; the credential env: check was not made",
+			"namespace", ns.GetName(), "error", err)
 		return []*orkstackv1.ValidationIssue{{Field: "tasks",
-			Message:  fmt.Sprintf("whether a task's env: points at its credentials' files could not be checked: %v", err),
+			Message:  "whether a task's env: points at its credentials' files could not be checked: the namespace's identity policy could not be read. Try again; the engine's log has the cause",
 			Severity: orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING}}
 	}
 	return dsl.CredentialEnvWarnings(wf, s.grantProviderType(policy))

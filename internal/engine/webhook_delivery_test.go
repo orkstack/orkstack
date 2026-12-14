@@ -423,7 +423,8 @@ func TestWebhookLauncher_DeletesTheBodyOfADeliveryThatCouldNotStart(t *testing.T
 	}
 	c := &mocks.Client{}
 	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(nil, errors.New("workflow execution already started"))
+		Return(nil, serviceerror.NewInvalidArgument("workflow type is not registered"))
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).Return(nil, serviceerror.NewNotFound("not found"))
 	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
 	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
 	err = launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery)
@@ -457,6 +458,8 @@ func TestWebhookLauncher_ADeliveryStartedBeforeIsQueued(t *testing.T) {
 	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
 	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
 	body, _ := delivery.Body()
+	c.On("DescribeWorkflow", mock.Anything, delivery.ID, "").
+		Return(holder(t, engine.WebhookDeliveryWorkflowType, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, bodyDigest(body)), nil)
 	// The workflow that is sending it stored its body first.
 	if _, _, err := bodies.PutDeliveryBody(context.Background(), delivery.ID, body); err != nil {
 		t.Fatal(err)
@@ -481,16 +484,13 @@ func TestWebhookLauncher_ADeliveryThatFinishedLeavesNoBodyBehind(t *testing.T) {
 	c := &mocks.Client{}
 	c.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("started", "req", "run"))
-	described := func(status enums.WorkflowExecutionStatus) *client.WorkflowExecutionDescription {
-		return &client.WorkflowExecutionDescription{WorkflowExecutionMetadata: client.WorkflowExecutionMetadata{Status: status}}
-	}
-	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
-		Return(described(enums.WORKFLOW_EXECUTION_STATUS_COMPLETED), nil).Once()
-	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
-		Return(described(enums.WORKFLOW_EXECUTION_STATUS_RUNNING), nil).Once()
-	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
 	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
 	body, _ := delivery.Body()
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
+		Return(holder(t, engine.WebhookDeliveryWorkflowType, enums.WORKFLOW_EXECUTION_STATUS_COMPLETED, bodyDigest(body)), nil).Once()
+	c.On("DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything).
+		Return(holder(t, engine.WebhookDeliveryWorkflowType, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, bodyDigest(body)), nil).Once()
+	launcher := engine.NewWebhookLauncher(c, "ork-tasks", bodies, engine.DefaultWebhookDeliveryPolicy())
 	sum := sha256.Sum256(body)
 	read := func() error {
 		_, err := bodies.GetDeliveryBody(context.Background(), delivery.ID, hex.EncodeToString(sum[:]))

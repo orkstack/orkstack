@@ -115,6 +115,13 @@ func (d downForDelivery) ListForDelivery(ctx context.Context) ([]webhooks.Webhoo
 	return d.Store.ListForDelivery(ctx)
 }
 
+func (d downForDelivery) GetForDelivery(ctx context.Context, id string) (webhooks.Webhook, bool, error) {
+	if d.down.Load() {
+		return webhooks.Webhook{}, false, errors.New("the webhook store did not answer")
+	}
+	return d.Store.GetForDelivery(ctx, id)
+}
+
 // TestListDeliveries_AnUnreadableWebhookIsUnavailable: a delivery whose
 // webhook cannot be read is not decided, so neither the listing nor the
 // row filter answers a page with it left out: both are unavailable, and the

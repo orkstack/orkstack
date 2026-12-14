@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -268,6 +269,9 @@ func webhookToken(prefix string, bytes int) (string, error) {
 type BlobWebhookStore struct {
 	blobBase
 	nameMu sync.Mutex
+	// skipped holds the keys of records over their read ceiling that the
+	// delivery listing has already logged, so it logs each once.
+	skipped sync.Map
 	// beforeConditionalPut, when set, runs between Update's read and its
 	// conditional write. Tests use it to delete the record in that window.
 	beforeConditionalPut func()
@@ -353,7 +357,9 @@ func (s *BlobWebhookStore) List(ctx context.Context) ([]webhooks.Webhook, error)
 }
 
 // ListForDelivery returns every subscription with its signing secret, for the
-// dispatcher only.
+// dispatcher only. A record over its read ceiling is skipped, and logged the
+// first time this store meets it, not a reason to deliver to nobody; every
+// other failure fails the listing.
 func (s *BlobWebhookStore) ListForDelivery(ctx context.Context) ([]webhooks.Webhook, error) {
 	return s.list(ctx, false)
 }
@@ -365,6 +371,24 @@ func (s *BlobWebhookStore) list(ctx context.Context, public bool) ([]webhooks.We
 			return false, nil
 		}
 		hook, _, found, err := s.get(ctx, object.Key)
+		if err != nil && !public && errors.Is(err, ErrObjectTooLarge) {
+			// A record over its ceiling was stored by an earlier release (the
+			// writers refuse one now). The people's list stops at it and
+			// names it; delivery does not, or one such record would refuse
+			// every event's delivery and hold back the archiving of the runs
+			// that wait for it. It is skipped, and named each time.
+			// Logged once per record per process: the listing runs for
+			// every run event.
+			if _, seen := s.skipped.LoadOrStore(object.Key, true); !seen {
+				id, ok := parseWebhookKey(object.Key)
+				if !ok {
+					id = object.Key
+				}
+				slog.Default().Warn("webhook record skipped: it is larger than a record may be, so no event is delivered to it; delete it to remove it",
+					"webhook", id, "max_bytes", MaxWebhookBytes)
+			}
+			return false, nil
+		}
 		if err != nil {
 			return true, err
 		}
@@ -386,6 +410,21 @@ func (s *BlobWebhookStore) list(ctx context.Context, public bool) ([]webhooks.We
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out, nil
+}
+
+// GetForDelivery reads one subscription with its signing secret, for the
+// dispatcher only. A record over its read ceiling is ErrObjectTooLarge,
+// naming it: unlike the delivery listing, a lookup by id never skips it.
+func (s *BlobWebhookStore) GetForDelivery(ctx context.Context, id string) (webhooks.Webhook, bool, error) {
+	key, err := webhookKey(id)
+	if err != nil {
+		return webhooks.Webhook{}, false, err
+	}
+	hook, _, ok, err := s.get(ctx, key)
+	if err != nil || !ok {
+		return webhooks.Webhook{}, false, err
+	}
+	return hook, true, nil
 }
 
 // Get reads one subscription without its secret.

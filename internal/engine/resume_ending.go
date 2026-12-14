@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -29,6 +31,11 @@ type ResumeEndingInput struct {
 	Code       string    `json:"code"`
 	Message    string    `json:"message"`
 	FinishedAt time.Time `json:"finished_at"`
+	// Input is a Run holding only the run's own start input, encoded (proto),
+	// so an empty input is told from none: the ending holds it where the
+	// base's archive did not keep it, so the run never ends as one started
+	// from nothing. A local activity's input is not persisted in history.
+	Input []byte `json:"input,omitempty"`
 }
 
 // snapshotLocator is a snapshot store that names a snapshot's URI by its
@@ -63,7 +70,19 @@ func (a *SnapshotActivities) WriteResumeEnding(ctx context.Context, in ResumeEnd
 	}
 	run.Status, run.Error = resumeEnding(in.Code, in.Message)
 	run.FinishedAt = timestamppb.New(in.FinishedAt)
-	out, err := proto.Marshal(run)
+	if run.GetInput() == nil && len(in.Input) > 0 {
+		// The input only completes the ending: one that does not decode costs
+		// the ending its input, and its archive then says the input is not kept.
+		own := &orkstackv1.Run{}
+		if err := proto.Unmarshal(in.Input, own); err != nil {
+			slog.ErrorContext(ctx, "a reset run's own input does not decode; its ending is written without it",
+				"run_id", in.RunID, "error", err)
+		} else {
+			run.Input = own.GetInput()
+		}
+	}
+	// Deterministic, so a retry whose first answer was lost finds its own bytes.
+	out, err := proto.MarshalOptions{Deterministic: true}.Marshal(run)
 	if err != nil {
 		return "", fmt.Errorf("encode the ending of run %s: %w", in.RunID, err)
 	}
@@ -168,7 +187,12 @@ func (a *SnapshotActivities) archivedBaseEnding(ctx context.Context, in ResumeEn
 			fmt.Sprintf("the archived ending %d of run %s is not its base's ending", scope, in.RunID), ReasonResumePlanUnreadable, err)
 	}
 	BoundErrorCauses(run)
-	run.ArchiveLosses = nil // the archive's, not the reset run's own
+	// What the archive reduced of this ending, the run ends without too: its
+	// ending keeps those sentences for whoever reads it, and the archive write
+	// (PublishEvent) and the reader (carrySnapshotReductions) state the ones
+	// that still hold for the run and pass none on as a field. What the
+	// archive says of its record is the archive's, not the run's.
+	run.ArchiveLosses = slices.DeleteFunc(run.ArchiveLosses, func(loss string) bool { return !isReduction(loss) })
 	return run, nil
 }
 
@@ -204,12 +228,21 @@ func (s *runState) endResumeUnrunnable(ctx workflow.Context, failure error) (*or
 		return nil, final
 	}
 	now := workflow.Now(ctx)
+	var input []byte
+	if s.input != nil {
+		var err error
+		if input, err = (proto.MarshalOptions{Deterministic: true}).Marshal(&orkstackv1.Run{Input: s.input}); err != nil {
+			workflow.GetLogger(ctx).Error("a reset run cannot encode its own input for its ending; it ends without it",
+				"run_id", s.runID, "error", err)
+			input = nil
+		}
+	}
 	var uri string
 	err := s.getLocal(ctx, workflow.ExecuteLocalActivity(workflow.WithLocalActivityOptions(ctx, snapshotLocalActivityOptions()), ActivityWriteResumeEnding,
 		ResumeEndingInput{
 			Namespace: s.wf.GetNamespace(), RunID: s.runID,
 			From: int64(f.scope) - 1, To: int64(f.scope),
-			Code: f.code, Message: f.message, FinishedAt: now,
+			Code: f.code, Message: f.message, FinishedAt: now, Input: input,
 		}), &uri)
 	if err != nil {
 		workflow.GetLogger(ctx).Error("a reset run cannot write its ending from its base's last snapshot; it ends with no event",

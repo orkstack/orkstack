@@ -405,6 +405,10 @@ func (downStore) ListForDelivery(context.Context) ([]webhooks.Webhook, error) {
 	return nil, errors.New("the store is down")
 }
 
+func (downStore) GetForDelivery(context.Context, string) (webhooks.Webhook, bool, error) {
+	return webhooks.Webhook{}, false, errors.New("the store is down")
+}
+
 // settleOnce runs SettleWebhookDelivery once, as its first attempt (the
 // test environment's), and returns its error and what it recorded.
 func settleOnce(t *testing.T, registry *webhooks.Registry, bodies artifacts.DeliveryBodyStore, in engine.WebhookDeliveryInput,

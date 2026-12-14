@@ -218,6 +218,40 @@ func TestResetRun_APlanThatCannotBeRunEndsFromTheBasesRows(t *testing.T) {
 	}
 }
 
+// TestResetRun_AnEndingHoldsTheRunsOwnInput (E150): a reset run whose plan
+// cannot be run ends with its base's rows, and with the input of its own start
+// where the base's ending holds none (an archive that could not keep it), so
+// the run is never read as one started from nothing.
+func TestResetRun_AnEndingHoldsTheRunsOwnInput(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input map[string]any
+	}{{"an input", map[string]any{"env": "prod", "region": "eu", "n": 3}}, {"an empty input", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newResetHarness(t)
+			wf := compile(t, resumeHolderDocument)
+			base, err := proto.Marshal(&orkstackv1.Run{Id: "ork-reset-1", Status: orkstackv1.Status_STATUS_FAILED,
+				TaskRuns: []*orkstackv1.TaskRun{{TaskId: "build", Status: orkstackv1.Status_STATUS_FAILED}}})
+			must.OK(t, err)
+			_, err = h.snapshots.WriteSnapshot(context.Background(), wf.GetNamespace(), "ork-reset-1", 41, base)
+			must.OK(t, err)
+			h.facts = engine.ResetFacts{Reason: engine.ResumePlanKey{Scope: 42, N: 0, PlanDigest: strings.Repeat("ab", 32)}.String()}
+			if err := h.runResetWith(t, resumeHolderDocument, tc.input); err == nil {
+				t.Fatal("a plan that cannot be run ran")
+			}
+			raw, ok := h.snapshots.get(fmt.Sprintf("memory://snapshots/%s/ork-reset-1/42.pb", wf.GetNamespace()))
+			if !ok {
+				t.Fatalf("no ending at 42; stored: %v", h.snapshots.keys())
+			}
+			ended := &orkstackv1.Run{}
+			must.OK(t, proto.Unmarshal(raw, ended))
+			if want := payload(t, tc.input); ended.GetInput() == nil || !proto.Equal(ended.GetInput(), want) {
+				t.Fatalf("the ending's input = %v, want the run's own %v", ended.GetInput(), want)
+			}
+		})
+	}
+}
+
 const resumeTwoTaskDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow

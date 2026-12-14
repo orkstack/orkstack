@@ -114,7 +114,9 @@ func resumedHistory(t *testing.T, scope uint64, close enumspb.EventType, own ...
 	for _, e := range own {
 		publish(e)
 	}
-	history = append(history, closedEvent(int64(len(history)+1), close, readerEpoch.Add(time.Minute)))
+	if close != enumspb.EVENT_TYPE_UNSPECIFIED { // none: the run is still open
+		history = append(history, closedEvent(int64(len(history)+1), close, readerEpoch.Add(time.Minute)))
+	}
 	reader, _ := readerOver(history, "ork-r")
 	return reader.WithSnapshotStore(store), store
 }

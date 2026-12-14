@@ -2520,6 +2520,9 @@ nothing. A plan proves wiring, never behaviour, and is not an admission check:
 pools, holds and limits are asked at submit. This is possible only because a
 condition computes nothing.
 
+A document over 256 KiB cannot be planned from a file (`--file`): create the
+Orkflow and plan it by name.
+
 - A condition that reads an upstream output sees `{}` unless the output is
   supplied with `--output TASK=JSON` or `--outputs-file PATH`; the plan names
   every condition that read an unsupplied output.

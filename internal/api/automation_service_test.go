@@ -128,6 +128,9 @@ func (s *countingWebhooks) List(ctx context.Context) ([]webhooks.Webhook, error)
 func (s *countingWebhooks) ListForDelivery(ctx context.Context) ([]webhooks.Webhook, error) {
 	return s.registry.MatchingContext(ctx, webhooks.Match{})
 }
+func (s *countingWebhooks) GetForDelivery(ctx context.Context, id string) (webhooks.Webhook, bool, error) {
+	return s.registry.LookupForDelivery(ctx, id)
+}
 func (s *countingWebhooks) Get(ctx context.Context, id string) (webhooks.Webhook, bool, error) {
 	return s.registry.GetContext(ctx, id)
 }

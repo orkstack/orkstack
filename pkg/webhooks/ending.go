@@ -34,6 +34,16 @@ func EventDeliveryID(namespace, runID, webhookID string, event Event, sequence i
 	return stampedID(at, "event", namespace, runID, webhookID, string(event), strconv.FormatInt(sequence, 10), taskID, at.UTC().Format(time.RFC3339Nano))
 }
 
+// NotQueuedDeliveryID is the id of the record that says the delivery under
+// deliveryID could not be queued: never deliveryID itself, since records are
+// create-only and the delivery, queued later by another replica or pass,
+// writes its own record there, which a not-queued record would shadow. It is
+// the same for the same delivery, so a refusal recorded again is recorded
+// once, and it keeps NewDeliveryID's shape, stamped at queuedAt.
+func NotQueuedDeliveryID(deliveryID string, queuedAt time.Time) string {
+	return stampedID(queuedAt, "not-queued", deliveryID)
+}
+
 // stampedID is deliveryIDPrefix, at in DeliveryIDLayout and the first 16 hex
 // characters of the SHA-256 of parts, each ended by a zero byte.
 func stampedID(at time.Time, parts ...string) string {
@@ -103,14 +113,17 @@ func (n *Notifier) RecordNotQueued(ctx context.Context, refused []EndingNotQueue
 		return
 	}
 	for _, r := range refused {
-		// The record is create-only per delivery, so a pass that repeats this
-		// one finds it there and logs and counts nothing: a refusal is told
-		// once, however many sweep passes meet it before the run is archived.
-		if !n.settleLoggedCreated(ctx, NotQueued(r.Hook, r.Delivery, r.Err)) {
+		// The record is create-only under an id of its own, the same on
+		// every pass (NotQueuedDeliveryID), so a pass that repeats this one
+		// finds it there and logs and counts nothing: a refusal is told once,
+		// however many sweep passes meet it before the run is archived.
+		record := NotQueued(r.Hook, r.Delivery, r.Err)
+		record.DeliveryID = NotQueuedDeliveryID(r.Delivery.ID, r.Delivery.QueuedAt)
+		if !n.settleLoggedCreated(ctx, record) {
 			continue
 		}
 		n.logger.Error("webhook delivery of a run's ending not queued",
-			"webhook_id", r.Hook.ID, "delivery_id", r.Delivery.ID, "event", string(r.Delivery.Event),
+			"webhook_id", r.Hook.ID, "delivery_id", r.Delivery.ID, "record_id", record.DeliveryID, "event", string(r.Delivery.Event),
 			"run_id", r.Delivery.RunID, "error", r.Err)
 		if n.notQueued != nil {
 			n.notQueued(ctx, r.Delivery.Namespace, NotQueuedReason(r.Err))

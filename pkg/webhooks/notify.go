@@ -307,9 +307,6 @@ func (n *Notifier) stamp(delivery Delivery, hook Webhook) Delivery {
 	return delivery
 }
 
-// customID reports whether the ids were injected (a test).
-func (n *Notifier) customID() bool { return n.newID != nil }
-
 // mintID makes a delivery id from the injected generator, or from the clock
 // and entropy when none was injected.
 func (n *Notifier) mintID(at time.Time) (string, error) {
@@ -322,22 +319,26 @@ func (n *Notifier) mintID(at time.Time) (string, error) {
 // recordNotQueued records a delivery that could not be queued and counts it:
 // the record an operator lists and can redeliver.
 //
-// The record is written under an id of its own, never the derived id the
-// delivery would have been queued under: records are create-only, and a
-// delivery another replica queues under the derived id writes its own record
+// The record is written under an id of its own (NotQueuedDeliveryID), never
+// the id the delivery would have been queued under: records are create-only,
+// and a delivery another replica queues under that id writes its own record
 // there, which an earlier "not queued" record would otherwise shadow, leaving
 // a delivered event listed as never sent.
 func (n *Notifier) recordNotQueued(ctx context.Context, hook Webhook, delivery Delivery, cause error) {
-	if id, err := NewDeliveryID(delivery.QueuedAt); err == nil && !n.customID() {
-		delivery.ID = id
+	record := NotQueued(hook, delivery, cause)
+	record.DeliveryID = NotQueuedDeliveryID(delivery.ID, delivery.QueuedAt)
+	// The same delivery refused again (its announcement retried, or another
+	// replica's) finds its record there: it was told once already.
+	if !n.settleLoggedCreated(ctx, record) {
+		return
 	}
+	// The URL is never logged: it often carries a credential.
 	n.logger.Error("webhook delivery not queued",
-		"webhook_id", hook.ID, "delivery_id", delivery.ID, "url", hook.URL,
+		"webhook_id", hook.ID, "delivery_id", delivery.ID, "record_id", record.DeliveryID,
 		"event", string(delivery.Event), "run_id", delivery.RunID, "error", cause)
 	if n.notQueued != nil {
 		n.notQueued(ctx, delivery.Namespace, NotQueuedReason(cause))
 	}
-	n.settleLogged(ctx, NotQueued(hook, delivery, cause))
 }
 
 // WithheldPlaintextNotAcknowledged is why a delivery of a run whose payloads
@@ -461,17 +462,18 @@ func NotQueued(hook Webhook, delivery Delivery, cause error) Result {
 	return result
 }
 
-// logOutcome logs one settled delivery.
+// logOutcome logs one settled delivery, naming its subscription by id: a
+// URL often carries a credential.
 func (n *Notifier) logOutcome(hook Webhook, delivery Delivery, result Result, err error) {
 	if err != nil {
 		n.logger.Error("webhook delivery failed",
-			"webhook_id", hook.ID, "delivery_id", delivery.ID, "url", hook.URL,
+			"webhook_id", hook.ID, "delivery_id", delivery.ID,
 			"event", string(delivery.Event), "run_id", delivery.RunID,
 			"attempts", len(result.Attempts), "error", err)
 		return
 	}
 	n.logger.Info("webhook delivered",
-		"webhook_id", hook.ID, "delivery_id", delivery.ID, "url", hook.URL,
+		"webhook_id", hook.ID, "delivery_id", delivery.ID,
 		"event", string(delivery.Event), "run_id", delivery.RunID,
 		"attempts", len(result.Attempts), "status", result.LastAttempt().StatusCode)
 }

@@ -237,9 +237,10 @@ func TestRegistry_LookupForDeliveryFindsOneSubscriptionWithItsSecret(t *testing.
 			t.Errorf("hook = %+v, want wh-b with its secret", hook)
 		}
 		lists, deliveryReads := store.calls()
-		if lists != 0 || deliveryReads != 1 || store.getCalls() != 0 {
-			t.Errorf("lookup made %d List, %d ListForDelivery and %d Get calls, want 0, 1 and 0",
-				lists, deliveryReads, store.getCalls())
+		if lists != 0 || deliveryReads != 0 || store.getCalls() != 0 || store.deliveryGetCalls() != 1 {
+			t.Errorf("lookup made %d List, %d ListForDelivery, %d Get and %d GetForDelivery calls, want 0, 0, 0 and 1: "+
+				"a lookup reads the one record, so a record the listing skips is an error, not absence",
+				lists, deliveryReads, store.getCalls(), store.deliveryGetCalls())
 		}
 		if hook, ok, err := registry.LookupForDelivery(ctx, "wh-gone"); err != nil || ok || hook.ID != "" {
 			t.Errorf("unknown id = (%+v, %v, %v), want (zero, false, nil)", hook, ok, err)

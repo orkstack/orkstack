@@ -588,6 +588,32 @@ func (st *scanState) lose(sentence string) {
 		return
 	}
 	st.losses = append(st.losses, sentence)
+	st.sayLoss(sentence)
+}
+
+// loseFirst is lose for sentences a read must find among the leading losses
+// (ArchiveLossesMax): they go before every loss stated so far, in order. With
+// say unset they are the archive's loss lines alone, and the run's error is
+// left as its ending wrote it.
+func (st *scanState) loseFirst(say bool, sentences ...string) {
+	var first []string
+	for _, sentence := range sentences {
+		if sentence == "" || slices.Contains(first, sentence) {
+			continue
+		}
+		if say && !slices.Contains(st.losses, sentence) {
+			st.sayLoss(sentence)
+		}
+		first = append(first, sentence)
+	}
+	if len(first) == 0 {
+		return
+	}
+	st.losses = append(first, slices.DeleteFunc(st.losses, func(s string) bool { return slices.Contains(first, s) })...)
+}
+
+// sayLoss adds sentence to the run's error (recordLoss).
+func (st *scanState) sayLoss(sentence string) {
 	if st.recordLoss == "" {
 		st.recordLoss = sentence
 		return

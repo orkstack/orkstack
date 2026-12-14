@@ -90,7 +90,7 @@ func TestQueueEnding_SaysWhatCouldNotBeQueued(t *testing.T) {
 		t.Fatalf("QueueEnding = %v, %v with %d records and %v counted, want one named and nothing recorded", failed, err, len(records), metric)
 	}
 	notifier.RecordNotQueued(context.Background(), failed)
-	if len(records) != 1 || records[0].Delivered || records[0].DeliveryID != failed[0].Delivery.ID ||
+	if len(records) != 1 || records[0].Delivered || records[0].DeliveryID == failed[0].Delivery.ID ||
 		!slices.Equal(metric, []string{webhooks.NotQueuedNotStarted}) {
 		t.Fatalf("recorded %+v, counted %v; want one not-queued record and one count", records, metric)
 	}

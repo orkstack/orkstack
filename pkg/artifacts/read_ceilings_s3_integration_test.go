@@ -182,3 +182,70 @@ func TestS3Reads_InstanceLogChunksAreBounded(t *testing.T) {
 		t.Fatalf("a chunk over the read ceiling: %v, want ErrObjectTooLarge", err)
 	}
 }
+
+// A trigger record over its ceiling, stored by an earlier release, is
+// attributed to its namespace from its first bytes, read by range from the
+// real store: a delete from another namespace is not found and leaves it, and
+// a delete from its own removes it.
+func TestS3Reads_AnOversizedTriggerIsDeletedOnlyFromItsNamespace(t *testing.T) {
+	cfg := s3TestConfig()
+	requireObjectStore(t, cfg)
+	ctx := context.Background()
+	store, err := artifacts.NewTriggerStore(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := newRawS3Client(t, cfg)
+	id := "trg-" + uniqueToken(t)
+	key := artifacts.TriggerPrefix + "/" + id + ".json"
+	t.Cleanup(func() {
+		_, _ = raw.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
+	})
+	body := `{"id":"` + id + `","namespace":"team-b","orkflowName":"flow","description":"` +
+		strings.Repeat("d", artifacts.MaxTriggerBytes) + `"}`
+	if _, err := raw.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key),
+		Body: strings.NewReader(body)}); err != nil {
+		t.Fatal(err)
+	}
+	stored := func() bool {
+		t.Helper()
+		_, err := raw.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
+		return err == nil
+	}
+	if deleted, err := store.Delete(ctx, id, "team-a"); err != nil || deleted {
+		t.Fatalf("Delete from another namespace = %v, %v; want not found", deleted, err)
+	}
+	if !stored() {
+		t.Fatal("the record is gone after a delete from another namespace")
+	}
+	if deleted, err := store.Delete(ctx, id, "team-b"); err != nil || !deleted {
+		t.Fatalf("Delete from its own namespace = %v, %v; want it removed", deleted, err)
+	}
+	if stored() {
+		t.Fatal("the record is still stored after a delete from its own namespace")
+	}
+}
+
+// A webhook record over its ceiling on the real store stops the people's
+// list and not delivery.
+func TestS3Reads_AnOversizedWebhookDoesNotStopDelivery(t *testing.T) {
+	cfg := s3TestConfig()
+	requireObjectStore(t, cfg)
+	ctx := context.Background()
+	store, err := artifacts.NewS3WebhookStore(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := newRawS3Client(t, cfg)
+	key := artifacts.WebhookPrefix + "/wh-" + uniqueToken(t) + ".json"
+	t.Cleanup(func() {
+		_, _ = raw.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
+	})
+	putRaw(t, raw, cfg.S3Bucket, key, artifacts.MaxWebhookBytes+1)
+	if _, err := store.ListForDelivery(ctx); err != nil {
+		t.Fatalf("ListForDelivery with one oversized record = %v; want the others", err)
+	}
+	if _, err := store.List(ctx); !errors.Is(err, artifacts.ErrObjectTooLarge) {
+		t.Fatalf("List with one oversized record = %v; want ErrObjectTooLarge", err)
+	}
+}

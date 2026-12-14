@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -64,10 +66,21 @@ func TestIdentityIssues(t *testing.T) {
 	if issues := (&Service{namespaces: alone}).identityIssues(context.Background(), ns, &orkstackv1.Orkflow{Tasks: wf.Tasks[1:2]}); len(issues) != 0 {
 		t.Errorf("a pool one namespace may use warns: %v", issues)
 	}
-	down := listedNamespaces{err: errors.New("bucket unreachable")}
-	issues = (&Service{namespaces: down}).identityIssues(context.Background(), ns, &orkstackv1.Orkflow{Tasks: wf.Tasks[1:2]})
+	// The caller reads a plain sentence; the store's own error goes to the
+	// engine's log.
+	const fault = `list "s3://ork-secret-bucket/metadata/namespaces/": connection reset`
+	down := listedNamespaces{err: errors.New(fault)}
+	var logged bytes.Buffer
+	svc := &Service{namespaces: down, logger: slog.New(slog.NewTextHandler(&logged, nil))}
+	issues = svc.identityIssues(context.Background(), ns, &orkstackv1.Orkflow{Tasks: wf.Tasks[1:2]})
 	if len(issues) != 1 || !strings.Contains(issues[0].GetMessage(), "could not be checked") {
-		t.Errorf("an unreadable registry: %v", issues)
+		t.Fatalf("an unreadable registry: %v", issues)
+	}
+	if msg := issues[0].GetMessage(); strings.Contains(msg, "s3://") || strings.Contains(msg, "connection reset") {
+		t.Errorf("the warning %q carries the store's error", msg)
+	}
+	if line := logged.String(); !strings.Contains(line, "connection reset") || !strings.Contains(line, "payments") {
+		t.Errorf("log %q; want the store's error and the namespace", line)
 	}
 }
 

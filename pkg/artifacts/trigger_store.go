@@ -332,9 +332,9 @@ func (s *BlobTriggerStore) Delete(ctx context.Context, id, namespace string) (bo
 	trigger, _, found, err := s.get(ctx, key)
 	if errors.Is(err, ErrObjectTooLarge) {
 		// Over its ceiling, so it was stored by an earlier release (the
-		// writers refuse one now) and stops every list of triggers. Its
-		// namespace cannot be read from it; removing it is the one way out.
-		return s.removeUnreadable(ctx, key, id)
+		// writers refuse one now) and stops every list of triggers. Removing
+		// it is the one way out, from its own namespace only.
+		return s.removeOversized(ctx, key, id, namespace)
 	}
 	if err != nil {
 		return false, err
@@ -350,8 +350,28 @@ func (s *BlobTriggerStore) Delete(ctx context.Context, id, namespace string) (bo
 	return true, nil
 }
 
-// removeUnreadable removes a record that cannot be read for its size.
-func (s *BlobTriggerStore) removeUnreadable(ctx context.Context, key, id string) (bool, error) {
+// removeOversized removes a record too large to read whole when namespace
+// owns it. Its namespace is read from its first bytes, where every release
+// wrote it second, after the id; a record of another namespace is reported
+// absent, as Delete reports a readable one. A record whose first bytes do not
+// settle its namespace is refused, naming it, and left in place: it is no
+// caller's to remove, and an operator removes it from the store.
+func (s *BlobTriggerStore) removeOversized(ctx context.Context, key, id, namespace string) (bool, error) {
+	prefix, err := readRecordPrefix(ctx, s.b, key)
+	if errors.Is(err, errBlobNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("artifacts: delete trigger %q: read its first bytes: %w", id, err)
+	}
+	owner, ok := leadingStringMember(prefix, "namespace")
+	if !ok {
+		return false, fmt.Errorf("artifacts: trigger %s is larger than a record may be (%d bytes) and its first %d bytes do not name its namespace, so it is deleted from no namespace; remove it from the store: %w",
+			id, MaxTriggerBytes, recordPrefixBytes, ErrObjectTooLarge)
+	}
+	if owner != namespace {
+		return false, nil
+	}
 	if err := s.b.remove(ctx, key); err != nil {
 		return false, fmt.Errorf("artifacts: delete trigger %q: %w", id, err)
 	}

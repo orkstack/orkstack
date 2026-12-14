@@ -243,12 +243,15 @@ func (a *EventActivities) PublishEvent(
 		}
 		run = read
 	}
-	// Only the archive carries the record of a force cancel (showForceCancel).
-	// The snapshot is shared, so what the rest is handed is a clone.
-	record := run.GetForceCancelRecord()
-	if record != "" {
+	// Only the archive carries the record of a force cancel (showForceCancel),
+	// and the reductions a resumed run's ending carries from its base's
+	// archive (archivedBaseEnding): a run's archive_losses are said only of a
+	// run read from its archive. The snapshot is shared, so what the rest is
+	// handed is a clone.
+	record, carried := run.GetForceCancelRecord(), run.GetArchiveLosses()
+	if record != "" || len(carried) > 0 {
 		run = proto.Clone(run).(*orkstackv1.Run)
-		run.ForceCancelRecord = ""
+		run.ForceCancelRecord, run.ArchiveLosses = "", nil
 	}
 	// A canceled run's end names who canceled it, which only the run's own
 	// record holds (applyCanceledBy). The walk the archive write makes anyway
@@ -341,13 +344,18 @@ func (a *EventActivities) PublishEvent(
 		snapshot = proto.Clone(snapshot).(*orkstackv1.Run)
 		snapshot.ForceCancelRecord = record
 	}
+	read := *archived
+	if held := reductionsHeld(carried, snapshot); len(held) > 0 {
+		// Leading, so ArchiveDroppedRows and ArchiveDroppedPayloads find them.
+		read.Losses = reductionsFirst(held, read.Losses)
+	}
 	// Returning the error makes Temporal retry the activity, so a transient
 	// storage failure heals itself instead of silently dropping the run. A
 	// permanent loss, or numbers the history never published, cannot heal, so
 	// each is archived as an explicit gap: a run with a gap in its events
 	// still reaches the archive (AGENTS.md §15), and every read of the gap
 	// names its cause.
-	return a.archive.ArchiveRead(ctx, snapshot, *archived)
+	return a.archive.ArchiveRead(ctx, snapshot, read)
 }
 
 // publishAttempts is how many attempts RunWorkflow gives the projection

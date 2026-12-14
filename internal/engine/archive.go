@@ -615,9 +615,9 @@ func (a *RunArchiver) fitBody(ctx context.Context, run *orkstackv1.Run, body []b
 	// ArchiveLossesMax leading losses, and ArchiveDroppedRows and
 	// ArchiveDroppedPayloads must find these among them.
 	for _, payloads := range []bool{false, true} {
-		reduced, lost := runWithoutRows(run, payloads), append([]string{RunRowsTooLargeSentence}, losses...)
+		reduced, lost := runWithoutRows(run, payloads), reductionsFirst([]string{RunRowsTooLargeSentence}, losses)
 		if payloads {
-			lost = append([]string{RunRowsTooLargeSentence, RunPayloadsTooLargeSentence}, losses...)
+			lost = reductionsFirst([]string{RunRowsTooLargeSentence, RunPayloadsTooLargeSentence}, losses)
 		}
 		if b, ok, err := fits(MarshalRunArchiveStating(reduced, events, lost, gaps...)); err != nil || ok {
 			return b, err
@@ -691,6 +691,41 @@ const RunRowsTooLargeSentence = "this run's task rows are larger than its archiv
 // RunPayloadsTooLargeSentence is the loss line added when dropping the task
 // rows was not enough and the run's input and output were dropped too.
 const RunPayloadsTooLargeSentence = "this run's input and output are not kept either, because the run is still larger than its archive can hold"
+
+// isReduction reports whether loss says what an archive reduced of a run's
+// own line (fitBody), as against what its record lost.
+func isReduction(loss string) bool {
+	return loss == RunRowsTooLargeSentence || loss == RunPayloadsTooLargeSentence
+}
+
+// reductionsHeld are the sentences of an earlier ending's reductions, among
+// losses, that still hold for run, a resumed run that ends with that ending's
+// task rows: its rows were not kept while it has none, and its input only
+// while it has none, because a resumed run holds the input of its own start.
+// Only a run that ended failed or canceled is resumed, so it had no output to
+// lose; a run that holds its input is never read as one started from nothing
+// (ArchiveDroppedPayloads).
+func reductionsHeld(losses []string, run *orkstackv1.Run) []string {
+	var held []string
+	if slices.Contains(losses, RunRowsTooLargeSentence) && len(run.GetTaskRuns()) == 0 {
+		held = append(held, RunRowsTooLargeSentence)
+	}
+	if slices.Contains(losses, RunPayloadsTooLargeSentence) && run.GetInput() == nil {
+		held = append(held, RunPayloadsTooLargeSentence)
+	}
+	return held
+}
+
+// reductionsFirst is losses led by first, each sentence once.
+func reductionsFirst(first, losses []string) []string {
+	out := slices.Clone(first)
+	for _, loss := range losses {
+		if !slices.Contains(out, loss) {
+			out = append(out, loss)
+		}
+	}
+	return out
+}
 
 // ArchiveDroppedRows reports whether run was read from an archive that kept
 // its outcome and not its task rows (RunRowsTooLargeSentence). Such a run has
