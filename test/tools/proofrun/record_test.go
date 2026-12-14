@@ -25,7 +25,7 @@ func TestComposeTemporal(t *testing.T) {
 }
 
 func passingFull() proofRecord {
-	r := proofRecord{Tier: "full", Tree: "t1", TreeEnd: "t1", CleanStart: true, CleanEnd: true, ImageTag: "pr-abc", ImageTagOwn: true, BaseRef: "main", BaseCommit: "m1",
+	r := proofRecord{Tier: "full", Tree: "t1", TreeEnd: "t1", CleanStart: true, CleanEnd: true, ImageTag: "pr-abc", ImageTagOwn: true, BaseRef: integrationBranch, BaseCommit: "m1",
 		Quarantine: &quarantineRecord{CheckedOn: todayUTC().Format("2006-01-02")}}
 	r.Temporal.Mode = "own"
 	for _, g := range fullGates {
@@ -104,8 +104,9 @@ func TestVerdict(t *testing.T) {
 		{name: "shared Temporal", mutate: func(r *proofRecord) { r.Temporal.Mode = "shared" }, result: "pass", reason: "PROOF_TEMPORAL=shared"},
 		{name: "an outside image tag", mutate: func(r *proofRecord) { r.ImageTagOwn = false }, result: "pass", reason: "ORK_TEST_IMAGE_TAG was supplied from outside"},
 		{name: "network churn", mutate: func(r *proofRecord) { n, c := 4, 3; r.GuardRetries, r.GuardCeiling = &n, &c }, result: "pass", reason: "network-change retries above the ceiling"},
-		{name: "a base other than main", mutate: func(r *proofRecord) { r.BaseRef = "HEAD" }, result: "pass", reason: "the full proof diffed against HEAD, not main"},
-		{name: "no base recorded", mutate: func(r *proofRecord) { r.BaseRef = "" }, result: "pass", reason: "the full proof diffed against -, not main"},
+		{name: "a base other than develop", mutate: func(r *proofRecord) { r.BaseRef = "HEAD" }, result: "pass", reason: "the full proof diffed against HEAD, not develop"},
+		{name: "a proof dispatched with base main", mutate: func(r *proofRecord) { r.BaseRef = "main" }, result: "pass", reason: "the full proof diffed against main, not develop"},
+		{name: "no base recorded", mutate: func(r *proofRecord) { r.BaseRef = "" }, result: "pass", reason: "the full proof diffed against -, not develop"},
 		{name: "an incomplete ledger", ledgers: map[string]bool{"integration": false}, result: "fail", reason: "the integration ledger is incomplete"},
 		{name: "a nightly proof", mutate: func(r *proofRecord) { r.Tier = tierNightly }, result: "pass", reason: "only a full proof is merge evidence"},
 	}
@@ -149,29 +150,29 @@ func withBase(r proofRecord, commit string) proofRecord {
 func TestVerifyProblems(t *testing.T) {
 	good := passingFull()
 	verdict(&good, 0, nil)
-	if p := verifyProblems(good, "t1", "m1", "m1", "", "main"); len(p) != 0 {
+	if p := verifyProblems(good, "t1", "m1", "m1", "", integrationBranch); len(p) != 0 {
 		t.Fatalf("a good candidate was refused: %v", p)
 	}
 	nightly := good
 	nightly.Tier = tierNightly
 	cases := []struct {
-		name                         string
-		r                            proofRecord
-		tree, parent, mainTip, dirty string
-		want                         string
+		name                            string
+		r                               proofRecord
+		tree, parent, developTip, dirty string
+		want                            string
 	}{
 		{"another tree", good, "t2", "m1", "m1", "", "it proved tree t1, and HEAD's tree is t2"},
-		{"main moved", good, "t1", "m1", "m2", "", "is not main's current tip"},
-		{"no parent", good, "t1", "", "m1", "", "is not main's current tip"},
+		{"develop moved", good, "t1", "m1", "m2", "", "is not develop's current tip"},
+		{"no parent", good, "t1", "", "m1", "", "is not develop's current tip"},
 		{"dirty", good, "t1", "m1", "m1", "?? x\n", "the worktree is not clean"},
 		{"a nightly proof", nightly, "t1", "m1", "m1", "", "only a full proof gates a merge"},
 		// --base HEAD made the observability gate "not due": the record's base
-		// is the candidate itself, never main's tip.
-		{"another base", withBase(good, "c1"), "t1", "m1", "m1", "", "it diffed against c1, not main's current tip (m1)"},
-		{"no base", withBase(good, ""), "t1", "m1", "m1", "", "it diffed against -, not main's current tip"},
+		// is the candidate itself, never develop's tip.
+		{"another base", withBase(good, "c1"), "t1", "m1", "m1", "", "it diffed against c1, not develop's current tip (m1)"},
+		{"no base", withBase(good, ""), "t1", "m1", "m1", "", "it diffed against -, not develop's current tip"},
 	}
 	for _, c := range cases {
-		p := strings.Join(verifyProblems(c.r, c.tree, c.parent, c.mainTip, c.dirty, "main"), "\n")
+		p := strings.Join(verifyProblems(c.r, c.tree, c.parent, c.developTip, c.dirty, integrationBranch), "\n")
 		if !strings.Contains(p, c.want) {
 			t.Errorf("%s: problems %q lack %q", c.name, p, c.want)
 		}
@@ -273,5 +274,33 @@ func TestRecord_CarriesTheSetupLog(t *testing.T) {
 	}
 	if code := cmdRecord(append(base, "-setup-log", filepath.Join(dir, "absent.log"))); code != 2 {
 		t.Errorf("an unreadable setup log exited %d, want 2", code)
+	}
+}
+
+// TestVerdict_TheBaseRefIsAFullTierRule: a release proof binds to its commit,
+// not to a base. One whose base is develop or a tag (a picked release, design
+// 10.9) records no base-ref reason, and verify -release accepts it; the same
+// record as a full proof based on the tag is not merge evidence.
+func TestVerdict_TheBaseRefIsAFullTierRule(t *testing.T) {
+	for _, base := range []string{integrationBranch, "v0.4.0", "main"} {
+		t.Run(base, func(t *testing.T) {
+			r := passingFull()
+			r.Tier, r.Commit, r.BaseRef = tierRelease, "c1", base
+			verdict(&r, 0, nil)
+			for _, reason := range r.Ineligible {
+				if strings.Contains(reason, "diffed against") {
+					t.Fatalf("a release proof based on %s records a base-ref reason: %v", base, r.Ineligible)
+				}
+			}
+			if p := releaseProofProblems(r, "c1", "t1"); len(p) != 0 {
+				t.Fatalf("verify -release refused a passing release proof based on %s: %v", base, p)
+			}
+		})
+	}
+	full := passingFull()
+	full.BaseRef = "v0.4.0"
+	verdict(&full, 0, nil)
+	if full.MergeEligible || !strings.Contains(strings.Join(full.Ineligible, "\n"), "the full proof diffed against v0.4.0, not develop") {
+		t.Fatalf("a full proof based on a tag: eligible %v, reasons %v", full.MergeEligible, full.Ineligible)
 	}
 }

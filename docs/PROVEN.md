@@ -13,10 +13,12 @@ systems an activity calls recognise a repeat.
 ## The principle: no proof, no done
 
 A change is finished when its behaviour has been observed, not when its code
-reads right. It is done only when it is on `main` and a full proof passed on
-the exact tree `main` then points at, and every reference doc that describes
-it says the new thing (AGENTS.md §11.2). `main` moves only to a commit whose
-tree a full proof passed on (§11.3).
+reads right. It is done only when it is on `develop` and a full proof passed
+on the exact tree `develop` then points at, and every reference doc that
+describes it says the new thing (AGENTS.md §11.2). `develop` moves only to a
+commit whose tree a full proof passed on (§11.3). `main` holds only released
+code: it moves only when the highest release publishes, after that release's
+own proofs (§11.3, "Releases").
 
 ## What is proven
 
@@ -94,14 +96,14 @@ A claim with no end-to-end test is listed as a known gap, never left out:
 | Pre-release (`make proof-release`) | the full proof with nothing deferred; a release tag requires one for its exact commit | a tag precondition |
 
 A full proof records each nightly-listed test as `deferred`, never as passed. A
-failing nightly is a regression on `main`: fixing it, or reverting what broke
+failing nightly is a regression on `develop`: fixing it, or reverting what broke
 it, is the next work, but it holds no other merge, and no release is tagged
 until a pre-release proof, which runs every deferred test, passes
 (AGENTS.md §11). [PROOFS.md](./PROOFS.md) §2 and §6 describe each
 tier as it runs today.
 
 The full proof is built to run sharded in CI as the required `proof` check.
-Until that gate is enforced on GitHub ([PROOFS.md](./PROOFS.md) §12), `main`
+Until that gate is enforced on GitHub ([PROOFS.md](./PROOFS.md) §12), `develop`
 moves only by AGENTS.md §11.3's path (b): a full proof of the merge candidate
 — by default CI's, run by pushing the candidate to `validate/full/<name>` and
 downloading its artifact, or a local `make proof` — quoted in the body of the

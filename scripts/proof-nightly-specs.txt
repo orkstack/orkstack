@@ -14,7 +14,7 @@
 # change that adds a row runs that spec one last time; its tests are
 # recorded as deferred in the Playwright ledger. The nightly tier runs
 # exactly these specs; the pre-release gate runs everything, these included.
-# A red nightly or pre-release proof is a regression on main: fixing it, or
+# A red nightly or pre-release proof is a regression on develop: fixing it, or
 # reverting the change that broke it, is the next work; it holds no other
 # merge, and a red pre-release proof holds its release. Never edit this list
 # to make a proof pass.

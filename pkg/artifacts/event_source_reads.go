@@ -269,10 +269,6 @@ func compareInt64(a, b int64) int {
 	return 0
 }
 
-// instanceChunkMax bounds one chunk read: an Orker writes none over 1 MiB
-// (internal/orker, logChunkMaxBytes), and a larger object is not one of its.
-const instanceChunkMax = 2 << 20
-
 // ReadInstanceLogChunks reads up to limit of a start's chunks after afterSeq,
 // in order, and the last seq it listed. A chunk removed between the listing
 // and its read (the store's lifecycle rule) is passed over, and listed counts
@@ -314,7 +310,7 @@ func (s *BlobLogStore) ReadInstanceLogChunks(ctx context.Context, a InstanceAtte
 		if err != nil {
 			return nil, afterSeq, err
 		}
-		data, _, err := s.b.get(ctx, key, instanceChunkMax)
+		data, _, err := getBounded(ctx, s.b, key, MaxLogChunkReadBytes)
 		if errors.Is(err, errBlobNotFound) {
 			continue
 		}

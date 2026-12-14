@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ownedLabel } from '#lib/sharing.ts';
+	import { reducedRunsSentence } from '#lib/runArchive.ts';
 	// Admin → Cache: how one namespace's cached tasks fared over one window,
 	// and the memos stored now — the browser form of `orkctl cache stats` —
 	// with the purge `orkctl cache purge` performs. A memo is advisory:
@@ -224,6 +225,9 @@
 			scanned {stats.runsScanned.toString()} of {stats.runsInWindow.toString()} finished runs. Reused is the producing
 			attempts' duration the hits did not spend again.
 		</p>
+		{#if stats.runsReduced > 0n}
+			<p class="mt-1 text-xs text-ink-muted" data-testid="cache-reduced-note">{reducedRunsSentence(stats.runsReduced, 'cache')}</p>
+		{/if}
 	</section>
 
 	<section class="region mb-10 pt-3">

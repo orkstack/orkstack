@@ -81,6 +81,9 @@ func NewLocalDeliveryBodyStore(dir string) (*BlobDeliveryBodyStore, error) {
 
 // PutDeliveryBody stores body create-only at its content address.
 func (s *BlobDeliveryBodyStore) PutDeliveryBody(ctx context.Context, deliveryID string, body []byte) (string, bool, error) {
+	if err := refuseOversize("webhook delivery body", len(body), maxDeliveryBodyBytes); err != nil {
+		return "", false, err
+	}
 	sum := sha256.Sum256(body)
 	digest := hex.EncodeToString(sum[:])
 	key, err := DeliveryBodyKey(deliveryID, digest)
@@ -108,7 +111,7 @@ func (s *BlobDeliveryBodyStore) GetDeliveryBody(ctx context.Context, deliveryID,
 	if err != nil {
 		return nil, err
 	}
-	body, _, err := s.b.get(ctx, key, 0)
+	body, _, err := getBounded(ctx, s.b, key, maxDeliveryBodyBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			return nil, fmt.Errorf("artifacts: get delivery body %q: %w", s.b.uri(key), ErrNotFound)

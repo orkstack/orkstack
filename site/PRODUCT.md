@@ -20,7 +20,7 @@ OrkStack is described on its own terms. The site never names, compares to or pos
 ## Operating Context
 - The landing page is fully static and works without JavaScript; in the docs only search needs it.
 - Content is checked against the repository: each page written for the site (`site/content/`) cites the repository docs it summarises, and the sync refuses a citation that names no real file or heading; the generated references (orkctl, configuration, error reasons, API) are ported as they are; the examples come from `examples/`, and the screenshots and recordings from `make site-media` against the real stack.
-- Deployed to GitHub Pages at https://orkstack.github.io/orkstack/ on every push to `main`.
+- Deployed to GitHub Pages at https://orkstack.github.io/orkstack/ from each published release that is the latest.
 
 ## Capabilities and Constraints
 - Astro 7 with Starlight for the docs (restyled through custom properties, `customCss` and component overrides only, never its internals) and plain Astro components for the landing page.

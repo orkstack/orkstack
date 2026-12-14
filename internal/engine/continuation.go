@@ -53,6 +53,10 @@ const (
 	// RunStateUnavailableCode: the saved state could not be read from object
 	// storage in time.
 	RunStateUnavailableCode = "RUN_STATE_UNAVAILABLE"
+	// RunStateTooLargeCode: the run's own state, written at an event, is larger
+	// than the store can read back; the same bytes would be refused again, so
+	// the run stops, explicitly.
+	RunStateTooLargeCode = "RUN_STATE_TOO_LARGE"
 )
 
 // ActivityWriteFailedRunSnapshot is the registered name of the local activity
@@ -70,7 +74,7 @@ func runStateCategory(code string) orkstackv1.FailureCategory {
 // isRunStateCode reports whether code is one of the RUN_STATE_* codes.
 func isRunStateCode(code string) bool {
 	switch code {
-	case RunStateUnsupportedCode, RunStateCorruptCode, RunStateUnavailableCode:
+	case RunStateUnsupportedCode, RunStateCorruptCode, RunStateUnavailableCode, RunStateTooLargeCode:
 		return true
 	}
 	return false
@@ -437,6 +441,20 @@ func (s *runState) setNoSwitch(ctx workflow.Context, inFlight map[string]workflo
 // says how many times the run carried forward (AGENTS.md §7, A2).
 const generationCeilingReason = "it has already carried forward as many times as a run may"
 
+// switchWriteFailed ends a switch whose write failed. A write the store
+// refused for its size will be refused again, so the run never tries again
+// and carries on in its current history; any other failure is
+// failedAttempt's.
+func (s *runState) switchWriteFailed(ctx workflow.Context, inFlight map[string]workflow.Future, err error) {
+	if categoryOf(err).appType() == ErrTypeSavedStateTooLarge {
+		workflow.GetLogger(ctx).Warn("the store refused the run's saved state for its size",
+			s.logFields(ctx, inFlight, "error", err)...)
+		s.setNoSwitch(ctx, inFlight, "its saved state is larger than the store can read back")
+		return
+	}
+	s.failedAttempt(ctx, inFlight, err)
+}
+
 // failedAttempt records a switch whose writes failed (object storage
 // unavailable): the hold ends, and no switch is tried again until the run
 // has grown by its retry spacing. If the store stays down, the next emit's
@@ -481,7 +499,7 @@ func (s *runState) canSwitchNow(ctx workflow.Context, inFlight map[string]workfl
 	}
 	// A supersede delivered and not yet read is read first: the next
 	// generation's channel would never see it (§6.1).
-	if s.conc != nil && s.conc.supersedes != nil && s.conc.supersedes.Len() > 0 {
+	if s.supersedeBuffered() {
 		return false
 	}
 	// A run with pause state carries it in its saved state, once the gate
@@ -585,7 +603,7 @@ func (s *runState) continueAsNew(ctx workflow.Context, inFlight map[string]workf
 	}
 	var segmentObj *orkstackv1.ContinuationObject
 	if err := s.getLocal(writeCtx, workflow.ExecuteLocalActivity(writeCtx, ActivityWriteEventSegment, segment, namespace, obs), &segmentObj); err != nil {
-		s.failedAttempt(ctx, inFlight, err)
+		s.switchWriteFailed(ctx, inFlight, err)
 		return nil, "", nil
 	}
 
@@ -597,7 +615,7 @@ func (s *runState) continueAsNew(ctx workflow.Context, inFlight map[string]workf
 	run := proto.Clone(s.snapshot()).(*orkstackv1.Run)
 	var switchSnapshot *orkstackv1.ContinuationObject
 	if err := s.getLocal(writeCtx, workflow.ExecuteLocalActivity(writeCtx, ActivityWriteSwitchSnapshot, run, namespace, s.generation, obs), &switchSnapshot); err != nil {
-		s.failedAttempt(ctx, inFlight, err)
+		s.switchWriteFailed(ctx, inFlight, err)
 		return nil, "", nil
 	}
 
@@ -608,7 +626,7 @@ func (s *runState) continueAsNew(ctx workflow.Context, inFlight map[string]workf
 	var checkpoint *orkstackv1.ContinuationObject
 	if err := s.getLocal(writeCtx, workflow.ExecuteLocalActivity(writeCtx, ActivityWriteCheckpoint, run, s.generation,
 		budget.CheckpointMaxBytes-definition, obs, s.lossEvents, s.resumeState(), s.chainAdmission()), &checkpoint); err != nil {
-		s.failedAttempt(ctx, inFlight, err)
+		s.switchWriteFailed(ctx, inFlight, err)
 		return nil, "", nil
 	}
 	if copied := checkpoint.GetSizeBytes() + definition; copied > budget.CheckpointMaxBytes {
@@ -923,8 +941,9 @@ var runStateFieldClass = map[string]fieldClass{
 	// Set only as the run ends, superseded (§6): it never crosses a switch.
 	"runState.supersededBy": fieldEphemeral,
 	"runState.heldFanOuts":  fieldRestored, "runState.wfArg": fieldRestored, "runState.inputArg": fieldRestored,
-	"runState.genFirstSeq": fieldRestored,
-	"eachState.expanded":   fieldRestored, "eachState.count": fieldRestored, "eachState.next": fieldRestored,
+	"runState.rescanTerminal": fieldEphemeral,
+	"runState.genFirstSeq":    fieldRestored,
+	"eachState.expanded":      fieldRestored, "eachState.count": fieldRestored, "eachState.next": fieldRestored,
 	"eachState.settled": fieldRestored, "eachState.limit": fieldRestored, "eachState.stride": fieldRestored,
 	"awaitState.open": fieldRestored, "awaitState.timeout": fieldRestored, "awaitState.deadlineAt": fieldRestored,
 	"awaitState.deadline": fieldRestored, "awaitState.cancelDeadline": fieldRestored,
@@ -955,7 +974,7 @@ var runStateFieldClass = map[string]fieldClass{
 	"runState.switchDue": fieldEphemeral, "runState.quiescing": fieldEphemeral, "runState.holdStartedAt": fieldEphemeral,
 	"runState.switchRetryAt": fieldEphemeral, "runState.quiesceRetryAt": fieldEphemeral, "runState.noSwitch": fieldEphemeral,
 	"runState.baseEvents": fieldEphemeral, "runState.baseBytes": fieldEphemeral, "runState.genEvents": fieldEphemeral,
-	"runState.capLogged": fieldEphemeral, "runState.admitted": fieldEphemeral, "runState.pinClosure": fieldEphemeral,
+	"runState.capLogged": fieldEphemeral, "runState.admitted": fieldEphemeral, "runState.joined": fieldEphemeral, "runState.conditionPool": fieldEphemeral, "runState.pinClosure": fieldEphemeral,
 	// The published dispatch hold is decided afresh by every pass.
 	"runState.dispatchHold": fieldEphemeral, "runState.holdSeen": fieldEphemeral,
 	"runState.pinClosureFresh": fieldEphemeral, "runState.gaveUp": fieldEphemeral, "runState.restoreErr": fieldEphemeral,

@@ -183,6 +183,28 @@ func isRunLevelCause(cause error) bool {
 	return isHistoryLimit(cause) || runTimeoutCauseCode(cause) != "" || concCauseCode(cause) != ""
 }
 
+// stateTooLargeEnding is the error a run whose state the store refused ends
+// with: its own, with nothing wrapped around it. The refusal reaches here
+// wrapped by the event that was being written, and a reader of the closed
+// execution reads only the outermost error's type, so left wrapped it would
+// read as a task's failure.
+func stateTooLargeEnding(err error) error {
+	if err == nil || !isStateTooLarge(err) {
+		return err
+	}
+	return temporal.NewNonRetryableApplicationError(runStateTooLargeMessage, RunStateTooLargeCode, nil)
+}
+
+// isStateTooLarge reports a write of the run's own state that the store
+// refused for its size: the run's, never the task's whose event it was.
+func isStateTooLarge(cause error) bool {
+	return categoryOf(cause).appType() == RunStateTooLargeCode
+}
+
+// runStateTooLargeMessage is the run's sentence for it, in run vocabulary: it
+// names no object, store or location.
+const runStateTooLargeMessage = "the run's state is larger than the store can read back, so the run has stopped"
+
 // runTimeoutFailure is the run's error for a cause of this family.
 func (s *runState) runTimeoutFailure(cause error) *orkstackv1.Error {
 	read := categoryOf(cause)

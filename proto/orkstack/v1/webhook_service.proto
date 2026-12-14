@@ -207,9 +207,10 @@ message Delivery {
   int32 schema_version = 1;
   // id is the value the receiver saw in X-Ork-Delivery, shaped
   // "dlv-{stamp}-{16 hex}" where stamp is the store's sortable UTC layout at
-  // the instant the delivery was queued (created_at) and the hex is 8 bytes
-  // from crypto/rand. The stamp is the store's coordinate for the record's
-  // key; no client parses it — created_at is the time.
+  // the event's own instant (event_at, which created_at repeats) and the hex is
+  // 16 characters of a hash of the event and its subscription, so every
+  // announcement of one event is one id; a redelivery's is random. The stamp
+  // is the store's coordinate for the record's key; no client parses it.
   string id = 2;
   string webhook_id = 3;
   EventType event = 4;
@@ -238,7 +239,7 @@ message Delivery {
   int64 body_bytes = 15;
   repeated DeliveryAttempt attempts = 16;
   // event_at is the transition's own timestamp (X-Ork-Timestamp, the body's
-  // "timestamp"); created_at is when the notifier queued the delivery;
+  // "timestamp"); created_at is the instant the delivery was queued at, which is event_at;
   // settled_at is when the dispatcher returned.
   google.protobuf.Timestamp event_at = 17;
   google.protobuf.Timestamp created_at = 18;

@@ -443,7 +443,8 @@ string.
   fails the render. For a task that may be skipped, guard the read:
   `{{ with index .tasks "sign" }}{{ .output.value }}{{ end }}`.
 - **A run whose outputs cannot be rendered fails** (`OUTPUTS_RENDER_FAILED`,
-  `OUTPUTS_TOO_LARGE` over the deployment's values bound, or
+  `OUTPUTS_TOO_LARGE` over the deployment's values bound,
+  `TEMPLATE_BUDGET_EXCEEDED` past the template limits, or
   `OUTPUTS_UNAVAILABLE` when an upstream value cannot be read): every task
   keeps the status it earned, and the run is `FAILED`, never `SUCCEEDED`
   without the interface it declares.
@@ -1769,7 +1770,8 @@ tasks:
   them; a composed failure handler starts its child in a failing parent
   (compensation as a reusable Orkflow). The composed task's other codes:
   `CHILD_INPUT_RENDER_FAILED` and `CHILD_INPUT_TOO_LARGE` (`ContractViolation`:
-  the child's input could not be rendered, or exceeds the values bound);
+  the child's input could not be rendered, or exceeds the values bound), and
+  `TEMPLATE_BUDGET_EXCEEDED` when its templates pass the template limits;
   `CHILD_INPUT_UNAVAILABLE` (an upstream value could not be read),
   `CHILD_START_FAILED`, `CHILD_RUN_TERMINATED` and `CHILD_VALUES_UNSTORED`
   (all `InfrastructureError`); and `CHILD_RUN_CANCELED` (`Cancelled`, status
@@ -2124,7 +2126,8 @@ mapping, not a template — the quotes are YAML's, not JSON. The context:
   shell boundary.
 
 There are exactly these three helpers, plus Go's built-in functions (`eq`,
-`ne`, `lt`, `and`, `or`, `not`, `index`, `len`, `printf`, …). A template may
+`ne`, `lt`, `and`, `or`, `not`, `index`, `len`, `printf`, …), except in a
+`condition:` (below). A template may
 read only the task's `needs:` closure (`outputs:` excepted); referencing any
 other task is a compile-time error. Past a join, an ancestor may be absent
 (see "Joins and failure handlers"). A template that reads a key nobody
@@ -2132,8 +2135,36 @@ supplied fails the task `RENDER_FAILED`; every rendered value is a string.
 
 A `condition:` is evaluated by the **engine**, once, before the task starts:
 it sees `.inputs`, `.tasks.<id>.output` and four parts of `.run` (see "The
-run and the task"), and a condition that calls a helper fails when
-evaluated.
+run and the task"). A condition is a boolean expression, so it may call only
+`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `and`, `or`, `not`, `index`, `len` and
+`slice`, with `if`, `else`, `with` and variables around them. It may not use
+`range`, `define`, `template`, `block`, a helper, or any other function
+(`printf`, `print`, `js`, `html`, `urlquery`, `call`), and no call may take more
+than 64 operands, a piped value included: create and validate
+refuse it, and when an Orkflow stored before this rule meets one the run
+fails, naming it (the task is `CONDITION_FAILED` where a failure handler is
+declared). A condition may print at most 64 KiB, and does a bounded amount
+of work: at most 16,384 steps, sixteen for each operand of a comparison or
+`index`, and 4 MiB of text read by them (a map or list that is printed, or
+that `eq` or `ne` cannot compare, counts as its printed size plus 12 bytes for each list element and 100 for each map entry), or it fails
+with `template exceeded its work budget`. The conditions of one Orkflow may hold at
+most 256 KiB of text in all, each task that declares one counting its own copy
+(a YAML alias too): create and validate refuse more, and a stored Orkflow over it
+is not refused again but meets the next limit. The conditions of one run also
+share a pool, at one time (the ones a single wake-up of the run evaluates, so whether a run meets the limit can depend on when its tasks finish; a plan applies each condition's own limits only): 1,048,576
+steps and 32 MiB of text work, which parsing draws on at 32 bytes for each byte of a
+condition's text, three times over the first time the run sees that text (a condition with no `{{` costs nothing). A condition
+that meets the pool dry fails as above, saying that the conditions evaluated together
+have used the work they share. A task that the run's in-flight cap, or a run
+that is carrying on, holds back is not asked its condition until it is about to
+start; its join policy is, at once. (A document of 4,000 tasks may therefore
+carry no more than about 64 bytes of condition on each.)
+The limits have no version gate: a run that began before them meets them on its
+next condition.
+
+**Limits on every template.** A template, in any field, may be at most 64 KiB
+(65,536 bytes); a longer one is refused before it is parsed
+(`template too long`). The templates of one `with:`, `outputs:` or key may print at most 8 MiB in all when they render. All the templates of one `with:`, `outputs:` or key share one work budget: at most 1,048,576 steps (each block that runs costs one, and each action, `if`, `with`, `range` and `template` that is evaluated costs one for each command, argument and field in it; a comparison or `index` costs two for each operand; each `template` or `block` call costs 64 more, and 16 more for each `if`, `with` or `range` it sits inside) and 32 MiB of text work, an upper bound of what `print`, `printf`, `println`, `html`, `js`, `urlquery` and `sh` would build, plus the length of each string a comparison reads (twice for `le` and `gt`) or `index` looks up in a map, and what a value that is not a string prints as, with a floor for each element, and sixteen bytes for each element a `range` ranges over, with the keys of a map weighed by their length. No string a template builds with those functions may be longer than 1 MiB. A template that loops without printing, such as `{{range 9223372036854775807}}{{end}}`, or builds a huge string, such as one doubled in a loop, is refused with `template exceeded its work budget`, the reason `TEMPLATE_BUDGET_EXCEEDED` (in a `with:`, a composed child's input, `outputs:` and a concurrency key). The budget counts work, not time, so a template fails the same way on every host.
 
 **Condition truthiness.** A `condition:` is false exactly when its rendered
 text, trimmed and lower-cased, is one of eleven spellings: the empty string,

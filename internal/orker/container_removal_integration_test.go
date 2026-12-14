@@ -905,14 +905,14 @@ const dindImage = "docker.io/library/docker:29-dind@sha256:08a98015fce594af7c382
 // work root bound at the same path so the Orker's mounts resolve. The loop is
 // its process manager: killing dockerd is a restart, on the same state. The
 // outer timeout ends it even if this process is killed before its cleanup.
-func nestedDaemon(ctx context.Context, t *testing.T, workRoot string, flags string) (host string, signalDaemon func(sig string)) {
+func nestedDaemon(ctx context.Context, t *testing.T, workRoot string, flags string) (host string, signalDaemon func(sig string), daemonLog func(context.Context) (string, error)) {
 	t.Helper()
 	cli := containerCLI(t)
 	out, err := exec.CommandContext(ctx, cli, "run", "--rm", "--detach", "--privileged",
 		"--publish", "127.0.0.1::2375", "--volume", workRoot+":"+workRoot,
 		"--env", "DOCKER_TLS_CERTDIR=", "--entrypoint", "timeout", dindImage,
 		"-s", "KILL", "900", "sh", "-c",
-		"while :; do dockerd-entrypoint.sh dockerd --host=tcp://0.0.0.0:2375 --tls=false "+flags+"; sleep 0.2; done").Output()
+		"while :; do dockerd-entrypoint.sh dockerd --host=tcp://0.0.0.0:2375 --tls=false --debug "+flags+"; sleep 0.2; done").Output()
 	if err != nil {
 		infraAbsent(t, "start a nested daemon: %v", err)
 	}
@@ -933,8 +933,77 @@ func nestedDaemon(ctx context.Context, t *testing.T, workRoot string, flags stri
 			t.Fatalf("signal the nested daemon: %v: %s", err, out)
 		}
 	}
+	// What the daemon has said so far. Debug logging makes it name each API call
+	// when the call arrives, which is the one thing a test can see of a request
+	// the daemon has taken.
+	daemonLog = func(ctx context.Context) (string, error) {
+		cmd := exec.CommandContext(ctx, cli, "logs", id)
+		cmd.Env = hostEnv
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("read the nested daemon's log: %w: %s", err, out)
+		}
+		return string(out), nil
+	}
 	awaitNestedDaemon(ctx, t, host)
-	return host, signalDaemon
+	return host, signalDaemon, daemonLog
+}
+
+// awaitWaitCall waits until the nested daemon has received the Orker's
+// `docker wait` for the container, so a daemon stopped after this is met by a
+// wait that is in progress. Before it, the CLI's own connect ("_ping: EOF")
+// meets the shutdown and the attempt ends RUNTIME_REFUSED, not as a container
+// the daemon stopped: a matter of when the Orker got round to asking, which
+// says nothing of the daemon. The container's first tick does not tell,
+// because the Orker starts its wait after the start's own bookkeeping, which a
+// loaded host can delay. "Arrived" is the daemon's log of the request, a
+// moment before it subscribes to the container; what is left is that moment,
+// not the CLI's start-up. It fails with the attempt's own outcome if the
+// attempt ends first, and with what the daemon did log of the container if the
+// call never shows.
+func awaitWaitCall(ctx context.Context, t *testing.T, daemonLog func(context.Context) (string, error), id string, done <-chan error) {
+	t.Helper()
+	raw, err := exec.CommandContext(ctx, containerCLI(t), "inspect", "--format", "{{.Id}}", id).Output()
+	must.OKf(t, err, "inspect container %s", id)
+	full := strings.TrimSpace(string(raw))
+	for {
+		out, err := daemonLog(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			t.Fatalf("waiting for the daemon to receive the wait call for %s: %v", full, err)
+		}
+		if logsOrkersWaitCall(out, full) {
+			return
+		}
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatalf("the attempt succeeded before its wait reached the daemon")
+			}
+			t.Fatalf("the attempt ended before its wait reached the daemon: %v", err)
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
+			continue
+		}
+		break
+	}
+	// The failure says what the daemon did log of the container, under a bound
+	// of its own: the context that ended the wait is spent.
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	out, readErr := daemonLog(dctx)
+	var said []string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, full) {
+			said = append(said, line)
+		}
+	}
+	if len(said) > 5 {
+		said = append(append(said[:2:2], "…"), said[len(said)-3:]...)
+	}
+	t.Fatalf("the daemon never logged an unquoted request-url=.../containers/%s/wait: %v; its first and last lines naming the container (log read: %v): %q", full, ctx.Err(), readErr, said)
 }
 
 // awaitNestedDaemon waits until the daemon at host answers.
@@ -998,7 +1067,7 @@ func TestIntegration_ContainerRemoval_ADaemonRestartFailsTheAttemptAndItsContain
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
 			workRoot := removalWorkRoot(t, "removal-restart-"+tt.name)
-			host, signalDaemon := nestedDaemon(ctx, t, workRoot, tt.flags)
+			host, signalDaemon, daemonLog := nestedDaemon(ctx, t, workRoot, tt.flags)
 			// The Orker and this test's own reads now reach the nested daemon.
 			t.Setenv("DOCKER_HOST", host)
 			activities := removalLife(ctx, t, proof.OrkerID("removal-restart-"+tt.name), workRoot, orker.NewDockerRuntime())
@@ -1020,6 +1089,7 @@ func TestIntegration_ContainerRemoval_ADaemonRestartFailsTheAttemptAndItsContain
 			defer cancelAwait()
 			container := awaitLabelled(awaitCtx, t, "ork.run="+in.GetRunId())
 			awaitTicks(awaitCtx, t, container, 1)
+			awaitWaitCall(awaitCtx, t, daemonLog, container, done)
 
 			restarted := time.Now()
 			signalDaemon(tt.signal)

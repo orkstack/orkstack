@@ -240,7 +240,9 @@ if [ -z "$VERSION" ]; then
 	# The README's commands, as written: only the clone's URL is this tree's.
 	readme="$(git -C "$WORK/orkstack.git" show main:README.md)"
 	commands="$(awk '/^## Quickstart$/{q=1; next} q && /^## /{exit} q && /^```bash$/{f=1; next} f && /^```$/{exit} f{print}' <<<"$readme")"
-	clone='git clone https://github.com/orkstack/orkstack.git && cd orkstack'
+	# The README clones main, the released line; the bare clone serves this
+	# tree as its main (D4).
+	clone='git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack'
 	[ "$(head -1 <<<"$commands")" = "$clone" ] || fail "the README's Quickstart does not start with: $clone"
 	{
 		echo 'set -euo pipefail'

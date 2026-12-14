@@ -6,6 +6,7 @@
 //	go run ./internal/dist/cmd/dist build -version v0.1.0 -commit "$(git rev-parse HEAD)" -out dist
 //	go run ./internal/dist/cmd/dist sums dist
 //	go run ./internal/dist/cmd/dist notes -version v0.1.0
+//	go run ./internal/dist/cmd/dist section -root . v0.1.0
 //	go run ./internal/dist/cmd/dist digests -layouts dist/layouts
 //
 // It publishes nothing: release.yml uploads what it writes. Exit status: 0
@@ -77,6 +78,8 @@ commands:
                                   print the body a republish sends: the "## [X.Y.Z]" section, then
                                   the image footer of the published body FILE, byte for byte;
                                   refuse a body with no footer
+  section -root DIR vX.Y.Z        print the body of the "## [X.Y.Z]" section of DIR/CHANGELOG.md,
+                                  word for word; exit 1 when it has no such section
   digests -layouts DIR            print "<image><TAB><digest>" for each of the nine OCI image layouts
                                   in DIR, sorted: the digest skopeo pushes each under
 
@@ -106,6 +109,8 @@ func run(args []string, env runEnv) int {
 		return env.notesSync(args[1:], false)
 	case "notes-republish":
 		return env.notesSync(args[1:], true)
+	case "section":
+		return env.section(args[1:])
 	case "digests":
 		return env.digests(args[1:])
 	}
@@ -339,6 +344,30 @@ func (e runEnv) notesSync(args []string, republish bool) int {
 		return e.failure(err)
 	}
 	fmt.Fprint(e.stdout, page)
+	return 0
+}
+
+// section prints one version's CHANGELOG.md section, for release-check to
+// compare a candidate's copy with develop's.
+func (e runEnv) section(args []string) int {
+	set := e.flags("section")
+	root := set.String("root", ".", "the repository root")
+	if code, done := e.parse(set, args, 1); done {
+		return code
+	}
+	version, code := e.parseVersion(set.Arg(0))
+	if code != 0 {
+		return code
+	}
+	changelog, err := os.ReadFile(filepath.Join(*root, dist.ChangelogFile))
+	if err != nil {
+		return e.failure(fmt.Errorf("read %s: %w", dist.ChangelogFile, err))
+	}
+	body, found := dist.Section(changelog, version)
+	if !found {
+		return e.failure(fmt.Errorf("%s has no %q section", dist.ChangelogFile, "## ["+version.Plain()+"]"))
+	}
+	fmt.Fprint(e.stdout, body)
 	return 0
 }
 

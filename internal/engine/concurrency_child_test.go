@@ -61,7 +61,7 @@ func childLimit(key string) ChildConcurrency {
 func TestRenderConcurrencyKeys(t *testing.T) {
 	render := func(f *keysClient, key string, ancestors ...string) (ConcurrencySlotPlan, error) {
 		return (&GateActivities{client: f}).RenderConcurrencyKeys(context.Background(), RenderConcurrencyKeysInput{
-			Limit: childLimit(key), Inputs: stablejson.RawJSON(`{"env":"prod","n":3,"big":2500000}`), Orkflow: "inner", Version: "1.0.0",
+			Limit: childLimit(key), Inputs: stablejson.RawJSON(`{"env":"prod","n":3,"big":2500000,"huge":"` + strings.Repeat("x", 300<<10) + `"}`), Orkflow: "inner", Version: "1.0.0",
 			OriginKind: RunOriginKindParentRun, OriginID: "ork-parent", Ancestors: ancestors})
 	}
 	slot, err := render(&keysClient{active: 2}, "db:{{ .inputs.env }}-{{ .inputs.n }}:{{ .run.orkflow }}")
@@ -93,6 +93,7 @@ func TestRenderConcurrencyKeys(t *testing.T) {
 	}{
 		"an input it does not have": {f: &keysClient{}, key: "db:{{ .inputs.missing }}", code: TaskConcurrencyKeyInvalidCode},
 		"a key the rule refuses":    {f: &keysClient{}, key: "-{{ .inputs.env }}", code: TaskConcurrencyKeyInvalidCode},
+		"a key past its budget":     {f: &keysClient{}, key: strings.Repeat("{{.inputs.huge}}", 32), code: dsl.TemplateBudgetExceededCode},
 		"an ancestor's":             {f: &keysClient{}, key: "db:{{ .inputs.env }}", code: TaskConcurrencyKeyConflictCode, ancestors: []string{"ork-conc-z", GateID("team-a", "", "db:prod")}},
 		"one key too many":          {f: &keysClient{active: 3}, key: "db", code: TaskConcurrencyKeysExhaustedCode},
 	} {

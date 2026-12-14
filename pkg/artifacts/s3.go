@@ -655,7 +655,7 @@ func (s *S3Store) readNameManifest(ctx context.Context, objectKey string) (strin
 		return "", fmt.Errorf("read binary name manifest %q: %w", key, err)
 	}
 	defer out.Body.Close()
-	manifest, err := io.ReadAll(out.Body)
+	manifest, err := readBoundedBody(out.Body, MaxNameManifestBytes, key)
 	if err != nil {
 		return "", fmt.Errorf("read binary name manifest %q body: %w", key, err)
 	}

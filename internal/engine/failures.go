@@ -55,6 +55,9 @@ func NeedsAttemptEvidence(groupBy []orkstackv1.FailureGroupBy) bool {
 // FailureRecord is one failed run's fingerprint, every dimension filled
 // whether or not the caller will group by it.
 type FailureRecord struct {
+	// Reduced is true for a run archived without its task rows
+	// (ArchiveDroppedRows): it has no primary task, whatever failed it.
+	Reduced   bool
 	RunID     string
 	CreatedAt time.Time // artifacts.RunIndexEntry.Time — the index stamp
 	Orkflow   string

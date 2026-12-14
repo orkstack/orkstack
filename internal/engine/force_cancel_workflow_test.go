@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 	"slices"
 	"sync"
 	"testing"
@@ -614,6 +616,18 @@ func TestForceCancelWorkflow(t *testing.T) {
 		{"a gate that cannot be told is not said released", func(f *fcTarget) { f.failing["signal"] = 1000 }, nil,
 			func() ForceCancelResult { r := done; r.Released = false; return r }(), nil},
 		{"a run that holds nothing has nothing to release", func(f *fcTarget) { f.gates = FCGates{} }, nil, done, nil},
+		{"an ending too large to store is asked for once, not until patience runs out", func(f *fcTarget) {
+			f.publishErr = savedStateTooLarge("state", fmt.Errorf("snapshot over the ceiling: %w", artifacts.ErrObjectTooLarge))
+		}, nil,
+			func() ForceCancelResult {
+				r := done
+				r.TerminalPublished, r.Cause = false, FCCauseEventUnpublished
+				return r
+			}(), func(t *testing.T, f *fcTarget) {
+				if f.publishCalls != 1 {
+					t.Errorf("the ending was built %d times; the same bytes are refused every time", f.publishCalls)
+				}
+			}},
 		{"an unpublished ending is said, and everything else done", func(f *fcTarget) { f.failing[ActivityFCPublish] = 100000 }, nil,
 			func() ForceCancelResult {
 				r := done

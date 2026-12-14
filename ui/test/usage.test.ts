@@ -123,3 +123,9 @@ test('usageCli and adminUsageCli are the commands the pages ran', () => {
 	);
 	expect(adminUsageCli('24h')).toBe('orkctl stats usage -g namespace -s 24h');
 });
+
+test('usageFooter says how many runs were archived without their task rows', () => {
+	const reduced = usageFooter(response({ total: create(UsageRowSchema, {}), runsReduced: 3n }));
+	expect(reduced).toContain('3 runs were archived without their task rows: their tasks are NOT in these numbers');
+	expect(usageFooter(response({ total: create(UsageRowSchema, {}) })).join('\n')).not.toContain('without their task rows');
+});

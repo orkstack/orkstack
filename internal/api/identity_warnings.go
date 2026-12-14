@@ -10,6 +10,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // holdsIdentity is identity.TaskHoldsIdentity.
@@ -129,4 +130,42 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// credentialEnvIssues is dsl.CredentialEnvWarnings with each grant resolved
+// through the namespace's stored identity policy (the namespace document
+// holds none). A policy that cannot be read is a warning that the hint was
+// not checked, never silence; a document with no credential reads nothing.
+func (s *Service) credentialEnvIssues(ctx context.Context, ns *orkstackv1.Namespace, wf *orkstackv1.Orkflow) []*orkstackv1.ValidationIssue {
+	holds := false
+	for _, t := range wf.GetTasks() {
+		holds = holds || len(t.GetCredentials()) > 0
+	}
+	if !holds {
+		return nil
+	}
+	policy, err := s.namespacePolicy(ctx, ns)
+	if err != nil {
+		return []*orkstackv1.ValidationIssue{{Field: "tasks",
+			Message:  fmt.Sprintf("whether a task's env: points at its credentials' files could not be checked: %v", err),
+			Severity: orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING}}
+	}
+	return dsl.CredentialEnvWarnings(wf, s.grantProviderType(policy))
+}
+
+// grantProviderType is the provider type each grant of policy resolves to,
+// or "" for a grant it does not hold or a provider this engine does not
+// declare.
+func (s *Service) grantProviderType(policy artifacts.NamespacePolicy) func(string) string {
+	return func(grant string) string {
+		g, ok := policy.Grants[grant]
+		if !ok {
+			return ""
+		}
+		p, ok := s.providers.ByName(g.Provider)
+		if !ok {
+			return ""
+		}
+		return p.Type()
+	}
 }

@@ -13,6 +13,7 @@ import type { NamespaceClient } from './clients/namespaces';
 import type { ScheduleClient } from './clients/schedules';
 import type { TriggerClient } from './clients/triggers';
 import type { WebhookClient } from './clients/webhooks';
+import type { EventSourceClient } from './clients/eventSources';
 import { shellQuote } from './runDetail';
 
 // The Admin → Automation page's pure rules and its executor, kept here so they
@@ -135,6 +136,7 @@ export interface AutomationWriters {
 	schedules: ScheduleClient;
 	triggers: TriggerClient;
 	webhooks: WebhookClient;
+	eventSources: EventSourceClient;
 }
 
 /**
@@ -188,6 +190,19 @@ export async function executeStep(
 			return { id: step.id, secret: '' };
 		case 'deleteWebhook':
 			await client.webhooks.deleteWebhook(request.value);
+			return { id: step.id, secret: '' };
+		case 'createEventSource': {
+			const response = await client.eventSources.createEventSource(request.value);
+			return { id: response.eventSource?.id ?? '', secret: '' };
+		}
+		case 'updateEventSource':
+			await client.eventSources.updateEventSource(request.value);
+			return { id: step.id, secret: '' };
+		// The delete carries the id the plan named, so a name that now holds
+		// another source is refused and never deleted; the page never reads its
+		// NotFound as "already gone". Unlike orkctl it sends once, with no retry.
+		case 'deleteEventSource':
+			await client.eventSources.deleteEventSource(request.value);
 			return { id: step.id, secret: '' };
 	}
 	throw new Error(

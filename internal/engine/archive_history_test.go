@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -619,13 +620,29 @@ func TestReader_AnEndingWhosePlanIsGoneIsArchivedSayingSo(t *testing.T) {
 
 // endingQueue is a webhook notifier for runs' endings that the archive sweep
 // queues: it answers with refused webhooks or a lookup error, and counts.
+// flakyArchive is a run archive whose writes fail while fail is set: a store
+// that is down, which a real one cannot be made to be on demand.
+type flakyArchive struct {
+	artifacts.RunArchive
+	fail atomic.Bool
+}
+
+func (a *flakyArchive) PutRun(ctx context.Context, rec artifacts.RunRecord) error {
+	if a.fail.Load() {
+		return errors.New("object store unavailable")
+	}
+	return a.RunArchive.PutRun(ctx, rec)
+}
+
 type endingQueue struct {
-	mu       sync.Mutex
-	asked    []*orkstackv1.Event
-	refuse   []string
-	err      error
-	recorded []string
-	unread   int
+	mu     sync.Mutex
+	asked  []*orkstackv1.Event
+	refuse []string
+	// permanent makes every refusal one a later pass cannot change.
+	permanent bool
+	err       error
+	recorded  []string
+	unread    int
 }
 
 type endingRefused struct {
@@ -635,10 +652,18 @@ type endingRefused struct {
 
 func (r endingRefused) Webhooks() []string { return r.hooks }
 
+func (r endingRefused) Permanent() bool { return r.q.permanent }
+
 func (r endingRefused) Record(context.Context) {
 	r.q.mu.Lock()
 	defer r.q.mu.Unlock()
-	r.q.recorded = append(r.q.recorded, r.hooks...)
+	// The real record is create-only per delivery: a repeat writes and counts
+	// nothing.
+	for _, hook := range r.hooks {
+		if !slices.Contains(r.q.recorded, hook) {
+			r.q.recorded = append(r.q.recorded, hook)
+		}
+	}
 }
 
 func (q *endingQueue) QueueEnding(_ context.Context, event *orkstackv1.Event, _ *orkstackv1.Run) (EndingNotQueued, error) {
@@ -705,6 +730,51 @@ func TestArchiveFromHistory_QueuesTheEndingARunDidNotPublish(t *testing.T) {
 			t.Fatalf("losses %q (%v), recorded %v; want wh-a stated and recorded", losses, err, q.recorded)
 		}
 	})
+	t.Run("refused for good: archived at once, stating it", func(t *testing.T) {
+		runID := "ork-ending-permanent"
+		events, store := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(store)
+		archiver := newLocalArchiver(t)
+		q := &endingQueue{refuse: []string{"wh-big"}, permanent: true}
+		must.OKf(t, NewHistoryArchiver(reader, archiver).WithEndingNotifier(q).ArchiveFromHistory(ctx, runID), "archive")
+		body, err := archiver.LoadRunBody(ctx, runID)
+		must.OKf(t, err, "LoadRunBody")
+		losses, err := UnmarshalRunArchiveLosses(body)
+		if err != nil || len(losses) != 1 || !strings.Contains(losses[0], "wh-big") || !slices.Equal(q.recorded, []string{"wh-big"}) {
+			t.Fatalf("losses %q (%v), recorded %v; want wh-big stated and recorded at the first pass", losses, err, q.recorded)
+		}
+	})
+	t.Run("refused for good, the archive failing: recorded before it, once", func(t *testing.T) {
+		runID := "ork-ending-permanent-retry"
+		events, snapshots := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(snapshots)
+		local, err := artifacts.NewLocalRunArchive(t.TempDir())
+		must.OK(t, err)
+		t.Cleanup(func() { _ = local.Close() })
+		store := &flakyArchive{RunArchive: local}
+		archiver := NewRunArchiver(store)
+		q := &endingQueue{refuse: []string{"wh-big"}, permanent: true}
+		history := NewHistoryArchiver(reader, archiver).WithEndingNotifier(q)
+		// Each pass asks the queue again, and a pass whose archive cannot be
+		// written leaves the run to the next one: a refusal is counted when the
+		// run is archived with it, not on every pass that failed to.
+		store.fail.Store(true)
+		for pass := 1; pass <= 3; pass++ {
+			if err := history.ArchiveFromHistory(ctx, runID); err == nil {
+				t.Fatalf("pass %d archived a run whose body cannot be stored", pass)
+			}
+		}
+		if !slices.Equal(q.recorded, []string{"wh-big"}) {
+			t.Fatalf("recorded %v after three failed passes, want wh-big once", q.recorded)
+		}
+		store.fail.Store(false)
+		must.OKf(t, history.ArchiveFromHistory(ctx, runID), "archive")
+		if !slices.Equal(q.recorded, []string{"wh-big"}) {
+			t.Fatalf("recorded %v, want wh-big once", q.recorded)
+		}
+	})
 	t.Run("subscriptions unread at the last chance", func(t *testing.T) {
 		runID := "ork-ending-unread"
 		events, store := helloRunEndingWith(t, runID, failedClose(""))
@@ -718,6 +788,31 @@ func TestArchiveFromHistory_QueuesTheEndingARunDidNotPublish(t *testing.T) {
 		must.OKf(t, err, "LoadRunBody")
 		if losses, _ := UnmarshalRunArchiveLosses(body); len(losses) != 1 || q.unread != 1 {
 			t.Fatalf("losses %q, counted %d; want one stated and counted", losses, q.unread)
+		}
+	})
+	t.Run("subscriptions unread at the last chance, the archive failing: counted once", func(t *testing.T) {
+		runID := "ork-ending-unread-retry"
+		events, snapshots := helloRunEndingWith(t, runID, failedClose(""))
+		reader, _ := readerOver(events, runID)
+		reader = reader.WithSnapshotStore(snapshots)
+		local, err := artifacts.NewLocalRunArchive(t.TempDir())
+		must.OK(t, err)
+		t.Cleanup(func() { _ = local.Close() })
+		store := &flakyArchive{RunArchive: local}
+		q := &endingQueue{err: errors.New("registry unavailable")}
+		history := NewHistoryArchiver(reader, NewRunArchiver(store)).WithEndingNotifier(q)
+		store.fail.Store(true)
+		for pass := 1; pass <= 3; pass++ {
+			if _, err := history.ArchiveLastResort(ctx, runID); err == nil {
+				t.Fatalf("pass %d archived a run into a store that is down", pass)
+			}
+		}
+		store.fail.Store(false)
+		if _, err := history.ArchiveLastResort(ctx, runID); err != nil {
+			t.Fatalf("last resort: %v", err)
+		}
+		if q.unread != 1 {
+			t.Fatalf("counted %d unread endings, want one for the one archive written", q.unread)
 		}
 	})
 	t.Run("a run that ended itself", func(t *testing.T) {

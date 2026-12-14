@@ -480,7 +480,10 @@ plans again and refuses a plan that moved since it was shown, exactly
 `--expect-plan`; then it runs each step through the same RPC the CLI would,
 marking each row applied, already gone, failed or not run, and shows any
 one-time secret once. A `secret_env` entry asks for its secret in a password
-field, and Apply stays disabled until it is filled. The Triggers tab and the
+field, and Apply stays disabled until it is filled. An event source's create,
+update and delete steps run through the same RPCs as the CLI's; a delete
+carries the plan's id, is sent once and is never "already gone".
+The Triggers tab and the
 Webhooks page name and edit objects in place.
 
 ## Audit

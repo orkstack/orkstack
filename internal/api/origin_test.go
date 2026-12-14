@@ -8,6 +8,7 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -242,6 +244,61 @@ func TestSubmitRun_RunAgainRecordsSourceRunAndChecksIt(t *testing.T) {
 				t.Fatal("a refused run again recorded a run")
 			}
 		})
+	}
+}
+
+// A run archived without its input cannot be run again: the new run would
+// start with no input, and say nothing of it. The refusal names why, starts
+// nothing and records nothing, and a run archived reduced but with its input
+// is still run again.
+func TestSubmitRun_RunAgainOfARunWhoseArchiveLostItsInputIsRefused(t *testing.T) {
+	h := newOriginHarness(t)
+	data, err := structpb.NewStruct(map[string]any{"blob": strings.Repeat("x", 4096)})
+	must.OKf(t, err, "NewStruct")
+	input := &orkstackv1.Payload{Data: data}
+	mk := func(id string) *orkstackv1.Run {
+		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "1",
+			Status: orkstackv1.Status_STATUS_SUCCEEDED, Input: input,
+			TaskRuns: []*orkstackv1.TaskRun{{TaskId: "a", Status: orkstackv1.Status_STATUS_SUCCEEDED}}}
+	}
+	// Rows dropped only: the input is kept.
+	rowsOnly := mk("ork-rows-only")
+	bare := proto.Clone(rowsOnly).(*orkstackv1.Run)
+	bare.TaskRuns = nil
+	fits, err := engine.MarshalRunArchiveStating(bare, nil, []string{engine.RunRowsTooLargeSentence})
+	must.OKf(t, err, "MarshalRunArchiveStating")
+	must.OKf(t, h.archive.WithBodyLimit(int64(len(fits))).Archive(context.Background(), rowsOnly, nil), "archive rows-only")
+	// Rows and payloads dropped.
+	noInput := mk("ork-no-input")
+	bare = proto.Clone(noInput).(*orkstackv1.Run)
+	bare.TaskRuns, bare.Input = nil, nil
+	fits, err = engine.MarshalRunArchiveStating(bare, nil,
+		[]string{engine.RunRowsTooLargeSentence, engine.RunPayloadsTooLargeSentence})
+	must.OKf(t, err, "MarshalRunArchiveStating")
+	must.OKf(t, h.archive.WithBodyLimit(int64(len(fits))).Archive(context.Background(), noInput, nil), "archive no-input")
+	loaded, err := h.archive.LoadRun(context.Background(), "ork-no-input")
+	must.OKf(t, err, "LoadRun")
+	if !slices.Contains(loaded.GetArchiveLosses(), engine.RunPayloadsTooLargeSentence) || loaded.GetInput() != nil {
+		t.Fatalf("setup: the archive kept its input: losses %q input %v", loaded.GetArchiveLosses(), loaded.GetInput())
+	}
+
+	startedBefore, runsBefore := len(h.starter.startedRuns()), len(h.runs.List(engine.ListFilter{}))
+	_, err = h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-no-input"}, "")
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "ork-no-input") || !strings.Contains(err.Error(), "input") {
+		t.Fatalf("run again of a run archived without its input = %v, want FailedPrecondition naming the run and its input", err)
+	}
+	if len(h.starter.startedRuns()) != startedBefore || len(h.runs.List(engine.ListFilter{})) != runsBefore {
+		t.Fatal("a refused run again started or recorded a run")
+	}
+
+	// A caller who sends the input itself loses nothing: it is run again.
+	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-no-input", Input: input}, ""); err != nil {
+		t.Fatalf("run again of a run archived without its input, with an input sent = %v, want it started", err)
+	}
+
+	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-rows-only"}, ""); err != nil {
+		t.Fatalf("run again of a run archived without its task rows only = %v, want it started", err)
 	}
 }
 

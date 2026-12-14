@@ -202,6 +202,10 @@ type RunBody struct {
 	Terminal   bool
 	FinishedAt time.Time
 	Objects    []BodyObject
+	// RowsDropped is true for a run archived without its task rows, whose
+	// Objects therefore name none: its run-objects list alone names what it
+	// produced.
+	RowsDropped bool
 }
 
 // RunBodyReader reads a run's current-epoch archive body. A run with no body
@@ -1178,7 +1182,7 @@ func (r *Reclaimer) examineRun(ctx context.Context, pass *passState, runID strin
 }
 
 // candidates are the run's objects from its body, its run-objects list, and
-// a listing of each of its producer prefixes; complete is false when a
+// a listing of each of its producer prefixes (from either of them); complete is false when a
 // listing was cut short.
 func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) ([]candidate, bool, error) {
 	seen := map[string]int{}
@@ -1201,11 +1205,32 @@ func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) 
 		}
 	}
 	list, err := r.store.RunObjectList(ctx, runID)
-	if err != nil && !errors.Is(err, artifacts.ErrNotFound) {
+	listMissing := errors.Is(err, artifacts.ErrNotFound)
+	if err != nil && !listMissing {
 		return nil, false, err
 	}
+	if body.RowsDropped && (listMissing || len(list) == 0) {
+		// With no task rows and no list the GC has no object to name and no
+		// producer prefix to list: whatever the run produced stays in the
+		// store; each pass that examines the run says so.
+		r.logger.Warn("artifact gc found a run archived without its task rows and with no object list; its objects cannot be found and are kept",
+			"run_id", runID)
+	}
 	for _, id := range list {
-		add(id, ClassUnlisted)
+		class := ClassUnlisted
+		if body.RowsDropped {
+			// Only the list names this run's objects, so what each is is
+			// read from where it lies, not reported as missing from a body.
+			class = classOfObjectKey(id)
+		}
+		add(id, class)
+		// A run archived reduced names no objects in its body, so its own
+		// list says where it wrote.
+		if producer, ok := artifacts.ProducingRunFromObjectKey(id); ok && producer == runID {
+			if prefix, ok := artifacts.ObjectProducerPrefix(id); ok {
+				prefixes[prefix] = struct{}{}
+			}
+		}
 	}
 	complete := true
 	for _, prefix := range sortedKeys(prefixes) {
@@ -1221,6 +1246,23 @@ func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) 
 		}
 	}
 	return out, complete, nil
+}
+
+// classOfObjectKey is the class of an object a run archived without its task
+// rows produced, from its key alone: the values file, a system artifact's
+// name, or else a workload artifact. A workload artifact that carries a system
+// artifact's name is reported as one: the key cannot tell them apart.
+func classOfObjectKey(id string) string {
+	_, name, ok := artifacts.ObjectTaskAndName(id)
+	switch {
+	case !ok:
+		return ClassUnlisted
+	case name == "values.json":
+		return ClassValues
+	case name == "stdout.log" || name == "stderr.log":
+		return ClassSystemArtifact
+	}
+	return ClassArtifact
 }
 
 func sortedKeys(m map[string]struct{}) []string {

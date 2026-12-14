@@ -13,6 +13,7 @@ import (
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // carriedOnHistory is failedHistory of a run that had carried on from carry:
@@ -91,12 +92,18 @@ func TestResumeRun_OfARunWhoseSavedStateCannotBeRead(t *testing.T) {
 	}{
 		"damaged":     {fmt.Errorf("read: %w", engine.ErrContinuationObjectInvalid), "STATE_UNREADABLE", orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_PERMANENT},
 		"unavailable": {errors.New("connection refused"), "RESUME_CHECK_UNAVAILABLE", orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_WAIT},
+		// Larger than the store reads back: trying again cannot change it, so it
+		// is neither "try again shortly" nor a damaged state.
+		"too large": {fmt.Errorf("read: %w", artifacts.ErrObjectTooLarge), "STATE_UNREADABLE", orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_PERMANENT},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := carriedFixture(t, &orkstackv1.RunContinuation{Generation: 1}, nil)
 			f.runReader.savedErr = tc.err
 			_, err := f.resume(&orkstackv1.ResumeRunRequest{DryRun: true})
 			refusedAs(t, err, tc.reason, tc.class)
+			if name == "too large" && !strings.Contains(fmt.Sprint(err), "larger than") {
+				t.Errorf("the refusal does not say the saved state is too large: %v", err)
+			}
 			if strings.Contains(fmt.Sprint(err), "connection refused") {
 				t.Errorf("the refusal quotes the store: %v", err)
 			}

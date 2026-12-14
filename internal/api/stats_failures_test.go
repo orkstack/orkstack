@@ -220,6 +220,45 @@ func (f *breakdownFixture) archive(
 	return id
 }
 
+// archiveReduced archives run as the archive does when its task rows are
+// over the ceiling: its outcome kept, its rows dropped, the loss stated.
+func (f *breakdownFixture) archiveReduced(t *testing.T, run *orkstackv1.Run) {
+	t.Helper()
+	bare := proto.Clone(run).(*orkstackv1.Run)
+	bare.TaskRuns = nil
+	fits, err := engine.MarshalRunArchiveStating(bare, nil, []string{engine.RunRowsTooLargeSentence})
+	must.OKf(t, err, "MarshalRunArchiveStating")
+	whole, err := engine.MarshalRunArchive(run, nil)
+	must.OKf(t, err, "MarshalRunArchive")
+	if len(whole) <= len(fits) {
+		t.Fatalf("the whole body (%d bytes) must be larger than the reduced one (%d)", len(whole), len(fits))
+	}
+	archiver := engine.NewRunArchiver(f.bodies.inner).WithBodyLimit(int64(len(fits)))
+	must.OKf(t, archiver.Archive(context.Background(), run, nil), "archive reduced run %s", run.GetId())
+}
+
+// reducedRun is a finished run of three task rows, archived reduced.
+func (f *breakdownFixture) reducedRun(t *testing.T, namespace, orkflow string, status orkstackv1.Status, at time.Time) string {
+	t.Helper()
+	f.seeded++
+	id := fmt.Sprintf("ork-%d-%d", at.UnixNano(), f.seeded)
+	run := &orkstackv1.Run{
+		Id: id, Namespace: namespace, OrkflowName: orkflow, Status: status,
+		CreatedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Minute)),
+	}
+	if status == orkstackv1.Status_STATUS_FAILED {
+		run.Error = &orkstackv1.Error{Code: "RUN_FAILED"}
+	}
+	for _, task := range []string{"a", "b", "c"} {
+		run.TaskRuns = append(run.TaskRuns, &orkstackv1.TaskRun{
+			TaskId: task, Status: orkstackv1.Status_STATUS_FAILED, Attempt: 1, Pool: "main",
+			Error: &orkstackv1.Error{Code: "CONTAINER_EXIT_NONZERO", Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED},
+		})
+	}
+	f.archiveReduced(t, run)
+	return id
+}
+
 // attempt files the record an Orker would have written for attempt 1.
 func (f *breakdownFixture) attempt(t *testing.T, runID, task, image, phase string) {
 	t.Helper()
@@ -822,5 +861,23 @@ func TestGetFailureBreakdown_RefusesANamespaceNothingRegistered(t *testing.T) {
 		connect.NewRequest(breakdownRequest("ghost", now.Add(-time.Hour), now)))
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("an unregistered namespace answered %v, want NotFound", err)
+	}
+}
+
+// A failed run whose archive dropped its task rows has no primary task to
+// group by: it is read as the run-level failure it is and counted, and the
+// answer says how many such runs it holds.
+func TestGetFailureBreakdown_RunsWhoseRowsTheArchiveDroppedAreCounted(t *testing.T) {
+	now := time.Date(2026, 9, 24, 10, 51, 0, 0, time.UTC)
+	f := newBreakdownFixture(t, now, []string{"payments"})
+	f.archive(t, "payments", "payments", orkstackv1.Status_STATUS_FAILED, now.Add(-time.Minute), pullFailed)
+	f.reducedRun(t, "payments", "payments", orkstackv1.Status_STATUS_FAILED, now.Add(-2*time.Minute))
+	f.reducedRun(t, "payments", "payments", orkstackv1.Status_STATUS_FAILED, now.Add(-3*time.Minute))
+	got := f.breakdown(t, api.NewStatsHandler(f.svc, 0), breakdownRequest("payments", now.Add(-time.Hour), now))
+	if got.GetFailedRunsScanned() != 3 || got.GetFailedRunsGrouped() != 3 {
+		t.Fatalf("scanned/grouped = %d/%d, want every failed run counted: 3/3", got.GetFailedRunsScanned(), got.GetFailedRunsGrouped())
+	}
+	if got.GetRunsReduced() != 2 {
+		t.Fatalf("runs_reduced = %d, want the 2 runs whose task rows the archive dropped", got.GetRunsReduced())
 	}
 }

@@ -79,3 +79,11 @@ test('the footer is the CLI footer, sentence for sentence', () => {
 		'category ACTIVITY_FAILED: 2 of 6 failed runs'
 	]);
 });
+
+test('fingerprintFooter says how many runs were archived without their task rows', () => {
+	const resp = create(GetFailureBreakdownResponseSchema, { failedRunsInWindow: 4n, failedRunsScanned: 4n, failedRunsGrouped: 4n, runsReduced: 3n });
+	expect(fingerprintFooter(resp)).toContain(
+		'3 runs were archived without their task rows: they are grouped as run-level failures, whatever failed them'
+	);
+	expect(fingerprintFooter(create(GetFailureBreakdownResponseSchema, {})).join('\n')).not.toContain('without their task rows');
+});

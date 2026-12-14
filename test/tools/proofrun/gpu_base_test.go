@@ -2,8 +2,8 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,49 +57,146 @@ func TestProofWorkflow_MergeJobHasTheBaseCommit(t *testing.T) {
 	t.Fatal("the proof job checks out nothing")
 }
 
-// TestProofWorkflow_PushBaseIsTheMergeBaseWithMain runs the base job's own
-// script, for a push, in a repository where the pushed branch is three
-// commits on main: the base is main's commit, never the pushed commit's
-// parent.
-func TestProofWorkflow_PushBaseIsTheMergeBaseWithMain(t *testing.T) {
+// baseStepScript is proof.yml's base step, the one place a proof's base is
+// decided.
+func baseStepScript(t *testing.T) string {
+	t.Helper()
 	w := readProofWorkflow(t)
-	var script string
 	for _, step := range w.Jobs["base"].Steps {
 		if step.Name == "base" {
-			script = step.Run
+			return step.Run
 		}
 	}
-	if script == "" {
-		t.Fatal("proof.yml's base job has no base step")
-	}
+	t.Fatal("proof.yml's base job has no base step")
+	return ""
+}
+
+// baseFixture is a repository whose HEAD is two commits on develop's B, while
+// origin/develop has moved on to D and origin/main is the stale tag commit A:
+//
+//	A (v0.4.0, origin/main) - B - D (origin/develop)
+//	                           \- C1 - C2 (HEAD)
+type baseFixture struct {
+	dir, a, b, head string
+}
+
+func newBaseFixture(t *testing.T) baseFixture {
+	t.Helper()
 	dir := t.TempDir()
-	git := func(args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t", "GIT_CONFIG_GLOBAL=/dev/null")
-		out, err := cmd.CombinedOutput()
-		must.OKf(t, err, "git %v: %s", args, out)
-		return strings.TrimSpace(string(out))
-	}
-	git("init", "-q", "-b", "main")
-	git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "main")
-	mainSHA := git("rev-parse", "HEAD")
-	git("update-ref", "refs/remotes/origin/main", mainSHA)
-	for _, m := range []string{"one", "two", "three"} {
+	git := gitIn(t, dir)
+	commit := func(m string) string {
 		git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", m)
+		return git("rev-parse", "HEAD")
 	}
-	out := filepath.Join(dir, "github-output")
-	cmd := exec.Command("bash", "-c", script)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GITHUB_EVENT_NAME=push", "GITHUB_OUTPUT="+out, "BASE_INPUT=main", "GIT_CONFIG_GLOBAL=/dev/null")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("the base step failed: %v\n%s", err, b)
+	git("init", "-q", "-b", "develop")
+	a := commit("v0.4.0")
+	git("tag", "-a", "--no-sign", "-m", "v0.4.0", "v0.4.0")
+	git("update-ref", "refs/remotes/origin/main", a)
+	b := commit("B")
+	d := commit("D")
+	git("update-ref", "refs/remotes/origin/develop", d)
+	git("checkout", "-q", "-b", "work", b)
+	commit("C1")
+	head := commit("C2")
+	return baseFixture{dir: dir, a: a, b: b, head: head}
+}
+
+// runBaseStep runs the base step with a stand-in for `go` that records how
+// proofrun base-ref was asked and answers as told: the step's own logic is
+// under test here, and base-ref's mapping in baseref_test.go.
+func runBaseStep(t *testing.T, f baseFixture, answer string, exit int, env ...string) (out, outputs, asked string, err error) {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(t.TempDir(), "go.log")
+	must.OK(t, os.WriteFile(filepath.Join(bin, "go"), []byte(`#!/usr/bin/env bash
+echo "$*" >>"$GO_LOG"
+if [ "$GO_EXIT" != 0 ]; then echo "a pull request lands on develop" >&2; exit "$GO_EXIT"; fi
+echo "$GO_ANSWER"
+`), 0o755))
+	env = append(env, "PATH="+bin+":"+os.Getenv("PATH"), "GO_LOG="+log, "GO_ANSWER="+answer, "GO_EXIT="+strconv.Itoa(exit))
+	out, outputs, err = runStep(t, baseStepScript(t), f.dir, env...)
+	b, _ := os.ReadFile(log)
+	return out, outputs, string(b), err
+}
+
+// TestProofWorkflow_PushBaseIsTheMergeBaseWithDevelop: a push to
+// validate/full/** is based on develop's commit the branch is built on, its
+// merge base with origin/develop, never the pushed commit's parent nor
+// develop's later tip, and never main.
+func TestProofWorkflow_PushBaseIsTheMergeBaseWithDevelop(t *testing.T) {
+	f := newBaseFixture(t)
+	out, outputs, asked, err := runBaseStep(t, f, "develop", 0, "GITHUB_EVENT_NAME=push", "GITHUB_REF_NAME=validate/full/x", "GITHUB_REF_TYPE=branch", "BASE_INPUT=")
+	must.OKf(t, err, "the base step failed: %s", out)
+	if !strings.Contains(outputs, "base="+f.b+"\n") || !strings.Contains(outputs, "ref=develop\n") {
+		t.Fatalf("the base step wrote\n%s\nwant base=%s (B) and ref=develop", outputs, f.b)
 	}
-	got, err := os.ReadFile(out)
-	must.OK(t, err)
-	if !strings.Contains(string(got), "base="+mainSHA+"\n") {
-		t.Fatalf("the base step wrote\n%s\nwant base=%s, main's commit, for a push three commits on it", got, mainSHA)
+	if want := "run ./test/tools/proofrun base-ref -ref-name validate/full/x -ref-type branch -commit " + f.head; strings.TrimSpace(asked) != want {
+		t.Errorf("proofrun was asked %q, want %q", asked, want)
+	}
+}
+
+// TestProofWorkflow_BaseOfEachRef: a dispatch or a call takes base-ref's
+// answer unless it named a base, a commit given as the base is taken as the
+// commit, a release's tag base resolves to the tag, and a pull request or a
+// merge group whose target is not develop fails.
+func TestProofWorkflow_BaseOfEachRef(t *testing.T) {
+	f := newBaseFixture(t)
+	for _, c := range []struct {
+		name, answer string
+		exit         int
+		env          []string
+		wantOK       bool
+		base, ref    string
+		asked        []string
+	}{
+		{"a release's call with a tag base", "v0.4.0", 0,
+			[]string{"GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_REF_NAME=v0.4.1", "GITHUB_REF_TYPE=tag", "BASE_INPUT="},
+			true, f.a, "v0.4.0", []string{"-ref-name v0.4.1 -ref-type tag"}},
+		{"a release's call from develop", "develop", 0,
+			[]string{"GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_REF_NAME=validate/release/v0.4.1", "GITHUB_REF_TYPE=branch", "BASE_INPUT="},
+			true, f.b, "develop", []string{"-ref-name validate/release/v0.4.1 -ref-type branch"}},
+		{"the daily full proof's commit", "develop", 0,
+			[]string{"GITHUB_EVENT_NAME=schedule", "GITHUB_REF_NAME=develop", "GITHUB_REF_TYPE=branch", "BASE_INPUT=" + f.b},
+			true, f.b, "develop", []string{"-ref-name develop"}},
+		{"a dispatch naming main", "", 0,
+			[]string{"GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_REF_NAME=validate/full/x", "GITHUB_REF_TYPE=branch", "BASE_INPUT=main"},
+			true, f.a, "main", nil},
+		{"a pull request into main", "", 1,
+			[]string{"GITHUB_EVENT_NAME=pull_request", "GITHUB_REF_NAME=7/merge", "GITHUB_REF_TYPE=branch", "GITHUB_BASE_REF=main", "BASE_INPUT=develop"},
+			false, "", "", []string{"-pr-base main"}},
+		{"a merge group into main", "", 1,
+			[]string{"GITHUB_EVENT_NAME=merge_group", "GITHUB_REF_NAME=gh-readonly-queue/main/pr-7", "GITHUB_REF_TYPE=branch", "MG_BASE_REF=refs/heads/main", "MG_BASE_SHA=" + f.a},
+			false, "", "", []string{"-merge-group-base refs/heads/main"}},
+		{"a merge group into develop", "develop", 0,
+			[]string{"GITHUB_EVENT_NAME=merge_group", "GITHUB_REF_NAME=gh-readonly-queue/develop/pr-7", "GITHUB_REF_TYPE=branch", "MG_BASE_REF=refs/heads/develop", "MG_BASE_SHA=" + f.b},
+			true, f.b, "develop", []string{"-merge-group-base refs/heads/develop"}},
+		{"a base that names nothing", "nowhere", 0,
+			[]string{"GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_REF_NAME=x", "GITHUB_REF_TYPE=branch", "BASE_INPUT="},
+			false, "", "", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, outputs, asked, err := runBaseStep(t, f, c.answer, c.exit, c.env...)
+			if (err == nil) != c.wantOK {
+				t.Fatalf("err=%v, want ok=%v\n%s", err, c.wantOK, out)
+			}
+			for _, a := range c.asked {
+				if !strings.Contains(asked, a) {
+					t.Errorf("proofrun was asked %q, want %q in it", asked, a)
+				}
+			}
+			if c.asked == nil && c.answer == "" && asked != "" {
+				t.Errorf("proofrun was asked %q for a named base", asked)
+			}
+			if !c.wantOK {
+				if strings.Contains(outputs, "base=") {
+					t.Errorf("a refused base step wrote\n%s", outputs)
+				}
+				return
+			}
+			if !strings.Contains(outputs, "base="+c.base+"\n") || !strings.Contains(outputs, "ref="+c.ref+"\n") {
+				t.Errorf("the base step wrote\n%s\nwant base=%s and ref=%s", outputs, c.base, c.ref)
+			}
+		})
 	}
 }
 

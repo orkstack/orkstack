@@ -434,8 +434,10 @@ func TestReadyLoop_HeldTasksCostConstantPerPass(t *testing.T) {
 		if !errors.As(h.env.GetWorkflowError(), &can) {
 			t.Fatalf("workflow error = %v, want the switch after the hold", h.env.GetWorkflowError())
 		}
-		if probe.classify.Load() != tasks || probe.conditions.Load() != tasks {
-			t.Fatalf("classify ran %d times and conditions %d, want each task once (%d)", probe.classify.Load(), probe.conditions.Load(), tasks)
+		// A held task has its join tested once and its condition not at all
+		// until it dispatches, so neither count passes the task count.
+		if probe.classify.Load() > tasks || probe.conditions.Load() > tasks {
+			t.Fatalf("classify ran %d times and conditions %d, want each task at most once (%d)", probe.classify.Load(), probe.conditions.Load(), tasks)
 		}
 		if probe.closureRebuilds.Load() > int64(len(passes)) {
 			t.Fatalf("%d pin-closure rebuilds over %d passes, want at most one a pass", probe.closureRebuilds.Load(), len(passes))

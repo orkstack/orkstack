@@ -204,6 +204,12 @@ func (r *TemporalRunReader) adoptSetAside(ctx context.Context, runID string, st 
 		return true, nil
 	}
 	earlier = proto.Clone(earlier).(*orkstackv1.Run)
+	// What its archive did not hold, the resumed run does not hold either: the
+	// run says so as a loss of its own, not as the field of a run read from the archive.
+	for _, loss := range earlier.GetArchiveLosses() {
+		st.lose(loss)
+	}
+	earlier.ArchiveLosses = nil
 	// The close says how it ended now; its rows are the earlier ending's.
 	earlier.Status, earlier.Error, earlier.FinishedAt = orkstackv1.Status_STATUS_RUNNING, nil, nil
 	earlier.CanceledBy, earlier.CanceledByVerified, earlier.ForceCancelRecord = "", false, ""

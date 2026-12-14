@@ -411,9 +411,10 @@ export type Delivery = Message<"orkstack.v1.Delivery"> & {
   /**
    * id is the value the receiver saw in X-Ork-Delivery, shaped
    * "dlv-{stamp}-{16 hex}" where stamp is the store's sortable UTC layout at
-   * the instant the delivery was queued (created_at) and the hex is 8 bytes
-   * from crypto/rand. The stamp is the store's coordinate for the record's
-   * key; no client parses it — created_at is the time.
+   * the event's own instant (event_at, which created_at repeats) and the hex is
+   * 16 characters of a hash of the event and its subscription, so every
+   * announcement of one event is one id; a redelivery's is random. The stamp
+   * is the store's coordinate for the record's key; no client parses it.
    *
    * @generated from field: string id = 2;
    */
@@ -509,7 +510,7 @@ export type Delivery = Message<"orkstack.v1.Delivery"> & {
 
   /**
    * event_at is the transition's own timestamp (X-Ork-Timestamp, the body's
-   * "timestamp"); created_at is when the notifier queued the delivery;
+   * "timestamp"); created_at is the instant the delivery was queued at, which is event_at;
    * settled_at is when the dispatcher returned.
    *
    * @generated from field: google.protobuf.Timestamp event_at = 17;

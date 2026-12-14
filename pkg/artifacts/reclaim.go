@@ -30,9 +30,6 @@ const (
 	ReclaimRecordNamespace = "metadata/cleanup/objects"
 	// maxReclaimRecord bounds one GC record read.
 	maxReclaimRecord = 4 << 20
-	// maxObjectList bounds one run-objects list read: a fan-out at the item
-	// ceiling lists a few hundred thousand ids, well under this.
-	maxObjectList = 256 << 20
 )
 
 // ErrStoreRefused reports a delete the store refused on purpose: access
@@ -219,15 +216,12 @@ func (a *BlobRunArchive) RunObjectList(ctx context.Context, runID string) ([]str
 
 // readObjectList reads one list; found is false when there is none.
 func (a *BlobRunArchive) readObjectList(ctx context.Context, key string) ([]string, bool, error) {
-	body, _, err := a.b.get(ctx, key, maxObjectList+1)
+	body, _, err := getBounded(ctx, a.b, key, maxObjectList)
 	if errors.Is(err, errBlobNotFound) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("read %q: %w", key, err)
-	}
-	if len(body) > maxObjectList {
-		return nil, false, fmt.Errorf("read %q: larger than %d bytes", key, maxObjectList)
 	}
 	var ids []string
 	if err := json.Unmarshal(body, &ids); err != nil {

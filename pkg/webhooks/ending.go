@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -16,10 +17,28 @@ import (
 // is the ending's own instant, so the id keeps NewDeliveryID's shape and
 // listing order.
 func EndingDeliveryID(namespace, runID, webhookID string, at time.Time) string {
-	h := sha256.New()
 	// Not the ending's sequence: it follows the history a pass could read,
 	// which a lost event segment changes, and the id must not.
-	for _, part := range []string{"ending", namespace, runID, webhookID, at.UTC().Format(time.RFC3339Nano)} {
+	return stampedID(at, "ending", namespace, runID, webhookID, at.UTC().Format(time.RFC3339Nano))
+}
+
+// EventDeliveryID is the delivery id of one run event to one subscription:
+// the same on every replica that announces the event and on every retry of
+// the activity that does, and different for any other event or subscription,
+// so the cluster starts the delivery once (Launcher: a start refused as
+// already started is a success). The event is named by its run, sequence,
+// type and task, the stamp is the event's own instant, and the
+// id keeps NewDeliveryID's shape and listing order. An operator's redelivery
+// does not use it: it is a new delivery and gets NewDeliveryID.
+func EventDeliveryID(namespace, runID, webhookID string, event Event, sequence int64, taskID string, at time.Time) string {
+	return stampedID(at, "event", namespace, runID, webhookID, string(event), strconv.FormatInt(sequence, 10), taskID, at.UTC().Format(time.RFC3339Nano))
+}
+
+// stampedID is deliveryIDPrefix, at in DeliveryIDLayout and the first 16 hex
+// characters of the SHA-256 of parts, each ended by a zero byte.
+func stampedID(at time.Time, parts ...string) string {
+	h := sha256.New()
+	for _, part := range parts {
 		h.Write([]byte(part))
 		h.Write([]byte{0})
 	}
@@ -84,13 +103,18 @@ func (n *Notifier) RecordNotQueued(ctx context.Context, refused []EndingNotQueue
 		return
 	}
 	for _, r := range refused {
+		// The record is create-only per delivery, so a pass that repeats this
+		// one finds it there and logs and counts nothing: a refusal is told
+		// once, however many sweep passes meet it before the run is archived.
+		if !n.settleLoggedCreated(ctx, NotQueued(r.Hook, r.Delivery, r.Err)) {
+			continue
+		}
 		n.logger.Error("webhook delivery of a run's ending not queued",
 			"webhook_id", r.Hook.ID, "delivery_id", r.Delivery.ID, "event", string(r.Delivery.Event),
 			"run_id", r.Delivery.RunID, "error", r.Err)
 		if n.notQueued != nil {
 			n.notQueued(ctx, r.Delivery.Namespace, NotQueuedReason(r.Err))
 		}
-		n.settleLogged(ctx, NotQueued(r.Hook, r.Delivery, r.Err))
 	}
 }
 

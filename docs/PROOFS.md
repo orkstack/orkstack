@@ -532,17 +532,17 @@ header: its rows are the covered paths. It follows the test list's rules:
   images, bun and the UI's dependencies) and exits 77 without it.
 - **Merging.** The covered paths of the rule below also include the spec list,
   `test/tools/proofrun/gpu*.go` (so `gpuspecs.go`) and every spec the tree's or
-  `main`'s spec list names; a deleted spec list is refused. A spec's helpers
+  `develop`'s spec list names; a deleted spec list is refused. A spec's helpers
   are not covered.
 
-**Merging.** A change whose diff against `main` (`git diff --no-renames`, so a
+**Merging.** A change whose diff against `develop` (`git diff --no-renames`, so a
 file moved away counts) touches a covered path merges only with a passing
 GPU-host-tier proof of its tree. The covered paths are those the `paths:`
-header names in `main`'s list or in the tree's — a pattern ending in `/`
+header names in `develop`'s list or in the tree's — a pattern ending in `/`
 covers a directory — and always the list itself, `test/tools/proofrun/gpu*.go`,
 `scripts/proof.sh`, `scripts/proof-part.sh` and `scripts/gpu-host-setup.sh`,
 so a change cannot drop its own obligation by editing the header or deleting
-the list (a deleted list is refused). When `main`'s tip, its list or the diff
+the list (a deleted list is refused). When `develop`'s tip, its list or the diff
 cannot be read, `GPU=` is required: `make merge-check PROOF=proof/<full> GPU=proof/<gpu>` (`proofrun verify
 -gpu`). `GPU=` may name the same directory as `PROOF=` when that full proof
 ran with the flag; one that is named is checked whatever the change touches.
@@ -689,13 +689,14 @@ flowchart LR
   build --> integration & ui_e2e & activity_fixture["activity-fixture"] & observability
   base & plan & build & fast & cancel & race & race_repeat & fuzz & integration & ui_e2e & activity_fixture & observability --> proof
   nightly["nightly.yml › nightly"] -. calls .-> callee["proof.yml"]
-  fullmain["full-main.yml › full"] -. calls .-> callee
+  fulldevelop["full-develop.yml › full"] -. calls .-> callee
   gate["release.yml › gate"] -. calls .-> callee
   prove["proof-label.yml › prove"] -. calls .-> callee
   prove --> label_verdict["proof-label.yml › verdict"]
   validate["release.yml › validate"] --> gate --> verify["release.yml › verify"]
   validate --> artifacts["release.yml › artifacts"] --> verify --> publish["release.yml › publish"]
   gate & artifacts --> release_nightly["release.yml › nightly"] --> publish
+  publish --> release_main["release.yml › release-main"]
 ```
 
 Every job checks out `github.sha` — the merge commit on a pull request, the
@@ -735,7 +736,7 @@ saves is the runner time the shards had left when `fast` ended (§11.5).
 
 | Job | Runs | Uploads |
 |---|---|---|
-| `proof.yml` › `base` | decides the base: a pull request's first parent, which must be an ancestor of its head ("update this branch") unless `MERGE_GATE_MODE` is `queue`; a merge group's base; a validate push's first parent; a dispatch's input | nothing; job outputs |
+| `proof.yml` › `base` | decides the base: `proofrun base-ref` maps the ref to its base branch or tag (`develop` for `develop`, `validate/full/**` and any other branch; for a release candidate or tag, `develop` when its commit is on `develop`'s first-parent history, otherwise its series' base tag), and a pull request or merge group whose target is not `develop` fails, "a pull request lands on develop"; then a pull request's first parent, which must be an ancestor of its head ("update this branch") unless `MERGE_GATE_MODE` is `queue`; a merge group's base; a validate push's first parent; a dispatch's input | nothing; job outputs |
 | `proof.yml` › `plan` | compiles and lists the packages; writes both plans; decides observability | the plans, the listing, the base lists |
 | `proof.yml` › `build` | builds every activity image once as an OCI layout and records its digests | the layouts and `images.tsv` |
 | `proof.yml` › `fast` | lint, build, unit (no `-short`), vet-integration, UI type-check and unit, the site's check and build, the alerts gate; its last step says whether one of its gates failed (`failed_gate`) | one part |
@@ -771,7 +772,7 @@ so the pull request cannot merge; that red check is the waiting state. Nothing
 else changes for any other pull request. Adding the label starts the proof on
 the current head, and every new head of a labelled pull request is proved by
 `proof.yml`, because the label is still there. A label added while the branch
-lacks `main`'s tip fails `base` with "update this branch", as any pull request
+lacks `develop`'s tip fails `base` with "update this branch", as any pull request
 does; `@dependabot rebase` pushes a head that is then proved. `proof.yml` itself
 never takes `labeled`: that event fires for any label of any pull request, would
 land in its concurrency group, cancel a running proof and report the required
@@ -815,8 +816,9 @@ publishes the site:
 
 | Job | Runs |
 |---|---|
-| `site.yml` › `release` | after a `release.yml` run on `main` that succeeded, or a dispatch naming a tag: finds the published (not draft) release whose tag points at the run's commit, or the named one, and its commit. A run that published nothing finds none, and nothing deploys |
-| `site.yml` › `build` | `bun run check && bun run build` in `site/` on every pull request that touches a path the site reads, and on a push to `main`, which deploy nothing; a pull request uploads the built site as its preview. For a release `release` found, it builds that release's tag and uploads the Pages artifact |
+| `site.yml` › `release` | after a whole `release.yml` run on a release candidate (`validate/release/vX.Y.Z`) or a `v*` tag, `release-main` included, or a dispatch naming a tag: finds the published (not draft) release whose tag points at the run's commit, or the named one, and its commit, and goes on only when that release is the repository's latest. It decides from the release itself, not from the run's conclusion. A run that published nothing, and a backport, which is never the latest, find none, and nothing deploys; a read of a release or commit that fails fails the job, never reads as nothing to deploy |
+| `site.yml` › `build` | `bun run check && bun run build` in `site/` on every pull request that touches a path the site reads, and on a push to `develop`, which deploy nothing;
+ a pull request uploads the built site as its preview. For a release `release` found, it builds that release's tag and uploads the Pages artifact |
 | `site.yml` › `deploy` | only for a release `release` found, after `build`: publishes the Pages artifact, so the live site always describes a published release. It holds the workflow's only write permissions (`pages`, `id-token`) and checks out and runs no repository code |
 
 The proof's site gate (§2.1) runs the same command, so a change that breaks the
@@ -852,7 +854,7 @@ Orker bases ([DEPLOY.md](DEPLOY.md), "Orkers on Kubernetes"):
 and `nightly.yml` › `examples` runs `scripts/quickstart-smoke.sh --examples`.
 `vuln` is independent of the proof: it reports only the known vulnerabilities
 whose vulnerable code the module can reach, and a new one fails the run, which
-is a regression on `main` like any red nightly (§6). The fix is to bump the module it names to the fixed
+is a regression on `develop` like any red nightly (§6). The fix is to bump the module it names to the fixed
 version (an exact one, §11.1 of `AGENTS.md`) and prove that change like any
 other; `go tool govulncheck -show verbose ./...` lists the ones the code cannot
 reach, which fail nothing. It scans `images/sources`, the first-party source
@@ -904,14 +906,20 @@ with a review-by date at most 30 days ahead. No test refuses a waiver of
 another shape or one past its date: review does, and the waiver is removed
 when the fix ships. Dependabot does not read
 `deploy/grype-image.txt`, so the scanner is bumped by hand. A red `vuln-js` or
-`vuln-images` is a regression on `main` like any red nightly (§6).
+`vuln-images` is a regression on `develop` like any red nightly (§6).
 `release-notes` holds every published `vX.Y.Z` release to its section of the
 commit's `CHANGELOG.md`: the release's body above its image footer (the `---`
 rule and the Images heading) must be `dist notes -version vX.Y.Z` of that
 section, line endings aside, and a release that differs fails the run, naming
 the version and the first line that differs. It reads the releases with `gh`
-over the network, so it is in no proof. A red `release-notes` is a regression
-on `main` like any red nightly: the fix is `make release-notes-publish
+over the network, so it is in no proof. On `develop` it checks every published
+release, backports included; on any other ref (a release candidate) it checks
+only the published tags that are ancestors of the commit, so a backport's tree,
+which lacks the newer series' sections, passes, and `release.yml` › `validate`
+checks the rest. A `gh` that fails or answers with anything but a JSON list, and
+an ancestry `git` cannot answer, fail it: only an empty list passes as "no
+release". A red `release-notes` is a regression
+on `develop` like any red nightly: the fix is `make release-notes-publish
 VERSION=vX.Y.Z` (§10, "Write the release notes"), never an edit of the release
 on GitHub.
 `cdi-hook-table` holds the table of NVIDIA's `nvidia-cdi-hook` builds an
@@ -954,23 +962,34 @@ stack from source, and checks that a run of `each-fan-out` succeeds and that
 the engine serves the UI's build, not the placeholder, on its own port
 (`make quickstart-smoke`). No proof gate runs that path, and
 `release.yml` › `artifacts` runs it only before a release, so this job is what
-finds a break on `main` within a day: a directory the source Dockerfile copies
+finds a break on `develop` within a day: a directory the source Dockerfile copies
 that `deploy/source/Dockerfile.dockerignore` does not admit, a Go or UI build
 that fails in `deploy/source/Dockerfile`, a `compose.yaml` key the runner's
 Compose refuses, or a stack that never turns healthy. It needs only what the
 runner image has (Docker with Compose, git, curl and python3), and a failure
-is a regression on `main` like any red nightly (§6).
+is a regression on `develop` like any red nightly (§6).
 `examples` does the same, then runs every shipped example on that stack as a
 reader does: applied, submitted with no inputs, ending where
 `examples/README.md` says (`make examples-smoke`). The merge gate runs them
 against stand-ins for those services (`TestIntegration_ExamplesRunWithNoInputs`);
 this job is the one that reaches the real ones, `httpbin.org` and `github.com`, so
 no proof runs it and `release.yml` does not require it. A failure here is a
-regression on `main` unless the job's log shows that one of those services
+regression on `develop` unless the job's log shows that one of those services
 was down.
-`release.yml` holds six, and a dispatch names only a `version`:
+`release.yml` holds seven jobs. It publishes only when it is dispatched on a
+release candidate, the branch `validate/release/vX.Y.Z` (§10, "Make a
+release"), or on a release's tag `vX.Y.Z`, which is the one way to finish a
+release whose run failed after tagging (§10, "Finish a failed release"); on any
+other ref a dispatch is a dry run. A candidate dispatch names its `version`,
+which must be the branch name's, and may name `abandon` (tags to abandon, §10,
+"Abandon a tag") and `accept_lost` (paths the develop-first check accepts by
+name); a tag run takes its version from the tag and refuses any `abandon`.
+`validate` and `publish` refuse a second attempt of a run (`github.run_attempt`
+above 1), naming the tag dispatch. The model behind the checks is
+`AGENTS.md` §11.3, "Releases":
 `release.yml` › `validate` runs first on every
-dispatch, refuses a version that is not `vMAJOR.MINOR.PATCH`, refuses a
+dispatch, before anything is built, and runs `proofrun release-check`. It
+refuses a version that is not `vMAJOR.MINOR.PATCH`, refuses a
 version whose `X.Y` the
 built-in activity catalog does not name, which CHANGELOG.md has no
 `## [X.Y.Z]` section for, or whose CHANGELOG.md still holds entries under
@@ -978,7 +997,28 @@ built-in activity catalog does not name, which CHANGELOG.md has no
 repository's tags whether the release is the latest (`dist order`): a release
 below a released tag of its own `X.Y` is refused, because it would move the
 `X.Y` image tag back, and a backport to an older series is released but never
-marked the latest;
+marked the latest. Then it checks, naming the remedy of each refusal:
+(1) on a candidate run, that no tag of the version exists, and on a tag run,
+that the tag is annotated and matches the ref; (2) that the candidate is a
+commit on `develop`'s first-parent history at the highest version, or
+cherry-picks of `develop` commits, each with its `Cherry-picked-from:`
+trailer, on its series' newest tag, at that tag plus one, in a supported
+series (v0.4 on); (3) for the highest release, that no other release is in
+flight (a highest tag that `main` cannot reach and that has no published
+GitHub release: "dispatch `release.yml` on that tag") and that merging the
+candidate into `main`, and into every stranded tag, changes nothing but
+`CHANGELOG.md` and the paths named in `accept_lost` (the develop-first
+check); (4) that the candidate holds every `develop` commit any tag of an
+older series shipped, abandoned tags excepted (the carry check); (5) that its
+own CHANGELOG section, and those of the published releases it descends from,
+equal `develop`'s; (6) that the latest flag is true exactly for the highest
+release; (7) that no other `release.yml` run on a candidate or a `v*` tag is
+in progress or waiting; and (8) for a picked release, it replays the picks
+onto the base and lists in the approval summary every path where the result
+differs from the candidate, with its diff. It outputs `main`'s SHA and a
+digest of every `v*` tag, which the tag step compares before it pushes. On a
+tag run whose GitHub release is already published, it runs only check 1, and
+`release-main` alone runs after it;
 `release.yml` › `gate` runs the release tier, on hosted 4-vCPU runners, whose wall-clock budgets are scaled to their CPUs (§12); `release.yml`
 › `artifacts`, beside it and read-only, builds what the release publishes — `make dist` (the
 archives and `SHA256SUMS`) and `make release-images` for linux/amd64 and
@@ -1003,16 +1043,20 @@ the gate runs on, and "Re-run failed jobs" once the run completes re-runs
 run only from its own `cancel` job, on a failing `fast` gate no proof excuses
 (above). A rerun-eligible part (a lost runner or a setup failure, §8,
 `AGENTS.md` §11.2) is answered by re-running that part alone. "Re-run failed jobs" on a run `artifacts` cancelled re-runs
-the failed job and every cancelled one, the gate included.
+the failed job and every cancelled one, the gate included. Such a re-run can
+complete the proof, but it never publishes: `publish` refuses a second attempt
+of a run, so the release is dispatched again (§10, "Finish a failed release").
+
 `release.yml` › `verify` waits for both and runs `proofrun verify -release` on
 the gate's proof for the exact commit, so a proof that does not verify never
 asks for the approval.
-`release.yml` › `nightly`, on `main` only (off `main` a dispatch is a dry run
-and no nightly measures its commit), waits for both too, so a nightly
-dispatched beside the release on a new tip of `main` (about two hours, against
-the gate's and the multi-arch build's two to three) has finished by then; it
-refuses a commit whose nightly did not pass. It finds the newest `nightly.yml`
-run on `main` whose head is this exact commit (`gh run list --commit`); while
+`release.yml` › `nightly`, only on a candidate or tag run (on any other ref a
+dispatch is a dry run), waits for both too, so a nightly dispatched on the
+candidate branch just before the release (about two hours, against the gate's
+and the multi-arch build's two to three) has finished by then; it refuses a
+commit whose nightly did not pass. It finds the newest `nightly.yml` run,
+scheduled or dispatched, whose head is this exact commit (`gh run list
+--commit`, on any branch); while
 that run is still queued or in progress it polls once a minute, up to 60
 times, and then refuses with a message to re-run the job once the nightly
 completes. It downloads the completed run's newest unexpired
@@ -1028,9 +1072,9 @@ signed repository. No
 nightly run of the commit, or one that kept no proof, is a refusal that says
 to dispatch one; re-running the job after that nightly passes finishes the
 release.
-`release.yml` › `publish` runs only on `main`, after `verify` and `nightly`, in the
-`release` environment, whose required reviewers approve it once: one job, so
-one approval, and a dispatch off `main` never asks. Before anything leaves it,
+`release.yml` › `publish` runs only on a candidate or tag run, after `verify` and
+`nightly`, in the `release` environment, whose required reviewers approve it
+once: one job, so one approval, and a dry run never asks. Before anything leaves it,
 it checks that the gate's proof is a passing release proof of this commit,
 that the assets are exactly what the artifact's `SHA256SUMS` sums and match
 it, that the image list names each of the nine images once, that each layout's
@@ -1042,14 +1086,24 @@ cosign's bundle `SHA256SUMS.sigstore.json`, verifies that bundle with the
 committed `deploy/cosign.pub`, and writes its signature alone to
 `SHA256SUMS.sig`, which openssl verifies, so a missing key, a wrong password or
 a key that is not that file's pair stops it before the tag or any image is
-out. It then pushes the annotated tag with git and a token of the release's
-GitHub App (the ref created, never moved: a tag this run made on this commit is
-kept on a re-run, and any other is refused; a missing secret or an unusable token
-fails the job, with nothing out and no fallback to the API), pushes each layout to
+out. Its tag step then runs under the concurrency group `release-publish`,
+which every release shares: it compares `main`'s SHA and the digest of the
+`v*` tags with what `validate` read and refuses on any difference, reads the
+repository's GitHub releases (drafts included) and refuses, on a tag run, any
+release of the version and, on a candidate run, an abandoned tag that has a
+release, is not above `main`'s release or is reachable from `main`. On a
+candidate run it pushes the annotated tag on exactly the dispatched commit,
+with git and a token of the release's GitHub App (the ref created, never moved;
+a missing secret or an unusable token fails the job, with nothing out and no
+fallback to the API); a tag run pushes no tag. A refusal tags nothing, and its
+remedy is a new dispatch. It then pushes each layout to
 `ghcr.io/orkstack/<image>` byte for byte
 (`skopeo copy --all --preserve-digests`, from the image
 `deploy/skopeo-image.txt` pins) under `X.Y.Z`, checks each digest after the
-push, refuses to move an `X.Y.Z` that holds another digest, signs each image
+push, overwrites an `X.Y.Z` that a failed attempt of the version left (no
+GitHub release announced it) only on a tag run, and on a candidate run takes
+an image tag for absent only when the registry answers "manifest unknown" or
+"name unknown" (any other failed read stops the push), signs each image
 by its digest (cosign, from the image `deploy/cosign-image.txt` pins, under
 that signing config and with no deprecated flag, so it writes cosign 3's
 bundle, which OrkStack's verifier reads, and nothing in a public
@@ -1073,10 +1127,10 @@ archives. `validate` refuses a dispatch whose `deploy/cosign.pub` is not
 committed, and the `--release` smoke signs every image with a throwaway key by
 the same image, command and signing config, reads its bundles back the same
 way, and runs an Orkflow in a namespace
-that requires that key. `verify` and `publish`
-download what `gate` and `artifacts` uploaded by the names those jobs output,
-so a re-run of either finds the first attempt's artifact; `artifacts` keeps
-its upload 7 days, so the approval must come within them.
+that requires that key. `verify`
+downloads the gate's proof by the name the gate outputs, and `publish` the
+build by the artifact id `artifacts`' upload step reported, never by a name;
+`artifacts` keeps its upload 7 days, so the approval must come within them.
 `publish` checks out nothing and runs no repository code; it holds the only
 `packages: write` and the only `contents: write`, and its environment alone
 holds the signing key and the tag App's private key. `verify`'s checkout keeps
@@ -1088,12 +1142,38 @@ the step that checks the App's secrets and the action that mints its token those
 secrets (`actions/create-github-app-token`, pinned by commit). That token, for
 this repository's contents alone, reaches only the tag step, which holds no job
 token, drops it from its environment before git starts, and gives git a masked
-header in git's environment, never in a file or on a command line; the action's
-post step revokes it when the job ends. Every one takes a
-concurrency group named from the validated version, so two dispatches of one
-version run one after the other. A dispatch off `main` builds, smokes, proves
-and verifies, and publishes nothing; one on `main` whose approval is rejected
-publishes nothing either.
+header in git's environment, never in a file or on a command line; the step
+right after it revokes it (`DELETE /installation/token`, authenticated as the
+token itself), however the tag step ended; the release token and
+`release-main`'s token are revoked the same way right after the one step each
+serves, and every mint skips the action's own revoke at the job's end. Every one takes a
+concurrency group named from the kind of run and the validated version, so two
+dispatches of one version and kind run one after the other, and a dry run
+never cancels a real run's pending job, and the tag step and `release-main` share
+`release-publish`, so releases publish one at a time. A run waiting for its
+approval holds that group: an approval left waiting blocks every other release
+until it is cancelled, or until GitHub's 30-day timeout. A dry run builds,
+smokes, proves and verifies, and publishes nothing; a run whose approval is
+rejected publishes nothing either.
+
+`release.yml` › `release-main` is the one job that moves `main`. It runs after
+`publish` succeeded, or on a tag run whose release is already published, in the
+`release` environment under `release-publish`, so it waits for an approval of
+its own; until it is approved the new tag is stranded, and a highest
+candidate dispatched meanwhile is refused by its tag step once `main` moves.
+Approve it before dispatching the next highest release. It moves `main` only
+forward in version: when the tag is above every tag `main` reaches and every
+published tag, it fast-forwards `main` to the tag's commit when that descends
+from `main`, and otherwise pushes a merge `chore(release): vX.Y.Z` whose
+parents are `main` and the tag's commit and whose tree is exactly the
+release's. A backport, or a release a higher one overtook, succeeds without
+pushing, and so does a release below any `v*` tag, published or not: only the
+highest release moves `main`. It runs `proofrun release-main` in a fresh bare repository that
+fetches without blobs, with the App's token (`contents`, `workflows`), and
+prints `moved: fast-forward`, `merge` or `none` with the reason. Never add
+`required_linear_history` to `main`: after the first out-of-band patch, later
+releases reach `main` by such a merge.
+
 
 No `run:` step splices a workflow input or an event field into its shell; each
 reaches the step through `env:`. Every action outside this repository, in
@@ -1202,7 +1282,7 @@ errexit off. No test runs it.
 The required `proof` check has two modes:
 
 - **queue-less (the default):** `proof` runs the real proof on the pull
-  request, whose branch must contain `main`'s tip, under the strict policy.
+  request, whose branch must contain `develop`'s tip, under the strict policy.
   GitHub squash-merges it and lands exactly the tree it tested.
 - **merge queue (optional, organization-owned repositories):** `proof` runs on
   the merge group, and the queue lands that tree. The repository variable
@@ -1210,37 +1290,42 @@ The required `proof` check has two modes:
   pull request's containment check, because there the merge group is what
   lands. It never makes `proof` trivial.
 
-**The full tier on `main`, every day.** `full-main.yml` runs the full proof on
-`main`'s tip at 11:43 UTC (clear of the nightly, which runs from 05:17 for
-about three hours), on a schedule and by dispatch, only from `main`. It is a
+In both modes a pull request lands on `develop`: `base` fails, "a pull request
+lands on develop", for a pull request or merge group into any other branch,
+so nothing reaches `main` by pull request (`AGENTS.md` §11.3, "Releases").
+
+**The full tier on `develop`, every day.** `full-develop.yml` runs the full proof on
+`develop`'s tip at 11:43 UTC (clear of the nightly, which runs from 05:17 for
+about three hours), on a schedule and by dispatch, only from `develop`. It is a
 workflow of its own: two calls of `proof.yml` in one caller run share a run
 id, so their artifacts, their job keys in the merger and `cancel` would
 collide, and a failure would cancel the nightly and the release's checks. It
 calls `proof.yml` once with `tier: full` and `base: ${{ github.sha }}`, the
 commit it proves (`github.sha` is fixed for the run and its re-runs; the base
-job would otherwise resolve `main`'s tip when it starts), passes no secrets
+job would otherwise resolve `develop`'s tip when it starts), passes no secrets
 and grants only `contents: read`, `actions: write` and `checks: read`. Its
 verdict is its `proof.json`, judged as any full proof's. It is evidence about
-`main` only: it proves a tree that is already `main`'s, and `merge-check
-PROOF=` needs the proof's tree to be the candidate's and main's tip to be both
+`develop` only: it proves a tree that is already `develop`'s, and `merge-check
+PROOF=` needs the proof's tree to be the candidate's and develop's tip to be both
 the proof's base and the candidate's parent, so no merge accepts it for any
 other tree; `release.yml` looks only at `nightly.yml` runs and the release
-tier, so it holds no release. A red run is a regression on `main`, cleared by
+tier, so it holds no release. A red run is a regression on `develop`, cleared by
 a later passing run, never by "Re-run failed jobs" outside the lost-runner and
 setup-failed exceptions. A failing `fast` gate cancels the run, so a red run
 may show as cancelled or failed: judge it by its `proof.json`. GPU-host tests
-stay `host-deferred`. A scheduled run's `github.sha` is `main`'s tip when it
+stay `host-deferred`. A scheduled run's `github.sha` is `develop`'s tip when it
 was triggered, and the tier runs everything whatever the diff: with the base
 the commit itself the diff is empty, so a change that selected tests by diff
 would have to leave this run out. Cite a run only through the API
-(`--workflow full-main.yml --branch main`, its `head_sha` an ancestor of
-`main`) and only with a `proof-<run>-a<n>` artifact whose `proof.json`
+(`--workflow full-develop.yml --branch develop`, its `head_sha` an ancestor of
+`develop`; a run of its former name, the full-main workflow, on `main`, is cited the same way
+against `main`) and only with a `proof-<run>-a<n>` artifact whose `proof.json`
 passes (a skipped run has none), never by what the artifact says about
 itself. The one thing this proof can gate is an empty commit on the proved
 tree, which lands that tree and nothing else.
 `make github-merge-gate` reports whether GitHub has disabled the schedule.
 
-**The read audit.** `read-audit.yml › audit` (weekly, on `main`, and by dispatch;
+**The read audit.** `read-audit.yml › audit` (weekly, on `develop`, and by dispatch;
 `scripts/read-audit.sh`) reports which repository files the unit lane reads. It
 is a report and never a gate: it is in no proof, no `parts_expected` and no
 merger, it holds no merge and no release, and nothing may skip a test on the
@@ -1262,7 +1347,7 @@ binary without `-short`, as the unit gate does; a broken module or toolchain
 fails the run rather than publishing a near-empty report. It is a public
 artifact: it holds repository-relative paths only, no argument or environment,
 and a path shaped like a token stops it. Cite a report only through the API
-(its run's workflow, branch `main` and an ancestor `head_sha`), never by what
+(its run's workflow, branch `develop` and an ancestor `head_sha`), never by what
 the artifact says about itself.
 
 A proof binds a **tree, not a commit**. GitHub does not document which commit
@@ -1271,18 +1356,18 @@ pull request's proof tested; what both modes guarantee is that the landed
 commit's tree is the tree the proof measured. `proof.json` records the tree,
 and `scripts/github-merge-gate.sh --verify-landed SHA` checks the first merge
 through either mode by downloading that run's `proof-<run_id>-a<n>` and
-comparing its `tree` with `SHA^{tree}`. Pass the commit that landed on `main`.
+comparing its `tree` with `SHA^{tree}`. Pass the commit that landed on `develop`.
 In the queue-less mode that is a squash commit GitHub made, with one parent and
 no check run: the `proof` run is on the pull request's head, which the script
 asks GitHub for (the pull request whose `merge_commit_sha` the landed commit
 is) when the landed commit has none. The squash commit's tree equals the head's
-merged tree, because the branch contains `main`'s tip. (The proof of a pull
+merged tree, because the branch contains `develop`'s tip. (The proof of a pull
 request still checks out GitHub's own test merge of its head into its base,
 `refs/pull/<n>/merge`, whatever the method that lands it: §5's `base` reads its
 two parents.)
 
 **Every landing is one squash commit.** Both rulesets allow nothing else
-(`allowed_merge_methods`, the queue's `merge_method`), so `main`'s history is
+(`allowed_merge_methods`, the queue's `merge_method`), so `develop`'s history is
 one commit per landing, each a Conventional Commit. The repository's defaults
 make the pull request's title the commit's subject
 (`squash_merge_commit_title: PR_TITLE`) and its description the body
@@ -1291,25 +1376,28 @@ holds the title to `proofrun pr-title`'s rule, so a title that fails it cannot
 land. A description names the tests and specs that prove the change, and quotes
 the evidence where it is not the `proof` check's own artifact. On the local
 path `make merge-check PROOF=` holds the candidate to the same rule: one commit
-whose parent is `main`'s tip, the same subject rule, the proven tree. A merge
-commit of that tree is refused, and `git reset --soft main` with one commit
+whose parent is `develop`'s tip, the same subject rule, the proven tree. A merge
+commit of that tree is refused, and `git reset --soft develop` with one commit
 folds it without touching the tree, so a proof already taken still stands.
 
 A required check and the merge queue are GitHub settings, not repository
 files. `scripts/github-merge-gate.sh` (`make github-merge-gate`) is the
 one-command enablement; it refuses a private repository, and this one is
 public and organization-owned. **Until the apply is run the gate is not
-enforced**: no `main-proof-gate` ruleset requires the `proof` check, so `main`
+enforced**: no `develop-proof-gate` ruleset requires the `proof` check, so `develop`
 moves only by `AGENTS.md` §11.3's local path. An organization owner is needed
 only for the optional queue.
 
 The nightly job runs the deferred tests, and the race repeat and the fuzz lane
 (§2.3), on a schedule (05:17 UTC) and by dispatch. A failed scheduled run is noticed through GitHub's standard
-workflow-failure notification; nothing opens an issue. The latest completed run of
-`nightly.yml` on `main` is `main`'s nightly. It speaks for the commit it
-measured (`headSha`), which is `main`'s tip only while nothing has merged
-since, and a red one is a regression on `main` (below). Dispatching one after a
-merge that moves `main` has its verdict sooner (§10).
+workflow-failure notification; nothing opens an issue. The schedule runs on the
+repository's default branch, `develop`. The latest completed run of
+`nightly.yml` on `develop` is `develop`'s nightly. It speaks for the commit it
+measured (`headSha`), which is `develop`'s tip only while nothing has landed
+since, and a red one is a regression on `develop` (below). Dispatching one after a
+landing that moves `develop` has its verdict sooner (§10). A release candidate's
+nightly is `nightly.yml` dispatched on its `validate/release/vX.Y.Z` branch,
+and it speaks for the candidate commit (§10, "Make a release").
 
 Interim rule A is retired (2026-10-27). While the nightly workflow did not run
 on GitHub it required `make proof-nightly` on `main`'s tip after every merge
@@ -1319,22 +1407,22 @@ lists was non-empty and no passing nightly proof of `main`'s tree was given
 (`NIGHTLY=`). Its exit condition, three consecutive public nightlies passing,
 was met: the five most recent runs of `nightly.yml` on `main` (40414822382,
 40431603801, 40443319443, 40489432056 and 40555387388) all passed. Now
-`make merge-check` asks for no nightly proof and reads neither of `main`'s
+`make merge-check` asks for no nightly proof and reads neither of `develop`'s
 lists. `NIGHTLY=proof/<name>` stays as an option: a nightly proof it is given
 (a GitHub run's `proof-<run>-a<n>` artifact, or a local `make proof-nightly`,
-§10) must be a passing nightly proof of the tree `main` points at, and `verify`
-refuses it as a tree mismatch once a merge has moved `main`. A release tag has
+§10) must be a passing nightly proof of the tree `develop` points at, and `verify`
+refuses it as a tree mismatch once a landing has moved `develop`. A release tag has
 its own gate, the pre-release proof. A merge is no longer held for a nightly
 of its own, so a regression only a deferred test can see is found by the next
 run, the cost `AGENTS.md` §11 accepts (2026-10-15). A red nightly is a
-regression on `main`, not a merge freeze (2026-10-28): fixing it, or reverting
+regression on `develop`, not a merge freeze (2026-10-28): fixing it, or reverting
 the change that broke it, is the next work, and other changes keep merging
 through the merge gate meanwhile; never edit a list, a threshold or a
 measurement file to make it pass. A red nightly clears only when a later run,
 of the fix or of a commit after it, passes. It holds the release: a tag
 requires a passing pre-release proof, which runs every deferred test, and a
 red release proof holds its release the same way. Nothing mechanical reads GitHub's nightly before a
-merge (§12): read the latest run on `main` first (§10).
+merge (§12): read the latest run on `develop` first (§10).
 
 **Calibration.** The soaks' thresholds were measured on a 16-core host, and a
 public runner has 4 vCPU, so the first public nightlies were calibration runs.
@@ -1349,8 +1437,17 @@ fix.
 
 The pre-release gate is the release tier. A tag pushed by hand is outside
 both paths; `make release-tag` and `release.yml` › `publish` are the only
-sanctioned paths. A ruleset named `release tags`, made by hand and not by
-`scripts/github-merge-gate.sh`, covers `refs/tags/v*`. A ruleset cannot name
+sanctioned paths. The release rulesets (`make github-release-rulesets
+APPLY=1`, files under `scripts/github/`) are: `main-history` (no deletion and
+no non-fast-forward of `main`, no bypass), `main-release` (only the tag App
+updates `main`), `develop-history` (no deletion and no non-fast-forward of
+`develop`, no bypass), `release-candidates` (only the repository admin role
+creates, updates or deletes a `validate/release/**` branch, because a run on a
+candidate executes the candidate's own `release.yml`, so who pushes one is a
+trust root) and `release-tags` (the hand-made `release tags` ruleset,
+adopted by name and kept in a file), which covers `refs/tags/v*` with
+the tag App as its only bypass. The rules that bind everyone sit in rulesets of
+their own, because a bypass skips its whole ruleset. A ruleset cannot name
 GitHub Actions as a bypass actor, and this organization disables deploy keys, so
 `publish` pushes the tag with a GitHub App, which a ruleset can name (§10, "Set up
 the release's tag App"); what the ruleset holds is read from the API (§12).
@@ -1502,6 +1599,14 @@ log (`setup`: every fetch attempt made before it). It carries no verdict.
   image tag and the image digests, so each CI step that runs one passes
   `--plan`; `ui-e2e` and `local` parts also record the UI plan hash
   (`--ui-plan`). A `build` part with no digests is ineligible.
+- **Base.** The plan records the base ref the proof was given (`--base-ref`,
+  from `proofrun base-ref` in CI and from `scripts/proof.sh`'s `BASE`
+  locally), never one derived from a commit. A full proof is merge-eligible
+  only when that ref is `develop`, so a proof dispatched with `base: main` is
+  not. A release proof binds to its commit, not its base: its base is
+  `develop` for a release from `develop` and its series' base tag for a
+  picked release, and it is never refused for its base ref.
+
 - **Unit gate.** A quarantined-only unit exit is dropped only when the
   package's own output is a plain test failure.
 - **Race and lane ledgers.** The race gate's ledger (full and release), and the
@@ -1550,7 +1655,7 @@ log (`setup`: every fetch attempt made before it). It carries no verdict.
 
 `make merge-check PROOF=…` refuses a proof whose quarantine `checked_on` is
 more than 30 days old (the merged artifact's private retention). A `NIGHTLY=` proof it is given is
-judged against `main`'s tip tree (§6), and an empty `-nightly` value or a tip
+judged against `develop`'s tip tree (§6), and an empty `-nightly` value or a tip
 git cannot read refuses it; with none given, nothing of the nightly is read.
 
 ## 8. Reading a failed proof
@@ -1639,12 +1744,12 @@ It rewrites `scripts/proof-test-costs.tsv` and, from the merged UI ledger's
 file walls, `scripts/proof-ui-costs.tsv`. A proof made by GitHub is read only
 with `RUN_ID`: GitHub confirms the run the proof names (through `gh api`, for the
 attempt the proof records) before any cost is read. The proof's run must be of
-`proof.yml`, `nightly.yml`, `full-main.yml` or `release.yml` of this repository (a
+`proof.yml`, `nightly.yml`, `full-develop.yml` (or its former name, the full-main workflow) or `release.yml` of this repository (a
 `pull_request` run is refused, since it proves a merge commit GitHub makes), its
 commit and that commit's tree must be the proof's, its `proof` job (`nightly /
 proof`, `full / proof` for the callers) must have concluded success, and the
 proof's own result must be pass. The proof's tree must be a tree of a
-first-parent commit of the fetched `origin/main` of a full clone, or the refresh
+first-parent commit of the fetched `origin/develop` of a full clone, or the refresh
 is refused unless `ALLOW_UNLANDED=1` says the costs come from a branch proof.
 This confirms the run the directory names, not the bytes of the ledgers in it:
 costs only balance shards and can never pass or fail a proof. The run id heads
@@ -1698,7 +1803,7 @@ with evidence.
 label: push again, or close and reopen.
 
 **Start a Dependabot pull request's proof** when it is next to merge: add the
-`ci:proof` label. If its branch lacks `main`'s tip, comment `@dependabot rebase`
+`ci:proof` label. If its branch lacks `develop`'s tip, comment `@dependabot rebase`
 first, or after: a labelled pull request's new head is proved anyway. Never
 "Re-run" the failed `proof` run from before the label: it fails again, and can
 turn a head that has since passed red. To prove the same head again, remove and
@@ -1711,26 +1816,36 @@ by tree, never by commit.
 **Merge on a CI full proof of the candidate** (`AGENTS.md` §11.3(b)), the
 default merge path since 2026-10-28: the sharded run takes about a fifth of
 one host's time (§11.5). The `validate/full/<name>` run's base is the
-candidate's first parent, so build the candidate on `main`'s tip, push it,
+candidate's first parent, so build the candidate on `develop`'s tip, push it,
 and download its passing run's artifact into `proof/` (gitignored, so the
 worktree stays clean). The artifact's `proof.json` is the evidence: download
 it, never retype it. Amending the squash commit so its body quotes it leaves
 the tree, which the proof is bound to, unchanged.
 
-A candidate is one commit on `main`'s tip, which `git merge --squash` builds
+A landing gets one CI full proof, not one per branch. Validate each branch
+locally first: `make check` and `make merge-check` on it, the integration
+tests and specs it touches (§3), and its reviews (`AGENTS.md` §11.1). Build
+the candidate only once every branch is green, then push it when the person
+asks (`AGENTS.md` §11.3). If a test or gate of that proof fails, root-cause it
+(no rerun: only a lost or setup-failed part runs again, `AGENTS.md` §11.2),
+validate the fix locally on its branch, build the candidate again from
+`develop`'s tip with the fix in it, and push it for one new proof; a fix for the
+candidate's failure never gets a proof of its own.
+
+A candidate is one commit on `develop`'s tip, which `git merge --squash` builds
 from one branch. Several branches sharing one proof land as one commit: merge
 them with `--no-ff`, resolving any conflict there, then fold the merges. The
 fold keeps the tree, so a proof of the merged tree stands.
 
 ```bash
-git checkout -b <candidate> main
+git checkout -b <candidate> develop
 git merge --squash <branch> && git commit      # one Conventional Commit
 ```
 
 ```bash
-git checkout -b <candidate> main
+git checkout -b <candidate> develop
 git merge --no-ff <branch-a> && git merge --no-ff <branch-b>
-git reset --soft main && git commit            # one Conventional Commit
+git reset --soft develop && git commit         # one Conventional Commit
 ```
 
 ```bash
@@ -1741,49 +1856,49 @@ gh run view <id> --json attempt -q .attempt                          # <attempt>
 gh run download <id> -n proof-<id>-a<attempt> -D proof/ci-<id>
 git commit --amend                    # the body quotes proof/ci-<id>/proof.json
 make merge-check PROOF=proof/ci-<id>
-git checkout main && git merge --ff-only <candidate>
-git push origin main
+git checkout develop && git merge --ff-only <candidate>
+git push origin develop
 ```
 
 `merge-check PROOF=` applies the same rules as to a local proof: tier `full`,
 result `pass`, `merge_eligible`, `tree` equal to `HEAD`'s tree, `base_commit`
-equal to `main`'s tip, the candidate one commit whose parent is `main`'s tip and
+equal to `develop`'s tip, the candidate one commit whose parent is `develop`'s tip and
 whose subject is a Conventional Commit, a clean worktree, and a quarantine check
-date at most 30 days old. If `main`
+date at most 30 days old. If `develop`
 moved since the push, rebuild the candidate and push it again.
 
-**Read the nightly after a merge.** `main`'s nightly is `nightly.yml`'s latest
-completed run on `main` (§6), and it speaks for the commit it measured, not for
-`main`'s tip: compare its `headSha` with `main`. Its verdict is its proof's
+**Read the nightly after a landing.** `develop`'s nightly is `nightly.yml`'s latest
+completed run on `develop` (§6), and it speaks for the commit it measured, not for
+`develop`'s tip: compare its `headSha` with `develop`. Its verdict is its proof's
 `proof.json`, not the run's colour.
 
 ```bash
-gh run list --workflow nightly.yml --branch main -L 3 --json databaseId,status,conclusion,event,headSha
-git rev-parse main
+gh run list --workflow nightly.yml --branch develop -L 3 --json databaseId,status,conclusion,event,headSha
+git rev-parse origin/develop
 ```
 
 - Green: nothing a deferred test sees is wrong at `headSha`. The commits after
   it are not measured yet, and a merge is not held for them (`AGENTS.md` §11
   accepts that cost).
-- Red: a regression on `main`. Fixing it, or reverting the change that broke
+- Red: a regression on `develop`. Fixing it, or reverting the change that broke
   it, is the next work, but other merges are not held for it (`AGENTS.md` §11,
   2026-10-28); no release is tagged until it clears. Once the fix is pushed,
   dispatch a run of it and watch it:
 
   ```bash
-  gh workflow run nightly.yml --ref main
-  gh run list --workflow nightly.yml --branch main -L 1 --json databaseId   # <id>
+  gh workflow run nightly.yml --ref develop
+  gh run list --workflow nightly.yml --branch develop -L 1 --json databaseId   # <id>
   gh run watch <id> --exit-status
   ```
 
 - Only `nightly.yml` › `vuln` failed: a known vulnerability the module can
-  reach, which is a regression on `main` too. `go tool govulncheck ./...` names the
+  reach, which is a regression on `develop` too. `go tool govulncheck ./...` names the
   module and the version that fixes it; bump the module to exactly that
   version, run `make check`, and merge that change on its own proof. A
   vulnerability the code cannot reach is not reported and fails nothing.
 - Only `nightly.yml` › `vuln-js` failed: a high or critical advisory against a
   package in `ui/bun.lock` or `site/bun.lock`, or an audit that could not run
-  (the registry unreachable), which is a regression on `main` too. The job's
+  (the registry unreachable), which is a regression on `develop` too. The job's
   log lists every advisory and the package path that pulls the vulnerable one
   in; `bun audit fix --dry-run` in that directory names the versions that fix
   it. Move them, run `make check`, and merge that change on its own proof.
@@ -1791,7 +1906,7 @@ git rev-parse main
   `deploy/bun-audit.yaml` clears it (§5). `make vuln-js` reproduces it.
 - Only `nightly.yml` › `vuln-images` failed: a fixed high or critical
   vulnerability in an image a release would publish, or a scan that could not
-  run, which is a regression on `main` too. The job's log has one Grype table
+  run, which is a regression on `develop` too. The job's log has one Grype table
   per image; its `FIXED IN` column names the version. Move the base image's
   digest, the package's pin or the bundled binary's version in that image's
   Dockerfile, and merge that change on its own proof. `make vuln-images`
@@ -1812,7 +1927,7 @@ git rev-parse main
   their hook-grammar fixtures re-captured from that release (design E91
   §4.10), and merge that change on its own proof; `-check` reproduces it.
 - Only `nightly.yml` › `quickstart` failed: the README's Quickstart no longer
-  works on a clone of `headSha`, which is a regression on `main` too. The
+  works on a clone of `headSha`, which is a regression on `develop` too. The
   job's log names the Quickstart command that failed, or the check, and on a
   failure ends with the last 80 lines of the stack's `activities`, `ork` and
   `orker` logs. `make quickstart-smoke` on that commit reproduces it.
@@ -1821,12 +1936,12 @@ git rev-parse main
   run and what ended differently. If `httpbin.org` or `github.com` was down, it is
   no regression and the next run clears it; otherwise it is one. `make
   examples-smoke` on that commit reproduces it.
-After any merge that moves `main`, once it is pushed, a dispatched run has its
+After any landing that moves `develop`, once it is pushed, a dispatched run has its
 verdict sooner than the schedule's.
 
 `make merge-check` asks for no nightly proof. To have it verify one anyway,
 pass `NIGHTLY=`: a GitHub run's artifact, or a local `make proof-nightly`.
-It is evidence only for the tree `main` pointed at when it started (§6).
+It is evidence only for the tree `develop` pointed at when it started (§6).
 
 ```bash
 gh run view <nid> --json attempt -q .attempt                         # <attempt>
@@ -1836,8 +1951,8 @@ make merge-check PROOF=proof/ci-<id> NIGHTLY=proof/nightly-gh-<nid>
 
 **Regenerate the site's media.** A UI change does not regenerate the site's
 screenshots and recordings; they are regenerated once, on the final tree,
-before a release is dispatched: a change to `main`, proved and merged like any
-other, runs `make site-media` and commits what it wrote, after a look at every
+before a release is dispatched: a change landed on `develop` like any
+other runs `make site-media` and commits what it wrote, after a look at every
 asset. It records a stack started as the release, because the sidebar shows
 the engine's version on every frame:
 `make down && VERSION=vX.Y.Z make up` (it needs
@@ -1849,8 +1964,10 @@ are its CHANGELOG.md section, word for word. Each change that may affect the
 people who run or use OrkStack lands with its entry under `## [Unreleased]`
 (AGENTS.md §11.1, step 7; CONTRIBUTING.md, "The changelog"), and no other
 change has one; the cut drops any that slipped in. Before a release is
-dispatched, a change to `main`, proved and merged like any other, cuts the
-version's section: it renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
+dispatched, a change landed on `develop` like any other cuts the
+version's section, so the section is on `develop` first and a picked
+candidate's picks carry it (in the fix's own landing where it can be,
+otherwise in one small landing). For a release from `develop` the cut is: it renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
 the version without its `v` and the day the section is cut, puts an empty
 `## [Unreleased]` above it, drops any entry for a change that cannot affect
 those people (a security fix to what a release publishes always can), and
@@ -1890,6 +2007,17 @@ release create`, the last step, once the tag and the images are out. An
 leaving the flag out asks for them. The first release, 0.1.0, says only
 "First release.": everything built before it is that release.
 
+A picked release's section (§10, "Make a patch or backport") is added below
+`## [Unreleased]` on `develop`, holding only the entries of the changes it
+picks, which move out of `## [Unreleased]` into it; that landing is one of the
+release's picks. `validate` requires the candidate's own section, and the
+sections of the published releases it descends from, to equal `develop`'s
+(`dist section -root DIR vX.Y.Z` prints one), and for the highest release the
+sections of every published release `main` reaches too. An abandoned version
+keeps its section, opened by the line `Not released: abandoned, superseded by
+vX.Y.Z.`, which the next release's pick and its `develop` landing add (§10,
+"Abandon a tag"); the published-release checks skip such a section.
+
 **Keep a released version's notes in sync.** A released version's
 `CHANGELOG.md` section and its release notes on GitHub stay equal after the
 release too. To change what a released version says, edit its section, merge
@@ -1900,53 +2028,163 @@ digests included, shows the diff, and edits the release only after a yes typed
 at a terminal. It refuses a release whose body has no footer. Never edit a
 release body on GitHub by hand. `nightly.yml` › `release-notes` (`make
 release-notes-check`, `dist notes-check`) holds every published release to its
-section and names the first line that differs (§5).
+section and names the first line that differs (§5). On `develop` it checks
+every published release, backports included; on a release candidate it checks
+only the published releases the candidate descends from.
 
-**Run the release gate.** Dispatch `release.yml` with `version` set from
-any branch but `main` for a dry run: `validate`, `gate`, `artifacts` and
-`verify` run on the branch's tip, and `publish` never asks for its approval
+**Run the release gate.** Dispatch `release.yml` with `version` set on any
+branch that is not a release candidate (`validate/release/vX.Y.Z`) for a dry
+run: `validate`, `gate`, `artifacts` and `verify` run on the branch's tip, and
+`publish` never asks for its approval
 (`gh workflow run release.yml --ref <branch> -f version=vX.Y.Z`). Locally,
 `make proof-release` on a clean tree.
+
 
 `release.yml` › `gate` runs on `ubuntu-24.04` (4 vCPUs). Its wall-clock budgets
 are scaled to the runner's CPUs (§12, "Wall-clock budgets on fewer CPUs"), so
 a tag proved there rests only on the scaled bounds; a local `make proof-release`
 on the reference host enforces the reference budgets exactly.
 
-**Tag a release.** `release.yml` refuses a commit whose nightly did not
-pass, so a release of a new tip of `main` needs a nightly of that tip too.
-Dispatch both at once: the release's `nightly` job waits for that nightly
-after the gate and the build, and up to 60 minutes more.
+**Make a release.** A release is a tag that `release.yml` creates on a proven
+candidate commit (`AGENTS.md` §11.3, "Releases"). This procedure releases a
+commit of `develop`: a minor or major version, or a patch when `develop` itself
+is releasable. Its version must be above every `v*` tag, abandoned ones
+included. `develop` keeps landing throughout: the candidate is a commit, not a
+freeze.
 
-```bash
-gh workflow run nightly.yml --ref main   # unless the latest nightly's headSha is main's tip
-gh workflow run release.yml --ref main -f version=vX.Y.Z
-gh run list --workflow release.yml --branch main -L 1 --json databaseId   # <id>
-gh run watch <id>
-```
+1. Land the version's CHANGELOG section on `develop` ("Write the release
+   notes", above), and the site's media where a UI change needs it. Choose the
+   `develop` commit to release, one that holds them.
+2. Build and check the candidate locally. It reads `origin/*` only, needs git
+   2.40 or later, runs every check of `release.yml` › `validate` that needs no
+   workflow (the candidate's shape, no release in flight, the develop-first and
+   carry checks, the CHANGELOG checks) and prints the approval summary. It
+   pushes nothing:
 
-`validate` refuses a malformed version and a missing changelog section before
-anything else starts; `gate` and `artifacts` run side by side, and `artifacts`
-cancels the run when it cannot build or smoke the release (§5); `verify` runs
-`proofrun verify -release -tag vX.Y.Z -proof DIR` on the gate's proof, and
-`nightly` judges the nightly of the commit, waiting for it while it runs.
-Only then does `publish` wait for the `release`
-environment's approval: a required reviewer approves it once, on the run's
-page (Review deployments → `release` → Approve and deploy), within the 7 days
-`artifacts` keeps its upload. Approved, it signs `SHA256SUMS`, creates the
-annotated tag, pushes and signs the images and creates the GitHub release;
-rejected, it publishes nothing. Locally, `make release-tag VERSION=vX.Y.Z
-PROOF=proof/<release>` applies the same proof check to `HEAD`, tags it and
-does not push; a tag made that way publishes nothing, because `release.yml`
-is the only path that publishes, and it does not check the nightly, which
-`release.yml` does. What stops a person with write access from pushing a `v*`
-tag by hand is the `release tags` ruleset, not either path (§12). Before
-dispatching, write the version's section ("Write the release notes", above):
-it becomes the release notes, and `validate` refuses a version without one.
+   ```bash
+   git fetch origin --tags
+   make release-candidate VERSION=vX.Y.Z FROM=<develop sha>
+   ```
+
+   It refuses, naming the reason, a version whose tag exists, a version that
+   is not the highest, a commit that is not on `develop`'s first-parent
+   history, and an unsupported series (every series from v0.4 on is supported).
+3. Push the candidate branch. Only the repository admin role may create,
+   update or delete a `validate/release/**` branch (the `release-candidates`
+   ruleset), because a run on a candidate executes the candidate's own
+   `release.yml`:
+
+   ```bash
+   git push origin <develop sha>:refs/heads/validate/release/vX.Y.Z
+   ```
+
+4. Dispatch the candidate's nightly, then the release, on that branch. The
+   release's `nightly` job waits for the nightly after the gate and the build,
+   and up to 60 minutes more:
+
+   ```bash
+   gh workflow run nightly.yml --ref validate/release/vX.Y.Z
+   gh workflow run release.yml --ref validate/release/vX.Y.Z -f version=vX.Y.Z
+   gh run list --workflow release.yml --branch validate/release/vX.Y.Z -L 1 --json databaseId   # <id>
+   gh run watch <id>
+   ```
+
+   A version that differs from the branch name's is refused. Name
+   `-f accept_lost=<paths>` only when the develop-first check refused paths
+   that are meant to be lost ("Make a patch or backport", below).
+5. Run the GPU-host proof of the candidate commit (`make proof-gpu` on the GPU
+   host, §2.4). `release.yml` does not check it, and its approval summary says
+   `GPU-host proof not checked`; `make release-tag GPU=` checks it locally.
+6. Approve `publish`. `validate` refuses a malformed version, a missing
+   changelog section and every failed release check before anything else
+   starts; `gate` and `artifacts` run side by side, and `artifacts` cancels the
+   run when it cannot build or smoke the release (§5); `verify` runs
+   `proofrun verify -release -tag vX.Y.Z -proof DIR` on the gate's proof, and
+   `nightly` judges the nightly of the commit, waiting for it while it runs.
+   Only then does `publish` wait for the `release` environment's approval: read
+   the approval summary (the picks, the adapted paths and the reverts it lists),
+   then a required reviewer approves it once, on the run's page (Review
+   deployments → `release` → Approve and deploy), within the 7 days `artifacts`
+   keeps its upload. Approved, it signs `SHA256SUMS`, creates the annotated tag,
+   pushes and signs the images and creates the GitHub release; rejected, it
+   publishes nothing.
+7. Approve `release-main`, which waits for an approval of its own, then moves
+   `main` to the release (§5). Approve it before dispatching the next highest
+   release: until it runs, the new tag is stranded, and the next highest
+   release's tag step refuses once `main` moves.
+8. Delete the candidate branch:
+
+   ```bash
+   git push origin --delete validate/release/vX.Y.Z
+   ```
+
+A fix the release gate finds lands on `develop` first. A release from
+`develop` takes no picks, so choose a later `develop` commit that holds the
+fix, move the candidate branch to it, and dispatch the nightly and the release
+again; a new run proves the commit from the start. Locally,
+`make release-tag VERSION=vX.Y.Z PROOF=proof/<release>` applies the same proof
+check to `HEAD`, tags it and does not push; a tag made that way publishes
+nothing, because `release.yml` is the only path that publishes, and it does not
+check the nightly, which `release.yml` does. What stops a person with write
+access from pushing a `v*` tag by hand is the `release-tags` ruleset, not
+either path (§12).
+
+**Make a patch or backport.** A patch of the newest series, or a backport to
+an older supported series, is cherry-picks of `develop` commits onto its
+series' newest tag. Every fix lands on `develop` first, with its proof; the
+pick is never written anywhere else.
+
+1. Land the fix on `develop`, then land the patch's CHANGELOG section ("Write
+   the release notes", above) unless the fix's own landing added it.
+2. Build the candidate from the series' newest tag, picking the `develop`
+   commits in order, the section's landing among them. The version must be
+   that tag plus one:
+
+   ```bash
+   git fetch origin --tags
+   make release-candidate VERSION=vX.Y.Z FROM=vX.Y.<Z-1> PICKS="<develop sha> <develop sha>"
+   ```
+
+   Each pick becomes one commit with one parent and a
+   `Cherry-picked-from: <develop sha>` trailer in its last paragraph, which
+   `proofrun bundle-message` writes; never use `git cherry-pick -x`. A pick
+   that conflicts stops for you to resolve; then resume with
+   `go run ./test/tools/proofrun release-candidate -continue` with the same
+   flags and picks (it refuses `-continue` without picks, and a HEAD or a
+   worktree that is not the candidate it built). The summary
+   lists every path where replaying the picks onto the base differs from the
+   candidate, with its diff, for the approval.
+3. Push it, dispatch, approve and delete the branch exactly as in "Make a
+   release", steps 3 to 8.
+
+What `validate` holds a picked release to:
+
+- **The carry check.** A release must hold every `develop` commit that any
+  tag of an older series shipped, abandoned tags excepted. When it refuses, it
+  lists the missing commits: add them as picks (a release from `develop`
+  instead needs a later `develop` commit that holds them).
+- **The develop-first check**, for the highest release: merging the candidate
+  into `main`, and into every stranded tag, must change nothing but
+  `CHANGELOG.md`. A fix of a fix touching the same lines is a known false
+  positive: pick the follow-up. Only as a last resort name the paths in
+  `ACCEPT_LOST=` and `-f accept_lost=`, and read each path's diff in the
+  approval summary.
+- **Which release moves what.** A patch of the newest series is the highest
+  release: it is marked the latest and `release-main` moves `main` to it, by a
+  merge whose tree is exactly the release's when it does not descend from
+  `main`. A backport is never the latest, moves no image tag but its own
+  `X.Y`, never moves `main` and never deploys the site. A backport onto a base
+  tag older than v0.4.1, the first release made this way, is refused.
+
+Release a security fix in the newest series first, then backport it. The
+carry check refuses the newer series' next release until it picks a fix an
+older series shipped, so a backport released first leaves the newer series'
+latest release without the fix until then. The order is not enforced.
 
 **Set up release signing.** Once, before the first release (done on
 2026-10-29: `deploy/cosign.pub` is committed, and the environment holds both
-secrets, deploys from `main` only and has required reviewers): a release signs
+secrets and has required reviewers; it must admit exactly the branches
+`validate/release/v*` and the tags `v*`, which the script below sets): a release signs
 what it publishes, so `validate` refuses every dispatch until
 `deploy/cosign.pub` is committed, and `publish` pushes nothing until the
 `release` environment holds the private half. A repository administrator runs,
@@ -1964,16 +2202,20 @@ before it writes anything. It then generates the pair with `cosign
 generate-key-pair`, proves it by signing and verifying a file under
 `release.yml`'s signing config (refusing a bundle that records a
 transparency-log entry, as `release.yml` does), creates or updates the
-`release` environment (deployments from `main` only, the caller a required
-reviewer unless `--no-reviewer`, so `publish` waits for an approval), sets
+`release` environment (deployments from branches `validate/release/v*` and
+tags `v*` only, each policy compared by name and type and any other refused,
+the caller a required reviewer unless `--no-reviewer`, so `publish` and
+`release-main` wait for an approval; there is no self-review bar, and
+administrators cannot bypass it), sets
 `COSIGN_PRIVATE_KEY` (the whole `.key` file) and `COSIGN_PASSWORD`, and
 copies the public key to `deploy/cosign.pub`. The password reaches cosign
 through its environment and `gh` on stdin, never an argument or a file.
 Commit `deploy/cosign.pub` through a pull request, and keep the `.key` file
 and its password offline, apart, and never in a repository. Without the
 script, the same by hand: `cosign generate-key-pair`; create the environment
-`release` in the repository's settings, limited to the `main` branch
-(Deployment branches and tags → Selected branches); `gh secret set
+`release` in the repository's settings, limited to the branch pattern
+`validate/release/v*` and the tag pattern `v*` (Deployment branches and tags →
+Selected branches and tags); `gh secret set
 COSIGN_PRIVATE_KEY --env release < cosign.key`; `gh secret set
 COSIGN_PASSWORD --env release`; and commit the `.pub` file as
 `deploy/cosign.pub`. To rotate, run the script with `--rotate` and a new
@@ -1982,18 +2224,22 @@ already published stays signed by the key its own tag carries, and each
 deployment that trusts OrkStack's releases registers the new key before it
 runs a release signed with it.
 
-**Set up the release's tag App.** `publish` pushes the tag with a token of a
-GitHub App, because the `release tags` ruleset can name an App as a bypass actor
-and cannot name GitHub Actions. Without the App's two secrets in the `release`
-environment, the job fails before anything is pushed and never falls back to the
-API or the job's token. Fix it and re-run the job (below). In this order, as an
-owner of the organization and an administrator of the repository:
+**Set up the release's tag App.** `publish` pushes the tag, and `release-main`
+moves `main`, with a token of a GitHub App, because a ruleset can name an App as
+a bypass actor and cannot name GitHub Actions. Without the App's two secrets in
+the `release` environment, the job fails before anything is pushed and never
+falls back to the API or the job's token. Fix it and dispatch again ("Finish a
+failed release", above). In this order, as an owner of the organization and an
+administrator of the repository:
 
 1. Create the App. Open
-   `https://github.com/organizations/orkstack/settings/apps/new?name=orkstack-release-tag&url=https://github.com/orkstack/orkstack&public=false&webhook_active=false&contents=write`
-   and check the form before creating it: the webhook is not active, Contents is
-   "Read and write" and is the only permission beyond the Metadata read GitHub
-   requires, and it can be installed "Only on this account".
+   `https://github.com/organizations/orkstack/settings/apps/new?name=orkstack-release-tag&url=https://github.com/orkstack/orkstack&public=false&webhook_active=false&contents=write&workflows=write`
+   and check the form before creating it: the webhook is not active, Contents
+   and Workflows are "Read and write" and are the only permissions beyond the
+   Metadata read GitHub requires, and it can be installed "Only on this
+   account". An existing App that holds Contents alone needs Workflows "Read
+   and write" added on its page, and the new permission accepted on its
+   installation.
 2. On the App's page, note the Client ID and the App ID, and generate a private
    key, which downloads a `.pem` file.
 3. Install the App (Install App, then "Only select repositories") on
@@ -2009,64 +2255,108 @@ owner of the organization and an administrator of the repository:
 
 5. Delete the local `.pem` file. The secret is the only copy, and it reaches only
    the secrets check and the action that mints the token, in the environment's
-   approved job on `main`.
-6. Only once `publish` on `main` pushes with the App, and no run of an older
-   `release.yml` is waiting to publish, add the `creation` rule and the App's
-   bypass to the ruleset. The job's token can then no longer create a `v*` tag, so
-   a run of a `release.yml` that still creates its tag through the API would fail
-   there. `<id>` is the ruleset's, from `gh api repos/orkstack/orkstack/rulesets`,
-   and `<app id>` is the App ID noted in step 2:
+   approved jobs of a release candidate or tag run.
+6. Apply the release rulesets (§6): check first, then apply. The apply adopts
+   the hand-made `release tags` ruleset by name and names the App as the only
+   bypass of `release-tags` and `main-release`:
 
    ```bash
-   gh api --method PUT repos/orkstack/orkstack/rulesets/<id> --input - <<'JSON'
-   {
-     "rules": [{"type": "creation"}, {"type": "update"}, {"type": "deletion"}],
-     "bypass_actors": [{"actor_id": <app id>, "actor_type": "Integration", "bypass_mode": "always"}]
-   }
-   JSON
-   gh api repos/orkstack/orkstack/rulesets/<id> --jq '{rules, bypass_actors}'
+   make github-release-rulesets
+   make github-release-rulesets APPLY=1
+   gh api repos/orkstack/orkstack/rulesets --jq '.[] | {name, id}'
    ```
 
-That body leaves the repository's admin role no bypass, so nobody but the App
-creates, moves or deletes a `v*` tag, and the tag step's push names no force. An
-administrator can still edit the ruleset. To rotate, generate a new private key on
-the App's page, replace the secret and delete the old key there. The App's Contents
-write also reaches any branch no ruleset covers; the `main` ruleset names only the
-admin role as a bypass actor, so it refuses the App, and a ruleset added for
+So nobody but the App creates, moves or deletes a `v*` tag or updates `main`,
+and neither the tag step nor `release-main` pushes with force: `main-history`,
+which no one bypasses, refuses a rewrite or a deletion of `main` even from the
+App. An administrator can still edit the rulesets. To rotate, generate a new
+private key on the App's page, replace the secret and delete the old key there.
+The App's write also reaches any branch no ruleset's `update` rule covers,
+`develop` included (`develop-history` stops only rewrites and deletions), so its
+private key lives only in the `release` environment, and a ruleset added for
 another branch must not name this App.
 
-The App holds no `workflows` permission, and GitHub does not document whether a
-new tag on an existing commit needs it. Reports say a push is refused, "without
-`workflows` permission", when the tagged commit's workflow files differ from the
-latest commit of every branch, and accepted otherwise
-(<https://github.com/orgs/community/discussions/151442>,
+The App holds the `workflows` permission because `release-main` moves `main`
+over commits that change `.github/workflows/`, and because a tag on a commit
+whose workflow files differ from the latest commit of every branch, as a
+candidate's or a backport's can, is refused without it, "without `workflows`
+permission" (<https://github.com/orgs/community/discussions/151442>,
 <https://github.com/orgs/community/discussions/26164>,
-<https://github.com/actions/checkout/issues/1421>). On those reports a tag on
-`main`'s tip passes, and a tag on a commit `main` moved past with a workflow change
-is refused, which a change merged during the wait for the proof, the nightly or
-the approval can cause. The tag step then says so, and nothing is out. Dispatch the
-release again from `main`'s tip, which proves that commit from the start; on those
-reports, re-running the job would meet the same refusal while the commit's workflow
-files differ. Granting the permission would let the token change workflow files on
-any branch no ruleset covers, so it is not granted.
+<https://github.com/actions/checkout/issues/1421>). It lets the token change
+workflow files on any branch no ruleset covers, which is why the key stays in
+the environment and only approved jobs of a candidate or tag run hold the
+token.
 
-**Recover a failed publish.** `publish` is safe to re-run: the tag step
-keeps the tag this run made on this commit and refuses any other, an image tag
-that already holds this release's digest is left alone, an image whose
-signature already verifies is not signed again, and the release itself is
-created last. Re-run the failed job from the run's page while the
-`artifacts` job's upload is kept (7 days); the re-run asks for the approval
-again. A run that stopped before its tag step can be dispatched again with
-the same version; once a run has made the tag, only a re-run of that run can
-finish it, and after the 7 days a new patch version is dispatched instead.
-A `nightly` job that refused because the nightly was still running, or had not
-been dispatched, is re-run the same way once that nightly passes. A run its gate cancelled, on a failing `fast` gate, cannot
-be released by any rerun: a second attempt of a part after a result makes the
-proof ineligible, so `verify` refuses it. Fix the failure, merge the fix, and
-dispatch a new release. "Re-run
-failed jobs" on a run `artifacts` cancelled re-runs the failed job and every
-cancelled one, the gate included; one whose `artifacts` failed in a setup
-step, and so cancelled nothing, re-runs `artifacts` and what needs it.
+**Finish a failed release.** A release run is never re-run: `validate` and
+`publish` refuse a second attempt of a run. Once a run has pushed its tag, the
+one way to finish the release is to dispatch `release.yml` on the tag itself,
+which runs the tag's own `release.yml` on the commit the tag names and never
+tags:
+
+```bash
+gh workflow run release.yml --ref vX.Y.Z
+gh run list --workflow release.yml --branch vX.Y.Z -L 1 --json databaseId   # <id>
+gh run watch <id>
+```
+
+What it does depends on the version's GitHub release:
+
+- **None:** it proves the commit again, then `publish` runs without the tag
+  push: the build, the images (it overwrites an `X.Y.Z` image tag a failed
+  attempt left, since no release announced it), the signatures, the `X.Y`
+  image tags and the GitHub release, then `release-main`. A failed attempt may
+  have moved `X.Y` already; it stays there until this run moves it again.
+- **Published:** only `validate`'s first check and `release-main` run. This
+  is how a tag whose `release-main` failed, was cancelled or was never
+  approved reaches `main`.
+- **A draft, or one the release App did not make:** the tag step refuses
+  before any push ("Finish a half-published release", below).
+
+A tag run refuses when a higher tag of its series exists, and takes no
+`abandon`. A run that failed before its tag step, including a `nightly` job
+that refused because the candidate's nightly was still running or had not
+been dispatched, left no tag: dispatch the candidate again once the cause is
+fixed, and the new run proves the commit from the start. A run its gate
+cancelled, on a failing `fast` gate, is fixed on `develop`, and the candidate
+rebuilt. A run cancelled while it waited for the `release-publish` group left
+its tag, if any, to be finished the same way. A tag that cannot be finished
+this way (a bug in its own `release.yml`) is abandoned ("Abandon a tag",
+below). A published tag `main` never reached is stranded and does not block:
+dispatching on its tag is the first remedy, and otherwise the next highest
+release checks against it and moves `main` to a tree that holds it.
+
+**Finish a half-published release.** The tag step of a tag run refuses any
+GitHub release of the version that is not published: a draft, one the release
+App did not make, or one without the checksums file and the archives. Delete
+that release, keeping the tag, then dispatch on the tag again:
+
+```bash
+gh release delete vX.Y.Z --yes      # keeps the tag; never pass --cleanup-tag
+gh workflow run release.yml --ref vX.Y.Z
+```
+
+**Abandon a tag.** A tag is never deleted. A tag above `main`'s release (the
+highest tag `main` reaches) that
+`main` cannot reach, that has no published release and that can never be
+finished (its own `release.yml` cannot, for example) is abandoned: the next
+patch of its series is cut from it, and the next candidate's dispatch names it.
+A tag run never takes `abandon`.
+
+```bash
+make release-candidate VERSION=vX.Y.<Z+1> FROM=vX.Y.Z PICKS="<develop sha> …" ABANDON=vX.Y.Z
+git push origin <candidate sha>:refs/heads/validate/release/vX.Y.<Z+1>
+gh workflow run nightly.yml --ref validate/release/vX.Y.<Z+1>
+gh workflow run release.yml --ref validate/release/vX.Y.<Z+1> -f version=vX.Y.<Z+1> -f abandon=vX.Y.Z
+```
+
+The abandoned version keeps its CHANGELOG section; the next release's pick
+and its `develop` landing add the first line `Not released: abandoned,
+superseded by vX.Y.<Z+1>.`. The tag step refuses an `abandon` tag that has any
+GitHub release, is not above `main`'s release or is reachable from `main`. A
+failed backport, below `main`'s release, cannot be abandoned: finish it by
+dispatching on its tag, or cut its series' next patch from it, which then
+holds what it shipped. An `X.Y` image tag the abandoned run moved stays there
+until its series' next patch publishes.
 
 **After the first publish,** make the nine packages public: each new
 `ghcr.io/orkstack/<image>` starts private, and an anonymous pull fails until
@@ -2076,8 +2366,9 @@ it is public (on each package's settings page).
 `make github-merge-gate` (check mode, read-only) and then
 `make github-merge-gate APPLY=1`. Check mode refuses unless: you are an
 administrator; the repository is public; for `QUEUE=1`, it is owned by an
-organization; `origin/main` is local `main`'s tree and holds `proof.yml`; the
-GitHub Actions app has reported a successful `proof` check on `main`'s tip or
+organization; the default branch is `develop`; `origin/develop` is local
+`develop`'s tree and holds `proof.yml`; the
+GitHub Actions app has reported a successful `proof` check on `develop`'s tip or
 on the head of the newest successful `proof.yml` run (a `validate/full/**`
 push does it), and a successful `pr-title` check on the head of the newest
 successful `pr-title.yml` run (any pull request with a good title does it);
@@ -2086,7 +2377,11 @@ squash merging is allowed (`allow_squash_merge`), with
 `PR_BODY`; Actions are enabled;
 `.github/CODEOWNERS` names an account with write access (a warning with
 `CODEOWNER_REVIEW=0`); and `MERGE_GATE_MODE` agrees with the applied
-`main-proof-gate` ruleset's `merge_queue` rule. A disabled `nightly.yml` is a
+`develop-proof-gate` ruleset's `merge_queue` rule, which names `refs/heads/develop`
+explicitly, so it cannot move with the default branch. It also checks the
+release rulesets (§6) and the `release` environment's branch and tag policies.
+A disabled `nightly.yml` is a
+
 warning, and so is `allow_merge_commit` or `allow_rebase_merge` left on: the
 ruleset refuses both anyway, and off they leave the merge box offering only
 squash. The apply creates or updates the rulesets by name; every body is
@@ -2172,7 +2467,8 @@ listing with no bucket at all.
 | `make proof-nightly` | the nightly tier |
 | `make proof-release` | the pre-release gate |
 | `make proof-gpu` | the GPU-host tier's gate alone, on the GPU host (§2.4) |
-| `make release-tag` | tag HEAD after a passing release proof and a passing GPU-host-tier proof of it (`GPU=`, §2.4) |
+| `make release-candidate` | build a release candidate locally and run every release check that needs no workflow: `VERSION=vX.Y.Z FROM=<develop sha or base tag>`, with `PICKS="<develop sha> …"`, `ABANDON=<tags>` and `ACCEPT_LOST=<paths>` as needed; it pushes nothing (§10, "Make a release") |
+| `make release-tag` | tag HEAD after a passing release proof and a passing GPU-host-tier proof of it (`GPU=`, §2.4); it pushes nothing and never moves `main` |
 | `make dist` | the release's binaries, archives and `SHA256SUMS` for `VERSION=vX.Y.Z` |
 | `make release-images` | the release images as OCI layouts under `OUT`, for `PLATFORMS` |
 | `make release-smoke` | build both for this machine and run `compose.yaml` on those images |
@@ -2183,6 +2479,7 @@ listing with no bucket at all.
 | `make proof-stop` | stop one proof and everything it started |
 | `make proof-clean` | list, or with `REMOVE=1` remove, what test processes that are gone left (`proofrun clean`) |
 | `make github-merge-gate` | check or apply the required-check settings |
+| `make github-release-rulesets` | check, or with `APPLY=1` apply, the release rulesets (§6) |
 
 ### 11.2 The lists
 
@@ -2224,6 +2521,12 @@ listing with no bucket at all.
 | `read-audit` | `-root DIR`, `-out FILE`, `-golist FILE`, `-testlog DIR=FILE` (repeatable), `-strace FILE` (repeatable), `-dir PATH` (repeatable), `-note TEXT` (repeatable, a header line): unites the files a test run, a traced process tree and `go list -test -deps -json` read, plus whole directories, into one report of repository-relative paths; a report and never a gate, and a path missing from it is not shown to be unread |
 | `task-sample` | `-out FILE`, `-peak FILE`, `-interval D` (default 5s): samples until SIGTERM, SIGINT or SIGHUP, rewriting the peaks file whenever a peak rises; exit 0 whatever it could read or write |
 | `pr-title` | `-title` the pull request's title: exit 0 for a Conventional Commit, 1 for anything else, an empty title included, 2 with no `-title` (§5, §6) |
+| `base-ref` | `-ref-name S`, `-ref-type branch` or `tag`, `-pr-base S`, `-merge-group-base S`, `-commit SHA`, `-repo DIR`: prints the ref's base, `develop` or a release's base tag; a pull request or merge group into anything but `develop` exits 1 (§5) |
+| `release-check` | `-kind candidate` or `tag`, `-ref-name S`, `-sha SHA`, `-version S`, `-abandon CSV`, `-accept-lost CSV`, `-releases FILE`, `-app-login S`, `-repo DIR`, `-output FILE`, `-summary FILE`: `release.yml` › `validate`'s release checks (§5) |
+| `release-candidate` | `-version S`, `-from SHA or TAG`, `-picks "SHA …"`, `-abandon CSV`, `-accept-lost CSV`, `-continue`, `-repo DIR`: builds a candidate locally, runs the checks that need no workflow and pushes nothing (§10) |
+| `bundle-message` | `-pick SHA`, `-message-file FILE`, `-out FILE`: a pick's commit message with its `Cherry-picked-from:` trailer (§10) |
+| `release-main` | `-tag S`, `-remote URL`, `-releases FILE`, `-app-login S`, `-workdir DIR`: moves `main` to a highest release, by fast-forward or a merge whose tree is the release's, and prints what it did (§5) |
+
 
 ### 11.4 The scripts
 
@@ -2298,19 +2601,22 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
 
 - **The gate is not enforced yet.** The repository is public, so rulesets are
   available, but `scripts/github-merge-gate.sh`'s apply has not been run: no
-  `main-proof-gate` ruleset requires the `proof` check. Until it is, `main`
+  `develop-proof-gate` ruleset requires the `proof` check. Until it is, `develop`
   moves only by `AGENTS.md` §11.3's local path.
 - **`main` is under a ruleset the script did not apply.** A ruleset named
-  `main`, active since 2026-10-27 and made by hand, covers the default branch:
-  it refuses deletion, force pushes, creating and updating the ref, and
-  unsigned commits, and its pull-request rule asks for one approval and a
-  code-owner review, with the repository's admin role able to bypass it
-  always. It does not require the `proof` check, so until the gate's apply is
-  run, `AGENTS.md` §11.3's push of `main` goes through that bypass. The apply
-  adds `main-proof-gate` beside it (the script finds its own rulesets by name),
-  which has no bypass actor, and `main` then moves through a pull request or
-  the queue. What the `main` ruleset holds is read from the API (`gh api
-  repos/orkstack/orkstack/rulesets`), not from the repository.
+  `main`, active since 2026-10-27 and made by hand, covers `main` (the default
+  branch until `develop` replaced it): it refuses deletion, force pushes,
+  creating and updating the ref, and unsigned commits, and its pull-request
+  rule asks for one approval and a code-owner review, with the repository's
+  admin role able to bypass it always. Its `update` rule names no App, so it
+  would refuse `release.yml` › `release-main`; the release rulesets
+  (`main-history`, `main-release`, §6) replace it before the first release
+  made under `AGENTS.md` §11.3, "Releases". What it holds is read from the API
+  (`gh api repos/orkstack/orkstack/rulesets`), not from the repository.
+- **The release model has not run on GitHub yet.** Candidate branches, the
+  tag run, `release-main`, the develop-first and carry checks and the release
+  rulesets are proven by `proofrun`'s tests (`release-main` against a local
+  smart-HTTP remote); v0.4.1 is the first release made this way.
 - **The merge queue is optional and not applied.** The repository is
   organization-owned, so the queue could be (`APPLY=1 QUEUE=1`). Queue-less
   mode is the default: `proof` runs the real proof on the pull request, and
@@ -2404,8 +2710,9 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
   merge-check` asks for no nightly proof (rule A is retired, §6), and the
   `proof` check does not read `nightly.yml`, and since 2026-10-28 a red
   nightly holds no merge (`AGENTS.md` §11): it is read after a merge, by the
-  latest run on `main` (§10), and acted on as the next work. Between a merge
-  and the next run the deferred tests have not seen `main`'s tip, and a
+  latest run on `develop` (§10), and acted on as the next work. Between a merge
+  and the next run the deferred tests have not seen `develop`'s tip, and a
+
   regression only they can see is found by that run, not at merge; the
   pre-release gate runs them all before a tag.
 - **The observability gate first ran on GitHub in a release dispatch.**

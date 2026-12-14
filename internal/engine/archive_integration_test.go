@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -479,4 +480,155 @@ func equalsFilters(pairs ...string) []*orkstackv1.FieldFilter {
 		})
 	}
 	return out
+}
+
+// TestIntegration_AnOversizedRunIsArchivedWithItsEventsAsAGapOnS3 is E122c on
+// real infrastructure: a run whose archive body would be over the ceiling an
+// archive is read back under is not left unarchived. Its outcome is stored, its
+// events are replaced by gap lines that say they were too large to keep, and a
+// second engine with an empty read model answers for it from S3. The ceiling is
+// lowered through the archiver (WithBodyLimit), to just above the run's own
+// line, so no 512 MiB object is built.
+func TestIntegration_AnOversizedRunIsArchivedWithItsEventsAsAGapOnS3(t *testing.T) {
+	oversizedRunArchivedOnS3(t, false)
+}
+
+// TestIntegration_ARunWhoseOwnLineIsOversizedIsArchivedReducedOnS3 is the same
+// with the ceiling below the run's own line: the run is archived with its
+// outcome and without its task rows, input and output, and a loss line says so.
+func TestIntegration_ARunWhoseOwnLineIsOversizedIsArchivedReducedOnS3(t *testing.T) {
+	oversizedRunArchivedOnS3(t, true)
+}
+
+func oversizedRunArchivedOnS3(t *testing.T, reducedRun bool) {
+	address := temporalAddress()
+	conn, err := net.DialTimeout("tcp", address, 2*time.Second)
+	if err != nil {
+		infraAbsent(t, "temporal is not reachable at %s: %v", address, err)
+	}
+	_ = conn.Close()
+	cfg := artifacts.ConfigFromEnv()
+	cfg.Backend = artifacts.BackendS3
+	requireObjectStore(t, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	// The engine's workers poll the fixed queue names, which are scoped to a
+	// Temporal namespace: in the shared default one, another test's engine
+	// takes this run's tasks and reads a snapshot store it never wrote to
+	// (AGENTS.md §11.1), so each of these tests has a namespace of its own.
+	namespace := privateNamespaceForCommitE2E(t)
+	temporalClient, err := client.DialContext(ctx, engine.ClientOptions(client.Options{
+		HostPort: address, Namespace: namespace,
+	}, nil))
+	if err != nil {
+		infraAbsent(t, "cannot dial temporal at %s: %v", address, err)
+	}
+	defer temporalClient.Close()
+	if err := task.EnsureNamespace(ctx, temporalClient, namespace); err != nil {
+		infraAbsent(t, "cannot provision temporal namespace %q: %v", namespace, err)
+	}
+	awaitNamespaceReadyForCommitE2E(t, ctx, temporalClient, namespace)
+	store, err := artifacts.NewS3RunArchive(ctx, cfg)
+	must.OKf(t, err, "NewS3RunArchive")
+
+	source, err := os.ReadFile("../../internal/dsl/testdata/orkflows/hello.ork.yaml")
+	must.OKf(t, err, "read example")
+	runOne := func(archive *engine.RunArchiver) (*enginePlant, string) {
+		plant := startEngine(t, temporalClient, archive, true)
+		if _, err := plant.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: string(source)})); err != nil {
+			plant.stop()
+			t.Fatalf("ApplyOrkflow: %v", err)
+		}
+		submitted, err := plant.client.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		if err != nil {
+			plant.stop()
+			t.Fatalf("SubmitRun: %v", err)
+		}
+		runID := submitted.Msg.GetRun().GetId()
+		stream, err := plant.client.StreamEvents(ctx, connect.NewRequest(&orkstackv1.StreamEventsRequest{RunId: runID}))
+		if err != nil {
+			plant.stop()
+			t.Fatalf("StreamEvents: %v", err)
+		}
+		for stream.Receive() {
+		}
+		stream.Close()
+		return plant, runID
+	}
+
+	// A first run with no limit measures what a body of this run weighs.
+	first, firstID := runOne(engine.NewRunArchiver(store))
+	whole := awaitArchivedBody(t, ctx, store, firstID)
+	awaitArchivedIndexRow(t, ctx, store, firstID)
+	first.stop()
+	lines := strings.SplitN(string(whole), "\n", 2)
+	limit := int64(len(lines[0])) + 600 // the run's line and a few gap lines, no events
+	if reducedRun {
+		whole, _, err := engine.UnmarshalRunArchive(whole)
+		must.OKf(t, err, "decode the measuring body")
+		whole.TaskRuns = nil
+		bare, err := engine.MarshalRunArchive(whole, nil)
+		must.OKf(t, err, "encode the reduced run")
+		// What the run weighs without its task rows, its loss line and a few
+		// gap lines: below the run's own line, so the run line alone is over
+		// the ceiling.
+		limit = int64(len(bare)) + int64(len(engine.RunRowsTooLargeSentence)) + 600
+	}
+	if int64(len(whole)) <= limit {
+		t.Fatalf("the whole body is %d bytes, not over the %d-byte limit; the test proves nothing", len(whole), limit)
+	}
+
+	limited := engine.NewRunArchiver(store).WithBodyLimit(limit)
+	second, runID := runOne(limited)
+	body := awaitArchivedBody(t, ctx, store, runID)
+	awaitArchivedIndexRow(t, ctx, store, runID)
+	second.stop()
+	if int64(len(body)) > limit {
+		t.Fatalf("the archived body is %d bytes, over the %d-byte limit", len(body), limit)
+	}
+	archivedRun, archivedEvents, err := engine.UnmarshalRunArchive(body)
+	must.OKf(t, err, "decode the archived body")
+	wantRows := 3
+	if reducedRun {
+		wantRows = 0
+		losses, err := engine.UnmarshalRunArchiveLosses(body)
+		must.OKf(t, err, "read the archive's losses")
+		if !slices.Contains(losses, engine.RunRowsTooLargeSentence) {
+			t.Fatalf("losses = %q; want the one saying the rows were too large", losses)
+		}
+	}
+	if archivedRun.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || len(archivedRun.GetTaskRuns()) != wantRows {
+		t.Fatalf("the archive lost the run's outcome: %s, %d task runs, want %d", archivedRun.GetStatus(), len(archivedRun.GetTaskRuns()), wantRows)
+	}
+	if len(archivedEvents) != 0 {
+		t.Fatalf("the archive kept %d events though it was over the limit", len(archivedEvents))
+	}
+	gaps, err := engine.UnmarshalRunArchiveGaps(body)
+	must.OKf(t, err, "read the archive's gaps")
+	if len(gaps) == 0 {
+		t.Fatal("the archive records no gap for the events it dropped")
+	}
+	for _, g := range gaps {
+		if !g.TooLarge() {
+			t.Fatalf("gap %+v is not a too-large gap", g)
+		}
+	}
+
+	// A fresh engine over the same S3 archive still answers for the run.
+	third := startEngine(t, temporalClient, limited, false)
+	defer third.stop()
+	got, err := third.client.GetRun(ctx, connect.NewRequest(&orkstackv1.GetRunRequest{RunId: runID}))
+	must.OKf(t, err, "GetRun from the archive")
+	if got.Msg.GetRun().GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
+		t.Fatalf("recovered status = %s, want SUCCEEDED", got.Msg.GetRun().GetStatus())
+	}
+	events, err := third.client.StreamEvents(ctx, connect.NewRequest(&orkstackv1.StreamEventsRequest{RunId: runID}))
+	must.OKf(t, err, "StreamEvents from the archive")
+	for events.Receive() {
+	}
+	streamErr := events.Err()
+	events.Close()
+	if streamErr == nil || !strings.Contains(streamErr.Error(), "too large to keep") || strings.Contains(streamErr.Error(), "lost from object storage") {
+		t.Fatalf("the events of the archived run end with %v; want a notice that they were too large to keep", streamErr)
+	}
 }

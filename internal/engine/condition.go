@@ -1,10 +1,11 @@
 package engine
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"text/template"
+
+	"github.com/orkstack/orkstack/internal/dsl"
 )
 
 // falsyValues are the rendered condition results treated as "do not run".
@@ -32,9 +33,48 @@ var falsyValues = map[string]struct{}{
 // and resolving them here would require filesystem/network access inside
 // deterministic workflow code. A condition that uses those helpers is
 // therefore rejected rather than silently treated as empty.
+//
+// The condition must be within dsl.MaxTemplateBytes, call only the functions
+// of dsl.CheckConditionText, print at most dsl.MaxConditionOutputBytes and stay
+// within dsl.NewConditionBudget's steps and text work. A stored definition that
+// predates the limits meets them here.
 func evaluateCondition(expression string, inputs map[string]any, upstream map[string]map[string]any, run map[string]any) (bool, error) {
+	return evaluateConditionIn(nil, expression, inputs, upstream, run)
+}
+
+// evaluateConditionIn is evaluateCondition drawing on the pool the run's
+// conditions share (nil: this condition's own limits alone). A condition that
+// meets the pool dry fails, explicitly, naming it.
+func evaluateConditionIn(pool *dsl.ConditionPool, expression string, inputs map[string]any, upstream map[string]map[string]any, run map[string]any) (bool, error) {
 	if strings.TrimSpace(expression) == "" {
 		return true, nil
+	}
+	// shown is the condition as an error quotes it, built only when one does.
+	// It is shortened: a stored definition may hold one far past
+	// the limit.
+	shown := func() string {
+		if len(expression) > 256 {
+			return fmt.Sprintf("%q", strings.ToValidUTF8(expression[:256], "")+"...")
+		}
+		return fmt.Sprintf("%q", expression)
+	}
+	// Before anything parses it.
+	check := dsl.CheckConditionText
+	if pool != nil {
+		check = func(text string) error { _, err := pool.Check(text); return err }
+	}
+	if err := check(expression); err != nil {
+		if pool != nil && dsl.IsBudgetError(err) {
+			return false, fmt.Errorf("evaluate condition %s: the conditions evaluated together have used the work they share (%d steps, %d MiB of text work): shorten the conditions or move the logic into a task: %w",
+				shown(), dsl.MaxRunConditionSteps, dsl.MaxRunConditionWorkBytes>>20, err)
+		}
+		return false, fmt.Errorf("condition %s: %w", shown(), err)
+	}
+	if pool != nil {
+		if err := pool.ChargeParse(expression, 1); err != nil {
+			return false, fmt.Errorf("evaluate condition %s: the conditions evaluated together have used the work they share (%d steps, %d MiB of text work): shorten the conditions or move the logic into a task: %w",
+				shown(), dsl.MaxRunConditionSteps, dsl.MaxRunConditionWorkBytes>>20, err)
+		}
 	}
 
 	funcs := template.FuncMap{
@@ -48,7 +88,7 @@ func evaluateCondition(expression string, inputs map[string]any, upstream map[st
 
 	tmpl, err := template.New("condition").Option("missingkey=zero").Funcs(funcs).Parse(expression)
 	if err != nil {
-		return false, fmt.Errorf("parse condition %q: %w", expression, err)
+		return false, fmt.Errorf("parse condition %s: %w", shown(), err)
 	}
 
 	// A condition sees each completed ancestor's decoded values.json as
@@ -60,7 +100,6 @@ func evaluateCondition(expression string, inputs map[string]any, upstream map[st
 		tasks[id] = map[string]any{"output": values}
 	}
 
-	var rendered bytes.Buffer
 	data := map[string]any{
 		"inputs": inputs,
 		"tasks":  tasks,
@@ -68,11 +107,23 @@ func evaluateCondition(expression string, inputs map[string]any, upstream map[st
 	if run != nil {
 		data["run"] = run
 	}
-	if err := tmpl.Execute(&rendered, data); err != nil {
-		return false, fmt.Errorf("evaluate condition %q: %w", expression, err)
+	budget := dsl.NewConditionBudget()
+	if pool != nil {
+		budget = pool.Budget()
+	}
+	text, err := dsl.ExecuteBudgeted(budget, tmpl, data, dsl.MaxConditionOutputBytes)
+	if pool != nil {
+		pool.Spend(budget)
+	}
+	if err != nil && pool != nil && pool.Dry() && dsl.IsBudgetError(err) {
+		return false, fmt.Errorf("evaluate condition %s: the conditions evaluated together have used the work they share (%d steps, %d MiB of text work): shorten the conditions or move the logic into a task: %w",
+			shown(), dsl.MaxRunConditionSteps, dsl.MaxRunConditionWorkBytes>>20, err)
+	}
+	if err != nil {
+		return false, fmt.Errorf("evaluate condition %s: %w", shown(), err)
 	}
 
-	value := strings.ToLower(strings.TrimSpace(rendered.String()))
+	value := strings.ToLower(strings.TrimSpace(text))
 	_, falsy := falsyValues[value]
 	return !falsy, nil
 }

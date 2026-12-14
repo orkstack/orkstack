@@ -28,6 +28,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/listfilter"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/runstatus"
@@ -2375,7 +2376,7 @@ func RunFilterView(run *orkstackv1.Run) *orkstackv1.Run {
 // outputsFailureCodes are the reasons failOutputs ends a run with, the only
 // ones a close says of the run itself: any other a close carries is a task's.
 var outputsFailureCodes = map[string]bool{OutputsUnavailableCode: true, OutputsNotRecordedCode: true, OutputsRenderFailedCode: true,
-	OutputsArtifactMissingCode: true, OutputsTooLargeCode: true}
+	OutputsArtifactMissingCode: true, OutputsTooLargeCode: true, dsl.TemplateBudgetExceededCode: true}
 
 // closedExecution maps a history event that closes an execution onto the run
 // status it means. carried says the execution started from a carry: a

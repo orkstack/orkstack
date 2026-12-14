@@ -26,6 +26,7 @@
 	import { scheduleClient } from '#lib/clients/schedules.ts';
 	import { triggerClient } from '#lib/clients/triggers.ts';
 	import { webhookClient } from '#lib/clients/webhooks.ts';
+	import { eventSourceClient } from '#lib/clients/eventSources.ts';
 	import {
 		automationActionSymbol,
 		automationActionWord,
@@ -112,7 +113,8 @@
 					AutomationObjectKind.NAMESPACE,
 					AutomationObjectKind.SCHEDULE,
 					AutomationObjectKind.TRIGGER,
-					AutomationObjectKind.WEBHOOK
+					AutomationObjectKind.WEBHOOK,
+					AutomationObjectKind.EVENT_SOURCE
 				].filter((kind) => !plan!.managed.includes(kind))
 			: []
 	);
@@ -218,7 +220,8 @@
 			namespaces: namespaceClient(fetch),
 			schedules: scheduleClient(fetch),
 			triggers: triggerClient(fetch),
-			webhooks: webhookClient(fetch)
+			webhooks: webhookClient(fetch),
+			eventSources: eventSourceClient(fetch)
 		};
 		const results: Record<number, Outcome> = {};
 		const secretsOut: Disclosed[] = [];
@@ -238,6 +241,7 @@
 			} catch (err) {
 				if (
 					step.action === AutomationAction.DELETE &&
+					step.kind !== AutomationObjectKind.EVENT_SOURCE &&
 					err instanceof ConnectError &&
 					err.code === Code.NotFound
 				) {

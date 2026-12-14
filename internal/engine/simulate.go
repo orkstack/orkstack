@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"sort"
 
@@ -45,6 +46,18 @@ func (e *UnknownAssumedTaskError) Error() string {
 // failure and returns a response proto-equal to the one before assumptions
 // existed.
 func Simulate(
+	wf *orkstackv1.Orkflow,
+	input *orkstackv1.Payload,
+	assumed map[string]*orkstackv1.Payload,
+	assumeFailed []string,
+) (*orkstackv1.PlanRunResponse, error) {
+	return SimulateContext(context.Background(), wf, input, assumed, assumeFailed)
+}
+
+// SimulateContext is Simulate for a caller that can go away: it stops between
+// tasks, returning the context's error, once ctx has ended.
+func SimulateContext(
+	ctx context.Context,
 	wf *orkstackv1.Orkflow,
 	input *orkstackv1.Payload,
 	assumed map[string]*orkstackv1.Payload,
@@ -183,6 +196,7 @@ func Simulate(
 			failingAt = id
 		}
 	}
+	// The conditions of a pass of the plan share a pool, as a run's do.
 	for {
 		progressed := false
 		// Declaration order, as readyTasks scans; the outer loop re-scans
@@ -190,6 +204,9 @@ func Simulate(
 		for _, id := range order {
 			if _, done := decided[id]; done {
 				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
 			ready := true
 			for _, need := range tasks[id].GetNeeds() {
@@ -255,7 +272,7 @@ func Simulate(
 			}
 			// A plan has no run: .run reads as a run whose origin, schedule
 			// fire and times are all absent.
-			ok, err := evaluateCondition(tasks[id].GetCondition(), inputs, upstream, dsl.ConditionRunView(map[string]any{"origin": map[string]any{}}))
+			ok, err := evaluateConditionIn(nil, tasks[id].GetCondition(), inputs, upstream, dsl.ConditionRunView(map[string]any{"origin": map[string]any{}}))
 			if err != nil {
 				failsWith(id, planned, "CONDITION_FAILED", err.Error())
 				continue
@@ -291,7 +308,7 @@ func Simulate(
 						spec.GetOver(), src, planSourceStatus(result[src].GetOutcome())))
 					continue
 				}
-				counted, n, eerr := simulateEachCount(spec, inputs, assumed, taskIndex[id])
+				counted, n, eerr := simulateEachCount(spec, inputs, assumed, outputs, taskIndex[id])
 				if eerr != nil {
 					failsWith(id, planned, eerr.Code, eerr.Message)
 					continue
@@ -398,6 +415,15 @@ func Simulate(
 	return resp, nil
 }
 
+// stubValues is a stub's values: the map the plan already converted for its
+// task, so a fan-out does not convert a large stub again.
+func stubValues(stub *orkstackv1.Payload, outputs map[string]map[string]any, id string) map[string]any {
+	if values, ok := outputs[id]; ok {
+		return values
+	}
+	return payloadMap(stub)
+}
+
 // simulateEachCount counts a fan-out's array when the plan can: an input
 // source from the defaulted input, a task source from its assumed_outputs
 // stub. counted is false when the count is a run-time fact.
@@ -405,6 +431,7 @@ func simulateEachCount(
 	spec *orkstackv1.EachSpec,
 	inputs map[string]any,
 	assumed map[string]*orkstackv1.Payload,
+	outputs map[string]map[string]any,
 	taskIndex int,
 ) (bool, int32, *EachError) {
 	source := spec.GetSource()
@@ -420,7 +447,7 @@ func simulateEachCount(
 		if !ok {
 			return false, 0, nil
 		}
-		n, eerr = EachArrayLength(payloadMap(stub), source.GetPath(), spec.GetOver())
+		n, eerr = EachArrayLength(stubValues(stub, outputs, source.GetTaskId()), source.GetPath(), spec.GetOver())
 	default:
 		return false, 0, nil
 	}

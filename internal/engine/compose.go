@@ -772,7 +772,7 @@ func childFailure(err error) (status orkstackv1.Status, code string, category or
 			// definition travels in its parent's plan, so only a hand-built
 			// plan reaches the second.)
 			return orkstackv1.Status_STATUS_FAILED, ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR
-		case RunStateCorruptCode, RunStateUnsupportedCode, RunDefinitionCorruptCode:
+		case RunStateCorruptCode, RunStateUnsupportedCode, RunStateTooLargeCode, RunDefinitionCorruptCode:
 			return orkstackv1.Status_STATUS_FAILED, ChildRunFailedCode, orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION
 		case AwaitTimedOutCode, RunTimedOutCode, RunPauseTimeoutCode:
 			// A child's own run timeout is the child's timing out.
@@ -1143,6 +1143,10 @@ func (a *ComposeActivities) RenderComposedValues(ctx context.Context, req Compos
 	}
 	rendered, err := dsl.RenderValuesWithRun(req.Label, templates, inputs, outputs, run)
 	if err != nil {
+		if dsl.IsBudgetError(err) {
+			return nil, composeActivityError(dsl.TemplateBudgetExceededCode,
+				orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, err.Error())
+		}
 		return nil, composeActivityError(prefix+"_RENDER_FAILED",
 			orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, err.Error())
 	}

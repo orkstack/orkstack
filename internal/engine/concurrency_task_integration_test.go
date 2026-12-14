@@ -239,12 +239,27 @@ func TestIntegration_ConcurrencyResumedRunRetakesItsTasksSlot(t *testing.T) {
 			t.Fatalf("the resumed task waits under incarnation %d, want the resume's %d", e.SeqBase, preview.Msg.GetSeqBase())
 		}
 	}
-	run, err := s.reader.GetRun(ctx, runID)
-	must.OKf(t, err, "read the resumed run")
-	if deploy := taskRunOfRun(run, "deploy"); run.GetStatus() != orkstackv1.Status_STATUS_RUNNING ||
-		deploy.GetStatus() != orkstackv1.Status_STATUS_PENDING || deploy.GetQueued().GetKey() != key {
-		t.Fatalf("resumed run %s, deploy %v; want RUNNING with deploy waiting for key %s", run.GetStatus(), deploy, key)
+	// The gate lists the task before the run has applied its answer: the run
+	// shows the wait only once the workflow task that records it has
+	// completed, so a read right after the gate's does not yet hold it.
+	var last string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the last read of the resumed run: %s", last)
+		}
+	})
+	waited := func() bool {
+		run, err := s.reader.GetRun(ctx, runID)
+		if err != nil {
+			last = fmt.Sprintf("reading the run: %v", err)
+			return false
+		}
+		deploy := taskRunOfRun(run, "deploy")
+		last = fmt.Sprintf("resumed run %s, deploy %v", run.GetStatus(), deploy)
+		return run.GetStatus() == orkstackv1.Status_STATUS_RUNNING &&
+			deploy.GetStatus() == orkstackv1.Status_STATUS_PENDING && deploy.GetQueued().GetKey() == key
 	}
+	c.waitFor("the resumed run showing its task waiting for the key "+key, waited)
 	close(release)
 	c.mustEnd(otherID)
 	must.OKf(t, s.client.GetWorkflow(ctx, runID, resumed).Get(ctx, nil), "the resumed run")

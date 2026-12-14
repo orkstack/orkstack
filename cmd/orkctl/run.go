@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/runstatus"
 )
 
@@ -512,12 +514,21 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 	for _, line := range pauseLines(run) {
 		fmt.Fprintln(header, line)
 	}
+	// What the run's archive does not hold (a reduced archive among it): a run
+	// with no task rows here is not one that had none.
+	for _, loss := range run.GetArchiveLosses() {
+		fmt.Fprintf(header, "Archive does not hold:\t%s\n", loss)
+	}
 	if err := header.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
 	}
 	fmt.Fprintln(out)
 
 	if len(run.GetTaskRuns()) == 0 {
+		if slices.Contains(run.GetArchiveLosses(), engine.RunRowsTooLargeSentence) {
+			fmt.Fprintln(out, "Task runs are not kept in this run's archive.")
+			return nil
+		}
 		fmt.Fprintln(out, "No task runs yet.")
 		return nil
 	}

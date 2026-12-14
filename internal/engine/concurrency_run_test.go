@@ -42,11 +42,13 @@ type concRunHarness struct {
 	// workflow task may not have waited for.
 	single []GateRelease
 	// singleAt is the same, by gate, for every other gate.
-	singleAt map[string][]GateRelease
-	recorder *releaseRecorder
-	events   []*orkstackv1.Event
-	last     *orkstackv1.Run
-	ran      int
+	singleAt  map[string][]GateRelease
+	recorder  *releaseRecorder
+	events    []*orkstackv1.Event
+	last      *orkstackv1.Run
+	ran       int
+	onTask    func(string)
+	onPublish func(*orkstackv1.Event)
 }
 
 func concPlan() RunPlan {
@@ -82,6 +84,9 @@ func newConcRunHarness(t *testing.T, answers ...AcquireConcurrencyResult) *concR
 		h.mu.Lock()
 		h.ran++
 		h.mu.Unlock()
+		if h.onTask != nil {
+			h.onTask(in.GetTaskId())
+		}
 		return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId(), ValuesJson: []byte(`{}`)}, nil
 	}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
 	h.env.RegisterActivityWithOptions(func(_ context.Context, run *orkstackv1.Run, _ int64, _ string) (string, error) {
@@ -94,6 +99,9 @@ func newConcRunHarness(t *testing.T, answers ...AcquireConcurrencyResult) *concR
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.events = append(h.events, e)
+		if h.onPublish != nil {
+			h.onPublish(e)
+		}
 		return nil
 	}, activity.RegisterOptions{Name: ActivityPublishEvent})
 	h.env.RegisterActivityWithOptions(func(_ context.Context, in AcquireConcurrencyInput) (AcquireConcurrencyResult, error) {

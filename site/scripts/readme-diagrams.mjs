@@ -8,17 +8,18 @@
 // tokens, the model graph (src/lib/model-graph.ts) or the
 // example Orkflow a diagram shows; test/readme-diagrams.test.mjs holds the
 // committed files to this script. `bun run diagrams` writes them.
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { readTokens, repoRoot, resolve } from './tokens.mjs';
+import { readUnder, assertNoSymlink } from './roots.mjs';
 import { across, H, W } from '../src/lib/model-graph.ts';
 
 export const outDir = path.join(repoRoot, 'docs', 'images');
 export const DIAGRAMS = ['architecture', 'each-fan-out-run', 'durable-commit'];
 
-const EXAMPLE = path.join(repoRoot, 'examples', 'each-fan-out.ork.yaml');
+const EXAMPLE = 'examples/each-fan-out.ork.yaml';
 // The caption band at the top of every drawing, as the UI's drawing frame
 // carries one (the UI's own graph ground).
 const BAND = 32;
@@ -248,7 +249,7 @@ function durableCommit(t) {
 }
 
 /** Every diagram in both themes: file name → SVG text. */
-export function renderDiagrams(tokens = readTokens(), example = parse(readFileSync(EXAMPLE, 'utf8'))) {
+export function renderDiagrams(tokens = readTokens(), example = parse(readUnder(repoRoot, EXAMPLE))) {
 	const out = new Map();
 	for (const theme of ['light', 'dark']) {
 		const t = look(tokens, theme);
@@ -260,7 +261,10 @@ export function renderDiagrams(tokens = readTokens(), example = parse(readFileSy
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	// Never write through a link: docs/ or docs/images being one would put the SVGs elsewhere.
+	assertNoSymlink(repoRoot, 'docs');
 	mkdirSync(outDir, { recursive: true });
+	assertNoSymlink(repoRoot, 'docs/images');
 	for (const [name, svg] of renderDiagrams()) {
 		writeFileSync(path.join(outDir, name), svg);
 		console.log(`docs/images/${name}`);

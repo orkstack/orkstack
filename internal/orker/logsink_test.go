@@ -1035,3 +1035,54 @@ func TestLogChunkSink_WriteStoredIsInTheStoreWhenItReturns(t *testing.T) {
 		t.Fatal("a line Write flushed into a refusing store was reported stored")
 	}
 }
+
+// Every chunk the sink writes is within artifacts.MaxLogChunkBytes, the one
+// writer cap the store enforces, even when an operator sets a flush size far
+// above it: the sink splits what it holds, and nothing is lost or reordered.
+func TestLogChunkSink_NeverWritesAChunkOverTheWriterCap(t *testing.T) {
+	store := &recordingLogStore{}
+	sink := unpaced(newLogChunkSink(context.Background(), store, testRef(), LogOptions{
+		FlushBytes:    8 * artifacts.MaxLogChunkBytes,
+		FlushInterval: time.Hour,
+		MaxBytes:      1 << 30,
+	}))
+	line := strings.Repeat("x", 900<<10)
+	const lines = 12
+	for i := 0; i < lines; i++ {
+		sink.Write(line)
+	}
+	sink.Close()
+	var total int
+	var last int64
+	for _, c := range store.stored() {
+		if len(c.Data) > artifacts.MaxLogChunkBytes {
+			t.Fatalf("chunk %d is %d bytes, over the %d writer cap", c.Seq, len(c.Data), artifacts.MaxLogChunkBytes)
+		}
+		if c.Seq != last+1 {
+			t.Fatalf("sequence %d follows %d: not dense", c.Seq, last)
+		}
+		last = c.Seq
+		total += len(c.Data)
+	}
+	if want := lines * (len(line) + 1); total != want {
+		t.Fatalf("stored %d bytes, want %d", total, want)
+	}
+}
+
+// A line whose chunk the store refuses is never reported stored, however much
+// was lost before it: the loss notice a chunk carries resets the count of what
+// was dropped, so a later refusal of a small chunk must still be seen as one.
+func TestLogChunkSink_WriteStoredSeesARefusalAfterALargerEarlierLoss(t *testing.T) {
+	failing := &recordingLogStore{fail: func(int64) error { return errors.New("bucket unavailable") }}
+	sink := unpaced(newLogChunkSink(context.Background(), failing, testRef(), LogOptions{
+		FlushBytes: 1 << 20, FlushInterval: time.Hour, MaxBytes: 1 << 20,
+	}))
+	if err := sink.WriteStored(strings.Repeat("a", 10<<10)); err == nil {
+		t.Fatal("a large line the store refused was reported stored")
+	}
+	// The next chunk carries the loss notice (resetting the count) and a tiny
+	// line, far smaller than what was lost before it.
+	if err := sink.WriteStored("x"); err == nil {
+		t.Fatal("a line the store refused was reported stored, hidden by an earlier, larger loss")
+	}
+}

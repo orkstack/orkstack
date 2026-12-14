@@ -249,6 +249,9 @@ func (s *BlobTriggerStore) Create(ctx context.Context, reg triggers.Registration
 		if err != nil {
 			return triggers.Trigger{}, "", err
 		}
+		if err := refuseOversize("trigger "+trigger.ID, len(body), MaxTriggerBytes); err != nil {
+			return triggers.Trigger{}, "", err
+		}
 		err = s.b.create(ctx, key, "application/json", body)
 		if err == nil {
 			return trigger, secret, nil
@@ -297,10 +300,19 @@ func (s *BlobTriggerStore) Get(ctx context.Context, id string) (triggers.Trigger
 
 // get reads one record and the version a conditional write names.
 func (s *BlobTriggerStore) get(ctx context.Context, key string) (triggers.Trigger, string, bool, error) {
-	raw, version, err := s.b.get(ctx, key, 0)
+	raw, version, err := getBounded(ctx, s.b, key, MaxTriggerBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			return triggers.Trigger{}, "", false, nil
+		}
+		if errors.Is(err, ErrObjectTooLarge) {
+			// A list stops at this record, so the error says which it is.
+			id, ok := parseTriggerKey(key)
+			if !ok {
+				id = key
+			}
+			return triggers.Trigger{}, "", false, fmt.Errorf("artifacts: trigger %s is larger than a record may be (%d bytes): %w",
+				id, MaxTriggerBytes, err)
 		}
 		return triggers.Trigger{}, "", false, fmt.Errorf("artifacts: get trigger %q: %w", key, err)
 	}
@@ -318,6 +330,12 @@ func (s *BlobTriggerStore) Delete(ctx context.Context, id, namespace string) (bo
 		return false, err
 	}
 	trigger, _, found, err := s.get(ctx, key)
+	if errors.Is(err, ErrObjectTooLarge) {
+		// Over its ceiling, so it was stored by an earlier release (the
+		// writers refuse one now) and stops every list of triggers. Its
+		// namespace cannot be read from it; removing it is the one way out.
+		return s.removeUnreadable(ctx, key, id)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -326,6 +344,14 @@ func (s *BlobTriggerStore) Delete(ctx context.Context, id, namespace string) (bo
 	if !found || trigger.Namespace != namespace {
 		return false, nil
 	}
+	if err := s.b.remove(ctx, key); err != nil {
+		return false, fmt.Errorf("artifacts: delete trigger %q: %w", id, err)
+	}
+	return true, nil
+}
+
+// removeUnreadable removes a record that cannot be read for its size.
+func (s *BlobTriggerStore) removeUnreadable(ctx context.Context, key, id string) (bool, error) {
 	if err := s.b.remove(ctx, key); err != nil {
 		return false, fmt.Errorf("artifacts: delete trigger %q: %w", id, err)
 	}
@@ -393,6 +419,9 @@ func (s *BlobTriggerStore) updateOnce(ctx context.Context, key, id, namespace st
 	}
 	body, err := marshalTriggerRecord(next)
 	if err != nil {
+		return triggers.Trigger{}, true, err
+	}
+	if err := refuseOversize("trigger "+id, len(body), MaxTriggerBytes); err != nil {
 		return triggers.Trigger{}, true, err
 	}
 	if err := s.b.replace(ctx, key, "application/json", body, version); err != nil {

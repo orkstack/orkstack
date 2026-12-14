@@ -248,7 +248,7 @@ The headers are listed below. Only the body is signed.
 | --- | --- | --- |
 | `X-Ork-Signature` | `sha256=` and the lowercase hex HMAC-SHA256 of the body | is the signature |
 | `X-Ork-Event` | the event name | no |
-| `X-Ork-Delivery` | `dlv-` and the queued instant, then 16 hex characters. The same on every retry of one delivery | no |
+| `X-Ork-Delivery` | `dlv-` and the event's instant, then 16 hex characters. The same on every retry of one delivery, and on every announcement of the same event to the same subscription by any replica. An operator's redelivery gets a new one, stamped when it is sent | no |
 | `X-Ork-Webhook-Id` | the subscription's id | no |
 | `X-Ork-Run-Id` | the run's id | no |
 | `X-Ork-Task-Id` | the task's id; task events only | no |
@@ -383,14 +383,20 @@ them.
   among them. A subscriber URL should therefore answer without redirecting.
 - Delivery runs off the run's path. Each event's subscription lookup is bounded
   at 5 s, and queuing each delivery (storing its body, starting it) at 10 s,
-  each off the run's goroutine. A failed lookup is logged and never fails the
-  run. A delivery that could not be queued is never sent; its record has one
-  attempt row saying so, and `orkctl webhook redeliver` sends it.
+  each off the run's goroutine. A failed lookup never fails the run: it is
+  logged and counted on the not-queued metric, and, because the subscriptions
+  are then unknown, it leaves no delivery record, so nothing can be redelivered
+  for it. A delivery that could not be queued, for any reason (its body could
+  not be encoded or stored, its id could not be made, the engine could not
+  start it), is never sent; its record has one attempt row saying so, and
+  `orkctl webhook redeliver` sends it. A run that failed to start announces its
+  `RUN_FAILED` the same way.
 - At shutdown the engine waits up to 15 s for deliveries it is still matching
   or queuing (`webhookDrainTimeout`, `cmd/ork/main.go`). A delivery already
   queued needs no wait: another replica, or this one after its restart, carries
   it on. Only a transition whose deliveries were not yet queued when the process
-  stopped is lost.
+  stopped is lost, with no record: the engine does not yet hand matching and
+  queuing to the cluster (planned for v0.5.0).
 
 ### Duplicates and ordering
 
@@ -417,12 +423,16 @@ them.
   sequence), the `X-Ork-Sequence` header. Sequences of different runs are not
   comparable.
 - The sequence is the event's own: every retry, a repeated announcement of the
-  same event by another replica (under another `X-Ork-Delivery` id) and an
-  operator's redelivery carry the original's.
+  same event by another replica and an operator's redelivery carry the
+  original's.
 - Whether an event is announced is decided by each replica's own event bus. An
   activity retry that lands on another replica announces the event again
   (`internal/engine/activities.go`, `EventObserver`). The same transition can
-  therefore arrive twice, under two `X-Ork-Delivery` ids.
+  therefore announce twice. Each announcement queues the delivery under the
+  same `X-Ork-Delivery` id, and the cluster starts it once, so the transition
+  reaches a subscription once while the first delivery's workflow is still
+  retained by the cluster, which an activity retry, seconds later, always
+  is.
 - A receiver that cannot tolerate a repeat should record what it has processed.
   It should reconcile with `GetRun` when it must not miss a transition.
 - A run that failed without recording its own ending, because its last state

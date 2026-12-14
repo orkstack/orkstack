@@ -1,6 +1,7 @@
 import { FailureGroupBy, type FlakeGroup, type GetFlakeIndexResponse } from './gen/orkstack/v1/stats_pb';
 import { DASH, UNAVAILABLE, fmtCategory, groupBySpelling } from './stats';
 import { ownedLabel } from './sharing';
+import { reducedRunsSentence } from './runArchive';
 
 // ---- flake index -----------------------------------------------------------
 //
@@ -89,6 +90,8 @@ export function flakeFooter(resp: GetFlakeIndexResponse): string[] {
 			`${missing} runs' attempt records were reclaimed or never written: they are EXCLUDED from every rate above, not counted as clean`
 		);
 	}
+	const reduced = reducedRunsSentence(resp.runsReduced, 'flakes');
+	if (reduced) lines.push(reduced);
 	const shown = BigInt(resp.groups.length);
 	if (shown < resp.groupsTotal) lines.push(`showing ${shown} of ${resp.groupsTotal} groups (raise --limit)`);
 	if (dispatched > 0n && complete === 0n) {

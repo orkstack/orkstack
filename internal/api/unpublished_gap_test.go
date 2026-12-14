@@ -368,3 +368,21 @@ func TestEvidenceExport_ARunNotYetArchivedAsksForARetry(t *testing.T) {
 		t.Fatalf("export = %v, want FailedPrecondition asking for a retry", r.err)
 	}
 }
+
+// A run whose events were too large to keep in its archive is told as that,
+// never as lost from object storage, in the archive's error, the live
+// stream's close reason and the evidence bundle's notice.
+func TestEventsTooLargeReason_NamesTheGapInEveryNotice(t *testing.T) {
+	if engine.EventsTooLargeReason != evidence.EventsTooLargeReason {
+		t.Fatalf("engine says %q, evidence %q: one reason, word for word", engine.EventsTooLargeReason, evidence.EventsTooLargeReason)
+	}
+	big := engine.EventGap{First: 1, Last: 40, Reason: engine.EventsTooLargeReason}
+	err := (&engine.ArchivedEventsLostError{RunID: "r", Gaps: []engine.EventGap{big}}).Error()
+	if want := "events 1–40 of run r were too large to keep in its archive (" + engine.EventsTooLargeReason + ")"; err != want {
+		t.Errorf("archive error = %q, want %q", err, want)
+	}
+	if got := (evidence.EventGap{First: 1, Last: 40, Reason: evidence.EventsTooLargeReason}).Sentence(); strings.Contains(got, "lost from object storage") ||
+		!strings.Contains(got, "too large to keep in its archive") {
+		t.Errorf("evidence notice = %q", got)
+	}
+}

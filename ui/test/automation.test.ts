@@ -65,7 +65,7 @@ function recordingClient(calls: string[]): AutomationWriters {
 			{
 				get: (_target, method) => async () => {
 					calls.push(`${name}.${String(method)}`);
-					return { secret: 'disclosed', trigger: { id: 'trg-1' }, webhook: { id: 'wh-1' }, schedule: { id: 'sch-1' } };
+					return { secret: 'disclosed', trigger: { id: 'trg-1' }, eventSource: { id: 'src-1' }, webhook: { id: 'wh-1' }, schedule: { id: 'sch-1' } };
 				}
 			}
 		);
@@ -73,7 +73,8 @@ function recordingClient(calls: string[]): AutomationWriters {
 		namespaces: service('namespaces'),
 		schedules: service('schedules'),
 		triggers: service('triggers'),
-		webhooks: service('webhooks')
+		webhooks: service('webhooks'),
+		eventSources: service('eventSources')
 	} as unknown as AutomationWriters;
 }
 
@@ -81,29 +82,42 @@ test('executeStep has a case for every request oneof variant', async () => {
 	const oneof = AutomationStepSchema.oneofs.find((o) => o.name === 'request');
 	expect(oneof === undefined).toBe(false);
 	expect(oneof!.fields.length).toBe(14);
-	// The event-source variants are declared ahead of their service (the
-	// v0.4.0 proto batch); until event sources land the page refuses them.
-	const notYet = new Set(['createEventSource', 'updateEventSource', 'deleteEventSource']);
 	for (const field of oneof!.fields) {
 		const calls: string[] = [];
 		const step = create(AutomationStepSchema, {
 			name: 'x',
 			request: { case: field.localName, value: create(field.message!) } as never
 		});
-		if (notYet.has(field.localName)) {
-			let refusal = '';
-			try {
-				await executeStep(recordingClient(calls), step, {});
-			} catch (err) {
-				refusal = String(err);
-			}
-			expect(refusal.includes('carries no request this page can send')).toBe(true);
-			expect(calls.length).toBe(0);
-			continue;
-		}
 		await executeStep(recordingClient(calls), step, {});
 		expect(calls.length).toBe(1);
 	}
+});
+
+test('event-source steps reach the event-source service, a create returning its id', async () => {
+	const calls: string[] = [];
+	const client = recordingClient(calls);
+	const create1 = create(AutomationStepSchema, {
+		name: 'orders',
+		request: { case: 'createEventSource', value: { consent: 'c1:' + 'a'.repeat(64) } }
+	});
+	expect(await executeStep(client, create1, {})).toEqual({ id: 'src-1', secret: '' });
+	const update = create(AutomationStepSchema, {
+		id: 'src-1',
+		name: 'orders',
+		request: { case: 'updateEventSource', value: {} }
+	});
+	expect(await executeStep(client, update, {})).toEqual({ id: 'src-1', secret: '' });
+	const del = create(AutomationStepSchema, {
+		id: 'src-1',
+		name: 'orders',
+		request: { case: 'deleteEventSource', value: { namespace: 'default', name: 'orders', id: 'src-1' } }
+	});
+	await executeStep(client, del, {});
+	expect(calls).toEqual([
+		'eventSources.createEventSource',
+		'eventSources.updateEventSource',
+		'eventSources.deleteEventSource'
+	]);
 });
 
 test('a secret_env webhook takes its secret from the form and is never disclosed back', async () => {

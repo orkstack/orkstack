@@ -14,7 +14,7 @@ If you did [Run it locally](/docs/get-started/run-locally/) and this is the same
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/orkstack/orkstack.git
+git clone -b main https://github.com/orkstack/orkstack.git
 cd orkstack
 ```
 

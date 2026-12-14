@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -509,4 +510,27 @@ func TestWebhookLauncher_ADeliveryThatFinishedLeavesNoBodyBehind(t *testing.T) {
 	if err := read(); err != nil {
 		t.Errorf("the body of a delivery another workflow is sending = %v, want it kept", err)
 	}
+}
+
+// A delivery body over what the store reads back is refused with a reason of
+// its own, not as an outage of the object store: nothing a retry or a
+// redelivery does changes its size.
+func TestWebhookLauncher_ABodyTooLargeToStoreIsNotQueuedForThatReason(t *testing.T) {
+	launcher := engine.NewWebhookLauncher(&mocks.Client{}, "ork-tasks", tooLargeBodies{}, engine.DefaultWebhookDeliveryPolicy())
+	delivery := webhooks.Delivery{ID: "dlv-20261108T120000.000000000Z-0011223344556677", RunID: "ork-1", Run: []byte(`{}`)}
+	err := launcher.Launch(context.Background(), webhooks.Webhook{ID: "wh-0123456789abcdef", URL: "https://example.test"}, delivery)
+	if got := webhooks.NotQueuedReason(err); got != webhooks.NotQueuedBodyTooLarge {
+		t.Fatalf("not-queued reason = %q (%v); want %q", got, err, webhooks.NotQueuedBodyTooLarge)
+	}
+	var refused *webhooks.NotQueuedError
+	if !errors.As(err, &refused) || !strings.Contains(refused.Reason, "too large") {
+		t.Fatalf("Launch = %v; want a reason that says the body is too large", err)
+	}
+}
+
+// tooLargeBodies refuses every body for its size.
+type tooLargeBodies struct{ artifacts.DeliveryBodyStore }
+
+func (tooLargeBodies) PutDeliveryBody(context.Context, string, []byte) (string, bool, error) {
+	return "", false, fmt.Errorf("artifacts: webhook delivery body is 9 bytes, over the 8 bytes it can be read back at: %w", artifacts.ErrObjectTooLarge)
 }

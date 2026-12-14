@@ -22,6 +22,7 @@
 //	proofrun clean        list, or remove, what test processes that are gone left
 //	proofrun job-log      bound a GitHub job log to what the merger reads
 //	proofrun pr-title     refuse a pull request title that is not a Conventional Commit
+//	proofrun base-ref     the base a run's proof diffs against: develop, or a picked release's base tag
 //	proofrun task-limits  record the limits that can refuse a thread, never failing
 //	proofrun read-audit   report which repository files a proof part reads (a report, never a gate)
 //	proofrun task-sample  sample the host's, the user's and the cgroup's tasks, and their peaks
@@ -64,8 +65,13 @@ var subcommands = []subcommand{
 	{"clean", "list, or remove, what test processes that are gone left behind", cmdClean},
 	{"job-log", "bound a GitHub job log to what the merger reads from it", cmdJobLog},
 	{"pr-title", "refuse a pull request title that is not a Conventional Commit", cmdPRTitle},
+	{"base-ref", "the base a run's proof diffs against: develop, or a picked release's base tag", cmdBaseRef},
 	{"task-limits", "record the limits that can refuse a thread, never failing", cmdTaskLimits},
 	{"task-sample", "sample the host's, the user's and the cgroup's tasks, and their peaks", cmdTaskSample},
+	{"release-check", "release.yml's validate: refuse a release the release model does not allow, and write its outputs", cmdReleaseCheck},
+	{"release-candidate", "build a release candidate locally, detached, and run the checks that need no workflow", cmdReleaseCandidate},
+	{"bundle-message", "write a pick's commit message with its Cherry-picked-from trailer", cmdBundleMessage},
+	{"release-main", "move main to a published highest release, forward only", cmdReleaseMain},
 }
 
 func main() {

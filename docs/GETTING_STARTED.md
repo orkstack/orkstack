@@ -27,12 +27,13 @@ one of each.
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/orkstack/orkstack.git
+git clone -b main https://github.com/orkstack/orkstack.git
 cd orkstack
 ```
 
-Run every command below from this directory. A clone of `main` is the newest
-code; to try a release, clone its tag instead (`git clone --branch vX.Y.Z
+Run every command below from this directory. `main` holds the newest
+release; the code not yet released is on `develop`. To try an older release,
+clone its tag instead (`git clone --branch vX.Y.Z
 https://github.com/orkstack/orkstack.git`).
 
 ## 2. Start OrkStack
@@ -123,7 +124,13 @@ The stack runs what a deployment would and OrkStack's defaults leave off:
   document's webhook posts to it (`docker compose logs webhook-receiver`;
   [WEBHOOKS.md](./WEBHOOKS.md)).
 - The engine and the Orker push their logs, metrics and traces to the
-  observability kit's Collector, which Grafana shows.
+  observability kit's Collector, which Grafana shows. Everything a task
+  prints reaches Loki too, secret masking aside, where Grafana's anonymous
+  viewer reads every namespace's task output and Loki keeps it until its volume
+  is removed; turn that off with
+  `ORK_ORKER_TASK_LOG_EXPORT: "false"` on the `orker` service in
+  `compose.yaml`, or per namespace with
+  `orkctl namespace update <name> --task-logs disabled`.
 - Payload encryption is on, with two development keys: one in Moto's KMS
   and one in Vault's Transit engine. Only the namespaces that
   [examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)

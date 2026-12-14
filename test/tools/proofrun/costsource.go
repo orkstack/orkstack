@@ -34,22 +34,25 @@ type ciRunInfo struct {
 
 // costWorkflows are the workflows whose proofs measure tests in full, each
 // with the name GitHub gives its proof job: a workflow that calls proof.yml
-// has the job named for its own caller job ("nightly / proof").
+// has the job named for its own caller job ("nightly / proof"). full-main.yml
+// is full-develop.yml's name before develop existed: its runs stay sources.
 var costWorkflows = map[string]string{
-	".github/workflows/proof.yml":     "proof",
-	".github/workflows/nightly.yml":   "nightly / proof",
-	".github/workflows/full-main.yml": "full / proof",
-	".github/workflows/release.yml":   "gate / proof",
+	".github/workflows/proof.yml":        "proof",
+	".github/workflows/nightly.yml":      "nightly / proof",
+	".github/workflows/full-develop.yml": "full / proof",
+	".github/workflows/full-main.yml":    "full / proof",
+	".github/workflows/release.yml":      "gate / proof",
 }
 
 // verifyCIRun checks a downloaded proof against GitHub's record of run id:
 // the proof says it is that run, the run is one of the proof workflows of this
 // repository for the proof's own commit, the run's `proof` job concluded
 // success (the verdict is that job's, not the run's colour), and the proof's
-// own result is pass. treeOnMain says whether the proof's tree is the tree of a
-// first-parent commit of main; a tree not yet landed is refused unless the
-// caller says so, because the costs would then be read from code main never held.
-func verifyCIRun(info ciRunInfo, id string, rec proofRecord, treeOnMain, allowUnlanded bool) error {
+// own result is pass. onDevelop says whether the proof's tree is the tree of a
+// first-parent commit of develop; a tree not yet landed is refused unless the
+// caller says so, because the costs would then be read from code develop never
+// held.
+func verifyCIRun(info ciRunInfo, id string, rec proofRecord, onDevelop, allowUnlanded bool) error {
 	if rec.CI == nil {
 		return fmt.Errorf("the proof records no CI run: it was not made by GitHub")
 	}
@@ -80,8 +83,8 @@ func verifyCIRun(info ciRunInfo, id string, rec proofRecord, treeOnMain, allowUn
 	if rec.Result != "pass" {
 		return fmt.Errorf("the proof's own result is %q, not pass", rec.Result)
 	}
-	if !treeOnMain && !allowUnlanded {
-		return fmt.Errorf("the proof's tree %s is not a tree of main (git fetch origin main first; -allow-unlanded reads costs from a branch proof)", short(rec.Tree))
+	if !onDevelop && !allowUnlanded {
+		return fmt.Errorf("the proof's tree %s is not a tree of develop (git fetch origin develop first; -allow-unlanded reads costs from a branch proof)", short(rec.Tree))
 	}
 	return nil
 }
@@ -191,15 +194,16 @@ func fetchRunInfo(repo, id string, attempt int) (ciRunInfo, error) {
 	return parseRunInfo(run, jobs, commit)
 }
 
-// treeOnMain reports whether tree is the tree of a first-parent commit of the
-// fetched origin/main.
-func treeOnMain(tree string) (bool, error) {
+// treeOnDevelop reports whether tree is the tree of a first-parent commit of
+// the fetched origin/develop. develop starts at main's history, so every tree
+// that was on main before develop existed is on it too.
+func treeOnDevelop(tree string) (bool, error) {
 	if out, err := exec.Command("git", "rev-parse", "--is-shallow-repository").Output(); err != nil || strings.TrimSpace(string(out)) != "false" {
-		return false, fmt.Errorf("this clone is shallow or its depth is unknown: main's history is cut short, so a tree cannot be placed on it")
+		return false, fmt.Errorf("this clone is shallow or its depth is unknown: develop's history is cut short, so a tree cannot be placed on it")
 	}
-	out, err := exec.Command("git", "log", "--first-parent", "--format=%T", "origin/main").Output()
+	out, err := exec.Command("git", "log", "--first-parent", "--format=%T", "origin/"+integrationBranch, "--").Output()
 	if err != nil {
-		return false, fmt.Errorf("git log origin/main: %w", withStderr(err))
+		return false, fmt.Errorf("git log origin/%s: %w", integrationBranch, withStderr(err))
 	}
 	for _, l := range strings.Fields(string(out)) {
 		if l == tree {

@@ -10,11 +10,12 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// ciCandidateRepo is a repository whose main carries a non-empty nightly
-// list and whose HEAD is a squash candidate one commit above main's tip, as
-// AGENTS.md §11.3(b) builds one. It returns main's tip, its tree and HEAD's
-// tree.
-func ciCandidateRepo(t *testing.T) (dir, mainTip, mainTree, headTree string) {
+// ciCandidateRepo is a repository whose develop carries a non-empty nightly
+// list and whose HEAD is a squash candidate one commit above develop's tip, as
+// AGENTS.md §11.3(b) builds one. Its main is stale, behind develop, so a check
+// that reads main instead of develop refuses. It returns develop's tip, its
+// tree and HEAD's tree.
+func ciCandidateRepo(t *testing.T) (dir, developTip, developTree, headTree string) {
 	t.Helper()
 	dir = t.TempDir()
 	git := func(args ...string) string {
@@ -33,16 +34,18 @@ func ciCandidateRepo(t *testing.T) (dir, mainTip, mainTree, headTree string) {
 		must.OK(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
 		must.OK(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644))
 	}
-	git("init", "-q", "-b", "main")
-	write("scripts/proof-nightly-tests.txt", mainNightlyList)
+	git("init", "-q", "-b", "develop")
+	git("commit", "-q", "--allow-empty", "-m", "the last release")
+	git("branch", "main")
+	write("scripts/proof-nightly-tests.txt", developNightlyList)
 	git("add", ".")
-	git("commit", "-q", "-m", "main")
-	mainTip, mainTree = git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}")
+	git("commit", "-q", "-m", "develop")
+	developTip, developTree = git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}")
 	git("checkout", "-q", "-b", "candidate")
 	write("f", "change")
 	git("add", ".")
 	git("commit", "-q", "-m", "feat: the candidate")
-	return dir, mainTip, mainTree, git("rev-parse", "HEAD^{tree}")
+	return dir, developTip, developTree, git("rev-parse", "HEAD^{tree}")
 }
 
 // ciMerged merges a CI-shaped proof — the parts proof.yml or nightly.yml
@@ -84,40 +87,40 @@ func ciMerged(t *testing.T, tier, tree, base string) string {
 
 // TestVerify_ADownloadedCIProofIsMergeEvidence proves the local merge path
 // takes a CI proof as its evidence (AGENTS.md §11.3(b), docs/PROOFS.md §10):
-// a merged CI full proof of HEAD's exact tree over main's tip passes
-// `verify -proof`, a merged CI nightly proof of main's tip passes
-// `verify -nightly`, and both stop passing once main moves.
+// a merged CI full proof of HEAD's exact tree over develop's tip passes
+// `verify -proof`, a merged CI nightly proof of develop's tip passes
+// `verify -nightly`, and both stop passing once develop moves.
 func TestVerify_ADownloadedCIProofIsMergeEvidence(t *testing.T) {
-	dir, mainTip, mainTree, headTree := ciCandidateRepo(t)
-	full := ciMerged(t, tierFull, headTree, mainTip)
-	nightly := ciMerged(t, tierNightly, mainTree, mainTip)
+	dir, developTip, developTree, headTree := ciCandidateRepo(t)
+	full := ciMerged(t, tierFull, headTree, developTip)
+	nightly := ciMerged(t, tierNightly, developTree, developTip)
 	t.Chdir(dir)
 	quiet(t)
 	if code := cmdVerify([]string{"-proof", full, "-nightly", nightly}); code != 0 {
-		t.Fatalf("verify refused a CI full proof of HEAD's tree and a CI nightly proof of main's tip: exit %d", code)
+		t.Fatalf("verify refused a CI full proof of HEAD's tree and a CI nightly proof of develop's tip: exit %d", code)
 	}
-	// Without a nightly proof the merge is not refused, whatever main's
-	// lists hold: the nightly of main is GitHub's, and merge-check verifies a
+	// Without a nightly proof the merge is not refused, whatever develop's
+	// lists hold: the nightly of develop is GitHub's, and merge-check verifies a
 	// nightly proof only when it is given one (AGENTS.md §11).
 	if code := cmdVerify([]string{"-proof", full}); code != 0 {
-		t.Errorf("verify without NIGHTLY= exited %d, want 0: main's non-empty nightly list asks for no proof now", code)
+		t.Errorf("verify without NIGHTLY= exited %d, want 0: develop's non-empty nightly list asks for no proof now", code)
 	}
 	// A CI full proof of another tree is no evidence for HEAD.
-	other := ciMerged(t, tierFull, mainTree, mainTip)
+	other := ciMerged(t, tierFull, developTree, developTip)
 	if code := cmdVerify([]string{"-proof", other, "-nightly", nightly}); code != 1 {
 		t.Errorf("verify of another tree's CI proof exited %d, want 1", code)
 	}
-	// A merge that moves main invalidates both: the candidate's base and the
-	// nightly proof's tree are no longer main's tip.
-	moved := exec.Command("git", "-C", dir, "update-ref", "refs/heads/main", "HEAD")
+	// A merge that moves develop invalidates both: the candidate's base and
+	// the nightly proof's tree are no longer develop's tip.
+	moved := exec.Command("git", "-C", dir, "update-ref", "refs/heads/develop", "HEAD")
 	if out, err := moved.CombinedOutput(); err != nil {
-		t.Fatalf("move main: %v: %s", err, out)
+		t.Fatalf("move develop: %v: %s", err, out)
 	}
-	if p := strings.Join(verifyNightlyProblems(nightly, strings.TrimSpace(mustGit("rev-parse", "main"))), "\n"); !strings.Contains(p, "the nightly proof measured tree") {
-		t.Errorf("a nightly proof of main's old tip was accepted after main moved: %q", p)
+	if p := strings.Join(verifyNightlyProblems(nightly, strings.TrimSpace(mustGit("rev-parse", "develop"))), "\n"); !strings.Contains(p, "the nightly proof measured tree") {
+		t.Errorf("a nightly proof of develop's old tip was accepted after develop moved: %q", p)
 	}
 	if code := cmdVerify([]string{"-proof", full, "-nightly", nightly}); code != 1 {
-		t.Errorf("verify after main moved exited %d, want 1", code)
+		t.Errorf("verify after develop moved exited %d, want 1", code)
 	}
 }
 
@@ -126,8 +129,8 @@ func TestVerify_ADownloadedCIProofIsMergeEvidence(t *testing.T) {
 // the flag only when NIGHTLY is set, but a script that passes it from an unset
 // variable must not make the check it asked for vanish.
 func TestVerify_AnEmptyNightlyValueIsNotAnAbsentFlag(t *testing.T) {
-	dir, mainTip, _, headTree := ciCandidateRepo(t)
-	full := ciMerged(t, tierFull, headTree, mainTip)
+	dir, developTip, _, headTree := ciCandidateRepo(t)
+	full := ciMerged(t, tierFull, headTree, developTip)
 	t.Chdir(dir)
 	quiet(t)
 	if code := cmdVerify([]string{"-proof", full}); code != 0 {
@@ -136,4 +139,56 @@ func TestVerify_AnEmptyNightlyValueIsNotAnAbsentFlag(t *testing.T) {
 	if code := cmdVerify([]string{"-proof", full, "-nightly", ""}); code != 1 {
 		t.Errorf("verify with an empty -nightly exited %d, want 1: the check it asked for was skipped", code)
 	}
+}
+
+// TestVerify_ACandidateOnMainIsNoEvidence: a candidate built on main's tip,
+// with a passing CI full proof based on main's tip, is not merge evidence: a
+// change lands on develop, and merge-check judges it against develop's tip.
+func TestVerify_ACandidateOnMainIsNoEvidence(t *testing.T) {
+	dir, _, _, _ := ciCandidateRepo(t)
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = testGitEnv(os.Environ())
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("checkout", "-q", "-b", "on-main", "main")
+	must.OK(t, os.WriteFile(filepath.Join(dir, "g"), []byte("change"), 0o644))
+	git("add", ".")
+	git("commit", "-q", "-m", "feat: a candidate on main")
+	mainTip := git("rev-parse", "main")
+	full := ciMerged(t, tierFull, git("rev-parse", "HEAD^{tree}"), mainTip)
+	t.Chdir(dir)
+	quiet(t)
+	out := captureStdout(t, func() {
+		if code := cmdVerify([]string{"-proof", full}); code != 1 {
+			t.Errorf("verify of a candidate on main exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(out, "is not develop's current tip") {
+		t.Errorf("the refusal does not name develop's tip:\n%s", out)
+	}
+}
+
+// captureStdout runs fn with os.Stdout sent to a file, and returns what it
+// printed: verify reports on stdout with fmt.Printf.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "stdout")
+	must.OK(t, err)
+	prev := os.Stdout
+	os.Stdout = f
+	func() {
+		defer func() { os.Stdout = prev }()
+		fn()
+	}()
+	must.OK(t, f.Close())
+	b, err := os.ReadFile(f.Name())
+	must.OK(t, err)
+	return string(b)
 }

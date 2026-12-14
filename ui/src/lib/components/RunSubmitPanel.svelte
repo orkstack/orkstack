@@ -14,6 +14,7 @@
 	// navigates, which is why the identical component works both as the
 	// Orkflow page's "Submit a run" dialog and as the run page's "Run again".
 	import { shortVersion } from '#lib/version.ts';
+	import { runAgainNeedsInput } from '#lib/runArchive.ts';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { create } from '@bufbuild/protobuf';
@@ -48,6 +49,8 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 		initialInput?: JsonObject;
 		/** Set by "Run again" — names the run this draft was copied from. */
 		replayFromRunId?: string;
+		/** Set with replayFromRunId when that run's archive kept no input: Submit waits for one. */
+		inputDropped?: boolean;
 		/** The caller navigates (or closes); this component never does. */
 		onsubmitted: (runId: string) => void;
 	}
@@ -58,6 +61,7 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 		initialVersion = '',
 		initialInput = undefined,
 		replayFromRunId = '',
+		inputDropped = false,
 		onsubmitted
 	}: Props = $props();
 
@@ -80,6 +84,7 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 	let hold = $state<NamespaceHold | null>(null);
 	let inputsValue = $state<JsonObject>(untrack(() => initialInput ?? {}));
 	let inputsJson = $state(untrack(() => JSON.stringify(initialInput ?? {}, null, 2)));
+	const needsInput = $derived(runAgainNeedsInput(inputDropped, inputsJson));
 	let inputMode = $state<'form' | 'json'>('form');
 	let idempotencyKey = $state('');
 	let allowEmptyPool = $state(false);
@@ -425,7 +430,7 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 		>
 			<span class="caps shrink-0 text-ink-muted">Note</span>
 			<span><strong>Reviewing a new run from {replayFromRunId}.</strong>
-			It starts {orkflowName}@{chosenVersion ? shortVersion(chosenVersion) : currentVersionLabel()} with that run’s input. Submitting
+			It starts {orkflowName}@{chosenVersion ? shortVersion(chosenVersion) : currentVersionLabel()} with {inputDropped ? 'the input below' : 'that run’s input'}. Submitting
 			creates a new run and does not reuse its idempotency key.</span>
 		</section>
 	{/if}
@@ -650,6 +655,7 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 				type="submit"
 				data-testid="run-submit-submit"
 				disabled={submitting ||
+					needsInput ||
 					!!hold ||
 					versionsLoading ||
 					!!selectionError ||

@@ -259,9 +259,13 @@ services:
     profiles: ["observability"]
     environment:
       # Anonymous Viewer, for a local stack only: anyone who reaches it can
-      # read every signal, and change nothing (deploy/observability/README.md).
+      # read every signal, and save nothing (deploy/observability/README.md).
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Grafana gives a Viewer Explore only with this, and every trace link
+      # (an exemplar, a log line's trace_id, a span) opens in Explore. It
+      # also lets a Viewer edit a panel in the browser, never save it.
+      GF_USERS_VIEWERS_CAN_EDIT: "true"
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       # Answer only requests addressed to localhost, so a page on another
       # name cannot drive it from a browser on this machine.

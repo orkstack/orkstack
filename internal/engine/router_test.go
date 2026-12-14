@@ -77,9 +77,6 @@ func TestNewRouter_RefusesToShipHalfOfMultiBindingRouting(t *testing.T) {
 	if err != nil || router == nil {
 		t.Fatalf("NewRouter with one binding = %v, %v", router, err)
 	}
-	if got := len(router.Bindings()); got != 1 {
-		t.Errorf("router holds %d bindings, want exactly 1 by default", got)
-	}
 	_, err = engine.NewRouter(
 		engine.Binding{Namespaces: []string{"a"}},
 		engine.Binding{Namespaces: []string{"b"}},

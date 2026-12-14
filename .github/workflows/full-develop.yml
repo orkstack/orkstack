@@ -1,0 +1,54 @@
+name: full-develop
+
+# The full tier on develop, every day: the merge gate's own proof, run on the
+# tip of develop whatever changed, with nothing carried from an earlier run.
+# It is evidence about develop only. It proves a tree that is already
+# develop's, so no merge or release check can accept it for another tree (a
+# candidate must have the proof's tree and develop's tip as its parent), and
+# release.yml does not read it: only the release proof and the nightly of the
+# candidate commit hold a release. A red run is a regression on develop,
+# cleared only by a later passing run; it holds no other landing. GPU-host
+# tests stay `host-deferred`, as in every CI proof. (docs/PROOFS.md;
+# AGENTS.md §11.)
+#
+# It is a workflow of its own, never a job of nightly.yml: two calls of
+# proof.yml in one caller run share a run id, so their artifacts, their job
+# keys in the merger and proof.yml's `cancel` job would collide. Cite a run
+# only through the API (`--workflow full-develop.yml --branch develop`,
+# head_sha on develop's first-parent history), never by what its artifact says
+# about itself.
+#
+# Scheduled workflows run only from the default branch, develop, and GitHub
+# disables them after 60 days without repository activity: `make
+# github-merge-gate` reports that, and `gh workflow enable full-develop.yml`
+# fixes it. The hour keeps clear of the nightly, which runs from 05:17 for
+# about three hours.
+
+on:
+  schedule:
+    - cron: "43 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    # A private repository spends none of its metered minutes on a schedule,
+    # and a dispatch from another ref is not a proof of develop.
+    if: ${{ github.ref == 'refs/heads/develop' && (github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch') }}
+    # actions: write because proof.yml's cancel job may cancel the run, and a
+    # called workflow's job never gets more than its caller grants: GitHub
+    # refuses to start one that asks for more. No secrets are passed.
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    uses: ./.github/workflows/proof.yml
+    with:
+      tier: full
+      # The commit this run proves (github.sha is fixed for the run and its
+      # re-runs); the base job would otherwise resolve develop's tip when it
+      # starts, which may be a later commit. proofrun base-ref still names
+      # the base ref, develop, which the proof records.
+      base: ${{ github.sha }}

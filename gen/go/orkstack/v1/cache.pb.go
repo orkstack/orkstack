@@ -326,10 +326,17 @@ type GetCacheStatsResponse struct {
 	RunsInWindow int64 `protobuf:"varint,3,opt,name=runs_in_window,json=runsInWindow,proto3" json:"runs_in_window,omitempty"`
 	RunsScanned  int64 `protobuf:"varint,4,opt,name=runs_scanned,json=runsScanned,proto3" json:"runs_scanned,omitempty"`
 	// The question answered, and when — exactly as GetStatsResponse carries them.
-	Namespace     string                 `protobuf:"bytes,5,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	WindowSince   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
-	WindowUntil   *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
-	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	Namespace   string                 `protobuf:"bytes,5,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	WindowSince *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
+	WindowUntil *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
+	ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	// runs_reduced is how many scanned runs were archived without their task
+	// rows because those rows were larger than the archive can hold (the run
+	// says so in archive_losses). Such a run is in runs_in_window and
+	// runs_scanned and carries no cache result, so usage cannot count what its
+	// tasks reused: a nonzero value means the hit and miss counts are short by
+	// those runs. Zero when no scanned run was archived that way.
+	RunsReduced   int64 `protobuf:"varint,9,opt,name=runs_reduced,json=runsReduced,proto3" json:"runs_reduced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -418,6 +425,13 @@ func (x *GetCacheStatsResponse) GetComputedAt() *timestamppb.Timestamp {
 		return x.ComputedAt
 	}
 	return nil
+}
+
+func (x *GetCacheStatsResponse) GetRunsReduced() int64 {
+	if x != nil {
+		return x.RunsReduced
+	}
+	return 0
 }
 
 type PurgeCacheRequest struct {
@@ -611,7 +625,7 @@ const file_orkstack_v1_cache_proto_rawDesc = "" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x14\n" +
 	"\x05memos\x18\x04 \x01(\x03R\x05memos\x122\n" +
 	"\x06oldest\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06oldest\x122\n" +
-	"\x06newest\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x06newest\"\xa9\x03\n" +
+	"\x06newest\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x06newest\"\xcc\x03\n" +
 	"\x15GetCacheStatsResponse\x120\n" +
 	"\x05usage\x18\x01 \x03(\v2\x1a.orkstack.v1.CacheUsageRowR\x05usage\x12<\n" +
 	"\tinventory\x18\x02 \x03(\v2\x1e.orkstack.v1.CacheInventoryRowR\tinventory\x12$\n" +
@@ -621,7 +635,8 @@ const file_orkstack_v1_cache_proto_rawDesc = "" +
 	"\fwindow_since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vwindowSince\x12=\n" +
 	"\fwindow_until\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vwindowUntil\x12;\n" +
 	"\vcomputed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"\xe4\x01\n" +
+	"computedAt\x12!\n" +
+	"\fruns_reduced\x18\t \x01(\x03R\vrunsReduced\"\xe4\x01\n" +
 	"\x11PurgeCacheRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12!\n" +
 	"\forkflow_name\x18\x02 \x01(\tR\vorkflowName\x12)\n" +

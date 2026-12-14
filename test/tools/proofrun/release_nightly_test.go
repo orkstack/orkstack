@@ -13,7 +13,8 @@ import (
 //
 // A release is not tagged while the nightly of its commit is red (AGENTS.md
 // §11). release.yml checks it before it asks for the approval: the latest
-// completed nightly.yml run on main whose head is the commit, judged by its
+// completed nightly.yml run whose head is the commit, on whatever ref it was
+// dispatched (the candidate branch, or develop's schedule), judged by its
 // proof.json as `make merge-check NIGHTLY=` judges one, and by the
 // conclusions of the jobs its proof does not hold.
 
@@ -99,7 +100,7 @@ func TestVerify_TheReleaseNightlyCheckReadsADownloadedNightly(t *testing.T) {
 		t.Fatalf("a passing nightly of the commit was refused: exit %d", code)
 	}
 	if code := cmdVerify([]string{"-commit", "HEAD", "-nightly", nightly, "-nightly-jobs", jobs}); code != 1 {
-		t.Errorf("the nightly of main's tip passed for another commit: exit %d", code)
+		t.Errorf("the nightly of one commit passed for another: exit %d", code)
 	}
 	writeJobs("vuln\tsuccess\nvuln-js\tsuccess\nvuln-images\tfailure\nquickstart\tsuccess\n")
 	if code := cmdVerify([]string{"-commit", mainTip, "-nightly", nightly, "-nightly-jobs", jobs}); code != 1 {

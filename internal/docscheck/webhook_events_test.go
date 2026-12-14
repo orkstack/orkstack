@@ -42,6 +42,9 @@ func missingEvents(have []string) []string {
 
 // TestWebhookEvents_DocsTablesCoverKnownEvents: every event a subscription can
 // name has a row in the reference doc's Events table and in the site's.
+// The shape of the document this test reads is also read by the site
+// repository's tests (their twin of this check): a change to it is a change to
+// a contract with them.
 func TestWebhookEvents_DocsTablesCoverKnownEvents(t *testing.T) {
 	root := repoRoot(t)
 	for _, doc := range []string{"docs/WEBHOOKS.md", "site/content/how-to/webhooks.md"} {

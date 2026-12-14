@@ -6,11 +6,18 @@ name: nightly
 # which needs the network and so is in no proof; every published release's
 # notes against its CHANGELOG.md section, which reads GitHub and so is in no
 # proof either; the README's Quickstart on a
-# clone of main, which no proof runs; and every shipped example on that
+# clone of this commit, which no proof runs; and every shipped example on that
 # quickstart, which reaches third parties and so holds no release. A red
-# nightly is a regression on main: fixing it, or reverting what broke it, is
-# the next work, but it holds no other merge; the pre-release gate, which runs
-# every deferred test, holds the release. (docs/PROOFS.md; AGENTS.md §11.)
+# nightly of develop is a regression on develop: fixing it, or reverting what
+# broke it, is the next work, but it holds no other landing; the pre-release
+# gate, which runs every deferred test, holds the release. (docs/PROOFS.md;
+# AGENTS.md §11.)
+#
+# The schedule runs on the default branch, develop. A dispatch on a release
+# candidate (validate/release/vX.Y.Z) is that candidate's nightly, which
+# release.yml finds by its commit; a dispatch on validate/full/* serves a
+# change that raises a measured default. No ref is refused: the evidence is
+# bound to the commit, and proof.yml's base job decides the base from the ref.
 #
 # Scheduled workflows run only from the default branch, and GitHub disables
 # them after 60 days without repository activity: `make github-merge-gate`
@@ -42,7 +49,6 @@ jobs:
     uses: ./.github/workflows/proof.yml
     with:
       tier: nightly
-      base: main
       int_shards: 4
       ui_shards: 1
       fuzz_budget: ${{ inputs.fuzz_budget || '130m' }}
@@ -144,8 +150,12 @@ jobs:
     # release body edited by hand, or a released section edited without a
     # republish, makes the nightly red, naming the version and the first line
     # that differs; the fix is `make release-notes-publish VERSION=vX.Y.Z`
-    # (docs/PROOFS.md §10). It reads the releases over the network, which is
-    # why it is here and in no proof.
+    # (docs/PROOFS.md §10). On develop it checks every published release,
+    # backports included; on any other ref (a candidate) only those whose tags
+    # are ancestors of this commit, so a backport's tree, which lacks the newer
+    # series' sections, passes (release.yml's CHANGELOG checks cover the rest).
+    # It reads the releases over the network, which is why it is here and in
+    # no proof.
     if: ${{ github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -156,16 +166,26 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
+          # Every tag, so the ancestor mode can tell which releases this
+          # commit holds.
+          fetch-depth: 0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
       - name: release-notes
         timeout-minutes: 5
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           ORK_RELEASE_REPO: ${{ github.repository }}
-        run: make release-notes-check
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" = refs/heads/develop ]; then
+            make release-notes-check
+          else
+            make release-notes-check ANCESTORS_ONLY=1
+          fi
 
   cdi-hook-table:
     # The table of NVIDIA's nvidia-cdi-hook builds an Orker accepts

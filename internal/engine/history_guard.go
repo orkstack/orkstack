@@ -155,6 +155,8 @@ func (s *runState) beginPass() {
 	s.holdSeen = false        // the pass decides the published hold afresh (hold.go)
 	s.reads.spent = false     // one unanswered read of a record a turn (await_records.go)
 	s.undeferAwaits()
+	// The conditions of a pass share a pool; the next pass has a full one.
+	s.conditionPool = nil
 }
 
 // chargeReserve adds what one dispatch can add to failReserve. Before the

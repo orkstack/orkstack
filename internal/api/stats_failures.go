@@ -222,6 +222,7 @@ func (h *StatsHandler) computeBreakdown(
 		Groups:                 groups,
 		FailedRunsInWindow:     int64(len(entries)),
 		FailedRunsScanned:      int64(len(records)),
+		RunsReduced:            reducedFailures(records),
 		FailedRunsGrouped:      totals.Grouped,
 		GroupsTotal:            totals.GroupsTotal,
 		AttemptEvidenceMissing: totals.AttemptEvidenceMissing,
@@ -312,6 +313,17 @@ func (h *StatsHandler) scanFailures(
 	return records, nil
 }
 
+// reducedFailures is how many of records were archived without their task rows.
+func reducedFailures(records []engine.FailureRecord) int64 {
+	var n int64
+	for _, record := range records {
+		if record.Reduced {
+			n++
+		}
+	}
+	return n
+}
+
 // fingerprint reads one failed run and, when asked, its primary task's
 // attempt records. present is false only for an index row with no body.
 func (h *StatsHandler) fingerprint(
@@ -339,7 +351,9 @@ func (h *StatsHandler) fingerprint(
 			attempt = engine.FinalAttemptRecord(task, records)
 		}
 	}
-	return engine.FingerprintOf(entry, run, attempt, attemptRead), true, nil
+	record := engine.FingerprintOf(entry, run, attempt, attemptRead)
+	record.Reduced = engine.ArchiveDroppedRows(run)
+	return record, true, nil
 }
 
 // lookupBreakdown returns a cached answer, or reports that there is none.

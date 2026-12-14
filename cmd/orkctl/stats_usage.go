@@ -298,6 +298,10 @@ func usageFooter(resp *orkstackv1.GetUsageResponse) []string {
 		lines = append(lines, fmt.Sprintf(
 			"%d runs' attempt records were reclaimed or never written: their consumption is NOT in these numbers", missing))
 	}
+	if reduced := resp.GetRunsReduced(); reduced > 0 {
+		lines = append(lines, fmt.Sprintf(
+			"%d runs were archived without their task rows: their tasks are NOT in these numbers", reduced))
+	}
 	if coverage := resp.GetCoverageSince(); coverage != nil {
 		lines = append(lines, fmt.Sprintf(
 			"coverage begins %s, the oldest run in this window with attempt records", formatTime(coverage)))

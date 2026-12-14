@@ -355,6 +355,7 @@ func (m *UsageMeter) compute(
 		GroupBy:              append([]orkstackv1.FailureGroupBy{}, groupBy...),
 		RunsInWindow:         int64(len(entries)),
 		RunsScanned:          scanned,
+		RunsReduced:          reducedRuns(runs),
 		RunsDispatched:       evidence.RunsDispatched,
 		RunsEvidenceComplete: evidence.RunsEvidenceComplete,
 		RunsEvidenceMissing:  evidence.RunsEvidenceMissing,
@@ -461,7 +462,7 @@ func (m *UsageMeter) measureRun(ctx context.Context, entry artifacts.RunIndexEnt
 		scopes[artifacts.AttemptScope{TaskID: task.GetTaskId(), Item: artifacts.ItemOf(task.Item)}] = true
 	}
 	refs, _ = artifacts.LimitAttemptRefs(artifacts.OfScopes(refs, scopes))
-	usage := engine.UsageRun{RunID: entry.RunID, CreatedAt: entry.Time, Orkflow: facts.orkflow}
+	usage := engine.UsageRun{RunID: entry.RunID, CreatedAt: entry.Time, Orkflow: facts.orkflow, Reduced: facts.reduced}
 	if facts.hasUsage && facts.keys == digestRefs(refs) {
 		usage.Tasks = append([]engine.UsageTask(nil), facts.usage...)
 		m.memo.put(entry.RunID, facts)
@@ -497,11 +498,22 @@ func (m *UsageMeter) measureRun(ctx context.Context, entry artifacts.RunIndexEnt
 	return usage, true, nil
 }
 
+// reducedRuns is how many of runs were archived without their task rows.
+func reducedRuns(runs []engine.UsageRun) int64 {
+	var n int64
+	for _, run := range runs {
+		if run.Reduced {
+			n++
+		}
+	}
+	return n
+}
+
 // bodyFacts keeps what a measurement needs from an archived body: its
 // orkflow and its dispatched tasks, trimmed to the fields SampleTask reads.
 func bodyFacts(run *orkstackv1.Run) runUsageEntry {
 	// Keyed as the index keys it: a shared child's is "<owner>/<name>".
-	facts := runUsageEntry{orkflow: engine.OrkflowKey(run)}
+	facts := runUsageEntry{orkflow: engine.OrkflowKey(run), reduced: engine.ArchiveDroppedRows(run)}
 	for _, task := range run.GetTaskRuns() {
 		// A fan-out's items are each one more sample of the node: its own row
 		// is none.
@@ -564,6 +576,7 @@ type runUsageEntry struct {
 	keys     [32]byte              // sha256 over the sorted attempt keys usage was read from
 	usage    []engine.UsageTask    // valid only while a fresh listing digests to keys
 	hasUsage bool
+	reduced  bool // the archive kept no task rows (engine.ArchiveDroppedRows)
 }
 
 type memoItem struct {

@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'n
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteRoot, repoRoot, readTokens } from './tokens.mjs';
+import { readUnder } from './roots.mjs';
 
 // Colour literals. A hex colour wherever a value can stand: after a colon,
 // a space, a comma, an opening parenthesis or bracket, an equals sign or a
@@ -146,7 +147,7 @@ function main() {
 	}
 
 	// The faces: the UI's own packages, at the UI's own versions.
-	const uiPkg = JSON.parse(readFileSync(path.join(repoRoot, 'ui', 'package.json'), 'utf8'));
+	const uiPkg = JSON.parse(readUnder(repoRoot, 'ui/package.json'));
 	const sitePkg = JSON.parse(readFileSync(path.join(siteRoot, 'package.json'), 'utf8'));
 	for (const face of ['@fontsource-variable/inter', '@fontsource-variable/jetbrains-mono']) {
 		const ui = (uiPkg.dependencies?.[face] ?? uiPkg.devDependencies?.[face] ?? '').replace(/^[\^~]/, '');

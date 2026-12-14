@@ -1,10 +1,16 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/temporal"
+
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // requestSignal is pauseSignal with its own request id.
@@ -113,4 +119,60 @@ func TestPause_EventsCarryTheTransition(t *testing.T) {
 			pauseFields{eventRunPaused, "req-1", orkstackv1.PauseTransition_PAUSE_TRANSITION_CAUSES_CHANGED},
 			pauseFields{terminalCanceled, "", orkstackv1.PauseTransition_PAUSE_TRANSITION_ENDED_RUN_ENDED})
 	})
+}
+
+// A pause or an unpause whose event the store refuses for its size does not
+// leave the run waiting for something else to end it (its pause expiring, a
+// sleep waking): the same bytes would be refused again, so the run ends at
+// once with its own RUN_STATE_TOO_LARGE.
+func TestPause_AnEventTheStoreRefusesForItsSizeEndsTheRunAtOnce(t *testing.T) {
+	const napping = `
+apiVersion: orkstack/v1
+kind: Orkflow
+name: napping
+tasks:
+  - {id: nap, sleep: {seconds: 7200}}
+`
+	for name, signals := range map[string][]struct {
+		pause bool
+		id    string
+		at    time.Duration
+	}{
+		"the pause":   {{true, "req-1", 5 * time.Second}},
+		"the unpause": {{true, "req-1", 5 * time.Second}, {false, "req-2", 8 * time.Second}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newTimeoutHarness(t)
+			var refusing atomic.Bool
+			h.store.refuseWrite = func(int64) error {
+				if refusing.Load() {
+					return fmt.Errorf("store the snapshot: %w", artifacts.ErrObjectTooLarge)
+				}
+				return nil
+			}
+			for i, s := range signals {
+				last := i == len(signals)-1
+				h.env.RegisterDelayedCallback(func() {
+					refusing.Store(last)
+					h.env.SignalWorkflow(PauseSignal, requestSignalFor(s.pause, s.id, "600"))
+				}, s.at)
+			}
+			start := h.env.Now()
+			err := h.run(t, napping, pausePlan(t))
+			var app *temporal.ApplicationError
+			if !errors.As(err, &app) || app.Type() != RunStateTooLargeCode {
+				t.Fatalf("the run ended with %v, want %s", err, RunStateTooLargeCode)
+			}
+			if took := h.env.Now().Sub(start); took > time.Minute {
+				t.Fatalf("the run ended after %s; it waited on something else to end it", took)
+			}
+		})
+	}
+}
+
+// requestSignalFor is requestSignal with a pause timeout.
+func requestSignalFor(pause bool, requestID, timeoutSeconds string) map[string]any {
+	sig := pauseSignal(pause, timeoutSeconds)
+	sig["requestId"] = requestID
+	return sig
 }

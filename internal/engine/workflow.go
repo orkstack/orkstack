@@ -211,7 +211,7 @@ func runWorkflowReleasing(
 	if conc != nil && !workflow.IsContinueAsNewError(err) {
 		releaseSlots(ctx, conc)
 	}
-	return run, err
+	return run, stateTooLargeEnding(err)
 }
 
 // runWorkflow is RunWorkflow's body. It hands the run's concurrency state
@@ -428,7 +428,9 @@ func runWorkflow(
 		// The pause's requests, then a ready expiry: after the operator's
 		// cancel and before the run timeout's deadline (the fixed order).
 		if state.pauses != nil {
-			state.takeCascadeResults(ctx)
+			if err := state.takeCascadeResults(ctx); err != nil {
+				return state.fail(ctx, cancelRun, inFlight, "", err)
+			}
 			if _, err := state.drainPauseRequests(ctx, inFlight, pauseInMainLoop); err != nil {
 				return state.fail(ctx, cancelRun, inFlight, "", err)
 			}
@@ -547,6 +549,23 @@ func runWorkflow(
 			// rows, the run's inputs and their outputs, and emits nothing — so
 			// its answer is remembered, and a task a hold keeps back costs a
 			// map lookup per pass, not a condition evaluation.
+			//
+			// A task the in-flight cap or a quiesce holds back has only its
+			// join tested: its condition is evaluated when it is about to
+			// dispatch, so a wide stage under a cap never evaluates every
+			// condition in one stretch of workflow code. A held task whose
+			// condition would skip it is skipped once the hold lifts.
+			if !state.admitted[id] && state.awaits[id] == nil && state.sleeps[id] == nil {
+				if skipped, err := state.classifyJoin(ctx, id); err != nil {
+					return state.fail(ctx, cancelRun, inFlight, id, err)
+				} else if skipped {
+					continue
+				}
+				if state.holdsBeforeClassify(ctx, id, inFlight) {
+					state.holdDispatch(ctx, id, inFlight)
+					continue
+				}
+			}
 			if !state.admitted[id] {
 				run, err := state.classify(ctx, id)
 				if err != nil {
@@ -681,7 +700,12 @@ func runWorkflow(
 						// The prior scan only propagated skips (or a hold
 						// just lifted); scan again without waiting for an
 						// activity.
-						continue
+						if !state.readsBufferedSupersede() {
+							continue
+						}
+						// A quiescing run whose rescan changes nothing, held
+						// by a supersede it has not read: wait in the
+						// selector, which reads it (E117).
 					case idleWait:
 						// A cascade send still running holds the switch;
 						// its result wakes the selector.
@@ -827,7 +851,8 @@ func runWorkflow(
 		state.addTaskSlotCases(ctx, selector, &slotWoke)
 		// A holder that a cancel_oldest arrival superseded (§6.1).
 		var superseded *ConcurrencySupersede
-		state.addSupersedeCase(ctx, selector, &superseded)
+		supersedeDropped := false
+		state.addSupersedeCase(ctx, selector, &superseded, &supersedeDropped)
 		// The run timeout's timer, last of all: it only wakes a blocked run,
 		// and the next pass's ending check decides. Registered even when
 		// ready: one that fired during this pass's dispatch would otherwise
@@ -849,6 +874,11 @@ func runWorkflow(
 		// a plan with a run-level slot, so runSlot is never nil here.
 		if superseded != nil {
 			return state.fail(ctx, cancelRun, inFlight, "", supersededError(superseded.By, state.conc.plan.runSlot().Key, superseded.Strategy))
+		}
+		// A supersede of an earlier incarnation was read and dropped: it
+		// selected no task, so none is collected.
+		if supersedeDropped {
+			continue
 		}
 		// A pin's readiness is NOT a task outcome: nothing is collected, and
 		// nothing is terminal. It only unblocks the pin's members, so the loop
@@ -978,6 +1008,10 @@ func runWorkflow(
 
 // runState holds the deterministic in-workflow state of one run.
 type runState struct {
+	// rescanTerminal is one more than the count of terminal tasks when the
+	// idle block last answered idleRescan, 0 before any: a rescan that finds
+	// the same count changed nothing (readsBufferedSupersede).
+	rescanTerminal int
 	// supersededBy is the run that superseded this one (§6), once it has.
 	supersededBy string
 	runID        string
@@ -1174,9 +1208,15 @@ type runState struct {
 	// dispatchHold is the run's own hold on new dispatch, as its snapshot
 	// publishes it (Run.dispatch_hold): set by holdDispatch the moment it
 	// holds, cleared by a pass that held nothing (holdSeen).
-	dispatchHold      orkstackv1.RunDispatchHold
-	holdSeen          bool
-	admitted          map[string]bool
+	dispatchHold orkstackv1.RunDispatchHold
+	holdSeen     bool
+	admitted     map[string]bool
+	// joined holds the tasks whose join admitted them: the answer cannot
+	// change once a task is ready, so a held task is not scanned again.
+	joined map[string]bool
+	// conditionPool is the work the conditions of one pass share
+	// (dsl.ConditionPool).
+	conditionPool     *dsl.ConditionPool
 	pinClosure        map[string]bool
 	pinClosureFresh   bool
 	gaveUp            string
@@ -2260,6 +2300,20 @@ func hintPinSessionHost(p *pinState, failure *orkstackv1.Error) {
 // is today's loop verbatim; every other policy is joinAdmits, the function
 // the plan shares.
 func (s *runState) classify(ctx workflow.Context, id string) (bool, error) {
+	if skipped, err := s.classifyJoin(ctx, id); skipped || err != nil {
+		return false, err
+	}
+	return s.classifyCondition(ctx, id)
+}
+
+// classifyJoin is classify's join test: it marks id skipped, and reports so,
+// when its needs' outcomes say it never runs. It evaluates no condition, so a
+// task a hold keeps back is still skipped at once when its join says so, at
+// the cost of a scan of its needs.
+func (s *runState) classifyJoin(ctx workflow.Context, id string) (bool, error) {
+	if s.joined[id] {
+		return false, nil
+	}
 	if readyLoopProbeForTest != nil {
 		readyLoopProbeForTest.classify.Add(1)
 	}
@@ -2267,24 +2321,46 @@ func (s *runState) classify(ctx workflow.Context, id string) (bool, error) {
 	if t.GetJoin() == orkstackv1.JoinPolicy_JOIN_POLICY_UNSPECIFIED {
 		for _, need := range t.GetNeeds() {
 			if s.taskRuns[need].GetStatus() == orkstackv1.Status_STATUS_SKIPPED {
-				return false, s.markSkipped(ctx, id, skipReasonUpstream(need))
+				return true, s.markSkipped(ctx, id, skipReasonUpstream(need))
 			}
 		}
 	} else if ok, reason := joinAdmits(t.GetJoin(), t.GetNeeds(), s.needOutcomeOf); !ok {
-		return false, s.markSkipped(ctx, id, reason)
+		return true, s.markSkipped(ctx, id, reason)
 	}
+	if s.joined == nil {
+		s.joined = map[string]bool{}
+	}
+	s.joined[id] = true
+	return false, nil
+}
 
+// classifyCondition is classify's condition test, for a task whose join
+// admits it.
+func (s *runState) classifyCondition(ctx workflow.Context, id string) (bool, error) {
 	if readyLoopProbeForTest != nil {
 		readyLoopProbeForTest.conditions.Add(1)
 	}
+	condition := s.tasks[id].GetCondition()
+	// Before ReadsRunRoot parses it: a stored definition's condition never met
+	// the validator, so every run fails one explicitly rather than reading .run
+	// as absent.
+	if err := dsl.CheckTemplateLength(condition); err != nil {
+		return false, s.failCondition(ctx, id, err)
+	}
+	if s.conditionPool == nil {
+		s.conditionPool = dsl.NewConditionPool()
+	}
 	var run map[string]any
-	if condition := s.tasks[id].GetCondition(); dsl.ReadsRunRoot(condition) {
+	// The pool remembers its verdict, so tasks aliasing one condition parse
+	// it once for this: an unparsable condition reads no .run, and
+	// evaluateConditionIn refuses it by name.
+	if reads, _ := s.conditionPool.Check(condition); reads {
 		var err error
 		if run, err = s.conditionRunData(); err != nil {
 			return false, s.failCondition(ctx, id, err)
 		}
 	}
-	shouldRun, err := evaluateCondition(s.tasks[id].GetCondition(), s.inputs, s.upstreamOutputs(id), run)
+	shouldRun, err := evaluateConditionIn(s.conditionPool, condition, s.inputs, s.upstreamOutputs(id), run)
 	if err != nil {
 		return false, s.failCondition(ctx, id, err)
 	}
@@ -3026,6 +3102,30 @@ func (s *runState) collect(ctx workflow.Context, id string, future workflow.Futu
 		orkstackv1.Status_STATUS_SUCCEEDED, "task succeeded"+cachedSuffix(result.GetCache()))
 }
 
+// logDrainFailure logs what collecting a task the run was ending returned.
+// The run is ending, so the outcome cannot change it and nothing is returned;
+// but the error is the only trace of a record the drain could not write or of
+// a task that failed on its own as it stopped, so it is logged and never
+// dropped. A task the drain canceled returns its cancellation, which is what
+// the drain asks for: it is logged at Info, and any other error at Warn, so
+// a record that could not be written is not buried under routine
+// cancellations. index is -1 for a task, a fan-out item's
+// index otherwise.
+func (s *runState) logDrainFailure(ctx workflow.Context, id string, index int, err error) {
+	if err == nil {
+		return
+	}
+	fields := []any{"run_id", s.runID, "task_id", id, "error", err}
+	if index >= 0 {
+		fields = append(fields, "index", index)
+	}
+	if categoryOf(err).canceled {
+		workflow.GetLogger(ctx).Info("a task the run was ending was canceled", fields...)
+		return
+	}
+	workflow.GetLogger(ctx).Warn("a task the run was ending did not end cleanly", fields...)
+}
+
 // cancelInFlight ends every task this run never got to finish because the
 // run itself is ending: every task still actually executing is canceled so
 // the Orker stops its container (AGENTS.md §3.3) instead of leaving it
@@ -3055,7 +3155,7 @@ func (s *runState) cancelInFlight(
 	for _, id := range s.order {
 		if future, ok := inFlight[id]; ok && !kept(id) {
 			delete(inFlight, id)
-			_ = s.collect(ctx, id, future)
+			s.logDrainFailure(ctx, id, -1, s.collect(ctx, id, future))
 		}
 		// A fan-out's in-flight items, in index order: each outcome is
 		// recorded and its item event emitted, but nothing is dispatched and
@@ -3068,7 +3168,8 @@ func (s *runState) cancelInFlight(
 					continue
 				}
 				delete(inFlight, key)
-				_ = s.collectItem(ctx, ctx, id, index, future, inFlight, true)
+				s.logDrainFailure(ctx, id, int(index),
+					s.collectItem(ctx, ctx, id, index, future, inFlight, true))
 			}
 		}
 	}
@@ -3508,6 +3609,10 @@ func (s *runState) runFailureFor(taskID string, cause error) *orkstackv1.Error {
 	}
 	if concCauseCode(cause) != "" {
 		return concFailure(cause)
+	}
+	if isStateTooLarge(cause) {
+		return &orkstackv1.Error{Code: RunStateTooLargeCode, Message: runStateTooLargeMessage,
+			Category: runStateCategory(RunStateTooLargeCode)}
 	}
 	failure := &orkstackv1.Error{
 		Code:    "RUN_FAILED",

@@ -17,7 +17,11 @@ make up-observability
 That is `make up` with this profile: `ork` and `orker` push their logs,
 traces and metrics to the Collector, and Grafana opens at
 http://localhost:3000. `TASK_LOGS=1 make up-observability` exports task logs
-too. `make down` stops what it started and the profile's own services; the shared
+too. The quickstart's `compose.yaml` exports them by default: everything a task
+prints reaches Loki, secret masking aside, and Grafana's anonymous viewer
+reads every namespace's task output, outside OrkStack's access control. Turn that off with
+`ORK_ORKER_TASK_LOG_EXPORT: "false"` on its `orker` service, or per namespace
+with `orkctl namespace update <name> --task-logs disabled`. `make down` stops what it started and the profile's own services; the shared
 infrastructure stays up until `make infra-down`.
 
 For the profile alone, with `ork` and `orker` run by hand:
@@ -65,7 +69,7 @@ scraper of your own; the profile does not read it, and
 
 The profile publishes two ports, both on `127.0.0.1` only: the Collector's
 OTLP/http and Grafana, whose anonymous visitor is a Viewer that can read every
-signal and change nothing. Loki, Tempo and Prometheus are reached through
+signal, open a trace or a query in Explore, and save nothing. Loki, Tempo and Prometheus are reached through
 Grafana. `make infra-up-observability` also publishes them on loopback
 (`compose.backends.yaml`), because the observability proof gate reads them
 directly; add `-f deploy/observability/compose.backends.yaml` to a compose

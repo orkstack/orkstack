@@ -149,7 +149,8 @@ func (s *runState) cascadeRound(ctx workflow.Context, inFlight map[string]workfl
 		child := s.children[id]
 		if child.plan == nil || child.plan.Plan.Pause == nil {
 			if pause {
-				s.addPauseWarning(ctx, id, child, pauseWarningChildNotPausable,
+				// Not yet paused here, so the note is never emitted and cannot fail.
+				_ = s.addPauseWarning(ctx, id, child, pauseWarningChildNotPausable,
 					fmt.Sprintf("child run %s was started without support for pausing; it keeps running", childRunIDOf(child)))
 			}
 			continue
@@ -237,16 +238,18 @@ func (s *runState) cascadeSignal(pause bool, round int64, req *pauseRequest) *or
 }
 
 // takeCascadeResults applies every result already delivered, never
-// blocking: called at the top of each pass of both loops.
-func (s *runState) takeCascadeResults(ctx workflow.Context) {
+// blocking: called at the top of each pass of both loops. It returns an error
+// only for a note the store refused for the run's size, which the loop ends
+// the run for: the same bytes would be refused again.
+func (s *runState) takeCascadeResults(ctx workflow.Context) error {
 	c := &s.cascade
 	if c.results == nil {
-		return
+		return nil
 	}
 	for {
 		var r cascadeResult
 		if !c.results.ReceiveAsync(&r) {
-			return
+			return nil
 		}
 		if r.Canceled || r.Round < c.seq {
 			continue // a newer round supersedes it, or the run ended
@@ -258,8 +261,10 @@ func (s *runState) takeCascadeResults(ctx workflow.Context) {
 		workflow.GetLogger(ctx).Warn("pause did not reach a child run", "run_id", s.runID,
 			"task_id", r.TaskID, "child_run_id", childRunIDOf(child), "error", r.Err)
 		if c.cascaded != nil {
-			s.addPauseWarning(ctx, r.TaskID, child, pauseWarningChildPauseFailed,
-				fmt.Sprintf("could not pause child run %s: %s; it keeps running", childRunIDOf(child), r.Err))
+			if err := s.addPauseWarning(ctx, r.TaskID, child, pauseWarningChildPauseFailed,
+				fmt.Sprintf("could not pause child run %s: %s; it keeps running", childRunIDOf(child), r.Err)); err != nil {
+				return err
+			}
 			continue
 		}
 		// An unpause round: the run is no longer paused, so there is no
@@ -268,23 +273,31 @@ func (s *runState) takeCascadeResults(ctx workflow.Context) {
 			childRunIDOf(child), r.Err)
 		if err := s.emit(ctx, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, r.TaskID, s.taskRuns[r.TaskID].GetStatus(), message); err != nil {
 			workflow.GetLogger(ctx).Error("emit unpause failure failed", "run_id", s.runID, "task_id", r.TaskID, "error", err)
+			if isStateTooLarge(err) {
+				return err
+			}
 		}
 	}
 }
 
 // addPauseWarning records one way the pause did not reach a child, and
-// notes it on the composed task. A failed note is logged, never fatal.
-func (s *runState) addPauseWarning(ctx workflow.Context, id string, child *childState, code, message string) {
+// notes it on the composed task. A failed note is logged, and fatal only when
+// the store refused it for the run's size.
+func (s *runState) addPauseWarning(ctx workflow.Context, id string, child *childState, code, message string) error {
 	s.cascade.warnings = append(s.cascade.warnings, &orkstackv1.PauseWarning{
 		TaskId: id, ChildRunId: childRunIDOf(child), Code: code, Message: message,
 	})
 	workflow.GetLogger(ctx).Warn("pause warning", "run_id", s.runID, "task_id", id, "code", code)
 	if s.status != statusPaused {
-		return // the round runs before the pause event, whose snapshot carries it
+		return nil // the round runs before the pause event, whose snapshot carries it
 	}
 	if err := s.emit(ctx, orkstackv1.EventType_EVENT_TYPE_TASK_LOG, id, s.taskRuns[id].GetStatus(), message); err != nil {
 		workflow.GetLogger(ctx).Error("emit pause warning failed", "run_id", s.runID, "task_id", id, "error", err)
+		if isStateTooLarge(err) {
+			return err
+		}
 	}
+	return nil
 }
 
 // pauseWarningsProto is what the snapshot shows: the current pause round's,

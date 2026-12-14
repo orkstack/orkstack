@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // ResumeEndings are the archive of runs' endings and the marks resumes leave
@@ -60,6 +61,14 @@ func (s *Service) archiveSetAside(ctx context.Context, base *resumeBase) error {
 		}
 		if ctx.Err() != nil {
 			return ctxError(ctx)
+		}
+		if errors.Is(err, artifacts.ErrObjectTooLarge) {
+			// Archived, but larger than can be read back (only this read says
+			// so, not the archiving above): trying again cannot change that,
+			// so it is not told as "not archived yet".
+			s.logger.WarnContext(ctx, "resume: the archived ending a resume would set aside is too large to read", "run_id", id, "scope", base.scope, "error", err)
+			return refuseResume(engine.RefuseStateUnreadable, engine.RefusalPermanent,
+				"how run %s ended is archived, but it is larger than can be read back, so a resume cannot set it aside", id)
 		}
 	}
 	s.logger.WarnContext(ctx, "resume: the ending a resume would set aside is not archived", "run_id", id, "scope", base.scope, "error", err)

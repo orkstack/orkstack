@@ -3609,8 +3609,15 @@ type Run struct {
 	// payload_key_since is when payload_key_state last changed, as this engine
 	// saw it. Output only.
 	PayloadKeySince *timestamppb.Timestamp `protobuf:"bytes,44,opt,name=payload_key_since,json=payloadKeySince,proto3" json:"payload_key_since,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// archive_losses is what the run's archive says it does not hold: set only
+	// on a run read from the archive, empty otherwise, at most 16 sentences.
+	// A run whose own record was too large for its archive is stored without
+	// its task rows (and, past that, its input and output), and says so here,
+	// so a run with no task rows is never read as one that had none; so does
+	// a run archived from a history that lost part of its record. Output only.
+	ArchiveLosses []string `protobuf:"bytes,45,rep,name=archive_losses,json=archiveLosses,proto3" json:"archive_losses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -3933,6 +3940,13 @@ func (x *Run) GetPayloadKeyDetail() string {
 func (x *Run) GetPayloadKeySince() *timestamppb.Timestamp {
 	if x != nil {
 		return x.PayloadKeySince
+	}
+	return nil
+}
+
+func (x *Run) GetArchiveLosses() []string {
+	if x != nil {
+		return x.ArchiveLosses
 	}
 	return nil
 }
@@ -6883,7 +6897,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"identities\x12@\n" +
 	"\vcredentials\x18\x19 \x03(\v2\x1e.orkstack.v1.AttemptCredentialR\vcredentials\x12-\n" +
 	"\x12masked_occurrences\x18\x1a \x01(\x03R\x11maskedOccurrencesB\a\n" +
-	"\x05_item\"\xf6\x10\n" +
+	"\x05_item\"\x9d\x11\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\forkflow_name\x18\x02 \x01(\tR\vorkflowName\x12'\n" +
@@ -6934,7 +6948,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x11payload_encrypted\x18) \x01(\bR\x10payloadEncrypted\x12H\n" +
 	"\x11payload_key_state\x18* \x01(\x0e2\x1c.orkstack.v1.PayloadKeyStateR\x0fpayloadKeyState\x12,\n" +
 	"\x12payload_key_detail\x18+ \x01(\tR\x10payloadKeyDetail\x12F\n" +
-	"\x11payload_key_since\x18, \x01(\v2\x1a.google.protobuf.TimestampR\x0fpayloadKeySinceJ\x04\b\x1c\x10\x1dJ\x04\b\"\x10#R\x18interruptions_off_reasonR\x0fpause_slot_kept\"w\n" +
+	"\x11payload_key_since\x18, \x01(\v2\x1a.google.protobuf.TimestampR\x0fpayloadKeySince\x12%\n" +
+	"\x0earchive_losses\x18- \x03(\tR\rarchiveLossesJ\x04\b\x1c\x10\x1dJ\x04\b\"\x10#R\x18interruptions_off_reasonR\x0fpause_slot_kept\"w\n" +
 	"\x10RunCancelRequest\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\x05R\x06format\x12\x1c\n" +
 	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12-\n" +

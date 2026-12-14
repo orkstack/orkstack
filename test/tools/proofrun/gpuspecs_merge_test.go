@@ -55,7 +55,7 @@ func hostDeferredUILedger() uiLedger {
 // the Playwright ledger, anchored to both lists; proof.json says the spec
 // gate did not run.
 func TestMerge_AFullProofRecordsGPUSpecsHostDeferred(t *testing.T) {
-	for name, baseHasRow := range map[string]bool{"a row main carries": true, "a row the change adds": false} {
+	for name, baseHasRow := range map[string]bool{"a row develop carries": true, "a row the change adds": false} {
 		t.Run(name, func(t *testing.T) {
 			f := gpuSpecMerge(t, baseHasRow, true)
 			f.writeLocalUI(hostDeferredUILedger(), fullGateRecords())
@@ -217,7 +217,7 @@ func TestRecord_CarriesTheGPUSpecsLedgerIntoThePartTheMergerReads(t *testing.T) 
 	parts := filepath.Join(dir, "parts")
 	local := filepath.Join(parts, "local-a1")
 	if code := cmdRecord([]string{"-dir", dir, "-tier", tierGPU, "-attempt", "1", "-tree-start", "aaaa", "-tree-end", "aaaa",
-		"-clean-start", "-clean-end", "-base-ref", mainBranch, "-base-commit", base, "-out-dir", local}); code != 0 {
+		"-clean-start", "-clean-end", "-base-ref", integrationBranch, "-base-commit", base, "-out-dir", local}); code != 0 {
 		t.Fatalf("record exited %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(local, suiteGPUSpecs+"-tests.json")); err != nil {

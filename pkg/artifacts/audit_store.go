@@ -72,7 +72,7 @@ func (s *BlobAuditStore) listAuditDay(ctx context.Context, dayPrefix string) ([]
 }
 
 func (s *BlobAuditStore) fetchAudit(ctx context.Context, key string) ([]byte, bool, error) {
-	document, _, err := s.b.get(ctx, key, 0)
+	document, _, err := getBounded(ctx, s.b, key, AuditMaxBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			// Expired under a lifecycle rule between the listing and the read.

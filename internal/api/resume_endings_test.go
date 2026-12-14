@@ -306,3 +306,41 @@ func TestResumeRun_AnEndingWhoseWebhooksCannotBeQueued(t *testing.T) {
 		t.Fatalf("refusal = %v, want a wait that names the webhooks", r)
 	}
 }
+
+// An ending too large to be read back is refused for good with its own reason,
+// not told as "not archived yet": trying again cannot change it.
+func TestResumeRun_AnEndingTooLargeToReadIsRefusedForGood(t *testing.T) {
+	f := newResumeFixture(t, func(f *resumeFixture) {
+		quickConfirm(f)
+		f.endings.archived = map[uint64]bool{0: true}
+		f.endings.bodyErr = fmt.Errorf("read the ending: %w", artifacts.ErrObjectTooLarge)
+	})
+	f.resets(true)
+	_, err := f.confirm(t, nil)
+	r := refusalOf(t, err)
+	if r.GetReason() != "STATE_UNREADABLE" || r.GetClass() != orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_PERMANENT ||
+		strings.Contains(r.GetMessage(), "not archived yet") || strings.Contains(r.GetMessage(), "s3://") {
+		t.Fatalf("refusal = %v; want STATE_UNREADABLE, permanent, not told as unarchived", r)
+	}
+	if len(f.cluster.resets) != 0 || slices.Contains(f.endings.steps, "mark") {
+		t.Fatalf("%d resets, did %v; want nothing begun", len(f.cluster.resets), f.endings.steps)
+	}
+}
+
+// Only the READ of the archived ending says it is too large to read. An
+// archiving that failed for a webhook record's size (ArchiveFromHistory) is
+// the wait it always was, not the permanent refusal of an ending that is
+// archived.
+func TestResumeRun_AnArchivingThatHitATooLargeRecordIsStillAWait(t *testing.T) {
+	f := newResumeFixture(t, func(f *resumeFixture) {
+		quickConfirm(f)
+		f.endings.archived = map[uint64]bool{}
+		f.endings.archiveErr = fmt.Errorf("%w: %w", engine.ErrEndingNotQueued, artifacts.ErrObjectTooLarge)
+	})
+	f.resets(true)
+	_, err := f.confirm(t, nil)
+	r := refusalOf(t, err)
+	if r.GetReason() != "RESUME_CHECK_UNAVAILABLE" || r.GetClass() != orkstackv1.ResumeRefusalClass_RESUME_REFUSAL_CLASS_WAIT || r.GetCause() != "ending_unarchived" {
+		t.Fatalf("refusal = %v; want the wait for an ending that is not archived", r)
+	}
+}

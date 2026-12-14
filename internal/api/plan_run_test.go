@@ -212,3 +212,69 @@ func TestPlanRun_EchoesEffectiveInputAndCoordinates(t *testing.T) {
 			plan.GetNamespace(), plan.GetDefinitionDigest(), plan.GetFromYaml())
 	}
 }
+
+// CR1: one PlanRun request must not be able to end the process or spend its
+// memory or CPU through a template. Each document is refused with
+// InvalidArgument before anything runs; the unclosed openers would overflow
+// the parser's stack if they were ever parsed.
+func TestPlanRun_RefusesATemplateThatCostsWithoutBound(t *testing.T) {
+	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore()})
+	doc := func(condition string) string {
+		return "apiVersion: orkstack/v1\nkind: Orkflow\nname: cr1\nversion: \"1\"\ntasks:\n  - id: a\n    uses: shell\n    condition: |-\n      " + condition + "\n"
+	}
+	for name, tc := range map[string]struct{ condition, want string }{
+		"unclosed openers": {strings.Repeat("{{if.}}", 600000), "yaml is larger than"},
+		"a long condition": {strings.Repeat("{{if.}}", 20000), "template too long"},
+		"range of printf":  {`{{ range 200 }}{{ printf "%999999d" 1 }}{{ end }}`, "condition not allowed"},
+		"defined calls":    {`{{define "t"}}{{template "t"}}{{template "t"}}{{end}}{{template "t"}}`, "condition not allowed"},
+		"js doubling":      {`{{ "\\" | js | js | js | len }}`, "condition not allowed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := planRun(svc, &orkstackv1.PlanRunRequest{Yaml: doc(tc.condition)})
+			requirePlanCode(t, err, connect.CodeInvalidArgument, tc.want)
+		})
+	}
+}
+
+// A plan simulates a whole definition in the caller's request, so what it
+// takes is bounded as a definition's own request is: 256 KiB of document and
+// of input, refused before anything is parsed.
+func TestPlanRun_RefusesAnOversizeDocumentOrInput(t *testing.T) {
+	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore()})
+	over := strings.Repeat("x", api.PlanRunMaxBytes+1)
+	_, err := planRun(svc, &orkstackv1.PlanRunRequest{Yaml: "# " + over + "\n" + planDocument})
+	requirePlanCode(t, err, connect.CodeInvalidArgument, "yaml is larger than")
+	applyPlanDoc(t, svc, planDocument, "")
+	big, err := structpb.NewStruct(map[string]any{"a": over})
+	must.OKf(t, err, "NewStruct")
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Input: &orkstackv1.Payload{Data: big}})
+	requirePlanCode(t, err, connect.CodeInvalidArgument, "input is larger than")
+	// At the bound it still plans.
+	ok := strings.Repeat("x", api.PlanRunMaxBytes-len(planDocument)-3)
+	if _, err := planRun(svc, &orkstackv1.PlanRunRequest{Yaml: "# " + ok + "\n" + planDocument}); err != nil {
+		t.Fatalf("a document at the bound: %v", err)
+	}
+}
+
+// A plan whose caller has gone starts no more work.
+func TestPlanRun_HonoursItsContext(t *testing.T) {
+	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore()})
+	applyPlanDoc(t, svc, planDocument, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.PlanRun(ctx, connect.NewRequest(&orkstackv1.PlanRunRequest{OrkflowName: "plan-me"}))
+	if connect.CodeOf(err) != connect.CodeCanceled {
+		t.Fatalf("err = %v, want Canceled", err)
+	}
+}
+
+// The assumed outputs are part of what a plan request carries.
+func TestPlanRun_RefusesOversizeAssumedOutputs(t *testing.T) {
+	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore()})
+	applyPlanDoc(t, svc, planDocument, "")
+	big, err := structpb.NewStruct(map[string]any{"a": strings.Repeat("x", api.PlanRunMaxBytes+1)})
+	must.OKf(t, err, "NewStruct")
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me",
+		AssumedOutputs: map[string]*orkstackv1.Payload{"first": {Data: big}}})
+	requirePlanCode(t, err, connect.CodeInvalidArgument, "assumed_outputs are larger than")
+}

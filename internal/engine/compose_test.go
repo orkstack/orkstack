@@ -967,6 +967,11 @@ func TestComposeActivities_RenderComposedValues(t *testing.T) {
 	if code, _ := codeOf(func() error { _, err := a.RenderComposedValues(context.Background(), failing); return err }()); code != "CHILD_INPUT_RENDER_FAILED" {
 		t.Fatalf("render failure = %q", code)
 	}
+	spinning := req
+	spinning.Templates = stablejson.RawJSON(`{"x":"{{ range 9223372036854775807 }}{{ end }}"}`)
+	if code, _ := codeOf(func() error { _, err := a.RenderComposedValues(context.Background(), spinning); return err }()); code != "TEMPLATE_BUDGET_EXCEEDED" {
+		t.Fatalf("a render over its budget = %q", code)
+	}
 	missing := req
 	missing.Upstream = []engine.ComposeUpstream{{TaskID: "build", URI: "mem://nowhere"}}
 	_, err = a.RenderComposedValues(context.Background(), missing)

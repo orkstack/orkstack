@@ -47,6 +47,17 @@ func (s *runState) holdDispatch(ctx workflow.Context, id string, inFlight map[st
 	return held
 }
 
+// holdsBeforeClassify reports whether the hold at the dispatch point of an
+// unclassified task id would keep it back whatever its condition says, with
+// the same test as the dispatch point's own: a task that holds its
+// concurrency slot is in flight already and is not held (workflow.go).
+func (s *runState) holdsBeforeClassify(ctx workflow.Context, id string, inFlight map[string]workflow.Future) bool {
+	if t := s.taskSlot(id); t != nil && t.held && !s.concWaiting() {
+		return false
+	}
+	return s.holdsDispatch(ctx, id, inFlight)
+}
+
 // holdsDispatch is holdDispatch's decision. O(declared pins): livePins is
 // counted once per call, and pinClosureAllows is a set lookup, built at most
 // once per pass.

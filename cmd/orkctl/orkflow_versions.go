@@ -329,8 +329,26 @@ func saveRejectedEdit(name, document string) string {
 	if err != nil {
 		return ""
 	}
-	defer file.Close()
-	if _, err := file.WriteString(document); err != nil {
+	return keepRejectedEdit(file, document)
+}
+
+// editFile is the part of an *os.File keepRejectedEdit needs.
+type editFile interface {
+	io.WriteCloser
+	Name() string
+}
+
+// keepRejectedEdit writes document to file and closes it, returning the
+// file's name only when every byte was written and the close succeeded. A
+// failed write or close leaves a truncated document, which the caller would
+// otherwise tell the user to re-apply: the file is removed and "" returned.
+func keepRejectedEdit(file editFile, document string) string {
+	_, err := io.WriteString(file, document)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(file.Name())
 		return ""
 	}
 	return file.Name()

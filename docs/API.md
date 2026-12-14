@@ -1610,7 +1610,7 @@ receiver answered, and nothing about what the receiver did with it.
 | Field | Type | Description |
 |---|---|---|
 | `schema_version` | `int32` | schema_version is 1. A reader skips a record whose version it does not know rather than guessing at its fields. |
-| `id` | `string` | id is the value the receiver saw in X-Ork-Delivery, shaped "dlv-{stamp}-{16 hex}" where stamp is the store's sortable UTC layout at the instant the delivery was queued (created_at) and the hex is 8 bytes from crypto/rand. The stamp is the store's coordinate for the record's key; no client parses it — created_at is the time. |
+| `id` | `string` | id is the value the receiver saw in X-Ork-Delivery, shaped "dlv-{stamp}-{16 hex}" where stamp is the store's sortable UTC layout at the event's own instant (event_at, which created_at repeats) and the hex is 16 characters of a hash of the event and its subscription, so every announcement of one event is one id; a redelivery's is random. The stamp is the store's coordinate for the record's key; no client parses it. |
 | `webhook_id` | `string` |  |
 | `event` | [`EventType`](#eventtype) |  |
 | `run_id` | `string` |  |
@@ -1625,7 +1625,7 @@ receiver answered, and nothing about what the receiver did with it.
 | `body_sha256` | `string` | body_sha256 is the lowercase hex SHA-256 of the exact bytes POSTed, and body_bytes their length. The body is not stored: the run is readable at GetRun, and a second copy would be a second version of the truth. |
 | `body_bytes` | `int64` |  |
 | `attempts` | repeated [`DeliveryAttempt`](#deliveryattempt) |  |
-| `event_at` | `google.protobuf.Timestamp` | event_at is the transition's own timestamp (X-Ork-Timestamp, the body's "timestamp"); created_at is when the notifier queued the delivery; settled_at is when the dispatcher returned. |
+| `event_at` | `google.protobuf.Timestamp` | event_at is the transition's own timestamp (X-Ork-Timestamp, the body's "timestamp"); created_at is the instant the delivery was queued at, which is event_at; settled_at is when the dispatcher returned. |
 | `created_at` | `google.protobuf.Timestamp` |  |
 | `settled_at` | `google.protobuf.Timestamp` |  |
 | `redelivery_of` | `string` | redelivery_of names the delivery this one repeats, when an operator asked for it through RedeliverWebhook. Empty for a delivery the engine made on its own. |
@@ -2472,6 +2472,7 @@ No fields.
 | `window_since` | `google.protobuf.Timestamp` |  |
 | `window_until` | `google.protobuf.Timestamp` |  |
 | `computed_at` | `google.protobuf.Timestamp` |  |
+| `runs_reduced` | `int64` | runs_reduced is how many scanned runs were archived without their task rows because those rows were larger than the archive can hold (the run says so in archive_losses). Such a run is in runs_in_window and runs_scanned and carries no cache result, so usage cannot count what its tasks reused: a nonzero value means the hit and miss counts are short by those runs. Zero when no scanned run was archived that way. |
 
 ### GetConcurrencyLimitRequest
 
@@ -2541,6 +2542,7 @@ No fields.
 | `window_since` | `google.protobuf.Timestamp` |  |
 | `window_until` | `google.protobuf.Timestamp` |  |
 | `computed_at` | `google.protobuf.Timestamp` |  |
+| `runs_reduced` | `int64` | runs_reduced is how many scanned failed runs were archived without their task rows because those rows were larger than the archive can hold (the run says so in archive_losses). With no task row there is no primary task: such a run is grouped as a run-level failure, whatever failed it, so a nonzero value means those groups may hold runs a task failed. Zero when no scanned run was archived that way. |
 
 ### GetFlakeIndexRequest
 
@@ -2571,6 +2573,7 @@ No fields.
 | `window_since` | `google.protobuf.Timestamp` |  |
 | `window_until` | `google.protobuf.Timestamp` |  |
 | `computed_at` | `google.protobuf.Timestamp` |  |
+| `runs_reduced` | `int64` | runs_reduced is how many scanned runs were archived without their task rows because those rows were larger than the archive can hold (the run says so in archive_losses). Such a run is in runs_in_window and runs_scanned, dispatched no task here, and so is in no count and no group below: a nonzero value means the groups cannot show what those runs retried. Zero when no scanned run was archived that way. |
 
 ### GetForceCancelRequest
 
@@ -2848,6 +2851,7 @@ No fields.
 | `window_since` | `google.protobuf.Timestamp` |  |
 | `window_until` | `google.protobuf.Timestamp` |  |
 | `computed_at` | `google.protobuf.Timestamp` |  |
+| `runs_reduced` | `int64` | runs_reduced is how many scanned runs were archived without their task rows because those rows were larger than the archive can hold (the run says so in archive_losses). Such a run is in runs_in_window and runs_scanned and contributes no task, attempt or usage to any figure above, so a nonzero value means the figures understate what those runs used. Zero when no scanned run was archived that way. |
 
 ### Grant
 
@@ -5441,6 +5445,7 @@ Run is one execution of an Orkflow.
 | `payload_key_state` | [`PayloadKeyState`](#payloadkeystate) | payload_key_state is, for an encrypted run, whether this engine can have its key now: ADMITS when it can, NOT_ANSWERING or REFUSED when its provider or the key store could not give it. Unspecified for a run that is not encrypted. Output only. |
 | `payload_key_detail` | `string` | payload_key_detail is the provider's code for a key that could not be had; empty otherwise. It never holds a key. Output only. |
 | `payload_key_since` | `google.protobuf.Timestamp` | payload_key_since is when payload_key_state last changed, as this engine saw it. Output only. |
+| `archive_losses` | repeated `string` | archive_losses is what the run's archive says it does not hold: set only on a run read from the archive, empty otherwise, at most 16 sentences. A run whose own record was too large for its archive is stored without its task rows (and, past that, its input and output), and says so here, so a run with no task rows is never read as one that had none; so does a run archived from a history that lost part of its record. Output only. |
 
 ### RunArtifact
 

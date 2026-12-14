@@ -7,6 +7,10 @@ name: proof
 # It runs the real proof on a pull request (the queue-less default, AGENTS.md
 # §11.3) and, when an organization-owned repository enables the merge queue,
 # on the merge group too. A push to validate/full/** runs it on a candidate.
+# Every pull request and merge group lands on develop: the base job refuses
+# any other target (docs/PROOFS.md §6). A release candidate,
+# validate/release/vX.Y.Z, is never pushed here: its release proof is
+# release.yml's gate, which calls this workflow at the release tier.
 #
 # A Dependabot pull request waits for the ci:proof label: until someone adds it,
 # every job here skips and `proof` fails, so the required check is never passed.
@@ -29,8 +33,8 @@ on:
         options: [full, release]
         default: full
       base:
-        description: the ref the proof diffs against
-        default: main
+        description: the ref the proof diffs against; empty, proofrun base-ref decides it from the ref (develop, or a picked release's base tag)
+        default: ""
   workflow_call:
     inputs:
       tier:
@@ -38,7 +42,7 @@ on:
         default: full
       base:
         type: string
-        default: main
+        default: ""
       int_shards:
         type: number
         default: 10
@@ -87,6 +91,7 @@ jobs:
       contents: read
     outputs:
       sha: ${{ steps.base.outputs.base }}
+      ref: ${{ steps.base.outputs.ref }}
       pr_head: ${{ steps.base.outputs.pr_head }}
       pr_base: ${{ steps.base.outputs.pr_base }}
       contains_base: ${{ steps.base.outputs.contains_base }}
@@ -97,19 +102,55 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # proofrun base-ref is the one mapping from a ref to its base
+      # (docs/PROOFS.md §6): develop for develop, validate/full/** and anything
+      # else; for a release candidate or its tag, develop when the commit is on
+      # develop's first-parent history, otherwise its base tag. It refuses a
+      # pull request or merge group into anything but develop.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        timeout-minutes: 5
+        with:
+          go-version: "1.27.5"
+          cache: false
       - name: base
         id: base
-        timeout-minutes: 3
+        timeout-minutes: 5
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_BASE_REF: ${{ github.event.merge_group.base_ref }}
           # Set by `make github-merge-gate APPLY=1 QUEUE=1` and nothing else;
           # `queue` lifts only the containment check below (docs/PROOFS.md §6).
           MERGE_GATE_MODE: ${{ vars.MERGE_GATE_MODE }}
-          BASE_INPUT: ${{ inputs.base || 'main' }}
+          # Empty unless a caller or a dispatch names a base: a ref, or the
+          # commit to diff against (full-develop.yml passes its own commit).
+          BASE_INPUT: ${{ inputs.base }}
         run: |
           set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          # GITHUB_REF_TYPE, so a branch named like a tag is a branch.
+          args=(-ref-name "$GITHUB_REF_NAME" -ref-type "$GITHUB_REF_TYPE" -commit "$head")
+          case "$GITHUB_EVENT_NAME" in
+          pull_request) args+=(-pr-base "$GITHUB_BASE_REF") ;;
+          merge_group) args+=(-merge-group-base "$MG_BASE_REF") ;;
+          esac
+          commit_input=""
+          if [[ "${BASE_INPUT:-}" =~ ^[0-9a-f]{40}$ ]]; then commit_input="$BASE_INPUT"; fi
+          # A pull request, a merge group and a push always ask base-ref, so a
+          # target other than develop fails here, explicitly; a dispatch or a
+          # call asks it unless it named a base ref.
+          case "$GITHUB_EVENT_NAME" in
+          pull_request | merge_group | push) ref="$(go run ./test/tools/proofrun base-ref "${args[@]}")" ;;
+          *)
+            if [ -n "${BASE_INPUT:-}" ] && [ -z "$commit_input" ]; then
+              ref="$BASE_INPUT"
+            else
+              ref="$(go run ./test/tools/proofrun base-ref "${args[@]}")"
+            fi
+            ;;
+          esac
+          [ -n "$ref" ] || { echo "proofrun base-ref named no base" >&2; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             base="$(git rev-parse HEAD^1)"
             if [ "${MERGE_GATE_MODE:-}" != queue ]; then
@@ -120,20 +161,22 @@ jobs:
             fi
             echo "pr_head=$(git rev-parse HEAD^2)" >>"$GITHUB_OUTPUT"
             echo "pr_base=$PR_BASE_SHA" >>"$GITHUB_OUTPUT"
-            echo "contains_base=true" >>"$GITHUB_OUTPUT"
           elif [ "$GITHUB_EVENT_NAME" = merge_group ]; then
             base="$MG_BASE_SHA"
-            echo "contains_base=true" >>"$GITHUB_OUTPUT"
-          elif [ "$GITHUB_EVENT_NAME" = push ]; then
-            # main's commit the pushed branch is built on: its merge base
-            # with main, never the pushed commit's parent, which is the
-            # branch's own previous commit when it holds more than one.
-            base="$(git merge-base "origin/$BASE_INPUT" HEAD)"
-            echo "contains_base=true" >>"$GITHUB_OUTPUT"
+          elif [ -n "$commit_input" ]; then
+            base="$(git rev-parse --verify "$commit_input^{commit}")"
           else
-            base="$(git rev-parse --verify --quiet "origin/$BASE_INPUT^{commit}" || git rev-parse --verify "$BASE_INPUT^{commit}")"
-            echo "contains_base=true" >>"$GITHUB_OUTPUT"
+            # The base ref's commit the proved commit is built on: its merge
+            # base with the ref, never the pushed commit's parent (the branch's
+            # own previous commit when it holds more than one) and never the
+            # ref's later tip (develop keeps landing while a candidate is
+            # proved). A branch of origin first, then a tag, by full name.
+            tip="$(git rev-parse --verify --quiet "refs/remotes/origin/$ref^{commit}" || git rev-parse --verify --quiet "refs/tags/$ref^{commit}")" ||
+              { echo "the base $ref is neither a branch of origin nor a tag" >&2; exit 1; }
+            base="$(git merge-base "$tip" HEAD)"
           fi
+          echo "contains_base=true" >>"$GITHUB_OUTPUT"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
 
   plan:
@@ -175,6 +218,9 @@ jobs:
         env:
           PROOF_JOBS: ${{ github.event.repository.private && 2 || 3 }}
           BASE: ${{ needs.base.outputs.sha }}
+          # The base ref the proof records; eligibility of a full proof needs
+          # it to be develop (docs/PROOFS.md §6).
+          BASE_REF: ${{ needs.base.outputs.ref }}
           PROOF_PR_NUMBER: ${{ github.event.pull_request.number }}
           PROOF_PR_HEAD: ${{ needs.base.outputs.pr_head }}
           PROOF_PR_BASE: ${{ needs.base.outputs.pr_base }}
@@ -183,7 +229,7 @@ jobs:
           set -euo pipefail
           scripts/proof.sh --part plan --tier "$TIER" --proof-id "$PROOF_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" \
-            --base-commit "$BASE" --shards "$INT_SHARDS" --ui-shards "$UI_SHARDS" "$PROOF_NAME"
+            --base-commit "$BASE" --base-ref "$BASE_REF" --shards "$INT_SHARDS" --ui-shards "$UI_SHARDS" "$PROOF_NAME"
           dir="proof/$PROOF_NAME-part-plan-a$GITHUB_RUN_ATTEMPT"
           {
             echo "int_matrix=$(cat "$dir/int-matrix.json")"

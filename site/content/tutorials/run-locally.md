@@ -14,7 +14,7 @@ Nothing else. There is no toolchain to install and no database to set up. The co
 Run these in a folder where you keep your projects. The first line clones the repository and moves into it:
 
 ```bash
-git clone https://github.com/orkstack/orkstack.git && cd orkstack
+git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack
 docker compose up --build -d --wait
 alias orkctl='docker compose run --rm --no-deps orkctl'
 orkctl orkflow create examples/each-fan-out.ork.yaml
@@ -36,7 +36,7 @@ Open http://localhost:8080. The engine serves the UI beside its API, and sends y
 
 The run you just started is in the Runs list.
 
-The Temporal UI is on http://localhost:8233, and Grafana, with OrkStack's dashboards, logs and traces, on http://localhost:3000. These addresses listen on this machine only.
+The Temporal UI is on http://localhost:8233, and Grafana, with OrkStack's dashboards, logs and traces, on http://localhost:3000. These addresses listen on this machine only. Everything a task prints reaches Grafana's logs too, secret masking aside; set `ORK_ORKER_TASK_LOG_EXPORT: "false"` on the `orker` service in `compose.yaml` to stop that.
 
 The stack keeps finished runs a day, then retires them, and delivers webhooks to a receiver on its own network, which prints what it is sent.
 
@@ -82,7 +82,7 @@ The check line should read `orkctl-linux-amd64.tar.gz: OK`. For another system, 
 
 In a window with the alias, the alias wins over the binary. Run `unalias orkctl` there, or call `./orkctl`.
 
-The newest release's `orkctl` may be older than your clone. To match them, clone that release's tag: `git clone --branch vX.Y.Z https://github.com/orkstack/orkstack.git`.
+Your clone of `main` is the newest release, so the newest release's `orkctl` matches it. For an older release, clone that release's tag instead: `git clone --branch vX.Y.Z https://github.com/orkstack/orkstack.git`.
 
 ## Next
 

@@ -25,12 +25,12 @@ A change lands only after a full proof passes on the exact tree that lands. The 
 
 Two rules keep the results honest. A test that skips does not pass. And every test the binaries report must have a recorded result, so none goes missing. A failing test is not rerun until it passes. A known flaky test is quarantined, with an owner, a reason and a review date. It still runs, and its failure still counts.
 
-The scale and soak tests run every night on `main`, not on each change. The checks from a branch to a release are listed in [Contribute](/docs/contributing/).
+The scale and soak tests run every night on `develop`, where changes land, not on each change. A release runs them again on its exact commit, and `main` holds only released code. The checks from a branch to a release are listed in [Contribute](/docs/contributing/).
 
 ## What is still a known gap
 
 - **A tag that moves between two attempts** of one task has no end-to-end test yet.
-- **The GitHub rule that requires the full proof** before a pull request lands is not switched on yet. Until it is, a maintainer runs the local merge check before `main` moves.
+- **The GitHub rule that requires the full proof** before a pull request lands is not switched on yet. Until it is, a maintainer runs the local merge check before `develop` moves.
 
 Read the gaps before you rely on a case.
 

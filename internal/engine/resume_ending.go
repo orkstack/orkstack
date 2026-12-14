@@ -68,12 +68,27 @@ func (a *SnapshotActivities) WriteResumeEnding(ctx context.Context, in ResumeEnd
 		return "", fmt.Errorf("encode the ending of run %s: %w", in.RunID, err)
 	}
 	uri, err := loc.CreateSnapshot(ctx, in.Namespace, in.RunID, in.To, out)
+	if refused := savedStateTooLarge("ending", err); refused != nil {
+		return "", refused
+	}
 	if errors.Is(err, artifacts.ErrSnapshotExists) {
 		// A retry of this same write, whose first answer was lost, finds its
 		// own bytes there: that is this ending, written.
 		if there, readErr := loc.SnapshotURI(in.Namespace, in.RunID, in.To); readErr == nil {
-			if stored, getErr := a.store.ReadSnapshot(ctx, there); getErr == nil && bytes.Equal(stored, out) {
+			stored, getErr := a.store.ReadSnapshot(ctx, there)
+			if getErr == nil && bytes.Equal(stored, out) {
 				return there, nil
+			}
+			if errors.Is(getErr, artifacts.ErrObjectTooLarge) {
+				// Read again, it is as large: no retry changes it.
+				return "", temporal.NewNonRetryableApplicationError(
+					fmt.Sprintf("the snapshot already at %d of run %s is larger than can be read back", in.To, in.RunID),
+					ReasonResumePlanUnreadable, getErr)
+			}
+			if getErr != nil && !errors.Is(getErr, artifacts.ErrNotFound) {
+				// What is there was not read: that says nothing of whether it
+				// is another ending, so it is not told as one.
+				return "", fmt.Errorf("read the snapshot already at %d of run %s: %w", in.To, in.RunID, getErr)
 			}
 		}
 		return "", temporal.NewNonRetryableApplicationError(
@@ -153,6 +168,7 @@ func (a *SnapshotActivities) archivedBaseEnding(ctx context.Context, in ResumeEn
 			fmt.Sprintf("the archived ending %d of run %s is not its base's ending", scope, in.RunID), ReasonResumePlanUnreadable, err)
 	}
 	BoundErrorCauses(run)
+	run.ArchiveLosses = nil // the archive's, not the reset run's own
 	return run, nil
 }
 

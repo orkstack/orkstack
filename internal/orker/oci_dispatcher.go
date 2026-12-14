@@ -1906,7 +1906,6 @@ func (d *OCIDispatcher) adopt(
 		// nothing but which Orker happened to crash.
 		Attempt: commit.GetAttempt(),
 	}
-	_ = attempt
 	// A cached task's adopted result carries the committing attempt's memo
 	// decision: a retry after a hit's commit returns the hit, never a fresh
 	// run. memo_written is never reconstructed (the commit cannot know it).
@@ -3835,6 +3834,9 @@ func (d *OCIDispatcher) render(
 		views,
 	).render(ctx, with)
 	if err != nil {
+		if dsl.IsBudgetError(err) {
+			return nil, FailCause(ReasonTemplateBudgetExceeded, err, "%v", err)
+		}
 		return nil, FailCause(ReasonRenderFailed, err, "%v", err)
 	}
 	return rendered, nil

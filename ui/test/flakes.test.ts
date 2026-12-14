@@ -107,3 +107,9 @@ test('flakeFooter prints the CLI sentences from the same fields', () => {
 		'unreported and evidence-missing counts are totals only: a group keyed by orker, phase or image cannot attribute them'
 	]);
 });
+
+test('flakeFooter says how many runs were archived without their task rows', () => {
+	const resp = create(GetFlakeIndexResponseSchema, { runsInWindow: 4n, runsScanned: 4n, runsDispatched: 1n, runsEvidenceComplete: 1n, runsReduced: 3n, bodyKeyed: true });
+	expect(flakeFooter(resp)).toContain('3 runs were archived without their task rows: their retries are NOT in any group above');
+	expect(flakeFooter(create(GetFlakeIndexResponseSchema, { bodyKeyed: true })).join('\n')).not.toContain('without their task rows');
+});

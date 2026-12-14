@@ -184,12 +184,17 @@ const (
 // live holds that switch (canSwitchNow), and every send's end wakes the
 // selector, so such a run waits for it rather than scanning again in a
 // loop. A run carrying a pause request
-// waits for a closing pin, whose close the selector then holds; scans again
+// waits for a supersede it has not read, and for a closing pin, whose close the selector then holds; scans again
 // while an open pin's closure has work; and is otherwise stranded, since
 // nothing it waits for can end on its own.
 func (s *runState) idleUnpaused() idleAction {
 	switch {
 	case !s.cascadeIdle() && (s.deferHold || s.quiescing):
+		return idleWait
+	case s.deferHold && s.supersedeBuffered():
+		// A supersede not yet read keeps the run from switching
+		// (canSwitchNow), so it is not stranded: the selector reads it, and
+		// the run ends superseded, or goes on if it is stale (E117b).
 		return idleWait
 	case !s.deferHold:
 		return idleRescan

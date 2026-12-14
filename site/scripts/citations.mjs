@@ -4,9 +4,66 @@
 // module finds those citations and checks that each names a file, and a
 // heading of it, that exist. scripts/sync-docs.mjs runs it on every page;
 // test/citations.test.mjs plants pages it must refuse.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import GithubSlugger from 'github-slugger';
+import YAML from 'yaml';
+import { assertNoSymlink, readUnder } from './roots.mjs';
+
+// Reads of a checkout go through roots.mjs: contained in the root, and a
+// symlink in any component is refused, never followed.
+
+/** Whether root/rel exists. A symlink in the path throws; only a missing file is false. */
+export function existsUnder(root, rel) {
+	try {
+		assertNoSymlink(root, rel);
+		return true;
+	} catch (e) {
+		if (e?.code === 'ENOENT') return false;
+		throw e;
+	}
+}
+
+/** Whether root/rel is a directory (false if missing); a symlink in the path throws. */
+export function isDirUnder(root, rel) {
+	return existsUnder(root, rel) && statSync(assertNoSymlink(root, rel)).isDirectory();
+}
+
+/** The entries of a directory under root, sorted by name; an entry that is a symlink throws. */
+export function listUnder(root, dir) {
+	const abs = assertNoSymlink(root, dir);
+	return readdirSync(abs, { withFileTypes: true })
+		.map((e) => {
+			if (e.isSymbolicLink()) throw new Error(`${dir}/${e.name}: symlink at ${dir}/${e.name}`);
+			return { name: e.name, dir: e.isDirectory() };
+		})
+		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/**
+ * A site page's front matter: the YAML between a leading `---` and the next
+ * `---` line. Only `since: vX.Y.Z` is read; any other key, or a block that
+ * does not close, is refused, so nothing is silently dropped from a page.
+ * Returns { since, body } with the block removed.
+ */
+export function splitFrontMatter(text, rel = 'page') {
+	// An empty block (`---` then `---`) is tried first: the general pattern would run on to a later `---` line.
+	const m = /^---\r?\n---[ \t]*(?:\r?\n|$)/.exec(text) ?? /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+	if (!m) {
+		if (/^---[ \t]*\r?\n/.test(text)) throw new Error(`${rel}: front matter is never closed`);
+		return { since: undefined, body: text };
+	}
+	let data;
+	try {
+		data = YAML.parse(m[1] ?? '');
+	} catch (e) {
+		throw new Error(`${rel}: front matter is not YAML: ${e.message}`);
+	}
+	if (data === null) data = {};
+	if (typeof data !== 'object' || Array.isArray(data)) throw new Error(`${rel}: front matter must be a mapping`);
+	for (const k of Object.keys(data)) if (k !== 'since') throw new Error(`${rel}: front matter key ${JSON.stringify(k)} is not read (only since)`);
+	return { since: data.since, body: text.slice(m[0].length) };
+}
 
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^\s{0,3}(`{3,}|~{3,})\s*$/;
@@ -96,9 +153,9 @@ export function checkAnchor(repoRoot, file, anchor) {
 		return 'a malformed anchor';
 	}
 	if (/^L\d+(-L\d+)?$/.test(decoded)) return null;
+	if (!file.endsWith('.md') || !existsUnder(repoRoot, file) || isDirUnder(repoRoot, file)) return null;
 	const abs = path.join(repoRoot, file);
-	if (!file.endsWith('.md') || !existsSync(abs) || !statSync(abs).isFile()) return null;
-	if (!slugCache.has(abs)) slugCache.set(abs, headingSlugs(readFileSync(abs, 'utf8')));
+	if (!slugCache.has(abs)) slugCache.set(abs, headingSlugs(readUnder(repoRoot, file)));
 	return slugCache.get(abs).has(decoded) ? null : `a heading ${file} does not have`;
 }
 
@@ -129,15 +186,60 @@ export function checkCitations({ rel, text, repoRoot, repo, branch }) {
 			problems.push(`${rel} cites ${file}, which leaves the repository`);
 			continue;
 		}
-		if (!existsSync(path.join(repoRoot, normalized))) {
-			problems.push(`${rel} cites ${normalized}, which does not exist`);
+		let anchorProblem;
+		try {
+			if (!existsUnder(repoRoot, normalized)) {
+				problems.push(`${rel} cites ${normalized}, which does not exist`);
+				continue;
+			}
+			anchorProblem = checkAnchor(repoRoot, normalized, c.anchor);
+		} catch (e) {
+			problems.push(`${rel} cites ${normalized}, which cannot be read: ${e.message}`);
 			continue;
 		}
 		cited.add(normalized);
-		const anchorProblem = checkAnchor(repoRoot, normalized, c.anchor);
 		if (anchorProblem) problems.push(`${rel} cites ${normalized}#${c.anchor}, ${anchorProblem}`);
 	}
 	return { problems, cited };
+}
+
+/**
+ * Every page's citations, and the docs no page cites. `pages` are all the
+ * manifest's pages; those whose route is in `hidden` (a `since` newer than the
+ * pin) are not checked, since the docs they cite may be newer than the pinned
+ * checkout, but what they cite still counts as cited: a doc whose only citer
+ * is hidden is no "cited by no page" failure. `readText(rel)` reads a page
+ * written for the site. Returns the problems.
+ */
+export function checkAllCitations({ pages, hidden, readText, orkstackRoot, repo, branch, docs }) {
+	const problems = [];
+	const cited = new Set();
+	for (const page of pages) {
+		const skip = hidden.has(page.route);
+		for (const part of page.parts) {
+			if (!part.source) continue;
+			if (!part.source.startsWith('site/content/')) {
+				cited.add(part.source);
+				continue;
+			}
+			const text = readText(part.source);
+			if (skip) {
+				for (const c of citations(text, repo, branch)) {
+					try {
+						cited.add(path.posix.normalize(decodeURIComponent(c.path).replace(/\/$/, '')));
+					} catch {
+						// a malformed path names no doc
+					}
+				}
+				continue;
+			}
+			const { problems: found, cited: files } = checkCitations({ rel: part.source, text, repoRoot: orkstackRoot, repo, branch });
+			problems.push(...found);
+			for (const f of files) cited.add(f);
+		}
+	}
+	for (const doc of uncitedDocs(cited, docs)) problems.push(`${doc} is cited by no page of the site: link it from the page that covers it`);
+	return problems;
 }
 
 /** The markdown docs no page cites. */

@@ -743,7 +743,7 @@ func mergeGPUTierProof(partsDir, out, name string) int {
 // path is still a covered path changed.
 func changedFiles(base string) ([]string, error) {
 	if base == "" {
-		return nil, fmt.Errorf("main's tip is not known")
+		return nil, fmt.Errorf("develop's tip is not known")
 	}
 	out, err := exec.Command("git", "diff", "--no-renames", "--name-only", "-z", base, "HEAD").Output()
 	if err != nil {
@@ -763,11 +763,11 @@ func splitNUL(b []byte) []string {
 }
 
 // mergeGPUProblems is merge-check's GPU rule: a candidate whose changed
-// files touch a path that main's tip's GPU-host list, the tree's list or the
+// files touch a path that develop's tip's GPU-host list, the tree's list or the
 // harness itself covers needs a passing GPU-host-tier proof of its tree
 // (GPU=), and one that is named is checked whatever the candidate touches.
-// Whatever cannot be read — main's tip, its list, the diff — requires it.
-func mergeGPUProblems(gpuDir, tree, mainTip string) []string {
+// Whatever cannot be read — develop's tip, its list, the diff — requires it.
+func mergeGPUProblems(gpuDir, tree, developTip string) []string {
 	var problems, required []string
 	treeList, err := readGPUList(gpuListFile)
 	if err != nil {
@@ -775,18 +775,18 @@ func mergeGPUProblems(gpuDir, tree, mainTip string) []string {
 	}
 	_, treeHas := os.Stat(gpuListFile)
 	paths := append(append([]string{}, gpuHarnessPaths...), treeList.Paths...)
-	tipBytes, tipHas, err := gitFileAt(mainTip, gpuListFile)
+	tipBytes, tipHas, err := gitFileAt(developTip, gpuListFile)
 	switch {
 	case err != nil:
-		required = append(required, "main's tip's GPU-host list cannot be read ("+err.Error()+")")
+		required = append(required, "develop's tip's GPU-host list cannot be read ("+err.Error()+")")
 	case tipHas:
-		tipList, err := parseGPUList(tipBytes, mainBranch+":"+gpuListFile)
+		tipList, err := parseGPUList(tipBytes, integrationBranch+":"+gpuListFile)
 		if err != nil {
-			required = append(required, "main's tip's GPU-host list cannot be parsed ("+err.Error()+")")
+			required = append(required, "develop's tip's GPU-host list cannot be parsed ("+err.Error()+")")
 		}
 		paths = append(paths, tipList.Paths...)
 		if os.IsNotExist(treeHas) {
-			problems = append(problems, "the change deletes "+gpuListFile+", which main's tip carries: the GPU-host list is never removed by a merge")
+			problems = append(problems, "the change deletes "+gpuListFile+", which develop's tip carries: the GPU-host list is never removed by a merge")
 		}
 	}
 	// The spec twin (gpuspecs.go): its list and every spec either list names
@@ -796,24 +796,24 @@ func mergeGPUProblems(gpuDir, tree, mainTip string) []string {
 		problems = append(problems, "the GPU spec list cannot be read: "+err.Error())
 	}
 	var tipSpecs []nightlySpecEntry
-	specBytes, specHas, err := gitFileAt(mainTip, gpuSpecFile)
+	specBytes, specHas, err := gitFileAt(developTip, gpuSpecFile)
 	switch {
 	case err != nil:
-		required = append(required, "main's tip's GPU spec list cannot be read ("+err.Error()+")")
+		required = append(required, "develop's tip's GPU spec list cannot be read ("+err.Error()+")")
 	case specHas:
-		if tipSpecs, err = parseGPUSpecs(specBytes, mainBranch+":"+gpuSpecFile); err != nil {
-			required = append(required, "main's tip's GPU spec list cannot be parsed ("+err.Error()+")")
+		if tipSpecs, err = parseGPUSpecs(specBytes, integrationBranch+":"+gpuSpecFile); err != nil {
+			required = append(required, "develop's tip's GPU spec list cannot be parsed ("+err.Error()+")")
 		}
 		if _, statErr := os.Stat(gpuSpecFile); statErr != nil {
 			if os.IsNotExist(statErr) {
-				problems = append(problems, "the change deletes "+gpuSpecFile+", which main's tip carries: the GPU spec list is never removed by a merge")
+				problems = append(problems, "the change deletes "+gpuSpecFile+", which develop's tip carries: the GPU spec list is never removed by a merge")
 			} else {
 				problems = append(problems, "the GPU spec list cannot be examined: "+statErr.Error())
 			}
 		}
 	}
 	paths = append(paths, gpuSpecPaths(treeSpecs, tipSpecs)...)
-	changed, err := changedFiles(mainTip)
+	changed, err := changedFiles(developTip)
 	if err != nil {
 		required = append(required, "the changed files cannot be listed ("+err.Error()+")")
 	}

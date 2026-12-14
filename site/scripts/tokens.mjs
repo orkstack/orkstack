@@ -18,11 +18,12 @@
 // A missing tokens.css is an error, never a fallback: the site has no style
 // of its own to fall back to.
 import { readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-export const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const repoRoot = path.resolve(siteRoot, '..');
+import { siteRoot, orkstackRoot, readUnder } from './roots.mjs';
+export { siteRoot };
+/** The orkstack checkout (ORKSTACK_DIR; the parent of site/ by default). */
+export const repoRoot = orkstackRoot;
 export const tokensPath = path.join(repoRoot, 'ui', 'src', 'tokens.css');
 
 function stripComments(css) {
@@ -47,12 +48,13 @@ function declarations(body) {
  * refused rather than guessed at.
  */
 export function readTokens(file = tokensPath) {
+	// The checkout's own file is read through the root (a symlink is refused); a file passed in is a test's.
 	if (!existsSync(file)) {
 		throw new Error(
 			`ui/src/tokens.css not found at ${file}: the site takes its whole style from it and has none of its own`,
 		);
 	}
-	const css = stripComments(readFileSync(file, 'utf8'));
+	const css = stripComments(file === tokensPath ? readUnder(orkstackRoot, 'ui/src/tokens.css') : readFileSync(file, 'utf8'));
 	const blocks = { invariant: new Map(), light: new Map(), dark: new Map() };
 	const keyframes = new Set();
 	const re = /([^{}]+)\{/g;

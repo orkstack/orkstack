@@ -236,8 +236,10 @@ func TestDeliveryRecorder_WritesOneRecordPerSettledDelivery(t *testing.T) {
 	if !rec.GetEventAt().AsTime().Equal(f.now.Add(-time.Minute)) {
 		t.Errorf("event_at = %s, want the transition's timestamp", rec.GetEventAt().AsTime())
 	}
-	if rec.GetCreatedAt() == nil || rec.GetSettledAt() == nil || rec.GetSettledAt().AsTime().Before(rec.GetCreatedAt().AsTime()) {
-		t.Errorf("created_at %v / settled_at %v, want both set and ordered", rec.GetCreatedAt(), rec.GetSettledAt())
+	// A delivery is queued at its event's own instant, under an id derived
+	// from the event, so created_at is event_at.
+	if rec.GetCreatedAt() == nil || rec.GetSettledAt() == nil || !rec.GetCreatedAt().AsTime().Equal(rec.GetEventAt().AsTime()) {
+		t.Errorf("created_at %v / settled_at %v, want both set and created_at = event_at %v", rec.GetCreatedAt(), rec.GetSettledAt(), rec.GetEventAt())
 	}
 	// The body is nowhere in the store.
 	for key, document := range f.store.Documents() {
@@ -1119,5 +1121,33 @@ func TestAuditInterceptor_RecordsRedeliverWithoutSecrets(t *testing.T) {
 		if strings.Contains(string(encoded), secret) {
 			t.Errorf("audit record carries %q: %s", secret, encoded)
 		}
+	}
+}
+
+// A run that failed to start announces its RUN_FAILED outside PublishEvent
+// (notifyRunFailedToStart), at the sequence the run's stream shows for it. A
+// second announcement of the event, as a retry on another replica makes, is
+// sent under the first's X-Ork-Delivery id, and one record stands for both.
+func TestWebhook_ARepeatedAnnouncementKeepsTheDeliveryID(t *testing.T) {
+	f := newDeliveryFixture(t, http.StatusOK)
+	f.register(t, webhooks.EventRunFailed)
+	run := f.sampleRun(t, "ork-failed-to-start", orkstackv1.Status_STATUS_FAILED)
+	for range 2 {
+		f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{
+			RunId: run.GetId(), Sequence: 2, Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED,
+			Status: orkstackv1.Status_STATUS_FAILED, Timestamp: timestamppb.New(f.now.Add(-time.Minute)),
+		}, run)
+		f.drain(t)
+	}
+	if f.receiver.count() != 2 {
+		t.Fatalf("receiver saw %d requests, want 2 (one per announcement)", f.receiver.count())
+	}
+	_, first := f.receiver.request(0)
+	_, second := f.receiver.request(1)
+	if first.Get(webhooks.DeliveryHeader) == "" || first.Get(webhooks.DeliveryHeader) != second.Get(webhooks.DeliveryHeader) {
+		t.Errorf("X-Ork-Delivery = %q then %q, want one id", first.Get(webhooks.DeliveryHeader), second.Get(webhooks.DeliveryHeader))
+	}
+	if got := len(f.list(t, &orkstackv1.ListDeliveriesRequest{}).GetDeliveries()); got != 1 {
+		t.Errorf("%d records, want 1", got)
 	}
 }

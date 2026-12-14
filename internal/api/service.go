@@ -1706,6 +1706,9 @@ func (s *Service) prepareOrkflow(ctx context.Context, source []byte, requestedNa
 	// reuses another interval, and a caller's text printed without sh. Never
 	// an ERROR (docs/DSL.md "The run and the task").
 	issues = append(issues, dsl.ContextWarnings(wf)...)
+	// A credential whose env: points nothing at its files: a hint, never an
+	// ERROR (docs/PROVIDERS.md, "A credential").
+	issues = append(issues, s.credentialEnvIssues(ctx, ns, wf)...)
 	// A concurrency limit the deployment could not hold now: a warning,
 	// never a refusal of the document.
 	issues = append(issues, s.concurrencyIssues(ctx, ns, wf)...)
@@ -3075,14 +3078,17 @@ type streamGapError struct {
 
 // gapClauses names the ranges for their causes, "events … of <subject>".
 func (e *streamGapError) gapClauses(subject string, withReasons bool) []string {
-	var lostRanges, lostReasons, unpublished []string
+	var lostRanges, lostReasons, unpublished, tooLarge []string
 	for _, gap := range e.gaps {
-		if gap.Unpublished() {
+		switch {
+		case gap.Unpublished():
 			unpublished = append(unpublished, fmt.Sprintf("%d–%d", gap.First, gap.Last))
-			continue
+		case gap.TooLarge():
+			tooLarge = append(tooLarge, fmt.Sprintf("%d–%d", gap.First, gap.Last))
+		default:
+			lostRanges = append(lostRanges, fmt.Sprintf("%d–%d", gap.First, gap.Last))
+			lostReasons = append(lostReasons, gap.Reason)
 		}
-		lostRanges = append(lostRanges, fmt.Sprintf("%d–%d", gap.First, gap.Last))
-		lostReasons = append(lostReasons, gap.Reason)
 	}
 	var clauses []string
 	if len(lostRanges) > 0 {
@@ -3097,6 +3103,13 @@ func (e *streamGapError) gapClauses(subject string, withReasons bool) []string {
 		clause := fmt.Sprintf("events %s of %s were never published", strings.Join(unpublished, ", "), subject)
 		if withReasons {
 			clause += " (" + engine.UnpublishedEventsReason + ")"
+		}
+		clauses = append(clauses, clause)
+	}
+	if len(tooLarge) > 0 {
+		clause := fmt.Sprintf("events %s of %s were too large to keep in its archive", strings.Join(tooLarge, ", "), subject)
+		if withReasons {
+			clause += " (" + engine.EventsTooLargeReason + ")"
 		}
 		clauses = append(clauses, clause)
 	}
@@ -3136,25 +3149,48 @@ func (e *streamGapError) closeReason() string {
 	return e.countedReason()
 }
 
-// gapsByCause splits the gaps into those lost from object storage and those
-// never published, each in sequence order.
-func (e *streamGapError) gapsByCause() (lost, unpublished []engine.EventGap) {
+// gapCause is one cause of a gap with its ranges, in sequence order.
+type gapCause struct {
+	gaps   []engine.EventGap
+	phrase string
+	// short is the phrase where the frame has no room for the long one.
+	short string
+}
+
+// gapCauses splits the gaps by cause, in the order lost, unpublished, too
+// large, leaving out the causes with none.
+func (e *streamGapError) gapCauses() []gapCause {
+	causes := []gapCause{
+		{phrase: "lost from object storage", short: "lost from object storage"},
+		{phrase: "never published", short: "never published"},
+		{phrase: "too large to keep in its archive", short: "too large to keep"},
+	}
 	for _, gap := range e.gaps {
-		if gap.Unpublished() {
-			unpublished = append(unpublished, gap)
-		} else {
-			lost = append(lost, gap)
+		i := 0
+		switch {
+		case gap.Unpublished():
+			i = 1
+		case gap.TooLarge():
+			i = 2
+		}
+		causes[i].gaps = append(causes[i].gaps, gap)
+	}
+	var present []gapCause
+	for _, c := range causes {
+		if len(c.gaps) > 0 {
+			present = append(present, c)
 		}
 	}
-	return lost, unpublished
+	return present
 }
 
 // firstRangesReason names each cause with its first range and counts the
 // rest: "events 1201–2400 and 3 more ranges of this run were lost from
-// object storage". With both causes, the one whose first range comes first
+// object storage". With several causes, the one whose first range comes first
 // leads.
 func (e *streamGapError) firstRangesReason() string {
-	lost, unpublished := e.gapsByCause()
+	causes := e.gapCauses()
+	sort.SliceStable(causes, func(i, j int) bool { return causes[i].gaps[0].First < causes[j].gaps[0].First })
 	first := func(gaps []engine.EventGap) string {
 		named := fmt.Sprintf("%d–%d", gaps[0].First, gaps[0].Last)
 		if len(gaps) > 1 {
@@ -3162,32 +3198,30 @@ func (e *streamGapError) firstRangesReason() string {
 		}
 		return named
 	}
-	switch {
-	case len(unpublished) == 0:
-		return "events " + first(lost) + " of this run were lost from object storage"
-	case len(lost) == 0:
-		return "events " + first(unpublished) + " of this run were never published"
-	case unpublished[0].First < lost[0].First:
-		return "events " + first(unpublished) + " of this run were never published, and " + first(lost) +
-			" were lost from object storage"
-	default:
-		return "events " + first(lost) + " of this run were lost from object storage, and " + first(unpublished) +
-			" were never published"
+	var b strings.Builder
+	for i, c := range causes {
+		switch i {
+		case 0:
+			b.WriteString("events " + first(c.gaps) + " of this run were " + c.phrase)
+		default:
+			b.WriteString(", and " + first(c.gaps) + " were " + c.phrase)
+		}
 	}
+	return b.String()
 }
 
 // countedReason names each cause with how many ranges it has, and no range.
 func (e *streamGapError) countedReason() string {
-	lost, unpublished := e.gapsByCause()
-	switch {
-	case len(unpublished) == 0:
-		return "events of this run in " + rangeCount(len(lost), "") + " were lost from object storage"
-	case len(lost) == 0:
-		return "events of this run in " + rangeCount(len(unpublished), "") + " were never published"
-	default:
-		return "events of this run in " + rangeCount(len(lost), "") + " were lost from object storage, in " +
-			rangeCount(len(unpublished), "") + " never published"
+	var b strings.Builder
+	for i, c := range e.gapCauses() {
+		switch i {
+		case 0:
+			b.WriteString("events of this run in " + rangeCount(len(c.gaps), "") + " were " + c.short)
+		default:
+			b.WriteString(", in " + rangeCount(len(c.gaps), "") + " " + c.short)
+		}
 	}
+	return b.String()
 }
 
 // rangeCount is "1 range" or "n ranges", with an adjective between.
@@ -3318,11 +3352,15 @@ type runFacts struct {
 	// artifacts it received.
 	Origin         orkstackv1.RunOriginKind
 	InputArtifacts []engine.NamedArtifactPlan
+	// InputDropped is true for a run read from an archive that kept neither
+	// its input nor its output: a run started from it would have no input.
+	InputDropped bool
 }
 
 // archivedFacts are the facts of a run as a snapshot of it says.
 func archivedFacts(run *orkstackv1.Run) runFacts {
-	facts := runFacts{Orkflow: run.GetOrkflowName(), OrkflowNamespace: run.GetOrkflowNamespace(), RootRunID: rootOrParent(run.GetOrigin()), Origin: run.GetOrigin().GetKind()}
+	facts := runFacts{Orkflow: run.GetOrkflowName(), OrkflowNamespace: run.GetOrkflowNamespace(), RootRunID: rootOrParent(run.GetOrigin()), Origin: run.GetOrigin().GetKind(),
+		InputDropped: engine.ArchiveDroppedPayloads(run)}
 	for _, in := range run.GetInputArtifacts() {
 		facts.InputArtifacts = append(facts.InputArtifacts, engine.NamedArtifactPlan{Name: in.GetName(), RunID: in.GetRunId(), TaskID: in.GetTaskId(),
 			Artifact: engine.ArtifactRefPlanOf(in.GetArtifact())})

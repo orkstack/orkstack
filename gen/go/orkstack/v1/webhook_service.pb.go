@@ -730,9 +730,10 @@ type Delivery struct {
 	SchemaVersion int32 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	// id is the value the receiver saw in X-Ork-Delivery, shaped
 	// "dlv-{stamp}-{16 hex}" where stamp is the store's sortable UTC layout at
-	// the instant the delivery was queued (created_at) and the hex is 8 bytes
-	// from crypto/rand. The stamp is the store's coordinate for the record's
-	// key; no client parses it — created_at is the time.
+	// the event's own instant (event_at, which created_at repeats) and the hex is
+	// 16 characters of a hash of the event and its subscription, so every
+	// announcement of one event is one id; a redelivery's is random. The stamp
+	// is the store's coordinate for the record's key; no client parses it.
 	Id        string    `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	WebhookId string    `protobuf:"bytes,3,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	Event     EventType `protobuf:"varint,4,opt,name=event,proto3,enum=orkstack.v1.EventType" json:"event,omitempty"`
@@ -761,7 +762,7 @@ type Delivery struct {
 	BodyBytes  int64              `protobuf:"varint,15,opt,name=body_bytes,json=bodyBytes,proto3" json:"body_bytes,omitempty"`
 	Attempts   []*DeliveryAttempt `protobuf:"bytes,16,rep,name=attempts,proto3" json:"attempts,omitempty"`
 	// event_at is the transition's own timestamp (X-Ork-Timestamp, the body's
-	// "timestamp"); created_at is when the notifier queued the delivery;
+	// "timestamp"); created_at is the instant the delivery was queued at, which is event_at;
 	// settled_at is when the dispatcher returned.
 	EventAt   *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=event_at,json=eventAt,proto3" json:"event_at,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`

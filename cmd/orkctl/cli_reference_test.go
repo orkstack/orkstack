@@ -36,6 +36,13 @@ func TestCLIReference_IsGenerated(t *testing.T) {
 
 // renderCLIReference walks the Cobra tree in name order, so the output is a
 // function of the command definitions and nothing else.
+//
+// The shape of this file is read by the site repository's tests (its twin of
+// TestDocs_EveryOrkctlInvocationResolves rebuilds the command tree from it):
+// a section `## ` + "`orkctl a b`" + ` for every command that is runnable or has
+// subcommands, an optional `Aliases:` line (never beginning with "- ") straight
+// after the heading, and `Flags:` / `Inherited flags:` lists of renderFlag
+// lines. A change to that shape is a change to a contract with that repository.
 func renderCLIReference(root *cobra.Command) string {
 	var b strings.Builder
 	b.WriteString("# orkctl\n\n")
@@ -49,8 +56,14 @@ func renderCommand(b *strings.Builder, cmd *cobra.Command, path string) {
 	if cmd.Hidden {
 		return
 	}
-	if cmd.Runnable() {
+	// A group (subcommands, no Run) has a section too, so an alias or a flag
+	// written before its subcommand resolves from this file alone. The root has
+	// none: its flags are the inherited ones of every section.
+	if cmd.HasParent() && (cmd.Runnable() || cmd.HasSubCommands()) {
 		fmt.Fprintf(b, "## `%s`\n\n", cmd.CommandPath())
+		if len(cmd.Aliases) > 0 {
+			fmt.Fprintf(b, "Aliases: %s\n\n", aliasList(cmd.Aliases))
+		}
 		if cmd.Short != "" {
 			fmt.Fprintf(b, "%s\n\n", cmd.Short)
 		}
@@ -79,6 +92,15 @@ func renderCommand(b *strings.Builder, cmd *cobra.Command, path string) {
 	}
 }
 
+// aliasList writes aliases as code spans, in the order the command declares them.
+func aliasList(aliases []string) string {
+	spans := make([]string, len(aliases))
+	for i, a := range aliases {
+		spans[i] = "`" + a + "`"
+	}
+	return strings.Join(spans, ", ")
+}
+
 func localFlags(cmd *cobra.Command) []*pflag.Flag {
 	var out []*pflag.Flag
 	cmd.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
@@ -104,6 +126,8 @@ func sortedFlags(in []*pflag.Flag) []*pflag.Flag {
 	return in
 }
 
+// renderFlag writes one flag line. Read by the site repository's tests: the
+// shorthand, the long name, the upper-cased type (none for a bool), the default.
 func renderFlag(b *strings.Builder, f *pflag.Flag) {
 	name := "--" + f.Name
 	if f.Shorthand != "" {
@@ -122,6 +146,66 @@ func renderFlag(b *strings.Builder, f *pflag.Flag) {
 
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// TestCLIReference_RendersAliasesAndGroups holds the two shapes the site
+// repository's twin of TestDocs_EveryOrkctlInvocationResolves needs: a command
+// that is only a group (it has subcommands and no Run) still has a section, and
+// a command's aliases stand on an `Aliases:` line, never one that begins with
+// "- " (that is a flag line).
+func TestCLIReference_RendersAliasesAndGroups(t *testing.T) {
+	// The root is runnable and has subcommands, so only its HasParent guard keeps it sectionless.
+	root := &cobra.Command{Use: "orkctl", Run: func(*cobra.Command, []string) {}}
+	group := &cobra.Command{Use: "grp", Short: "A group", Aliases: []string{"g", "gr"}}
+	leaf := &cobra.Command{Use: "leaf", Short: "A leaf", Aliases: []string{"l"}, Run: func(*cobra.Command, []string) {}}
+	plain := &cobra.Command{Use: "plain", Short: "No aliases", Run: func(*cobra.Command, []string) {}}
+	group.AddCommand(leaf)
+	root.AddCommand(group, plain)
+	got := renderCLIReference(root)
+	for _, want := range []string{
+		"## `orkctl grp`\n\nAliases: `g`, `gr`\n\nA group\n",
+		"## `orkctl grp leaf`\n\nAliases: `l`\n\nA leaf\n",
+		"## `orkctl plain`\n\nNo aliases\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("reference lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "Aliases:") != 2 {
+		t.Errorf("want exactly two Aliases lines:\n%s", got)
+	}
+	if strings.Contains(got, "## `orkctl`") {
+		t.Errorf("the root has no section of its own:\n%s", got)
+	}
+}
+
+// TestCLIReference_NamesEveryAlias holds the real tree to it: each alias of a
+// shown command is on the Aliases line of that command's section.
+func TestCLIReference_NamesEveryAlias(t *testing.T) {
+	root, _ := newRootCommand()
+	doc, err := os.ReadFile(cliReferencePath)
+	must.OK(t, err)
+	seen := 0
+	var walk func(*cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		if cmd.Hidden {
+			return
+		}
+		if len(cmd.Aliases) > 0 {
+			seen++
+			want := "## `" + cmd.CommandPath() + "`\n\nAliases: " + aliasList(cmd.Aliases) + "\n"
+			if !strings.Contains(string(doc), want) {
+				t.Errorf("the reference lacks %q", want)
+			}
+		}
+		for _, child := range cmd.Commands() {
+			walk(child)
+		}
+	}
+	walk(root)
+	if seen == 0 {
+		t.Fatal("the tree has no aliases: the check has lost track of them")
+	}
 }
 
 // TestCLIReference_NamesEveryRunnableCommand counts the tree, so a command

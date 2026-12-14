@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -271,5 +273,15 @@ func TestSimulate_NoAssumptionIsProtoEqualToBefore(t *testing.T) {
 				t.Errorf("%s/%s: new task fields set: %v", wf.GetName(), p.GetTaskId(), p)
 			}
 		}
+	}
+}
+
+// A plan of a caller that has gone stops between tasks.
+func TestSimulateContext_StopsWhenItsContextEnds(t *testing.T) {
+	wf := &orkstackv1.Orkflow{Name: "x", Version: "1", Tasks: []*orkstackv1.Task{{Id: "a", Uses: "busybox"}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := engine.SimulateContext(ctx, wf, nil, nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

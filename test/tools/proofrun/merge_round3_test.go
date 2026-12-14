@@ -376,16 +376,16 @@ func TestVerify_AProofWhoseQuarantineCheckIsOlderThanItsArtifactIsRefused(t *tes
 	}
 	old := proofRecord{Tier: "full", Result: "pass", MergeEligible: true, Tree: "t1", BaseCommit: "m1",
 		Quarantine: &quarantineRecord{CheckedOn: "2020-01-01"}}
-	if p := strings.Join(verifyProblems(old, "t1", "m1", "m1", "", "main"), "\n"); !strings.Contains(p, "prove the candidate again") {
+	if p := strings.Join(verifyProblems(old, "t1", "m1", "m1", "", integrationBranch), "\n"); !strings.Contains(p, "prove the candidate again") {
 		t.Errorf("verifyProblems did not refuse an old quarantine check: %q", p)
 	}
 }
 
-// merge-check asks for no nightly proof, whatever main's nightly lists hold
+// merge-check asks for no nightly proof, whatever develop's nightly lists hold
 // (the interim rule that did is retired, AGENTS.md §11), so it reads neither
 // list and a tip it cannot resolve is nothing to it. A proof it IS given is
-// judged against main's tip tree, and a tip it cannot read is a refusal.
-func TestVerify_MainsNightlyListsAreNoInputToMergeCheck(t *testing.T) {
+// judged against develop's tip tree, and a tip it cannot read is a refusal.
+func TestVerify_DevelopsNightlyListsAreNoInputToMergeCheck(t *testing.T) {
 	git := func(dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", args...)
@@ -398,7 +398,7 @@ func TestVerify_MainsNightlyListsAreNoInputToMergeCheck(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	dir := t.TempDir()
-	git(dir, "init", "-q", "-b", "main")
+	git(dir, "init", "-q", "-b", "develop")
 	must.OK(t, os.WriteFile(filepath.Join(dir, "f"), []byte("x"), 0o644))
 	git(dir, "add", "f")
 	git(dir, "commit", "-q", "-m", "one")
@@ -408,19 +408,19 @@ func TestVerify_MainsNightlyListsAreNoInputToMergeCheck(t *testing.T) {
 
 	// No proof named: nothing is asked, with or without a list, and a tip git
 	// cannot resolve is not read.
-	for _, c := range []struct{ name, tip string }{{"a main with no nightly list", tip}, {"a tip git cannot resolve", unresolvable}, {"no tip", ""}} {
+	for _, c := range []struct{ name, tip string }{{"a develop with no nightly list", tip}, {"a tip git cannot resolve", unresolvable}, {"no tip", ""}} {
 		if p := verifyNightlyProblems("", c.tip); len(p) != 0 {
 			t.Errorf("%s: a nightly proof was asked for: %v", c.name, p)
 		}
 	}
 	must.OK(t, os.MkdirAll(filepath.Join(dir, "scripts"), 0o755))
-	must.OK(t, os.WriteFile(filepath.Join(dir, "scripts", "proof-nightly-tests.txt"), []byte(mainNightlyList), 0o644))
+	must.OK(t, os.WriteFile(filepath.Join(dir, "scripts", "proof-nightly-tests.txt"), []byte(developNightlyList), 0o644))
 	must.OK(t, os.WriteFile(filepath.Join(dir, "scripts", "proof-nightly-specs.txt"), []byte("not\ta\trow\n"), 0o644))
 	git(dir, "add", ".")
 	git(dir, "commit", "-q", "-m", "two")
 	tip2, tree2 := git(dir, "rev-parse", "HEAD"), git(dir, "rev-parse", "HEAD^{tree}")
 	if p := verifyNightlyProblems("", tip2); len(p) != 0 {
-		t.Errorf("a main with a nightly list and an unparseable spec list was refused without a nightly proof: %v", p)
+		t.Errorf("a develop with a nightly list and an unparseable spec list was refused without a nightly proof: %v", p)
 	}
 
 	// A proof named is judged against the tip's tree, lists or none.
@@ -428,10 +428,10 @@ func TestVerify_MainsNightlyListsAreNoInputToMergeCheck(t *testing.T) {
 		return nightlyProof(t, func(r *proofRecord) { r.Tree, r.TreeEnd = tree, tree })
 	}
 	if p := verifyNightlyProblems(ofTree(tree2), tip2); len(p) != 0 {
-		t.Errorf("a passing nightly proof of main's tip tree was refused: %v", p)
+		t.Errorf("a passing nightly proof of develop's tip tree was refused: %v", p)
 	}
 	if p := strings.Join(verifyNightlyProblems(ofTree(tree), tip2), "\n"); !strings.Contains(p, "the nightly proof measured tree") {
-		t.Errorf("a nightly proof of main's earlier tree was accepted: %q", p)
+		t.Errorf("a nightly proof of develop's earlier tree was accepted: %q", p)
 	}
 	if p := strings.Join(verifyNightlyProblems(ofTree(tree), unresolvable), "\n"); !strings.Contains(p, "tip tree cannot be read") {
 		t.Errorf("a named proof was judged against a tip git cannot read: %q", p)

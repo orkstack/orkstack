@@ -22,7 +22,7 @@ import (
 //
 // There is no paths: header: the covered paths of the merge-check rule
 // (`make merge-check GPU=`) are the list itself, gpuspecs.go and every spec
-// the tree's or main's list names. A spec's helpers are not covered; that
+// the tree's or develop's list names. A spec's helpers are not covered; that
 // would widen the rule to the whole UI suite, the user's decision to make.
 
 const (

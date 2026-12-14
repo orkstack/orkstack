@@ -82,6 +82,9 @@ func (s *BlobRunSnapshotStore) CreateSnapshot(ctx context.Context, namespace, ru
 	if len(data) == 0 {
 		return "", fmt.Errorf("artifacts: snapshot %q: empty snapshot", s.b.uri(key))
 	}
+	if err := refuseOversize("snapshot "+s.b.uri(key), len(data), maxSnapshotBytes); err != nil {
+		return "", err
+	}
 	if err := s.b.create(ctx, key, SnapshotContentType, data); err != nil {
 		if errors.Is(err, errBlobExists) {
 			return "", fmt.Errorf("artifacts: snapshot %q: %w", s.b.uri(key), ErrSnapshotExists)
@@ -112,6 +115,9 @@ func (s *BlobRunSnapshotStore) putSnapshot(ctx context.Context, key string, data
 	if len(data) == 0 {
 		return "", fmt.Errorf("artifacts: snapshot %q: empty snapshot", s.b.uri(key))
 	}
+	if err := refuseOversize("snapshot "+s.b.uri(key), len(data), maxSnapshotBytes); err != nil {
+		return "", err
+	}
 	if err := s.b.put(ctx, key, SnapshotContentType, data); err != nil {
 		return "", fmt.Errorf("artifacts: put snapshot %q: %w", s.b.uri(key), err)
 	}
@@ -125,7 +131,7 @@ func (s *BlobRunSnapshotStore) ReadSnapshot(ctx context.Context, uri string) ([]
 	if err != nil {
 		return nil, err
 	}
-	data, _, err := s.b.get(ctx, key, 0)
+	data, _, err := getBounded(ctx, s.b, key, maxSnapshotBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			return nil, fmt.Errorf("artifacts: snapshot %q: %w", uri, ErrNotFound)
@@ -181,6 +187,9 @@ func (s *BlobRunSnapshotStore) WriteContinuation(
 	if len(data) == 0 {
 		return "", fmt.Errorf("artifacts: continuation: empty object")
 	}
+	if err := refuseOversize("continuation object", len(data), maxSnapshotBytes); err != nil {
+		return "", err
+	}
 	sum := ContinuationSHA256(data)
 	key, err := RunContinuationKey(namespace, runID, generation, kind, sum)
 	if err != nil {
@@ -194,7 +203,7 @@ func (s *BlobRunSnapshotStore) WriteContinuation(
 	if !errors.Is(err, errBlobExists) {
 		return "", fmt.Errorf("artifacts: put continuation %q: %w", uri, err)
 	}
-	existing, _, readErr := s.b.get(ctx, key, 0)
+	existing, _, readErr := getBounded(ctx, s.b, key, maxSnapshotBytes)
 	if readErr != nil {
 		return "", fmt.Errorf("artifacts: put continuation %q: read existing object: %w", uri, readErr)
 	}

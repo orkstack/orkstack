@@ -28,6 +28,11 @@ func validate(wf *orkstackv1.Orkflow, opts Options) error {
 	// about.
 	catalog := opts.catalog()
 
+	// Before any parse: an unbounded template ends the process.
+	if err := checkTemplateLengths(wf); err != nil {
+		return err
+	}
+
 	// Rule 1: an explicit namespace is a slug. Absent is legal and means the
 	// built-in "default" namespace, so an empty value is not checked here —
 	// the store resolves it where the name becomes a key.

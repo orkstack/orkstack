@@ -4,6 +4,7 @@ import { FailureGroupBy, type GetUsageResponse, type UsageRow } from './gen/orks
 import { shellWord } from './flakes';
 import { DASH, groupBySpelling, timestampMs } from './stats';
 import { ownedLabel } from './sharing';
+import { reducedRunsSentence } from './runArchive';
 
 // ---- namespace usage and budgets ---------------------------------------------
 //
@@ -169,6 +170,8 @@ export function usageFooter(resp: GetUsageResponse): string[] {
 			`${resp.runsEvidenceMissing} runs' attempt records were reclaimed or never written: their consumption is NOT in these numbers`
 		);
 	}
+	const reduced = reducedRunsSentence(resp.runsReduced, 'usage');
+	if (reduced) lines.push(reduced);
 	if (resp.coverageSince) {
 		lines.push(`coverage begins ${rfc3339(timestampMs(resp.coverageSince))}, the oldest run in this window with attempt records`);
 	} else if (resp.runsDispatched > 0n) {

@@ -23,6 +23,10 @@ type callWatch struct {
 	changed chan struct{} // closed, and replaced, when a line arrives
 }
 
+// watchEnd is the line that ends a watch's reader. The stand-in writes argv
+// lines, none of which can be this: it holds a NUL byte, which no argv has.
+const watchEnd = "\x00end-of-watch"
+
 // watch starts the feed. It is made before the calls it will be asked about:
 // the stand-in writes to the pipe only while the pipe exists.
 func (f *countingDocker) watch() *callWatch {
@@ -40,6 +44,12 @@ func (f *countingDocker) watch() *callWatch {
 		defer close(done)
 		scanner := bufio.NewScanner(file)
 		for scanner.Scan() {
+			switch scanner.Text() {
+			case watchEnd:
+				return
+			case "": // the newline that puts watchEnd on a line of its own
+				continue
+			}
 			w.mu.Lock()
 			w.lines = append(w.lines, scanner.Text())
 			close(w.changed)
@@ -48,10 +58,19 @@ func (f *countingDocker) watch() *callWatch {
 		}
 	}()
 	f.t.Cleanup(func() {
-		// Remove the pipe first, so no later invocation writes to it, then
-		// close it, which ends the reader.
+		// Remove the pipe first, so no later invocation writes to it. Then
+		// end the reader with a line of its own: closing the descriptor does
+		// not wake a read blocked on a FIFO on macOS, so the reader would
+		// never return. The watch holds the pipe open for writing too, so
+		// the line reaches its own reader.
 		_ = os.Remove(pipe)
-		_ = file.Close()
+		_, werr := file.WriteString("\n" + watchEnd + "\n")
+		defer file.Close()
+		if werr != nil {
+			// The reader would never return: report it, and leave it.
+			f.t.Errorf("end the stand-in's call feed: %v", werr)
+			return
+		}
 		<-done
 	})
 	return w

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -48,6 +49,7 @@ func newRunPlanCommand(g *globalFlags) *cobra.Command {
 			"current one), or a document not yet stored with --file.\n\n" +
 			"A condition that reads an upstream task's output sees an empty output\n" +
 			"unless one is supplied with --output TASK=JSON or --outputs-file PATH.\n\n" +
+			"With --file, the document's warnings (validate's) are printed on stderr.\n\n" +
 			"--assert-runs and --assert-skipped make the plan a CI check: a plan that\n" +
 			"contradicts them exits 4, distinct from 1 for a plan that could not be\n" +
 			"computed. Each takes ONE task per flag: --assert-runs rollback\n" +
@@ -107,6 +109,11 @@ func newRunPlanCommand(g *globalFlags) *cobra.Command {
 				return rpcError("plan run", err)
 			}
 			plan := resp.Msg
+			if file != "" {
+				checkCtx, cancelCheck := g.unaryContext(cmd)
+				defer cancelCheck()
+				warnPlanDocument(checkCtx, cmd.ErrOrStderr(), g, req.Yaml)
+			}
 
 			if g.json {
 				if err := writeJSON(cmd.OutOrStdout(), plan); err != nil {
@@ -601,4 +608,27 @@ func checkPlanAssertions(errOut io.Writer, plan *orkstackv1.PlanRunResponse, run
 func composedPlanDetail(ref *orkstackv1.OrkflowRef) string {
 	return fmt.Sprintf("orkflow %s@%s as a child run (not planned: orkctl run plan %s --version %s)",
 		ref.GetName(), ref.GetVersion(), ref.GetName(), ref.GetVersion())
+}
+
+// warnPlanDocument prints, on stderr, the warnings ValidateOrkflow gives the
+// document a plan was made from (a credential whose env: points nothing at
+// its files, among them): the plan response carries none. A document that
+// cannot be checked says so, and never fails the plan.
+func warnPlanDocument(ctx context.Context, errOut io.Writer, g *globalFlags, yaml string) {
+	validated, err := g.orkflowClient().ValidateOrkflow(ctx, connect.NewRequest(&orkstackv1.ValidateOrkflowRequest{Yaml: yaml, Namespace: g.namespace}))
+	if err != nil {
+		// A principal that may plan but not validate has nothing to check
+		// with: said nowhere, since every plan of theirs would say it.
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			fmt.Fprintf(errOut, "warning  the document's warnings could not be checked: %v\n", err)
+		}
+		return
+	}
+	var warnings []*orkstackv1.ValidationIssue
+	for _, issue := range validated.Msg.GetIssues() {
+		if issue.GetSeverity() == orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING {
+			warnings = append(warnings, issue)
+		}
+	}
+	renderValidationIssues(errOut, warnings)
 }

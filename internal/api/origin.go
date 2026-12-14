@@ -124,6 +124,14 @@ func (s *Service) originForRequest(
 		if facts.OrkflowNamespace != "" {
 			return nil, nil, sharedRootRefusal(sourceRunID, facts.OrkflowNamespace, facts.Orkflow, facts.RootRunID)
 		}
+		// Its archive does not hold the input the new run would start with:
+		// starting it from nothing would run the Orkflow on no input and say
+		// nothing. A caller who sends an input has supplied it.
+		if facts.InputDropped && req.Msg.GetInput() == nil {
+			return nil, nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+				"run %q cannot be run again: its archive does not hold its input, because the run was larger than an archive can hold; "+
+					"submit the Orkflow with the input you want instead", sourceRunID))
+		}
 		received = carriedInputs(facts, req.Msg.GetOrkflowName())
 	}
 	return submitOrigin(ctx, req, sourceRunID), received, nil

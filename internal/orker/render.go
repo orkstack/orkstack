@@ -36,6 +36,9 @@ type renderer struct {
 	// the container.
 	paths     map[string]string
 	allowlist map[string]struct{}
+	// budget is the work one render of the task's with: may do, shared by
+	// all its strings and made anew by each render.
+	budget *dsl.RenderBudget
 }
 
 // newRenderer builds the render context documented in docs/DSL.md:
@@ -93,6 +96,7 @@ func newRenderer(
 		data:      data,
 		paths:     paths,
 		allowlist: allowlist,
+		budget:    dsl.NewRenderBudget(),
 	}
 }
 
@@ -109,6 +113,7 @@ func nonNilMap(m map[string]any) map[string]any {
 // render walks the raw config and returns a rendered copy. The input is never
 // mutated.
 func (r *renderer) render(ctx context.Context, with map[string]any) (map[string]any, error) {
+	r.budget = dsl.NewRenderBudget()
 	value, err := r.renderValue(ctx, "with", with)
 	if err != nil {
 		return nil, err
@@ -158,8 +163,11 @@ func (r *renderer) renderString(ctx context.Context, path, text string) (string,
 	if !strings.Contains(text, "{{") {
 		return text, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("task %q: %s: render: %w", r.taskID, path, err)
+	}
 	name := r.taskID + "/" + path
-	out, err := dsl.ExecuteChecked(text, r.data, func(text string) (*template.Template, error) {
+	out, err := dsl.ExecuteCheckedWithin(r.budget, text, r.data, func(text string) (*template.Template, error) {
 		return template.New(name).
 			Option("missingkey=error").
 			Funcs(r.funcs(ctx)).
@@ -206,8 +214,14 @@ func (r *renderer) funcs(_ context.Context) template.FuncMap {
 		// It is the SECONDARY mitigation. The primary one is that a
 		// first-party `command` is an argv array rather than a shell string
 		// (§10.2), so nothing rendered becomes code in the first place.
-		"sh": func(value any) string {
-			return "'" + strings.ReplaceAll(fmt.Sprint(value), "'", `'\''`) + "'"
+		"sh": func(value any) (string, error) {
+			// Every ' becomes four bytes, so a chain of sh calls grows
+			// geometrically: it is charged, like the text builtins, to the
+			// render's budget.
+			if err := r.budget.Spend(4*r.budget.ValueBytes(value) + 2); err != nil {
+				return "", err
+			}
+			return dsl.BuiltString("'"+strings.ReplaceAll(fmt.Sprint(value), "'", `'\''`)+"'", nil)
 		},
 	}
 }

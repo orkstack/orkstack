@@ -3,6 +3,9 @@
 Read [AGENTS.md](./AGENTS.md) first — it is the authoritative engineering
 contract. This file is the quick checklist.
 
+Work happens on `develop`: branch from it, and open pull requests against it.
+`main` holds only released code and moves at each release.
+
 ## Prerequisites
 
 Trying OrkStack needs only Docker and git: the quickstart builds the whole
@@ -269,12 +272,14 @@ so it runs as a nightly job of its own.
 `make quickstart-smoke` runs the README's Quickstart as written on a fresh
 clone of the working tree, which builds the stack from source; `release.yml`
 runs both before it publishes anything, and `nightly.yml` runs the quickstart
-smoke on `main` every night ([docs/PROOFS.md](./docs/PROOFS.md)). One
-dispatch of `release.yml` from `main` proves, builds and smokes a release,
-checks that the nightly of its commit passed, and then waits for one approval
-of the `release` environment before it tags and publishes; a dispatch from any
-other branch is a dry run that never asks (docs/PROOFS.md §10, "Tag a
-release").
+smoke on `develop` every night ([docs/PROOFS.md](./docs/PROOFS.md)). A
+release is made from a candidate branch, `validate/release/vX.Y.Z`, that only
+a repository admin can push: one dispatch of `release.yml` on it proves,
+builds and smokes the release, checks that the nightly of its commit passed,
+and then waits for one approval of the `release` environment before it tags
+and publishes. A second approval lets it move `main` to the new release. A
+dispatch on any other branch is a dry run that never asks (docs/PROOFS.md §10,
+"Make a release").
 
 ## The development object store
 
@@ -512,7 +517,8 @@ echo 'make proof-gpu' | newgrp orkstack-gpu
   proves the change. Read the result from the `proof-<run>-a<attempt>` artifact's
   `proof.json` (`result`, `merge_eligible`, `ineligible_reasons`); the job
   summary is written from it. It proves exactly the tree that lands, so a
-  branch that does not contain `main`'s tip is asked to update. When a gate
+  branch that does not contain `develop`'s tip is asked to update, and a pull
+  request opened against any branch but `develop` fails. When a gate
   of its `fast` part fails, the run is cancelled, so a lint, build or unit
   failure ends it early.
 
@@ -560,9 +566,9 @@ procedures — is in [docs/PROOFS.md](./docs/PROOFS.md).
    tree before the release that ships it (docs/PROOFS.md §10, "Regenerate the
    site's media").
 7. Commit with a Conventional Commit that names the tests and specs that
-   prove the change; keep `main` buildable. A branch may hold several: what
+   prove the change; keep `develop` buildable. A branch may hold several: what
    lands is one squash commit.
-8. Open a pull request whose title is that Conventional Commit, such as
+8. Open a pull request against `develop` whose title is that Conventional Commit, such as
    `fix(orker): keep the shared directory on a retry`, and whose description
    names the tests and specs: the title becomes the subject of the squash
    commit and the description its body. The types are `feat`, `fix`, `docs`,
@@ -641,18 +647,25 @@ verifier accepted), not only "does not panic".
 
 ## Definition of DONE
 
-A change is done when it is on `main` and a full proof passed on the exact
-tree `main` then points at — the `proof` check of the pull request (or merge
+A change is done when it is on `develop` and a full proof passed on the exact
+tree `develop` then points at — the `proof` check of the pull request (or merge
 group) that landed it, or a local `make proof` — and when every reference doc
 that describes what changed says the new thing, with a CHANGELOG.md
 `[Unreleased]` entry for a change that may affect the people who run or use
 OrkStack. Done is judged by the merge gate: the few scale tests listed in
 `scripts/proof-nightly-tests.txt`, and the specs listed in
 `scripts/proof-nightly-specs.txt`, run nightly and before a release. A
-failure there is a regression on `main`: fixing it, or reverting what broke
+failure there is a regression on `develop`: fixing it, or reverting what broke
 it, is the next work, but it holds no other merge, and no release is tagged
 until the pre-release proof, which runs them all, passes; `release.yml` also
 refuses a commit whose own nightly did not pass. No proof, not done.
+
+A change is released once a release that holds it is published. `main` holds
+only released code: it moves when the highest release publishes, never by
+pull request. A fix that must ship before the next release still lands on
+`develop` first, and is then picked into a patch or a backport
+(docs/PROOFS.md §10, "Make a patch or backport").
+
 
 ## Style
 

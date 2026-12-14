@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -171,7 +170,7 @@ func (s *S3OrkflowStore) readDerived(
 	switch {
 	case err == nil:
 		defer object.Body.Close()
-		document, err := io.ReadAll(object.Body)
+		document, err := readBoundedBody(object.Body, MaxPointerBytes, s.uri(key))
 		if err != nil {
 			return "", "", fmt.Errorf("artifacts: get derived claim %q: read body: %w", s.uri(key), err)
 		}

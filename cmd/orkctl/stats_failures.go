@@ -317,6 +317,10 @@ func failureFooter(resp *orkstackv1.GetFailureBreakdownResponse, category orksta
 	if shown := int64(len(resp.GetGroups())); shown < resp.GetGroupsTotal() {
 		lines = append(lines, fmt.Sprintf("showing %d of %d groups (raise --limit)", shown, resp.GetGroupsTotal()))
 	}
+	if reduced := resp.GetRunsReduced(); reduced > 0 {
+		lines = append(lines, fmt.Sprintf(
+			"%d runs were archived without their task rows: they are grouped as run-level failures, whatever failed them", reduced))
+	}
 	if category != orkstackv1.FailureCategory_FAILURE_CATEGORY_UNSPECIFIED {
 		lines = append(lines, fmt.Sprintf("category %s: %d of %d failed runs",
 			categoryLabel(category), resp.GetFailedRunsGrouped(), resp.GetFailedRunsScanned()))

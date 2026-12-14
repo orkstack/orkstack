@@ -271,6 +271,13 @@ var errRefusedWhileWaiting = errors.New("the poll was refused while it waited fo
 // when set, is asked at the moment a poll would be granted: a poll that waited
 // for capacity must not be granted past a cordon set while it waited.
 //
+// Lock order: refuse runs with c.mu held, and the one refuse there is
+// (capacitySlotSupplier.cordoned) takes the Cordon's own lock, so the order is
+// Capacity.mu, then Cordon.mu. The Cordon never calls into the ledger while
+// holding its lock, and nothing may: a Cordon method that did would deadlock
+// against a poll being granted. refuse must therefore be quick and must never
+// wait; c.mu is released before anything that blocks (the Cordon's Wait).
+//
 // A poll that had to wait is reported to the observer once it is granted,
 // with what held it when it began to wait.
 func (c *Capacity) reserve(ctx context.Context, ch *channelLedger, refuse func() bool) (*worker.SlotPermit, error) {

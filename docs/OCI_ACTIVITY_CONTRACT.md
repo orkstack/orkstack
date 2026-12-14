@@ -740,7 +740,8 @@ rejected. Data or text that merely spells those characters (an input of `see
 <no value> here`), however they come together, renders as itself: the Orker
 notes a nil value where the template prints it, so what is printed is never
 guessed from the text. A render failure is
-`ContractViolation/RENDER_FAILED` and is never retried. A templated value
+`ContractViolation/RENDER_FAILED`, or `TEMPLATE_BUDGET_EXCEEDED` when the
+template went past its limits, and is never retried. A templated value
 renders to a **string**: a number arrives in Go's spelling (`1000000` as
 `1e+06`), so numbers and structures a workload computes with travel as files,
 not through `with:`.
@@ -2027,6 +2028,7 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 | `EACH_TOO_MANY_ITEMS` | ContractViolation | no | the artifact holds more lines or batches than `max_items` |
 | `EACH_EXPANSION_FAILED` | InfrastructureError | yes, for a store read or write | the line indexer could not read the source or write its index; not retried when the bytes are not the committed ones or another index is already stored |
 | `RENDER_FAILED` | ContractViolation | no | template error, missing key, `<no value>`, or an `env` name not allowlisted |
+| `TEMPLATE_BUDGET_EXCEEDED` | ContractViolation | no | a template did more work or printed more than its limits (`docs/DSL.md`, "Limits on every template") |
 | `SECRET_UNRESOLVED` | InfrastructureError | yes | a `SecretRef.source` could not be resolved |
 | `SECRET_SCHEME_FORBIDDEN` | ContractViolation | no | the Orker does not resolve that source scheme (`ORK_ORKER_SECRET_SCHEMES`), or the name is malformed |
 | `NAMESPACE_NOT_SERVED` | ContractViolation | no | the task's namespace is not one this Orker serves (`ORK_ORKER_NAMESPACES`), or its input names a commit of another namespace or store, refused at step 0 before anything is read or written; or a later step's read or write of another namespace's commit or memo, refused before the store is asked (`docs/DEPLOY.md`, "Trust zones: a deployment per zone") |
@@ -2085,6 +2087,7 @@ The engine's own codes, independent of any one DSL feature:
 | `RUN_STATE_UNSUPPORTED` | run `Error.code`, ContractViolation, not retryable | the run carried on into a fresh history under a newer release, and this release cannot carry on its saved state (its format is newer, or an older release picked it up and refused it before any side effect). The run stops explicitly and still publishes its terminal event: tasks that finished keep their outcome, the rest are `CANCELED`. Roll the engines forward (`docs/DEPLOY.md` §4). A composed task whose child ends this way fails `CHILD_RUN_FAILED`, ContractViolation |
 | `RUN_STATE_CORRUPT` | run `Error.code`, ContractViolation, not retryable | the run's saved state failed verification (a hash, size, location, structure or row check) and was not used; the run has stopped, with its terminal event. A composed task whose child ends this way fails `CHILD_RUN_FAILED`, ContractViolation |
 | `RUN_STATE_UNAVAILABLE` | run `Error.code`, InfrastructureError, not retryable | the run's saved state could not be read from object storage within its restore timeout; the run has stopped, with its terminal event. A composed task whose child ends this way fails `CHILD_RUN_FAILED`, InfrastructureError |
+| `RUN_STATE_TOO_LARGE` | run `Error.code`, ContractViolation, not retryable | the run's own state, written at an event, is larger than the store can read back (512 MiB); the run has stopped. Its last snapshot is as large, so it may have no terminal event: the ending reaches webhooks through the archive sweep. A composed task whose child ends this way fails `CHILD_RUN_FAILED`, ContractViolation |
 | `RUN_DEFINITION_UNAVAILABLE` | run `Error.code`, InfrastructureError, not retryable | the run's definition, too large to travel with its start and passed by reference (`docs/DEPLOY.md` §1, `engine.definition_by_reference`), could not be read from object storage before the restore timeout; the run has stopped (what it publishes: below the table) |
 | `RUN_DEFINITION_CORRUPT` | run `Error.code`, ContractViolation, not retryable | the run's definition passed by reference failed verification (a hash, size or structure check, or it is not the definition the run started with) and was not used; the run has stopped (what it publishes: below the table) |
 

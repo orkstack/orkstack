@@ -362,6 +362,11 @@ func triggerConnectError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return connect.NewError(connect.CodeDeadlineExceeded, err)
 	}
+	// A record the caller sent that is too large to store and read back is
+	// theirs to shorten; one already stored that is too large to read is not.
+	if errors.Is(err, artifacts.ErrWriteTooLarge) {
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	// Remaining errors are durable-store failures and must never masquerade as
 	// a successful empty registry or a successful delete.
 	return connect.NewError(connect.CodeInternal, err)

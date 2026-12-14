@@ -46,9 +46,10 @@ import (
 // A third bound is the memory guarantee, and it is what keeps the pace from
 // throttling the workload. Once the buffer reaches the ceiling before the pace
 // allows a flush, the chunk GROWS rather than blocking the writer — up to
-// logChunkMaxBytes (1 MiB, the size one over-long line already reaches). Only
-// past that does the writer wait, with the sink unlocked, until the interval
-// permits the upload. The buffer therefore never exceeds 1 MiB plus one line,
+// logChunkMaxBytes (1 MiB, artifacts.MaxLogChunkBytes, the most the store
+// takes in one chunk). Only past that does the writer wait, with the sink
+// unlocked, until the interval permits the upload. The buffer therefore never
+// exceeds 1 MiB, and no chunk does, whatever FlushBytes is set to;
 // uploads stay at least one interval apart, and a workload is throttled only
 // above 1 MiB per interval (2 MiB/s at the default) rather than at 128 KiB/s.
 // There is still no queue and nothing is dropped: the writer's own blocking
@@ -85,7 +86,7 @@ const (
 	DefaultLogMaxBytes = 16 << 20
 	// DefaultLogMaxLineBytes is the longest single line stored whole. A longer
 	// one is split across chunks, so one line cannot outgrow the buffer.
-	DefaultLogMaxLineBytes = 1 << 20
+	DefaultLogMaxLineBytes = artifacts.MaxLogChunkBytes - logChunkNoticeRoom
 
 	// logChunkUploadTries is how many times one chunk's upload is attempted
 	// before the bytes are dropped. A log must never fail a task, and it must
@@ -101,7 +102,11 @@ const (
 	// logChunkMaxBytes is how far a chunk may grow while the pace holds it,
 	// before the writer is made to wait. It is the default MaxLineBytes: the
 	// size one over-long line already reaches.
-	logChunkMaxBytes = 1 << 20
+	logChunkMaxBytes = artifacts.MaxLogChunkBytes
+	// logChunkNoticeRoom is kept free in a chunk for the loss notice and the
+	// truncation notice, so a notice never pushes a chunk over the cap and
+	// forces a split.
+	logChunkNoticeRoom = 4 << 10
 	// logIntervalStepChunks is how many chunks an attempt writes at one
 	// interval before the interval doubles; logIntervalMaxFactor caps the
 	// doubling (FlushInterval × 8).
@@ -152,6 +157,8 @@ func (o LogOptions) withDefaults() LogOptions {
 	if o.MaxLineBytes <= 0 {
 		o.MaxLineBytes = DefaultLogMaxLineBytes
 	}
+	// A piece is never more than a chunk holds.
+	o.MaxLineBytes = min(o.MaxLineBytes, DefaultLogMaxLineBytes)
 	return o
 }
 
@@ -224,6 +231,10 @@ type logChunkSink struct {
 	stored int64
 	// dropped counts bytes lost to failed uploads, reported in the next chunk.
 	dropped int64
+	// lost counts the same bytes and never goes back: dropped is reset by the
+	// loss notice a later chunk carries, which would hide a refusal from
+	// WriteStored's before-and-after comparison.
+	lost int64
 	// timer is the elapsed-time bound, armed at the first unflushed byte.
 	timer      *time.Timer
 	timerEpoch uint64
@@ -314,22 +325,28 @@ func (s *logChunkSink) Write(line string) {
 				s.mu.Unlock()
 				return
 			}
-			if s.buf.Len() >= s.chunkCap() && !s.pacedLocked() {
-				// Below chunkCap the chunk grows while the pace holds it; at it, a
-				// chatty producer waits out the minimum upload gap. The timer can
-				// flush while we wait, so never sleep with s.mu held.
-				wait := s.paceWaitLocked()
-				s.mu.Unlock()
-				if !s.holdForPace(wait) {
-					return
+			if s.buf.Len() > 0 && s.buf.Len()+len(piece) > s.chunkCap() {
+				// Below chunkCap the chunk grows while the pace holds it; a piece
+				// that would take it past, makes a chatty producer wait out the
+				// minimum upload gap, then goes out as a chunk of its own. The
+				// timer can flush while we wait, so never sleep with s.mu held.
+				if !s.pacedLocked() {
+					wait := s.paceWaitLocked()
+					s.mu.Unlock()
+					if !s.holdForPace(wait) {
+						return
+					}
+					continue
 				}
+				s.flushLocked()
+				s.mu.Unlock()
 				continue
 			}
 			if s.buf.Len() == 0 {
 				s.armLocked()
 			}
 			s.buf.Write(piece)
-			if s.buf.Len() >= s.opts.FlushBytes && s.pacedLocked() {
+			if s.buf.Len() >= min(s.opts.FlushBytes, s.chunkCap()) && s.pacedLocked() {
 				s.flushLocked()
 			}
 			s.mu.Unlock()
@@ -351,7 +368,7 @@ func (s *logChunkSink) WriteStored(line string) error {
 	// The count of what was dropped is taken before the write: Write may
 	// flush, and a chunk it drops is this line's loss too.
 	s.mu.Lock()
-	dropped := s.dropped
+	lost := s.lost
 	s.coolUntil = time.Time{}
 	s.mu.Unlock()
 	s.Write(line)
@@ -365,7 +382,7 @@ func (s *logChunkSink) WriteStored(line string) error {
 	}
 	s.coolUntil = time.Time{}
 	s.flushLocked()
-	if s.dropped > dropped {
+	if s.lost > lost {
 		return errors.New("the attempt's log could not be stored")
 	}
 	return nil
@@ -499,16 +516,11 @@ func (s *logChunkSink) waitForPace(wait time.Duration) bool {
 }
 
 // chunkCap is how big the buffer may grow while the pace holds it before a
-// writer waits: logChunkMaxBytes, or FlushBytes when an operator set a larger
-// one. FlushBytes is how big a chunk this deployment WANTS; chunkCap is how
-// much this process is willing to hold while the pace keeps a chunk back.
-// Shrinking FlushBytes buys smaller chunks and never more uploads per second.
-func (s *logChunkSink) chunkCap() int {
-	if s.opts.FlushBytes > logChunkMaxBytes {
-		return s.opts.FlushBytes
-	}
-	return logChunkMaxBytes
-}
+// writer waits: logChunkMaxBytes, the most a chunk holds, whatever FlushBytes
+// an operator set. FlushBytes is how big a chunk this deployment WANTS, up to
+// that; chunkCap is how much this process is willing to hold while the pace
+// keeps a chunk back.
+func (s *logChunkSink) chunkCap() int { return logChunkMaxBytes - logChunkNoticeRoom }
 
 func (s *logChunkSink) clock() time.Time {
 	if s.now != nil {
@@ -611,6 +623,23 @@ func (s *logChunkSink) noticeLocked() {
 // sequence it saw asks for the next one, and the next one is the next chunk
 // that actually landed.
 func (s *logChunkSink) putLocked(data []byte, truncated bool) {
+	// No chunk is over the writer cap the store holds every writer to, whatever
+	// FlushBytes or a held-back buffer grew to: a larger one is cut into
+	// consecutive chunks, in order, the terminal flag on the last.
+	for len(data) > logChunkMaxBytes {
+		s.putOneLocked(data[:logChunkMaxBytes], false)
+		data = data[logChunkMaxBytes:]
+	}
+	if truncated {
+		// The terminal chunk is always tried, as noticeLocked says, even when
+		// a piece before it has just started a cool-down.
+		s.coolUntil = time.Time{}
+	}
+	s.putOneLocked(data, truncated)
+}
+
+// putOneLocked uploads one chunk of at most logChunkMaxBytes.
+func (s *logChunkSink) putOneLocked(data []byte, truncated bool) {
 	if len(data) == 0 {
 		return
 	}
@@ -624,6 +653,7 @@ func (s *logChunkSink) putLocked(data []byte, truncated bool) {
 	// lands, and the producer does not stall on it.
 	if !s.coolUntil.IsZero() && s.lastFlush.Before(s.coolUntil) {
 		s.dropped += int64(len(data))
+		s.lost += int64(len(data))
 		return
 	}
 	chunk := artifacts.LogChunk{
@@ -650,6 +680,7 @@ func (s *logChunkSink) putLocked(data []byte, truncated bool) {
 		}
 	}
 	s.dropped += int64(len(data))
+	s.lost += int64(len(data))
 	switch {
 	case s.cooldown == 0:
 		s.cooldown = logStoreCooldown

@@ -1,7 +1,11 @@
 package engine_test
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +15,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // cascadePausePlan is a pause plan that cascades (PR2a): every run of the
@@ -140,5 +145,42 @@ func TestPause_PlanWithoutCascadeSendsNothing(t *testing.T) {
 	must.OKf(t, h.env.GetWorkflowError(), "workflow error")
 	if got := child.seen(); len(got) != 0 {
 		t.Fatalf("a plan without the cascade sent the child %v", got)
+	}
+}
+
+// A pause that could not reach a child is noted on the run, and a note the
+// store refuses for the run's size ends the run at once: the same bytes would
+// be refused again, and the run would stay paused until its pause expired.
+func TestPause_ARefusedCascadeWarningEndsTheRunAtOnce(t *testing.T) {
+	h := newComposeHarness(t, defaultBehavior)
+	parent, plan := pausableComposedFixture(t, true)
+	plan.Pause.CascadeRetries = 0
+	restore := engine.SetCascadeSendForTest(func(workflow.Context, string, *orkstackv1.RunPauseSignal) error {
+		return errors.New("the child cannot be reached")
+	})
+	t.Cleanup(restore)
+	child := &pausedChild{}
+	h.mockChild(child.run(t))
+	// Only the note's own write is refused: the pause event before it is
+	// stored, so nothing but the note can end the run.
+	var refusing, writes atomic.Int64
+	h.snapshots.refuseWrite = func(int64) error {
+		if refusing.Load() == 1 && writes.Add(1) == 2 {
+			return fmt.Errorf("store the snapshot: %w", artifacts.ErrObjectTooLarge)
+		}
+		return nil
+	}
+	h.env.RegisterDelayedCallback(func() {
+		refusing.Store(1)
+		h.env.SignalWorkflow(engine.PauseSignal, parentPauseSignal(true, "req-1"))
+	}, time.Minute)
+	start := h.env.Now()
+	h.run("ork-parent", parent, payload(t, nil), plan)
+	err := h.env.GetWorkflowError()
+	if err == nil || !strings.Contains(err.Error(), engine.RunStateTooLargeCode) {
+		t.Fatalf("workflow error %v, want %s", err, engine.RunStateTooLargeCode)
+	}
+	if took := h.env.Now().Sub(start); took > 30*time.Minute {
+		t.Fatalf("the run ended after %s; it stayed paused until its pause expired", took)
 	}
 }

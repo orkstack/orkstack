@@ -329,8 +329,8 @@ vuln-images: ## Build the release images for linux/amd64 (or take LAYOUTS=<dir>)
 # release-notes-check. release-notes-publish is the one way to change a
 # release's notes: it shows the diff and asks before it edits the release.
 .PHONY: release-notes-check
-release-notes-check: ## Check every published release's notes against its CHANGELOG.md section, naming the first line that differs (needs the network and gh; in no lint or proof gate)
-	@scripts/release-notes.sh check
+release-notes-check: ## Check every published release's notes against its CHANGELOG.md section, naming the first line that differs; ANCESTORS_ONLY=1 checks only the releases whose tags are ancestors of HEAD, as the nightly does off develop (needs the network and gh; in no lint or proof gate)
+	@scripts/release-notes.sh check $(if $(ANCESTORS_ONLY),--ancestors-only)
 
 .PHONY: release-notes-publish
 release-notes-publish: ## Republish a release's notes from its CHANGELOG.md section, keeping its image footer, after a diff and a yes: VERSION=vX.Y.Z (needs gh)
@@ -358,7 +358,7 @@ check: ## The contributor's fast path, no Docker: gofmt, vet, vet the integratio
 	cd ui && bun install --frozen-lockfile && bun run check && bun test test/
 
 .PHONY: merge-check
-merge-check: build lint test ## Gate a merge: build, lint, unit, vet the integration suites; with PROOF=proof/<name>, also require that full proof of exactly this tree, with NIGHTLY=proof/<name> verify that nightly proof of main's tip (AGENTS.md §11.3; none is required), and with GPU=proof/<name> that GPU-host-tier proof of this tree (required when the change touches a path scripts/proof-gpu-tests.txt names, or a spec scripts/proof-gpu-specs.txt lists)
+merge-check: build lint test ## Gate a merge: build, lint, unit, vet the integration suites; with PROOF=proof/<name>, also require that full proof of exactly this tree, with NIGHTLY=proof/<name> verify that nightly proof of develop's tip (AGENTS.md §11.3; none is required), and with GPU=proof/<name> that GPU-host-tier proof of this tree (required when the change touches a path scripts/proof-gpu-tests.txt names, or a spec scripts/proof-gpu-specs.txt lists)
 	go vet -tags=integration ./...
 	@echo "merge-check OK: the tree builds, passes lint and unit tests, and its integration suites compile"
 ifneq ($(strip $(PROOF)),)
@@ -473,8 +473,16 @@ quickstart-smoke: ## Run the README's Quickstart as written on a fresh clone of 
 examples-smoke: ## Run the Quickstart, then every shipped example with no inputs on that fresh stack (reaches httpbin.org and github.com)
 	@scripts/quickstart-smoke.sh --examples
 
+.PHONY: release-candidate
+release-candidate: ## Build a release candidate locally, detached, and run the checks release.yml runs that need no workflow; pushes nothing: VERSION=vX.Y.Z FROM=<develop sha | base tag> [PICKS="<develop sha> ..."] [ABANDON=<tags>] [ACCEPT_LOST=<paths>] [CONTINUE=1] (docs/PROOFS.md §10)
+	@test -n "$(VERSION)" || (echo "release-candidate needs VERSION=vX.Y.Z"; exit 2)
+	@test -n "$(FROM)" || (echo "release-candidate needs FROM=<develop sha | base tag>"; exit 2)
+	go run ./test/tools/proofrun release-candidate -version $(VERSION) -from $(FROM) $(if $(strip $(PICKS)),-picks "$(PICKS)") $(if $(ABANDON),-abandon $(ABANDON)) $(if $(ACCEPT_LOST),-accept-lost $(ACCEPT_LOST)) $(if $(CONTINUE),-continue)
+
+# A local tag only: release.yml's tag step is the one that pushes a release's
+# tag, and release-main the one that moves main (docs/PROOFS.md §10).
 .PHONY: release-tag
-release-tag: ## Tag HEAD only after a passing release proof and a passing GPU-host-tier proof of it: VERSION=vX.Y.Z PROOF=proof/<name> GPU=proof/<name>
+release-tag: ## Tag HEAD locally only after a passing release proof and a passing GPU-host-tier proof of it; pushes nothing: VERSION=vX.Y.Z PROOF=proof/<name> GPU=proof/<name>
 	@test -n "$(VERSION)" || (echo "release-tag needs VERSION=vX.Y.Z"; exit 2)
 	@test -n "$(PROOF)" || (echo "release-tag needs PROOF=proof/<name>"; exit 2)
 	@test -n "$(GPU)" || (echo "release-tag needs GPU=proof/<name>: a passing GPU-host-tier proof of this commit (make proof-gpu on the GPU host, AGENTS.md §11.2)"; exit 2)
@@ -488,6 +496,10 @@ proof-observability: ## Only the observability gate, with what it needs (needs: 
 .PHONY: github-merge-gate
 github-merge-gate: ## Check (APPLY=1 applies) the required proof check; not enforced until the apply is run; refuses a private repository
 	@APPLY=$(or $(APPLY),0) QUEUE=$(or $(QUEUE),0) CODEOWNER_REVIEW=$(or $(CODEOWNER_REVIEW),1) scripts/github-merge-gate.sh
+
+.PHONY: github-release-rulesets
+github-release-rulesets: ## Check (APPLY=1 applies) the release rulesets: main-history, main-release, develop-history, release-candidates and the adopted release tags; a dry run by default
+	@APPLY=$(or $(APPLY),0) scripts/github-merge-gate.sh --release-rulesets
 
 .PHONY: proof-stop
 proof-stop: ## Stop one proof and everything it started: PROOF=proof/<name>

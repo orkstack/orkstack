@@ -90,7 +90,7 @@ func TestTestGitEnv_ACommitIgnoresTheDevelopersGitConfig(t *testing.T) {
 				}
 				return strings.TrimSpace(string(out))
 			}
-			git("init", "-q", "-b", "main")
+			git("init", "-q", "-b", "develop")
 			must.OK(t, os.WriteFile(filepath.Join(dir, "a"), []byte("1"), 0o644))
 			git("add", "a")
 			git("commit", "-q", "-m", "chore: a commit")

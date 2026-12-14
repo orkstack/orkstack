@@ -88,6 +88,13 @@ message GetCacheStatsResponse {
   google.protobuf.Timestamp window_since = 6;
   google.protobuf.Timestamp window_until = 7;
   google.protobuf.Timestamp computed_at = 8;
+  // runs_reduced is how many scanned runs were archived without their task
+  // rows because those rows were larger than the archive can hold (the run
+  // says so in archive_losses). Such a run is in runs_in_window and
+  // runs_scanned and carries no cache result, so usage cannot count what its
+  // tasks reused: a nonzero value means the hit and miss counts are short by
+  // those runs. Zero when no scanned run was archived that way.
+  int64 runs_reduced = 9;
 }
 
 message PurgeCacheRequest {

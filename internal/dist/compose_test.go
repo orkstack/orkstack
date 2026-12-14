@@ -1624,3 +1624,29 @@ func TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects(t *testing.T) {
 		t.Errorf("moto-forward's image %q, want registry-forward's %q", forward.Image, registry.Image)
 	}
 }
+
+// TestCompose_GrafanaViewerCanOpenATrace: a trace link in the kit's Grafana
+// (an exemplar, a log line's trace_id, a row of the run dashboard's spans)
+// opens Explore, and Grafana gives Explore to no Viewer unless
+// viewers_can_edit is on, so without it the anonymous visitor clicks a trace
+// and nothing opens. The visitor stays a Viewer: the setting lets a Viewer
+// explore and edit a panel in the browser, never save.
+func TestCompose_GrafanaViewerCanOpenATrace(t *testing.T) {
+	t.Parallel()
+	want := map[string]string{
+		"GF_AUTH_ANONYMOUS_ENABLED":  "true",
+		"GF_AUTH_ANONYMOUS_ORG_ROLE": "Viewer",
+		"GF_USERS_VIEWERS_CAN_EDIT":  "true",
+	}
+	for name, path := range map[string]string{"quickstart": composePath, "dev": devComposePath} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := parseCompose(t, path, readRepoFile(t, path)).service(t, "grafana").Environment
+			for _, key := range sortedKeys(want) {
+				if got := env[key]; got != want[key] {
+					t.Errorf("%s: grafana %s = %q; want %q", path, key, got, want[key])
+				}
+			}
+		})
+	}
+}

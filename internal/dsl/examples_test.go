@@ -642,6 +642,9 @@ func needsColumn(t *testing.T, path string) map[string]string {
 // input with no default, a secret, an endpoint only a reader could supply, a
 // person on the default path, an image a reader must build, and any exception
 // that is not named above or not stated where a reader looks.
+// The shape of the document this test reads is also read by the site
+// repository's tests (their twin of this check): a change to it is a change to
+// a contract with them.
 func TestExamples_AskNothingOfAReader(t *testing.T) {
 	const sitePath = "../../site/content/examples.md"
 	readmeNeeds, siteNeeds := needsColumn(t, readmePath), needsColumn(t, sitePath)

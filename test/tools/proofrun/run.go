@@ -589,7 +589,7 @@ type integrationPlanOptions struct {
 	nightlyFile, nightlyMode, nightlyBase string
 	nightlySpecs                          string
 	tier, proofID                         string
-	baseCommit, mergeBase                 string
+	baseRef, baseCommit, mergeBase        string
 	observabilityRequired                 bool
 	printProgress                         bool
 	failFast                              bool
@@ -623,6 +623,7 @@ func integrationFlags() (*flag.FlagSet, *integrationPlanOptions) {
 	fs.StringVar(&o.nightlyBase, "nightly-base", "", "the base's copy of the nightly list (required with -nightly-mode defer)")
 	fs.StringVar(&o.tier, "tier", tierFull, "full, nightly or release")
 	fs.StringVar(&o.proofID, "proof-id", "", "the proof's id: the plan's image tag and namespace prefix")
+	fs.StringVar(&o.baseRef, "base-ref", "", "the ref the proof diffs against, as proof.sh or proof.yml named it: develop, or a picked release's base tag (recorded in the plan, never derived)")
 	fs.StringVar(&o.baseCommit, "base-commit", "", "the commit the proof diffs against")
 	fs.StringVar(&o.mergeBase, "merge-base", "", "the merge base of -base-commit and HEAD (computed when absent)")
 	fs.BoolVar(&o.printProgress, "print-progress", false, "print proofrun: start/outcome lines as tests run")
@@ -858,7 +859,7 @@ func planAndMaybeRun(o *integrationPlanOptions, patterns []string) int {
 	shards := splitShards(jobs, o.shards, o.jobs)
 	plan := &integrationPlan{
 		Format: planFormat, Tier: o.tier, ProofID: o.proofID,
-		BaseRef: mainBranch, BaseCommit: o.baseCommit, MergeBase: o.mergeBase,
+		BaseRef: o.baseRef, BaseCommit: o.baseCommit, MergeBase: o.mergeBase,
 		ObservabilityRequired: o.observabilityRequired, PR: o.pr,
 		Packages: packages, Jobs: jobs, Shards: shards,
 		RequestedShards: o.shards, SlotsPerShard: o.jobs, Problems: problems,

@@ -144,12 +144,15 @@ func (s *LocalCommitStore) Get(ctx context.Context, uri string) (CommitRecord, e
 	if err != nil {
 		return CommitRecord{}, err
 	}
-	document, err := os.ReadFile(filename)
+	document, err := readLocalFileBounded(filename, CommitMaxBytes+1)
 	if errors.Is(err, fs.ErrNotExist) {
 		return CommitRecord{}, fmt.Errorf("artifacts: local commit get %q: %w", uri, ErrNotFound)
 	}
 	if err != nil {
 		return CommitRecord{}, fmt.Errorf("artifacts: local commit get %q: %w", uri, err)
+	}
+	if len(document) > CommitMaxBytes {
+		return CommitRecord{Bytes: int64(len(document))}, fmt.Errorf("artifacts: local commit get %q: oversized document: %w", uri, ErrCommitUndecodable)
 	}
 	c, err := UnmarshalCommit(document)
 	if err != nil {
@@ -314,4 +317,15 @@ func isStoreUnavailable(err error) bool {
 	}
 	var operation *smithy.OperationError
 	return errors.As(err, &operation)
+}
+
+// readLocalFileBounded reads at most limit bytes of the file, so a file far
+// over its kind's bound is never held whole.
+func readLocalFileBounded(filename string, limit int64) ([]byte, error) {
+	file, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, limit))
 }

@@ -24,6 +24,12 @@ func TemplateFuncs() template.FuncMap {
 
 // Parse parses a DSL template expression with the helper stubs registered.
 func Parse(name, text string) (*template.Template, error) {
+	// Every parse of authored or stored text is bounded, so no caller can
+	// forget the limit (workflow-side parses of a stored composed with: and
+	// outputs: included; MaxTemplateBytes).
+	if err := CheckTemplateLength(text); err != nil {
+		return nil, err
+	}
 	return template.New(name).Option("missingkey=zero").Funcs(TemplateFuncs()).Parse(text)
 }
 
@@ -204,6 +210,9 @@ func (c *templateChecker) checkEachRoot(path, key string) error {
 // reference and is ignored. It is advisory: callers use it to SAY which
 // upstream outputs a condition read, never to decide anything.
 func ReferencedUpstream(text string) ([]string, error) {
+	if err := CheckTemplateLength(text); err != nil {
+		return nil, err
+	}
 	if !strings.Contains(text, "{{") {
 		return nil, nil
 	}
@@ -259,14 +268,26 @@ func (c *templateChecker) checkValue(path string, value any) error {
 }
 
 func (c *templateChecker) checkString(path, text string) error {
+	// Before anything parses it: an unbounded document ends the process.
 	if !strings.Contains(text, "{{") {
 		return nil
+	}
+	if err := CheckTemplateLength(text); err != nil {
+		return fmt.Errorf("task %q: %s: %w", c.taskID, path, err)
 	}
 	tmpl, err := Parse(c.taskID+"/"+path, text)
 	if err != nil {
 		return fmt.Errorf("task %q: %s: template parse error: %w", c.taskID, path, err)
 	}
-	return c.walkTemplate(path, tmpl)
+	if err := c.walkTemplate(path, tmpl); err != nil {
+		return err
+	}
+	if c.condition {
+		if err := checkConditionTemplate(tmpl); err != nil {
+			return fmt.Errorf("task %q: %s: %w", c.taskID, path, err)
+		}
+	}
+	return nil
 }
 
 // walkTemplate walks the main template and every template it defines.

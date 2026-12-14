@@ -406,6 +406,13 @@ message GetFailureBreakdownResponse {
   google.protobuf.Timestamp window_since = 10;
   google.protobuf.Timestamp window_until = 11;
   google.protobuf.Timestamp computed_at = 12;
+  // runs_reduced is how many scanned failed runs were archived without their
+  // task rows because those rows were larger than the archive can hold (the
+  // run says so in archive_losses). With no task row there is no primary
+  // task: such a run is grouped as a run-level failure, whatever failed it,
+  // so a nonzero value means those groups may hold runs a task failed.
+  // Zero when no scanned run was archived that way.
+  int64 runs_reduced = 13;
 }
 
 message GetFlakeIndexRequest {
@@ -559,6 +566,13 @@ message GetFlakeIndexResponse {
   google.protobuf.Timestamp window_since = 11;
   google.protobuf.Timestamp window_until = 12;
   google.protobuf.Timestamp computed_at = 13;
+  // runs_reduced is how many scanned runs were archived without their task
+  // rows because those rows were larger than the archive can hold (the run
+  // says so in archive_losses). Such a run is in runs_in_window and
+  // runs_scanned, dispatched no task here, and so is in no count and no group
+  // below: a nonzero value means the groups cannot show what those runs
+  // retried. Zero when no scanned run was archived that way.
+  int64 runs_reduced = 14;
 }
 
 message GetUsageRequest {
@@ -736,6 +750,14 @@ message GetUsageResponse {
   google.protobuf.Timestamp window_since = 14;
   google.protobuf.Timestamp window_until = 15;
   google.protobuf.Timestamp computed_at = 16;
+
+  // runs_reduced is how many scanned runs were archived without their task
+  // rows because those rows were larger than the archive can hold (the run
+  // says so in archive_losses). Such a run is in runs_in_window and
+  // runs_scanned and contributes no task, attempt or usage to any figure
+  // above, so a nonzero value means the figures understate what those runs
+  // used. Zero when no scanned run was archived that way.
+  int64 runs_reduced = 17;
 }
 
 // UnmeasuredReasonCount is how many attempts of a row went unmeasured for one

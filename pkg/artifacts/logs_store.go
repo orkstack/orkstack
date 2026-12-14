@@ -60,6 +60,10 @@ func (s *BlobLogStore) PutLogChunk(ctx context.Context, chunk LogChunk) error {
 	if err != nil {
 		return err
 	}
+	if len(chunk.Data) > MaxLogChunkBytes {
+		return fmt.Errorf("artifacts: put log chunk %q: %d bytes is over the %d a chunk holds: %w",
+			s.b.uri(key), len(chunk.Data), MaxLogChunkBytes, ErrObjectTooLarge)
+	}
 	if err := s.b.put(ctx, key, LogChunkContentType, chunk.Data); err != nil {
 		return fmt.Errorf("artifacts: put log chunk %q: %w", s.b.uri(key), err)
 	}
@@ -130,7 +134,7 @@ func (s *BlobLogStore) ReadLogChunks(
 		if err != nil {
 			return nil, err
 		}
-		data, _, err := s.b.get(ctx, key, 0)
+		data, _, err := getBounded(ctx, s.b, key, MaxLogChunkReadBytes)
 		if err != nil {
 			if errors.Is(err, errBlobNotFound) {
 				// Expired under a lifecycle rule between the listing and the

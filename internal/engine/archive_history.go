@@ -207,6 +207,10 @@ type EndingNotifier interface {
 type EndingNotQueued interface {
 	// Webhooks names the subscriptions, by id.
 	Webhooks() []string
+	// Permanent reports that every refusal is one a later pass would meet
+	// again (a delivery body too large to store), so waiting for the last
+	// chance would only keep the run unarchived.
+	Permanent() bool
 	// Record writes each one's not-queued record and counts it.
 	Record(ctx context.Context)
 }
@@ -268,7 +272,8 @@ func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, 
 	if err := h.backfilled(ctx, run, lastResort); err != nil {
 		return false, err
 	}
-	if err := h.queueEnding(ctx, run, &read, lastResort); err != nil {
+	unread, err := h.queueEnding(ctx, run, &read, lastResort)
+	if err != nil {
 		return false, err
 	}
 	if read.AsBase {
@@ -277,7 +282,15 @@ func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, 
 		slog.ErrorContext(ctx, "archive: a run reset under a plan key the engine cannot read is archived as its base ended; its own ending is in its history alone",
 			"run_id", runID, "scope", read.Scope, "code", run.GetError().GetCode())
 	}
-	return unverified, h.archive.ArchiveRead(ctx, run, read)
+	if err := h.archive.ArchiveRead(ctx, run, read); err != nil {
+		return unverified, err
+	}
+	// Counted once, with the archive that states it: a pass whose archive
+	// could not be written is asked again and would count it again.
+	if unread {
+		h.endings.CountEndingUnread(ctx, artifacts.ResolveNamespace(run.GetNamespace()))
+	}
+	return unverified, nil
 }
 
 // queueEnding queues to its webhooks the ending of a run that closed failed
@@ -286,9 +299,9 @@ func (h *HistoryArchiver) archiveFromHistory(ctx context.Context, runID string, 
 // and the next pass queues them again, each under its one id. At the last
 // chance the run is archived all the same, and each delivery that could not
 // be queued is recorded, counted and stated in the archive body.
-func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, read *ArchiveRead, lastResort bool) error {
+func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, read *ArchiveRead, lastResort bool) (unread bool, err error) {
 	if h.endings == nil || read.Ending == nil || read.AsBase {
-		return nil
+		return false, nil
 	}
 	refused, err := h.endings.QueueEnding(ctx, read.Ending, run)
 	var hooks []string
@@ -296,26 +309,28 @@ func (h *HistoryArchiver) queueEnding(ctx context.Context, run *orkstackv1.Run, 
 		hooks = refused.Webhooks()
 	}
 	if err == nil && len(hooks) == 0 {
-		return nil
+		return false, nil
 	}
-	if !lastResort {
+	// A refusal every pass would meet again is final now: waiting for the
+	// last chance would keep the run unarchived for nothing.
+	final := err == nil && refused != nil && refused.Permanent()
+	if !lastResort && !final {
 		if err != nil {
-			return fmt.Errorf("engine: archive run %s: %w: %w", run.GetId(), ErrEndingNotQueued, err)
+			return false, fmt.Errorf("engine: archive run %s: %w: %w", run.GetId(), ErrEndingNotQueued, err)
 		}
-		return fmt.Errorf("engine: archive run %s: %w: webhooks %s", run.GetId(), ErrEndingNotQueued, strings.Join(hooks, ", "))
+		return false, fmt.Errorf("engine: archive run %s: %w: webhooks %s", run.GetId(), ErrEndingNotQueued, strings.Join(hooks, ", "))
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "archive: a run's ending is archived without its webhooks: their subscriptions could not be read at the last chance",
 			"run_id", run.GetId(), "error", err)
-		h.endings.CountEndingUnread(ctx, artifacts.ResolveNamespace(run.GetNamespace()))
 		read.Losses = append(read.Losses, endingUnreadSentence)
-		return nil
+		return true, nil
 	}
-	refused.Record(ctx)
 	for _, hook := range hooks {
 		read.Losses = append(read.Losses, fmt.Sprintf(endingNotQueuedSentence, hook))
 	}
-	return nil
+	refused.Record(ctx) // create-only: a repeat pass writes and counts nothing
+	return false, nil
 }
 
 // ErrEndingNotQueued is an archive refused because the ending a run did not

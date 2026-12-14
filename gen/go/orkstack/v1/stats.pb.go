@@ -1056,10 +1056,17 @@ type GetFailureBreakdownResponse struct {
 	GroupBy []FailureGroupBy `protobuf:"varint,8,rep,packed,name=group_by,json=groupBy,proto3,enum=orkstack.v1.FailureGroupBy" json:"group_by,omitempty"`
 	// namespace, window_since, window_until and computed_at are the question
 	// that was answered and when, exactly as GetStatsResponse carries them.
-	Namespace     string                 `protobuf:"bytes,9,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	WindowSince   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
-	WindowUntil   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
-	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	Namespace   string                 `protobuf:"bytes,9,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	WindowSince *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
+	WindowUntil *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
+	ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	// runs_reduced is how many scanned failed runs were archived without their
+	// task rows because those rows were larger than the archive can hold (the
+	// run says so in archive_losses). With no task row there is no primary
+	// task: such a run is grouped as a run-level failure, whatever failed it,
+	// so a nonzero value means those groups may hold runs a task failed.
+	// Zero when no scanned run was archived that way.
+	RunsReduced   int64 `protobuf:"varint,13,opt,name=runs_reduced,json=runsReduced,proto3" json:"runs_reduced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1176,6 +1183,13 @@ func (x *GetFailureBreakdownResponse) GetComputedAt() *timestamppb.Timestamp {
 		return x.ComputedAt
 	}
 	return nil
+}
+
+func (x *GetFailureBreakdownResponse) GetRunsReduced() int64 {
+	if x != nil {
+		return x.RunsReduced
+	}
+	return 0
 }
 
 type GetFlakeIndexRequest struct {
@@ -1595,10 +1609,17 @@ type GetFlakeIndexResponse struct {
 	GroupBy []FailureGroupBy `protobuf:"varint,9,rep,packed,name=group_by,json=groupBy,proto3,enum=orkstack.v1.FailureGroupBy" json:"group_by,omitempty"`
 	// namespace, window_since, window_until and computed_at are the question
 	// that was answered and when, exactly as GetStatsResponse carries them.
-	Namespace     string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	WindowSince   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
-	WindowUntil   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
-	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	Namespace   string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	WindowSince *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
+	WindowUntil *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
+	ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	// runs_reduced is how many scanned runs were archived without their task
+	// rows because those rows were larger than the archive can hold (the run
+	// says so in archive_losses). Such a run is in runs_in_window and
+	// runs_scanned, dispatched no task here, and so is in no count and no group
+	// below: a nonzero value means the groups cannot show what those runs
+	// retried. Zero when no scanned run was archived that way.
+	RunsReduced   int64 `protobuf:"varint,14,opt,name=runs_reduced,json=runsReduced,proto3" json:"runs_reduced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1722,6 +1743,13 @@ func (x *GetFlakeIndexResponse) GetComputedAt() *timestamppb.Timestamp {
 		return x.ComputedAt
 	}
 	return nil
+}
+
+func (x *GetFlakeIndexResponse) GetRunsReduced() int64 {
+	if x != nil {
+		return x.RunsReduced
+	}
+	return 0
 }
 
 type GetUsageRequest struct {
@@ -2152,10 +2180,17 @@ type GetUsageResponse struct {
 	// that was answered and when it was measured, exactly as GetStatsResponse
 	// carries them. computed_at is the age of the measurement; an answer may be
 	// served from a cache of up to ORK_USAGE_CACHE_TTL.
-	Namespace     string                 `protobuf:"bytes,13,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	WindowSince   *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
-	WindowUntil   *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
-	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	Namespace   string                 `protobuf:"bytes,13,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	WindowSince *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
+	WindowUntil *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
+	ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	// runs_reduced is how many scanned runs were archived without their task
+	// rows because those rows were larger than the archive can hold (the run
+	// says so in archive_losses). Such a run is in runs_in_window and
+	// runs_scanned and contributes no task, attempt or usage to any figure
+	// above, so a nonzero value means the figures understate what those runs
+	// used. Zero when no scanned run was archived that way.
+	RunsReduced   int64 `protobuf:"varint,17,opt,name=runs_reduced,json=runsReduced,proto3" json:"runs_reduced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2302,6 +2337,13 @@ func (x *GetUsageResponse) GetComputedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GetUsageResponse) GetRunsReduced() int64 {
+	if x != nil {
+		return x.RunsReduced
+	}
+	return 0
+}
+
 // UnmeasuredReasonCount is how many attempts of a row went unmeasured for one
 // reason.
 type UnmeasuredReasonCount struct {
@@ -2434,7 +2476,7 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	"\tlast_seen\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12&\n" +
 	"\x0fexample_run_ids\x18\f \x03(\tR\rexampleRunIds\x128\n" +
 	"\x18attempt_evidence_missing\x18\r \x01(\x03R\x16attemptEvidenceMissing\x12+\n" +
-	"\x11orkflow_namespace\x18\x0e \x01(\tR\x10orkflowNamespace\"\x85\x05\n" +
+	"\x11orkflow_namespace\x18\x0e \x01(\tR\x10orkflowNamespace\"\xa8\x05\n" +
 	"\x1bGetFailureBreakdownResponse\x121\n" +
 	"\x06groups\x18\x01 \x03(\v2\x19.orkstack.v1.FailureGroupR\x06groups\x121\n" +
 	"\x15failed_runs_in_window\x18\x02 \x01(\x03R\x12failedRunsInWindow\x12.\n" +
@@ -2449,7 +2491,8 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\vwindowSince\x12=\n" +
 	"\fwindow_until\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vwindowUntil\x12;\n" +
 	"\vcomputed_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"\xc0\x02\n" +
+	"computedAt\x12!\n" +
+	"\fruns_reduced\x18\r \x01(\x03R\vrunsReduced\"\xc0\x02\n" +
 	"\x14GetFlakeIndexRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
@@ -2483,7 +2526,7 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	"\x0edominant_count\x18\x13 \x01(\x03R\rdominantCount\x12B\n" +
 	"\x0flast_retried_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\rlastRetriedAt\x12&\n" +
 	"\x0fexample_run_ids\x18\x15 \x03(\tR\rexampleRunIds\x12+\n" +
-	"\x11orkflow_namespace\x18\x16 \x01(\tR\x10orkflowNamespace\"\xf7\x04\n" +
+	"\x11orkflow_namespace\x18\x16 \x01(\tR\x10orkflowNamespace\"\x9a\x05\n" +
 	"\x15GetFlakeIndexResponse\x12/\n" +
 	"\x06groups\x18\x01 \x03(\v2\x17.orkstack.v1.FlakeGroupR\x06groups\x12$\n" +
 	"\x0eruns_in_window\x18\x02 \x01(\x03R\frunsInWindow\x12!\n" +
@@ -2500,7 +2543,8 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	"\fwindow_since\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vwindowSince\x12=\n" +
 	"\fwindow_until\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\vwindowUntil\x12;\n" +
 	"\vcomputed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"\x82\x02\n" +
+	"computedAt\x12!\n" +
+	"\fruns_reduced\x18\x0e \x01(\x03R\vrunsReduced\"\x82\x02\n" +
 	"\x0fGetUsageRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
@@ -2537,7 +2581,7 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	"\x1bmemory_utilization_attempts\x18\x17 \x01(\x03R\x19memoryUtilizationAttemptsB\x11\n" +
 	"\x0f_cpu_efficiencyB\x19\n" +
 	"\x17_memory_utilization_p50B\x19\n" +
-	"\x17_memory_utilization_p95\"\x93\x06\n" +
+	"\x17_memory_utilization_p95\"\xb6\x06\n" +
 	"\x10GetUsageResponse\x12+\n" +
 	"\x05total\x18\x01 \x01(\v2\x15.orkstack.v1.UsageRowR\x05total\x12)\n" +
 	"\x04rows\x18\x02 \x03(\v2\x15.orkstack.v1.UsageRowR\x04rows\x126\n" +
@@ -2556,7 +2600,8 @@ const file_orkstack_v1_stats_proto_rawDesc = "" +
 	"\fwindow_since\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\vwindowSince\x12=\n" +
 	"\fwindow_until\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\vwindowUntil\x12;\n" +
 	"\vcomputed_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"j\n" +
+	"computedAt\x12!\n" +
+	"\fruns_reduced\x18\x11 \x01(\x03R\vrunsReduced\"j\n" +
 	"\x15UnmeasuredReasonCount\x125\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1d.orkstack.v1.UnmeasuredReasonR\x06reason\x12\x1a\n" +
 	"\battempts\x18\x02 \x01(\x03R\battempts*o\n" +

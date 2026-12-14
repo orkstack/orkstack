@@ -149,7 +149,7 @@ func (a *BlobRunArchive) GetEnding(ctx context.Context, runID string, scope uint
 	if err != nil {
 		return nil, err
 	}
-	body, _, err := a.b.get(ctx, key, 0)
+	body, _, err := getBounded(ctx, a.b, key, maxArchiveBodyBytes)
 	switch {
 	case errors.Is(err, errBlobNotFound):
 		return nil, fmt.Errorf("artifacts: archive get %q ending %d: %w", runID, scope, ErrNotFound)

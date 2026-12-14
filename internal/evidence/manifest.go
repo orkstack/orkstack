@@ -235,8 +235,16 @@ type EventGap struct {
 // events were lost from object storage.
 const UnpublishedEventsReason = "the run's history holds no event under these numbers"
 
+// EventsTooLargeReason is the reason of a gap whose events the archive could
+// not hold for their size: the engine's engine.EventsTooLargeReason, word for
+// word (internal/api checks they agree).
+const EventsTooLargeReason = "the run's events are larger than its archive can hold, so the archive keeps its outcome and not these events"
+
 // Sentence is the notice a reader prints for the gap, named for its cause.
 func (g EventGap) Sentence() string {
+	if g.Reason == EventsTooLargeReason {
+		return fmt.Sprintf("events %d–%d of this run were too large to keep in its archive (%s)", g.First, g.Last, g.Reason)
+	}
 	if g.Reason == UnpublishedEventsReason {
 		return fmt.Sprintf("events %d–%d of this run were never published (%s)", g.First, g.Last, g.Reason)
 	}

@@ -651,3 +651,20 @@ func TestGetFlakeIndex_RefusesANamespaceNothingRegistered(t *testing.T) {
 		t.Fatalf("an unregistered namespace answered %v, want NotFound", err)
 	}
 }
+
+// A run whose archive dropped its task rows has no attempts to index: it is in
+// the population and the scan, in none of the dispatched counts, and the
+// answer says how many such runs it holds.
+func TestGetFlakeIndex_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testing.T) {
+	fixture := newFlakeFixture(t, flakeNow, []string{"payments"})
+	fixture.run(t, "payments", "reconcile", orkstackv1.Status_STATUS_SUCCEEDED, flakeNow.Add(-time.Minute), retried("fetch-rates"))
+	fixture.reducedRun(t, "payments", "reconcile", orkstackv1.Status_STATUS_SUCCEEDED, flakeNow.Add(-2*time.Minute))
+	fixture.reducedRun(t, "payments", "reconcile", orkstackv1.Status_STATUS_FAILED, flakeNow.Add(-3*time.Minute))
+	got := fixture.flakes(t, api.NewStatsHandler(fixture.svc, 0), flakeRequest("payments", flakeNow.Add(-time.Hour), flakeNow))
+	if got.GetRunsInWindow() != 3 || got.GetRunsScanned() != 3 || got.GetRunsDispatched() != 1 {
+		t.Fatalf("in window/scanned/dispatched = %d/%d/%d, want 3/3/1", got.GetRunsInWindow(), got.GetRunsScanned(), got.GetRunsDispatched())
+	}
+	if got.GetRunsReduced() != 2 {
+		t.Fatalf("runs_reduced = %d, want the 2 runs whose task rows the archive dropped", got.GetRunsReduced())
+	}
+}

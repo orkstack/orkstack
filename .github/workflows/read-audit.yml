@@ -1,6 +1,6 @@
 name: read-audit
 
-# A report of which repository files the unit lane reads, weekly on main
+# A report of which repository files the unit lane reads, weekly on develop
 # (docs/PROOFS.md, "The read audit"). A report and never a gate: it is in no
 # proof, holds no merge and no release, and nothing may skip a test on the
 # strength of it until a reviewed, committed file says so. It reads no secret
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   audit:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.ref == 'refs/heads/develop' && (github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

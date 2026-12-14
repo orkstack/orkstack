@@ -3,6 +3,7 @@ package webhooks_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -92,6 +93,38 @@ func TestQueueEnding_SaysWhatCouldNotBeQueued(t *testing.T) {
 	if len(records) != 1 || records[0].Delivered || records[0].DeliveryID != failed[0].Delivery.ID ||
 		!slices.Equal(metric, []string{webhooks.NotQueuedNotStarted}) {
 		t.Fatalf("recorded %+v, counted %v; want one not-queued record and one count", records, metric)
+	}
+}
+
+// TestRecordNotQueued_IsOnceForADelivery: a sweep pass that cannot archive
+// the run records the same refusals again on the next pass; the record is
+// create-only, so the repeat writes nothing and counts nothing.
+func TestRecordNotQueued_IsOnceForADelivery(t *testing.T) {
+	registry := webhooks.NewRegistry(webhooks.WithDestinationPolicy(webhooktest.LoopbackPolicy()))
+	mustRegister(t, registry, webhooks.Registration{URL: "https://a.example/hook"})
+	seen := map[string]bool{}
+	var metric []string
+	notifier := webhooks.NewNotifier(registry, nil, webhooks.NotifierOptions{
+		Launcher: &dedupingLauncher{refuse: &webhooks.NotQueuedError{Reason: "too large",
+			Code: webhooks.NotQueuedNotStarted, Err: errors.New("body too large")}},
+		Record: func(_ context.Context, r webhooks.Result) error {
+			if seen[r.DeliveryID] {
+				return fmt.Errorf("record %s: %w", r.DeliveryID, webhooks.ErrRecordExists)
+			}
+			seen[r.DeliveryID] = true
+			return nil
+		},
+		OnNotQueued: func(_ context.Context, _, reason string) { metric = append(metric, reason) },
+	})
+	for pass := 0; pass < 3; pass++ {
+		failed, err := notifier.QueueEnding(context.Background(), sampleDelivery())
+		if err != nil || len(failed) != 1 {
+			t.Fatalf("pass %d: QueueEnding = %v, %v", pass, failed, err)
+		}
+		notifier.RecordNotQueued(context.Background(), failed)
+	}
+	if len(metric) != 1 {
+		t.Fatalf("counted %v after three passes, want one", metric)
 	}
 }
 

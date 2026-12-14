@@ -28,6 +28,7 @@ import {
 	waitFor,
 	waitForEngine
 } from './harness';
+import { fillYaml } from './yaml';
 
 // Operate → Event sources (docs/EVENT_SOURCES.md, "In the UI"), against a
 // real versioned deployment: one engine and one Orker of one release, real
@@ -247,4 +248,57 @@ test('a delete names the source by its id, and the page then says it is going or
 	await expect(page.getByTestId('event-source-delete')).toBeHidden();
 	await shot(page, 'event-sources-deleted.png');
 	note('deleted by id from the page');
+});
+
+// Operate → Automation applies a document's event sources (E129): the page
+// sends the create, update and delete steps to the event-source service, as
+// `orkctl automation apply` does. Its own namespace keeps --prune from
+// touching the source the tests above use.
+test('apply creates, updates and prunes an event source from an automation document', async ({ page }) => {
+	const ns = `auto-evs-${STAMP}`;
+	const name = 'auto-orders';
+	await rpc(ENGINE, 'NamespaceService/CreateNamespace', { namespace: { name: ns } });
+	const orkflow = ['apiVersion: orkstack/v1', 'kind: Orkflow', `name: ${ORKFLOW}`, 'tasks:', '  - id: noop', '    sleep:', '      seconds: 1', ''].join('\n');
+	await rpc(ENGINE, 'OrkflowService/ApplyOrkflow', { namespace: ns, yaml: orkflow });
+	const document = (description: string) =>
+		`apiVersion: orkstack/v1\nkind: Automation\nnamespace: ${ns}\n` +
+		// An empty declared section manages event sources and declares none, so --prune deletes.
+		(description
+			? `event_sources:\n  ${name}:\n    orkflow: ${ORKFLOW}\n    uses: ${IMAGE}\n    description: ${description}\n`
+			: 'event_sources: {}\n');
+	type Stored = { id?: string; description?: string; deletingSince?: string };
+	// Only an answer of not found reads as "no such source"; any other error is thrown.
+	const stored = async (): Promise<Stored | undefined> => {
+		try {
+			return (await rpc<{ eventSource?: Stored }>(ENGINE, 'EventSourceService/GetEventSource', { namespace: ns, name })).eventSource;
+		} catch (err) {
+			if (/failed: 404 /.test(String(err))) return undefined;
+			throw err;
+		}
+	};
+
+	async function applyDocument(yaml: string, prune: boolean, outcome: string): Promise<void> {
+		await page.goto(`${ENGINE}/admin/automation?ns=${ns}`);
+		await fillYaml(page, 'automation-yaml', yaml);
+		if (prune) await page.getByTestId('automation-prune').check();
+		await page.getByTestId('automation-plan').click();
+		await expect(page.getByTestId('automation-plan-digest')).toBeVisible();
+		await page.getByTestId('automation-apply').click();
+		await page.getByTestId('automation-apply-accept').click();
+		await expect(page.getByTestId('automation-step-outcome-0')).toContainText(outcome);
+	}
+
+	await applyDocument(document('first'), false, 'applied');
+	await shot(page, 'automation-event-source-created.png');
+	const created = await stored();
+	expect(created?.description).toBe('first');
+	await applyDocument(document('second'), false, 'applied');
+	expect((await stored())?.description).toBe('second');
+	await applyDocument(document(''), true, 'applied');
+	// A delete marks the source; it is gone once what it kept is removed.
+	await expect.poll(async () => {
+		const source = await stored();
+		return source === undefined || !!source.deletingSince;
+	}, { timeout: 60_000 }).toBe(true);
+	note(`automation applied an event source's create, update and prune in ${ns}`);
 });

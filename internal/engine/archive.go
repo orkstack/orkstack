@@ -6,7 +6,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -58,6 +61,9 @@ const (
 	// ArchiveLossMaxBytes bounds one loss line's sentence: the engine's are
 	// one sentence each, and a verifier reads no longer one.
 	ArchiveLossMaxBytes = 4096
+	// ArchiveLossesMax is how many loss lines a read of the run keeps: the engine
+	// writes a handful, and the field is display only.
+	ArchiveLossesMax = 16
 	// DefaultArchivePageSize bounds an unlimited archive query, so a list never
 	// fetches an unbounded number of bodies.
 	DefaultArchivePageSize = 200
@@ -109,13 +115,16 @@ type ArchivedEventsLostError struct {
 }
 
 func (e *ArchivedEventsLostError) Error() string {
-	var lost, unpublished []string
+	var lost, unpublished, tooLarge []string
 	for _, gap := range e.Gaps {
-		if gap.Unpublished() {
+		switch {
+		case gap.Unpublished():
 			unpublished = append(unpublished, fmt.Sprintf("%d–%d", gap.First, gap.Last))
-			continue
+		case gap.TooLarge():
+			tooLarge = append(tooLarge, fmt.Sprintf("%d–%d", gap.First, gap.Last))
+		default:
+			lost = append(lost, fmt.Sprintf("%d–%d (%s)", gap.First, gap.Last, gap.Reason))
 		}
-		lost = append(lost, fmt.Sprintf("%d–%d (%s)", gap.First, gap.Last, gap.Reason))
 	}
 	var clauses []string
 	if len(lost) > 0 {
@@ -125,6 +134,10 @@ func (e *ArchivedEventsLostError) Error() string {
 	if len(unpublished) > 0 {
 		clauses = append(clauses, fmt.Sprintf("events %s of run %s were never published (%s)",
 			strings.Join(unpublished, ", "), e.RunID, UnpublishedEventsReason))
+	}
+	if len(tooLarge) > 0 {
+		clauses = append(clauses, fmt.Sprintf("events %s of run %s were too large to keep in its archive (%s)",
+			strings.Join(tooLarge, ", "), e.RunID, EventsTooLargeReason))
 	}
 	return strings.Join(clauses, "; ")
 }
@@ -337,6 +350,7 @@ func UnmarshalRunLine(body []byte) (*orkstackv1.Run, error) {
 				return nil, fmt.Errorf("engine: read archive line %d: run: %w", number, err)
 			}
 			BoundErrorCauses(decoded)
+			decoded.ArchiveLosses = leadingLosses(body)
 			return decoded, nil
 		case ArchiveKindEvent, ArchiveKindGap, ArchiveKindLoss:
 		default:
@@ -344,6 +358,43 @@ func UnmarshalRunLine(body []byte) (*orkstackv1.Run, error) {
 		}
 	}
 	return nil, fmt.Errorf("engine: read archive: no %q line", ArchiveKindRun)
+}
+
+// leadingLosses is the loss lines that follow the run line, where
+// MarshalRunArchiveStating writes them, read by each line's kind and ending at
+// the first line of another kind: a body is never read whole for them, since
+// an event line can be large. A loss that cannot be read is dropped, never an
+// error: the field is for display, and a run must stay readable. At most
+// ArchiveLossesMax are kept. body is what follows the run line.
+func leadingLosses(body []byte) []string {
+	var losses []string
+	for len(body) > 0 {
+		raw := body
+		if i := bytes.IndexByte(body, '\n'); i >= 0 {
+			raw, body = body[:i], body[i+1:]
+		} else {
+			body = nil
+		}
+		line := bytes.TrimSpace(raw)
+		if len(line) == 0 {
+			continue
+		}
+		if len(line) > ArchiveLossMaxBytes+64 {
+			return losses // not a loss line, whatever it says of itself
+		}
+		var record archiveLine
+		if err := json.Unmarshal(line, &record); err != nil || record.Kind != ArchiveKindLoss {
+			return losses
+		}
+		if strings.TrimSpace(record.Loss) == "" || len(record.Loss) > ArchiveLossMaxBytes {
+			continue
+		}
+		if len(losses) == ArchiveLossesMax {
+			return losses
+		}
+		losses = append(losses, record.Loss)
+	}
+	return losses
 }
 
 func appendArchiveLine(out *bytes.Buffer, line archiveLine) error {
@@ -413,6 +464,29 @@ type RunArchiver struct {
 	authMode    func() string
 	// resumes are what earlier endings list.
 	resumes resumeLists
+	// bodyLimit is the largest body stored; see WithBodyLimit.
+	bodyLimit int64
+}
+
+// EventsTooLargeReason is the reason of the one gap line that stands for a
+// run's events when its whole archive body would be over what the archive
+// reads back (artifacts.MaxArchiveBodyBytes). The run line, with its outcome,
+// is kept.
+const EventsTooLargeReason = "the run's events are larger than its archive can hold, so the archive keeps its outcome and not these events"
+
+// TooLarge reports whether the gap's events were dropped for their size
+// (EventsTooLargeReason), rather than lost from object storage or never
+// published.
+func (g EventGap) TooLarge() bool { return g.Reason == EventsTooLargeReason }
+
+// WithBodyLimit sets the largest archive body this archiver stores; the
+// default is artifacts.MaxArchiveBodyBytes, the largest one is read back at.
+// A body over it is stored with its events as one gap line.
+func (a *RunArchiver) WithBodyLimit(max int64) *RunArchiver {
+	if a != nil {
+		a.bodyLimit = max
+	}
+	return a
 }
 
 // WithForceCancelVerifier wires what checks the record of a force-canceled
@@ -481,6 +555,9 @@ func (a *RunArchiver) archiveEnding(ctx context.Context, run *orkstackv1.Run, sc
 	if err != nil {
 		return err
 	}
+	if body, err = a.fitBody(ctx, run, body, events, losses, gaps); err != nil {
+		return err
+	}
 	record := runRecordOf(run)
 	record.Scope, record.JSONL, record.ObjectIDs = scope, body, runObjectIDs(run)
 	if record.Status == "" {
@@ -493,6 +570,140 @@ func (a *RunArchiver) archiveEnding(ctx context.Context, run *orkstackv1.Run, sc
 		return fmt.Errorf("engine: archive run %q: %w", run.GetId(), err)
 	}
 	return nil
+}
+
+// fitBody keeps an archive body within what the archive reads back. One that
+// would be over it is stored as the run's outcome with the least dropped, and
+// a loss line or gap line for what is: refusing it would leave the run
+// unarchived until the cluster deletes it.
+//
+// When the events are what made it too large, they are replaced by gap lines
+// over their whole range (the gaps the body already records keep their lines
+// and reasons). When the run line itself is too large, its task rows are
+// dropped first, keeping the events when all of them fit; then the events too;
+// then, last, the input and output. Each step says what it dropped. A body
+// that no step brings under the limit is refused, never stored over it.
+func (a *RunArchiver) fitBody(ctx context.Context, run *orkstackv1.Run, body []byte, events []*orkstackv1.Event,
+	losses []string, gaps []EventGap) ([]byte, error) {
+	limit := a.bodyLimit
+	if limit <= 0 {
+		limit = artifacts.MaxArchiveBodyBytes
+	}
+	if int64(len(body)) <= limit {
+		return body, nil
+	}
+	bodyBytes := len(body)
+	runLine := int64(len(body))
+	if i := bytes.IndexByte(body, '\n'); i >= 0 {
+		runLine = int64(i)
+	}
+	body = nil // the alternatives below are built one at a time, beside nothing larger
+	tooLarge := tooLargeGaps(events, gaps)
+	fits := func(b []byte, err error) ([]byte, bool, error) {
+		return b, err == nil && int64(len(b)) <= limit, err
+	}
+	if runLine <= limit && (len(events) > 0 || len(gaps) > 0) {
+		slog.ErrorContext(ctx, "archive: the run's events are over what an archive can hold, so it keeps the run's outcome and records them as too large",
+			"run_id", run.GetId(), "body_bytes", bodyBytes, "limit_bytes", limit, "events", len(events))
+		if b, ok, err := fits(MarshalRunArchiveStating(run, nil, losses, tooLarge...)); err != nil || ok {
+			return b, err
+		}
+	}
+	slog.ErrorContext(ctx, "archive: the run is over what an archive can hold with its task rows, so it keeps the run's outcome and drops them",
+		"run_id", run.GetId(), "body_bytes", bodyBytes, "limit_bytes", limit, "task_rows", len(run.GetTaskRuns()))
+	// The sentences of the reduction come first: a read keeps at most
+	// ArchiveLossesMax leading losses, and ArchiveDroppedRows and
+	// ArchiveDroppedPayloads must find these among them.
+	for _, payloads := range []bool{false, true} {
+		reduced, lost := runWithoutRows(run, payloads), append([]string{RunRowsTooLargeSentence}, losses...)
+		if payloads {
+			lost = append([]string{RunRowsTooLargeSentence, RunPayloadsTooLargeSentence}, losses...)
+		}
+		if b, ok, err := fits(MarshalRunArchiveStating(reduced, events, lost, gaps...)); err != nil || ok {
+			return b, err
+		}
+		if b, ok, err := fits(MarshalRunArchiveStating(reduced, nil, lost, tooLarge...)); err != nil || ok {
+			return b, err
+		}
+	}
+	return nil, fmt.Errorf("engine: the archive of run %s is over %d bytes even reduced to its outcome", run.GetId(), limit)
+}
+
+// runWithoutRows is run without its task rows and, with payloads set, its
+// input and output too. It shares run's other fields, which it only reads.
+func runWithoutRows(run *orkstackv1.Run, payloads bool) *orkstackv1.Run {
+	reduced := &orkstackv1.Run{}
+	run.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch fd.Name() {
+		case "task_runs":
+		case "input", "output":
+			if !payloads {
+				reduced.ProtoReflect().Set(fd, v)
+			}
+		default:
+			reduced.ProtoReflect().Set(fd, v)
+		}
+		return true
+	})
+	return reduced
+}
+
+// tooLargeGaps is the gap lines that stand for events too large to keep: the
+// gaps the body already records keep their lines and reasons, and the events
+// between them become one too-large gap per run of consecutive events, so
+// the lines still tile the run's sequence.
+func tooLargeGaps(events []*orkstackv1.Event, gaps []EventGap) []EventGap {
+	kept := append([]EventGap(nil), gaps...)
+	sort.SliceStable(kept, func(i, j int) bool { return kept[i].First < kept[j].First })
+	sorted := append([]*orkstackv1.Event(nil), events...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].GetSequence() < sorted[j].GetSequence() })
+	var out []EventGap
+	var open *EventGap
+	flush := func() {
+		if open != nil {
+			out = append(out, *open)
+			open = nil
+		}
+	}
+	for _, e := range sorted {
+		for len(kept) > 0 && kept[0].First < e.GetSequence() {
+			flush()
+			out = append(out, kept[0])
+			kept = kept[1:]
+		}
+		if open != nil && e.GetSequence() != open.Last+1 {
+			flush() // the numbers between belong to another ending
+		}
+		if open == nil {
+			open = &EventGap{First: e.GetSequence(), Reason: EventsTooLargeReason}
+		}
+		open.Last = e.GetSequence()
+	}
+	flush()
+	return append(out, kept...)
+}
+
+// RunRowsTooLargeSentence is the loss line of an archive whose run line was
+// reduced to the run's outcome, without its task rows, because the whole of
+// it was over what an archive is read back at.
+const RunRowsTooLargeSentence = "this run's task rows are larger than its archive can hold, so the archive keeps its outcome and not these"
+
+// RunPayloadsTooLargeSentence is the loss line added when dropping the task
+// rows was not enough and the run's input and output were dropped too.
+const RunPayloadsTooLargeSentence = "this run's input and output are not kept either, because the run is still larger than its archive can hold"
+
+// ArchiveDroppedRows reports whether run was read from an archive that kept
+// its outcome and not its task rows (RunRowsTooLargeSentence). Such a run has
+// no task to count in any figure derived from task rows.
+func ArchiveDroppedRows(run *orkstackv1.Run) bool {
+	return slices.Contains(run.GetArchiveLosses(), RunRowsTooLargeSentence)
+}
+
+// ArchiveDroppedPayloads reports whether run was read from an archive that
+// kept neither its input nor its output (RunPayloadsTooLargeSentence): a run
+// started from it again would start with no input.
+func ArchiveDroppedPayloads(run *orkstackv1.Run) bool {
+	return slices.Contains(run.GetArchiveLosses(), RunPayloadsTooLargeSentence)
 }
 
 // runRecordOf is run's archive record without its body: what its index rows

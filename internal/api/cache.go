@@ -208,11 +208,18 @@ func (h *CacheHandler) GetCacheStats(
 	if err != nil {
 		return nil, err
 	}
+	var reduced int64
+	for _, run := range runs {
+		if engine.ArchiveDroppedRows(run) {
+			reduced++
+		}
+	}
 	computed := &orkstackv1.GetCacheStatsResponse{
 		Usage:        engine.AggregateCacheUsage(runs),
 		Inventory:    engine.GroupMemoInventory(inventory),
 		RunsInWindow: int64(len(entries)),
 		RunsScanned:  int64(len(runs)),
+		RunsReduced:  reduced,
 		Namespace:    window.Namespace,
 		WindowSince:  timestamppb.New(window.Since),
 		WindowUntil:  timestamppb.New(window.Until),

@@ -213,3 +213,23 @@ func (s *blobBase) Close() error {
 	}
 	return nil
 }
+
+// ErrObjectTooLarge is a stored object over the ceiling its kind is written
+// under. It is a failed read, never a missing object and never a truncated
+// body: a store that errors is not a record that is absent (AGENTS.md §4.1).
+var ErrObjectTooLarge = errors.New("stored object is over its bound")
+
+// getBounded reads the object at key under its kind's ceiling: it asks the
+// store for max+1 bytes, so an object over max is seen as such and fails
+// with ErrObjectTooLarge instead of being read whole or cut short. A missing
+// object is errBlobNotFound, as get answers it.
+func getBounded(ctx context.Context, b blobs, key string, max int64) ([]byte, string, error) {
+	body, version, err := b.get(ctx, key, max+1)
+	if err != nil {
+		return nil, "", err
+	}
+	if int64(len(body)) > max {
+		return nil, "", fmt.Errorf("%q is over %d bytes: %w", b.uri(key), max, ErrObjectTooLarge)
+	}
+	return body, version, nil
+}

@@ -18,27 +18,30 @@ import (
 // need a GPU-host proof, which is the user's decision; instead a change that
 // removes or weakens any of these call sites fails the merge gate here.
 
-// gpuCandidateList is main's GPU-host list in the call-site tests: one row and
+// gpuCandidateList is develop's GPU-host list in the call-site tests: one row and
 // a header naming one covered file.
 const gpuCandidateList = "# paths: internal/orker/gpu_boot.go\n" +
 	gpuPkg + "\tTestIntegrationGPU_A\tTestCover\t2026-11-18 Daniel Santos\tbecause\n"
 
-// gpuCandidateRepo is a repository whose main carries gpuCandidateList and
-// the covered file, and a candidate branch, one commit on main's tip, that
-// writes content to file. It returns the repository, main's tip and the candidate's tree.
-func gpuCandidateRepo(t *testing.T, file, content string) (dir, mainTip, headTree string) {
+// gpuCandidateRepo is a repository whose develop carries gpuCandidateList and
+// the covered file, and a candidate branch, one commit on develop's tip, that
+// writes content to file. Its main is stale: one commit behind develop, with
+// no list. It returns the repository, develop's tip and the candidate's tree.
+func gpuCandidateRepo(t *testing.T, file, content string) (dir, developTip, headTree string) {
 	t.Helper()
 	r := &squashRepo{t: t, dir: t.TempDir()}
-	r.git("init", "-q", "-b", "main")
+	r.git("init", "-q", "-b", "develop")
+	r.git("commit", "-q", "--allow-empty", "-m", "chore: the last release")
+	r.git("branch", "main")
 	must.OK(t, os.MkdirAll(filepath.Join(r.dir, "scripts"), 0o755))
 	must.OK(t, os.MkdirAll(filepath.Join(r.dir, "internal/orker"), 0o755))
 	must.OK(t, os.WriteFile(filepath.Join(r.dir, gpuListFile), []byte(gpuCandidateList), 0o644))
-	r.commit("internal/orker/gpu_boot.go", "x", "chore: the tip of main")
-	mainTip = r.git("rev-parse", "main")
+	r.commit("internal/orker/gpu_boot.go", "x", "chore: the tip of develop")
+	developTip = r.git("rev-parse", "develop")
 	r.git("checkout", "-q", "-b", "candidate")
 	must.OK(t, os.MkdirAll(filepath.Dir(filepath.Join(r.dir, file)), 0o755))
 	r.commit(file, content, "feat(orker): the candidate")
-	return r.dir, mainTip, r.git("rev-parse", "HEAD^{tree}")
+	return r.dir, developTip, r.git("rev-parse", "HEAD^{tree}")
 }
 
 // TestVerify_GPURuleIsEnforcedByMergeCheck drives merge-check's entry point,
@@ -46,8 +49,8 @@ func gpuCandidateRepo(t *testing.T, file, content string) (dir, mainTip, headTre
 // -gpu, and accepted with a passing GPU-host-tier proof of its tree; one that
 // changes no covered path needs none.
 func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
-	dir, mainTip, headTree := gpuCandidateRepo(t, "internal/orker/gpu_boot.go", "changed")
-	full := ciMerged(t, tierFull, headTree, mainTip)
+	dir, developTip, headTree := gpuCandidateRepo(t, "internal/orker/gpu_boot.go", "changed")
+	full := ciMerged(t, tierFull, headTree, developTip)
 	gpu := writeGPUProof(t, passingGPUProof(tierGPU, headTree))
 	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
 	// The merges run before either Chdir: a merge reads the list in its
@@ -77,8 +80,8 @@ func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
 // what makes the change run it: it refuses the full proof alone and one beside a
 // GPU-host proof of another tree, and accepts both proofs of the one tree.
 func TestVerify_AnAddedGPUTestMergesOnACIProofAndAGPUProof(t *testing.T) {
-	dir, mainTip, tree := gpuCandidateRepo(t, gpuListFile, gpuCandidateList+gpuRow("TestIntegrationGPU_New", "TestCover")+"\n")
-	full := ciMerged(t, tierFull, tree, mainTip)
+	dir, developTip, tree := gpuCandidateRepo(t, gpuListFile, gpuCandidateList+gpuRow("TestIntegrationGPU_New", "TestCover")+"\n")
+	full := ciMerged(t, tierFull, tree, developTip)
 	gpu := writeGPUProof(t, passingGPUProof(tierGPU, tree))
 	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
 	t.Chdir(dir)

@@ -937,6 +937,14 @@ message Run {
   // payload_key_since is when payload_key_state last changed, as this engine
   // saw it. Output only.
   google.protobuf.Timestamp payload_key_since = 44;
+
+  // archive_losses is what the run's archive says it does not hold: set only
+  // on a run read from the archive, empty otherwise, at most 16 sentences.
+  // A run whose own record was too large for its archive is stored without
+  // its task rows (and, past that, its input and output), and says so here,
+  // so a run with no task rows is never read as one that had none; so does
+  // a run archived from a history that lost part of its record. Output only.
+  repeated string archive_losses = 45;
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the

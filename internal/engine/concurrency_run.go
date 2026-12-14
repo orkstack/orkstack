@@ -813,7 +813,7 @@ var concDeadlineLeftRunning = false
 // earlier incarnation is read and dropped. A run in its failure handlers
 // does not read it: its ending is already decided, and it gives its slot
 // back as it ends.
-func (s *runState) addSupersedeCase(ctx workflow.Context, selector workflow.Selector, superseded **ConcurrencySupersede) {
+func (s *runState) addSupersedeCase(ctx workflow.Context, selector workflow.Selector, superseded **ConcurrencySupersede, dropped *bool) {
 	c := s.conc
 	if c == nil || c.supersedes == nil {
 		return
@@ -825,6 +825,38 @@ func (s *runState) addSupersedeCase(ctx workflow.Context, selector workflow.Sele
 			*superseded = &sup
 			return
 		}
+		*dropped = true // no task was selected: the loop goes on, collecting nothing
 		workflow.GetLogger(ctx).Warn("a run read and dropped a supersede of an earlier incarnation", "run", s.runID, "supersede", sup)
 	})
+}
+
+// terminalTasks counts the tasks that have ended.
+func (s *runState) terminalTasks() int {
+	n := 0
+	for _, id := range s.order {
+		if isTerminal(s.taskRuns[id].GetStatus()) {
+			n++
+		}
+	}
+	return n
+}
+
+// readsBufferedSupersede decides, where the idle block would rescan, whether
+// the loop goes to the selector instead. A quiescing run holds every ready
+// task, and a supersede delivered and not yet read keeps it from switching, so
+// a rescan that changed nothing finds the same state again: the selector is
+// the only reader of that supersede, and the loop would never yield. A rescan
+// that made progress (a task became terminal) still runs first, so skips
+// propagate and tasks are dispatched exactly as before.
+func (s *runState) readsBufferedSupersede() bool {
+	n := s.terminalTasks() + 1
+	progressed := n != s.rescanTerminal
+	s.rescanTerminal = n
+	return !progressed && s.quiescing && s.supersedeBuffered()
+}
+
+// supersedeBuffered reports a supersede delivered to the run and not yet read.
+// The selector is the only reader of it in the main loop.
+func (s *runState) supersedeBuffered() bool {
+	return s.conc != nil && s.conc.supersedes != nil && s.conc.supersedes.Len() > 0
 }

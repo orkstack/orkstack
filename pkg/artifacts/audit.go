@@ -468,7 +468,9 @@ func prefetchAuditCandidates(ctx context.Context, src auditSource, keys []string
 	return out
 }
 
-// readAuditCandidate fetches and checks one body. A body that vanished, does
+// readAuditCandidate fetches and checks one body. A body over AuditMaxBytes
+// is ErrObjectTooLarge and fails the listing, explicitly: the writer never
+// stores one. A body that vanished, does
 // not decode, carries an unknown schema version, or claims a time outside its
 // key's day is skipped (ok=false) and logged — never returned, and never the
 // reason the whole listing fails.

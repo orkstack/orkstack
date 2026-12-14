@@ -227,12 +227,18 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 	}
 	if encoded.overlay {
 		uri, err := a.store.WriteSnapshotOverlay(ctx, namespace, runID, sequence, encoded.data)
+		if refused := savedStateTooLarge("state", err); refused != nil {
+			return SnapshotWritten{}, refused
+		}
 		if err != nil {
 			return SnapshotWritten{}, fmt.Errorf("engine: persist snapshot overlay for run %s: %w", runID, err)
 		}
 		return SnapshotWritten{URI: uri}, nil
 	}
 	uri, err := a.store.WriteSnapshot(ctx, namespace, runID, sequence, encoded.data)
+	if refused := savedStateTooLarge("state", err); refused != nil {
+		return SnapshotWritten{}, refused
+	}
 	if err != nil {
 		return SnapshotWritten{}, fmt.Errorf("engine: persist snapshot for run %s: %w", runID, err)
 	}

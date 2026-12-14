@@ -117,9 +117,10 @@ type proofRecord struct {
 	GPUSpecsGateRan bool `json:"gpu_specs_gate_ran"`
 }
 
-// mainBranch is the branch a merge candidate fast-forwards, and the only base
-// a full proof diffs against (AGENTS.md §11.3).
-const mainBranch = "main"
+// integrationBranch is the branch a merge candidate fast-forwards, and the
+// only base a full proof diffs against (AGENTS.md §11.3). main is the release
+// line: only a release moves it, and no change lands on it.
+const integrationBranch = "develop"
 
 // fullGates is every gate the merge gate runs. The site gate runs right after
 // the UI's fast gates (scripts/proof.sh), the alerts gate right after it,
@@ -200,10 +201,12 @@ func verdict(r *proofRecord, status int, ledgersOK map[string]bool) {
 	if r.GatesOverride != "" {
 		r.Ineligible = append(r.Ineligible, "PROOF_GATES="+r.GatesOverride+" chose the gates")
 	}
-	// The full tier defers only the nightly entries main's lists carry too;
-	// any other base could have deferred an entry the change itself added.
-	if r.Tier == "full" && r.BaseRef != mainBranch {
-		r.Ineligible = append(r.Ineligible, "the full proof diffed against "+orDash(r.BaseRef)+", not "+mainBranch+", so it may have deferred a nightly entry the change itself added")
+	// The full tier defers only the nightly entries develop's lists carry
+	// too; any other base could have deferred an entry the change itself
+	// added. The rule is the full tier's alone: a release proof binds to its
+	// commit, and its base may be a tag (a picked release).
+	if r.Tier == tierFull && r.BaseRef != integrationBranch {
+		r.Ineligible = append(r.Ineligible, "the full proof diffed against "+orDash(r.BaseRef)+", not "+integrationBranch+", so it may have deferred a nightly entry the change itself added")
 	}
 	if !r.CleanStart {
 		r.Ineligible = append(r.Ineligible, "the working tree was not clean when the proof started")
@@ -430,24 +433,24 @@ func writeVerdict(w io.Writer, r *proofRecord) {
 // cmdVerify is `proofrun verify`, behind `make merge-check PROOF=`: it
 // refuses unless the proof is a full, passing, merge-eligible proof of
 // exactly HEAD's tree, the worktree is clean, HEAD is one commit whose parent
-// is the main branch's current tip with a Conventional Commit for its subject,
+// is develop's current tip with a Conventional Commit for its subject,
 // and the proof's own base was that same tip.
 //
 // -release is the pre-release gate: a passing release proof of the exact
 // commit the tag names (or HEAD, before the tag exists). -nightly is optional:
-// a merge needs no nightly proof (the nightly of main is GitHub's, AGENTS.md
-// §11), but one that is named must be a passing nightly proof of main's tip.
+// a merge needs no nightly proof (the nightly of develop is GitHub's, AGENTS.md
+// §11), but one that is named must be a passing nightly proof of develop's tip.
 //
 // With -commit instead of -proof it is release.yml's nightly check, before
 // the release asks for its approval: -nightly is the proof of the latest
-// completed nightly.yml run on main whose head is that commit, and
+// completed nightly.yml run whose head is that commit, and
 // -nightly-jobs lists that run's jobs and their conclusions.
 func cmdVerify(args []string) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	dir := fs.String("proof", "", "the proof directory")
 	release := fs.Bool("release", false, "verify a pre-release proof for a tag")
 	tag := fs.String("tag", "", "with -release: the tag the proof must cover")
-	nightlyDir := fs.String("nightly", "", "optional: a nightly proof of main's tip, verified when given (a merge needs none)")
+	nightlyDir := fs.String("nightly", "", "optional: a nightly proof of develop's tip, verified when given (a merge needs none)")
 	commit := fs.String("commit", "", "instead of -proof: the commit a release names, whose nightly proof -nightly is")
 	jobsFile := fs.String("nightly-jobs", "", "with -commit: the nightly run's jobs, one name<TAB>conclusion per line")
 	gpuDir := fs.String("gpu", "", "a GPU-host-tier proof of the same tree: required for a merge whose diff touches a path scripts/proof-gpu-tests.txt's paths: header names, checked whenever given")
@@ -484,25 +487,26 @@ func cmdVerify(args []string) int {
 	}
 	head := strings.TrimSpace(mustGit("rev-parse", "HEAD^{tree}"))
 	parent := strings.TrimSpace(mustGit("rev-parse", "--verify", "--quiet", "HEAD^1"))
-	// The branch is not a choice: a candidate fast-forwards main, and naming
-	// an older commit instead would let a proof outlive the tip it was taken on.
-	mainTip := strings.TrimSpace(mustGit("rev-parse", "--verify", "--quiet", mainBranch+"^{commit}"))
+	// The branch is not a choice: a candidate fast-forwards develop, and
+	// naming an older commit instead would let a proof outlive the tip it was
+	// taken on.
+	developTip := strings.TrimSpace(mustGit("rev-parse", "--verify", "--quiet", integrationBranch+"^{commit}"))
 	status := mustGit("status", "--porcelain", "--untracked-files=all")
-	problems := verifyProblems(r, head, parent, mainTip, status, mainBranch)
+	problems := verifyProblems(r, head, parent, developTip, status, integrationBranch)
 	problems = append(problems, candidateCommitProblems(
 		strings.Fields(mustGit("show", "-s", "--format=%P", "HEAD")),
 		strings.TrimSpace(mustGit("show", "-s", "--format=%s", "HEAD")),
-		mainBranch)...)
+		integrationBranch)...)
 	if nightlyGiven && *nightlyDir == "" {
 		problems = append(problems, "-nightly names no proof directory: leave the flag out to ask for no nightly proof, or name the one to verify")
 	}
-	problems = append(problems, verifyNightlyProblems(*nightlyDir, mainTip)...)
+	problems = append(problems, verifyNightlyProblems(*nightlyDir, developTip)...)
 	gpuGiven := false
 	fs.Visit(func(f *flag.Flag) { gpuGiven = gpuGiven || f.Name == "gpu" })
 	if gpuGiven && *gpuDir == "" {
 		problems = append(problems, "-gpu names no proof directory: leave the flag out, or name the GPU-host-tier proof to verify")
 	}
-	problems = append(problems, mergeGPUProblems(*gpuDir, head, mainTip)...)
+	problems = append(problems, mergeGPUProblems(*gpuDir, head, developTip)...)
 	if len(problems) > 0 {
 		fmt.Printf("merge-check: %s is not merge evidence for HEAD:\n", *dir)
 		for _, p := range problems {
@@ -510,7 +514,7 @@ func cmdVerify(args []string) int {
 		}
 		return 1
 	}
-	fmt.Printf("merge-check: %s is a full, passing, merge-eligible proof of tree %s; HEAD is one commit on %s's tip. Fast-forward with git merge --ff-only.\n", *dir, head, mainBranch)
+	fmt.Printf("merge-check: %s is a full, passing, merge-eligible proof of tree %s; HEAD is one commit on %s's tip. Fast-forward with git merge --ff-only.\n", *dir, head, integrationBranch)
 	return 0
 }
 
@@ -591,29 +595,29 @@ func releaseProofProblems(r proofRecord, target, tree string) []string {
 }
 
 // verifyNightlyProblems judges the nightly proof a merge was given against
-// main's tip tree. A merge needs none: the interim rule that it did, while the
+// develop's tip tree. A merge needs none: the interim rule that it did, while the
 // nightly did not yet run on GitHub, is retired (AGENTS.md §11), so with no
 // proof named nothing is asked and nothing is read.
-func verifyNightlyProblems(nightlyDir, mainTip string) []string {
+func verifyNightlyProblems(nightlyDir, developTip string) []string {
 	if nightlyDir == "" {
 		return nil
 	}
-	if mainTip == "" {
-		return []string{fmt.Sprintf("%s's tip tree cannot be read, so the nightly proof %s cannot be judged against it: no such commit", mainBranch, nightlyDir)}
+	if developTip == "" {
+		return []string{fmt.Sprintf("%s's tip tree cannot be read, so the nightly proof %s cannot be judged against it: no such commit", integrationBranch, nightlyDir)}
 	}
-	tree, err := gitOut("rev-parse", mainTip+"^{tree}")
+	tree, err := gitOut("rev-parse", developTip+"^{tree}")
 	if err != nil {
-		return []string{fmt.Sprintf("%s's tip tree cannot be read, so the nightly proof %s cannot be judged against it: %v", mainBranch, nightlyDir, err)}
+		return []string{fmt.Sprintf("%s's tip tree cannot be read, so the nightly proof %s cannot be judged against it: %v", integrationBranch, nightlyDir, err)}
 	}
 	return nightlyProofProblems(nightlyDir, strings.TrimSpace(tree))
 }
 
 // nightlyProofProblems is verifyNightlyProblems, pure over the nightly proof's
-// directory and main's tip tree: a nightly proof that passed, held every
-// identity rule but its tier, was clean, and measured main's tip tree. No
+// directory and develop's tip tree: a nightly proof that passed, held every
+// identity rule but its tier, was clean, and measured develop's tip tree. No
 // directory is no proof asked for.
-func nightlyProofProblems(nightlyDir, mainTree string) []string {
-	return nightlyProofOfTreeProblems(nightlyDir, mainTree, mainBranch+"'s tip tree")
+func nightlyProofProblems(nightlyDir, developTree string) []string {
+	return nightlyProofOfTreeProblems(nightlyDir, developTree, integrationBranch+"'s tip tree")
 }
 
 // nightlyProofOfTreeProblems is nightlyProofProblems against any tree, named
@@ -675,7 +679,7 @@ func verifyNightlyOf(nightlyDir, commit, jobsFile string) int {
 		return 1
 	}
 	if problems := nightlyReleaseProblems(nightlyDir, strings.TrimSpace(tree), jobs); len(problems) > 0 {
-		fmt.Printf("release-nightly: the nightly of %s did not pass; a release of it is not tagged until a later nightly of it passes (dispatch one: gh workflow run nightly.yml --ref main):\n", short(commit))
+		fmt.Printf("release-nightly: the nightly of %s did not pass; a release of it is not tagged until a later nightly of it passes (dispatch one: gh workflow run nightly.yml --ref develop, or on the release's candidate branch):\n", short(commit))
 		for _, p := range problems {
 			fmt.Println("  -", p)
 		}
@@ -756,7 +760,7 @@ func quarantineAgeProblem(r proofRecord, today time.Time) string {
 	return ""
 }
 
-func verifyProblems(r proofRecord, headTree, parent, mainTip, status, mainRef string) []string {
+func verifyProblems(r proofRecord, headTree, parent, tip, status, branch string) []string {
 	var p []string
 	if msg := quarantineAgeProblem(r, todayUTC()); msg != "" {
 		p = append(p, msg)
@@ -776,22 +780,22 @@ func verifyProblems(r proofRecord, headTree, parent, mainTip, status, mainRef st
 	if strings.TrimSpace(status) != "" {
 		p = append(p, "the worktree is not clean")
 	}
-	if r.BaseCommit == "" || r.BaseCommit != mainTip {
-		p = append(p, fmt.Sprintf("it diffed against %s, not %s's current tip (%s), so whether the observability gate was due was decided against another base: prove the candidate again", orDash(short(r.BaseCommit)), mainRef, orDash(short(mainTip))))
+	if r.BaseCommit == "" || r.BaseCommit != tip {
+		p = append(p, fmt.Sprintf("it diffed against %s, not %s's current tip (%s), so whether the observability gate was due was decided against another base: prove the candidate again", orDash(short(r.BaseCommit)), branch, orDash(short(tip))))
 	}
-	if parent == "" || parent != mainTip {
-		p = append(p, fmt.Sprintf("HEAD^1 (%s) is not %s's current tip (%s): rebuild the candidate on it and prove it again", orDash(short(parent)), mainRef, orDash(short(mainTip))))
+	if parent == "" || parent != tip {
+		p = append(p, fmt.Sprintf("HEAD^1 (%s) is not %s's current tip (%s): rebuild the candidate on it and prove it again", orDash(short(parent)), branch, orDash(short(tip))))
 	}
 	return p
 }
 
-// candidateCommitProblems holds a candidate to what main takes: one commit, a
+// candidateCommitProblems holds a candidate to what develop takes: one commit, a
 // squash whatever branches it folds, with a Conventional Commit for its subject.
 // Its tree is untouched by either fix, so a proof of it still stands.
-func candidateCommitProblems(parents []string, subject, mainRef string) []string {
+func candidateCommitProblems(parents []string, subject, branch string) []string {
 	var p []string
 	if len(parents) > 1 {
-		p = append(p, fmt.Sprintf("HEAD has %d parents, and %s moves by one squash commit: git reset --soft %s && git commit folds it into one and keeps the tree the proof is bound to", len(parents), mainRef, mainRef))
+		p = append(p, fmt.Sprintf("HEAD has %d parents, and %s moves by one squash commit: git reset --soft %s && git commit folds it into one and keeps the tree the proof is bound to", len(parents), branch, branch))
 	}
 	if _, err := parseConventionalTitle(subject); err != nil {
 		p = append(p, fmt.Sprintf("HEAD's subject is not a Conventional Commit: %v; git commit --amend keeps the tree the proof is bound to", err))
@@ -866,7 +870,7 @@ func cmdCosts(args []string) int {
 	uiCostsOut := fs.String("ui-costs-out", "scripts/proof-ui-costs.tsv", "where to write the spec files' measured walls")
 	runID := fs.String("run-id", "", "the GitHub run a single merged CI proof came from: GitHub confirms it (workflow, repository, commit, proof job) before any cost is read")
 	repo := fs.String("repo", "", "the repository of -run-id, owner/name (default: the one gh resolves)")
-	allowUnlanded := fs.Bool("allow-unlanded", false, "accept a -run-id proof whose tree is not a tree of main (costs from a branch proof)")
+	allowUnlanded := fs.Bool("allow-unlanded", false, "accept a -run-id proof whose tree is not a tree of develop (costs from a branch proof)")
 	if err := fs.Parse(args); err != nil || len(from) == 0 {
 		fmt.Fprintln(os.Stderr, "proofrun costs -from proof/<name> [-from proof/<newer>]... [-run-id N [-repo owner/name] [-allow-unlanded]]")
 		return 2
@@ -1020,16 +1024,16 @@ func verifyCostSource(src *costSource, id, repo string, allowUnlanded bool) erro
 	if !strings.EqualFold(info.Repo, repo) {
 		return fmt.Errorf("run %s belongs to %q, not %q", id, info.Repo, repo)
 	}
-	onMain, err := treeOnMain(rec.Tree)
+	onDevelop, err := treeOnDevelop(rec.Tree)
 	if err != nil {
 		return err
 	}
-	if err := verifyCIRun(info, id, rec, onMain, allowUnlanded); err != nil {
+	if err := verifyCIRun(info, id, rec, onDevelop, allowUnlanded); err != nil {
 		return err
 	}
 	src.name += fmt.Sprintf(", GitHub run %s", id)
-	if !onMain {
-		src.name += ", tree not yet on main"
+	if !onDevelop {
+		src.name += ", tree not yet on develop"
 	}
 	return nil
 }

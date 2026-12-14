@@ -2,17 +2,11 @@
 // time so the page can never show YAML the file does not contain: the render
 // task of examples/config-from-git.ork.yaml, from its id down to its template
 // source.
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
+import { readOrkstack } from './orkstack.ts';
 import YAML from 'yaml';
 
 export const examplePath = 'examples/config-from-git.ork.yaml';
-// Astro builds from site/; bundled code cannot use its own location.
-const repoRoot = path.resolve(process.cwd(), '..');
-if (!existsSync(path.join(repoRoot, 'ui', 'src', 'tokens.css'))) {
-	throw new Error(`build the site from site/ (cwd is ${process.cwd()})`);
-}
-const text = readFileSync(path.join(repoRoot, examplePath), 'utf8');
+const text = readOrkstack(examplePath);
 const doc = YAML.parse(text);
 const lines = text.split('\n');
 const first = lines.findIndex((l) => /^\s*- id: render$/.test(l));

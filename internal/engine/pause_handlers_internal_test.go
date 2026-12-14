@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // step is one task's behaviour under behave: how long it takes, and whether
@@ -275,3 +278,42 @@ func TestPauseActsOnHandlers(t *testing.T) {
 
 // fakeReceiveChannel stands in for the request channel; it is never read.
 type fakeReceiveChannel struct{ workflow.ReceiveChannel }
+
+// A pause event the store refuses for its size, while a failing run's
+// handler runs, stops the handlers at once: the same bytes would be refused
+// again, and holding them until the pause expires would only delay the
+// ending. The run keeps its own cause.
+func TestPause_ARefusedPauseEventWhileFailingStopsTheHandlers(t *testing.T) {
+	h := newTimeoutHarness(t)
+	h.behave(map[string]step{"build": {takes: 10 * time.Second, fails: true}, "rollback": {takes: time.Hour}})
+	// Only the pause event's own write is refused, so the run's ending is stored.
+	var refusing, refused atomic.Bool
+	h.store.refuseWrite = func(int64) error {
+		if refusing.Load() && refused.CompareAndSwap(false, true) {
+			return fmt.Errorf("store the snapshot: %w", artifacts.ErrObjectTooLarge)
+		}
+		return nil
+	}
+	h.env.RegisterDelayedCallback(func() {
+		refusing.Store(true)
+		h.env.SignalWorkflow(PauseSignal, pauseSignal(true, "600"))
+	}, 20*time.Second)
+	start := h.env.Now()
+	err := h.run(t, handlerDocument, pausePlan(t))
+	requireCode(t, err, "TASK_FAILED")
+	if took := h.env.Now().Sub(start); took > 5*time.Minute {
+		t.Fatalf("the run ended after %s; it held its handler until the pause expired", took)
+	}
+	_, run := h.last(t)
+	if rollback := rowOf(run, "rollback"); rollback.GetStatus() != orkstackv1.Status_STATUS_CANCELED && rollback.GetStatus() != orkstackv1.Status_STATUS_FAILED {
+		t.Fatalf("rollback %s, want it stopped", rollback.GetStatus())
+	}
+	if !strings.Contains(run.GetError().GetMessage(), RunStateTooLargeCode) {
+		t.Fatalf("run error %q does not say the pause could not be recorded", run.GetError().GetMessage())
+	}
+	for _, e := range h.events {
+		if isTerminalRunEventType(e.GetType()) && e.GetPauseTransition() == orkstackv1.PauseTransition_PAUSE_TRANSITION_ENDED_TIMED_OUT {
+			t.Fatalf("the terminal event says the pause timed out; nothing timed out")
+		}
+	}
+}

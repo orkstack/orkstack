@@ -824,7 +824,7 @@ func (m *merger) merge(name string) {
 	p := m.plan
 	proof := &proofRecord{
 		Tier: p.Tier, Name: name, Commit: p.Commit, Tree: p.Tree, TreeEnd: p.Tree,
-		CleanStart: true, CleanEnd: true, BaseRef: mainBranch, BaseCommit: p.BaseCommit,
+		CleanStart: true, CleanEnd: true, BaseRef: p.BaseRef, BaseCommit: p.BaseCommit,
 		MergeBase: p.MergeBase, Gates: []gateRecord{}, Ineligible: []string{},
 	}
 	m.proof = proof

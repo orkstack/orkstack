@@ -645,3 +645,56 @@ func TestResetRun_AnUnendedBaseEndsFromItsArchivedEnding(t *testing.T) {
 		t.Fatalf("ending = %v, want the archived ending's rows with this run's reason", got)
 	}
 }
+
+// unreadableAfterWrite is a snapshot store whose reads of one sequence fail.
+type unreadableAfterWrite struct {
+	*testSnapshotStore
+	err error
+	at  string
+}
+
+func (s unreadableAfterWrite) ReadSnapshot(ctx context.Context, uri string) ([]byte, error) {
+	if strings.HasSuffix(uri, s.at) {
+		return nil, s.err
+	}
+	return s.testSnapshotStore.ReadSnapshot(ctx, uri)
+}
+
+// A snapshot already at the ending's sequence that cannot be READ is not a
+// different ending: it is a read that failed, which is retried (or, for a
+// stored object over its ceiling, fails with that said), never reported as
+// the run's ending being no longer its last.
+func TestResetRun_AnExistingEndingThatCannotBeReadIsNotAConflict(t *testing.T) {
+	for name, readErr := range map[string]error{
+		"a store that is down": errors.New("bucket unavailable"),
+		"an object too large":  fmt.Errorf("read: %w", artifacts.ErrObjectTooLarge),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newResetHarness(t)
+			wf := compile(t, resumeHolderDocument)
+			base, _ := proto.Marshal(&orkstackv1.Run{Id: "ork-reset-1", Status: orkstackv1.Status_STATUS_FAILED})
+			ctx := context.Background()
+			_, err := h.snapshots.WriteSnapshot(ctx, wf.GetNamespace(), "ork-reset-1", 41, base)
+			must.OK(t, err)
+			in := engine.ResumeEndingInput{Namespace: wf.GetNamespace(), RunID: "ork-reset-1", From: 41, To: 42,
+				Code: engine.ReasonResumePlanInvalid, Message: "no such plan"}
+			_, err = engine.NewSnapshotActivities(h.snapshots).WriteResumeEnding(ctx, in)
+			must.OK(t, err)
+			acts := engine.NewSnapshotActivities(unreadableAfterWrite{h.snapshots, readErr, "/42.pb"})
+			_, err = acts.WriteResumeEnding(ctx, in)
+			var app *temporal.ApplicationError
+			if err == nil || (errors.As(err, &app) && app.Type() == engine.ReasonResumePlanInvalid) {
+				t.Fatalf("an unreadable existing ending = %v; want a read failure, not a conflict", err)
+			}
+			// A store that is down is retried; an object too large is not: it
+			// reads the same every time.
+			tooLarge := errors.Is(readErr, artifacts.ErrObjectTooLarge)
+			if retryable := !(errors.As(err, &app) && app.NonRetryable()); retryable == tooLarge {
+				t.Fatalf("an unreadable existing ending = %v (retryable %v); too large is %v", err, retryable, tooLarge)
+			}
+			if !errors.Is(err, readErr) {
+				t.Fatalf("the read failure is lost: %v", err)
+			}
+		})
+	}
+}

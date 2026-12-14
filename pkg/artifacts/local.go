@@ -337,11 +337,16 @@ func (s *LocalStore) writeSidecar(key string, ref ArtifactRef) error {
 }
 
 func (s *LocalStore) readSidecar(key string) (*sidecar, error) {
-	data, err := s.root.ReadFile(metadataKey(key))
+	file, err := s.root.Open(metadataKey(key))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
+		return nil, fmt.Errorf("artifacts: local stat %q: read sidecar: %w", s.uri(key), err)
+	}
+	data, err := readBoundedBody(file, MaxSidecarBytes, s.uri(key)+" sidecar")
+	_ = file.Close()
+	if err != nil {
 		return nil, fmt.Errorf("artifacts: local stat %q: read sidecar: %w", s.uri(key), err)
 	}
 	var side sidecar

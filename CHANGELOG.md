@@ -16,6 +16,34 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ## [Unreleased]
 
+### Security
+
+- **BREAKING** Templates over 64 KiB, or conditions over 256 KiB in all, are refused; a `condition:` calls only `eq ne lt le gt ge and or not index len slice`, bounded; stored ones over a limit fail, reword ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating)).
+- **BREAKING** `orkctl run plan` and the plan call refuse a document or input over 256 KiB, and stop when the caller goes away.
+- **BREAKING** A template that does over about a million steps, builds a string over 1 MiB or prints over 8 MiB now fails with `TEMPLATE_BUDGET_EXCEEDED` ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating)).
+
+### Fixed
+
+- A long run holding a `cancel_oldest` concurrency slot no longer spins in the engine when a newer run supersedes it; it now ends as superseded and frees its slot.
+- A run that could not record a pause request in its history, and is superseded by a newer `cancel_oldest` run, now ends `RUN_SUPERSEDED` instead of `RUN_HISTORY_LIMIT`.
+- `orkctl orkflow edit` no longer points at a kept copy of a refused edit when that copy could not be fully written (a full disk); it reports the refusal alone.
+- An event announced twice by different replicas now reaches a webhook once, and a delivery that could not be encoded or given an id leaves a record you can redeliver ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md)).
+- Applying an automation document that declares event sources in the web UI now creates, updates and deletes them, as `orkctl automation apply` does ([AUTOMATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTOMATION.md)).
+- Clicking a trace in the quickstart's Grafana (an exemplar, a log line's trace, a span) now opens it in Explore; the anonymous visitor can explore but still saves nothing ([observability kit](https://github.com/orkstack/orkstack/blob/main/deploy/observability/README.md)).
+
+### Changed
+
+- Development moved to the `develop` branch; `main` now holds only released code and moves at each release. Open pull requests against `develop` ([PROOFS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROOFS.md)).
+- A live log chunk is at most 1 MiB, so a larger `orker.log.flush_bytes` is held to 1 MiB, and a stored object over its kind's read bound now fails the read instead of being read whole ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- A run too large to archive is archived with its outcome, and reading it says what was dropped (`archive_losses`); a run state or webhook body over the read bound is refused when written ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- Usage, flake, failure and cache answers report `runs_reduced`, the runs whose archive kept no task rows, and `run again` refuses a run whose archive kept no input ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- A run whose state is too large to store ends `RUN_STATE_TOO_LARGE`, and a trigger or webhook over 64 KiB is refused `invalid_argument` ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- The quickstart now sends task output to Loki, so Grafana shows it, to anyone who can open it; turn it off on the `orker` service in `compose.yaml` ([GETTING_STARTED.md](https://github.com/orkstack/orkstack/blob/main/docs/GETTING_STARTED.md)).
+
+### Added
+
+- A task holding an AWS credential whose `env:` points no `AWS_CONFIG_FILE` or `AWS_SHARED_CREDENTIALS_FILE` at it now gets a warning at validate, create and `run plan -f` ([PROVIDERS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROVIDERS.md)).
+
 ## [0.4.0] - 2026-12-10
 
 ### Features

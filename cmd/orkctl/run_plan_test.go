@@ -255,3 +255,28 @@ func TestPlanFollowsLines(t *testing.T) {
 		t.Fatalf("a plan with no follows printed %q", lines)
 	}
 }
+
+// TestRunPlanFile_PrintsTheDocumentsWarnings: the plan response carries no
+// warnings, so a plan of a file prints the ones validate gives it on stderr
+// (here a cached task that can never hit); the plan itself is unchanged.
+func TestRunPlanFile_PrintsTheDocumentsWarnings(t *testing.T) {
+	f := newFixture(t)
+	path := writePlanFile(t, "warns.ork.yaml", `apiVersion: orkstack/v1
+kind: Orkflow
+name: warns-plan
+tasks:
+  - id: t
+    uses: busybox:latest
+    cache:
+      enabled: true
+    with:
+      v: '{{ .run.id }}'
+`)
+	out := f.run("run", "plan", "--file", path).requireExit(t, exitOK)
+	if !strings.Contains(out.stderr, "warning") || !strings.Contains(out.stderr, "never hit") {
+		t.Errorf("stderr lacks the document's warning:\n%s", out.stderr)
+	}
+	if strings.Contains(out.stdout, "never hit") {
+		t.Errorf("a warning reached stdout:\n%s", out.stdout)
+	}
+}

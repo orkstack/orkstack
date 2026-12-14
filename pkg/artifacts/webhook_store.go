@@ -332,6 +332,9 @@ func (s *BlobWebhookStore) Register(ctx context.Context, reg webhooks.Registrati
 		if err != nil {
 			return webhooks.Webhook{}, err
 		}
+		if err := refuseOversize("webhook "+hook.ID, len(body), MaxWebhookBytes); err != nil {
+			return webhooks.Webhook{}, err
+		}
 		err = s.b.create(ctx, key, "application/json", body)
 		if err == nil {
 			return hook, nil
@@ -397,10 +400,19 @@ func (s *BlobWebhookStore) Get(ctx context.Context, id string) (webhooks.Webhook
 
 // get reads one record and the version a conditional write names.
 func (s *BlobWebhookStore) get(ctx context.Context, key string) (webhooks.Webhook, string, bool, error) {
-	raw, version, err := s.b.get(ctx, key, 0)
+	raw, version, err := getBounded(ctx, s.b, key, MaxWebhookBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			return webhooks.Webhook{}, "", false, nil
+		}
+		if errors.Is(err, ErrObjectTooLarge) {
+			// A list stops at this record, so the error says which it is.
+			id, ok := parseWebhookKey(key)
+			if !ok {
+				id = key
+			}
+			return webhooks.Webhook{}, "", false, fmt.Errorf("artifacts: webhook %s is larger than a record may be (%d bytes): %w",
+				id, MaxWebhookBytes, err)
 		}
 		return webhooks.Webhook{}, "", false, fmt.Errorf("artifacts: get webhook %q: %w", key, err)
 	}
@@ -418,6 +430,11 @@ func (s *BlobWebhookStore) Delete(ctx context.Context, id string) (bool, error) 
 		return false, err
 	}
 	_, _, found, err := s.get(ctx, key)
+	// A record over its ceiling still exists: reading it is refused, removing
+	// it is the one way out of a list it stops.
+	if errors.Is(err, ErrObjectTooLarge) {
+		found, err = true, nil
+	}
 	if err != nil || !found {
 		return found, err
 	}
@@ -475,6 +492,9 @@ func (s *BlobWebhookStore) updateOnce(ctx context.Context, key, id string, chang
 	}
 	body, err := marshalWebhookRecord(next)
 	if err != nil {
+		return webhooks.Webhook{}, true, err
+	}
+	if err := refuseOversize("webhook "+id, len(body), MaxWebhookBytes); err != nil {
 		return webhooks.Webhook{}, true, err
 	}
 	if err := s.b.replace(ctx, key, "application/json", body, version); err != nil {

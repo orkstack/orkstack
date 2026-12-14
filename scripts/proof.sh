@@ -8,6 +8,11 @@
 #   scripts/proof.sh --part PART --plan FILE [--setup-log FILE] ...
 #                                               one CI part -> proof/<id>-part-PART-aN/
 #
+# --base-ref REF names the ref the proof diffs against, recorded as its base_ref:
+# develop (the default) or, for a picked release, its base tag (proofrun
+# base-ref decides it in CI). --base-commit SHA pins the commit; the ref is
+# never derived from it.
+#
 # A full, release or nightly proof runs its gates on one host and then writes
 # one part (`local`) and merges it with `proofrun merge`, the same verdict the
 # CI proof job runs over many parts. A --part invocation is one part of a CI
@@ -98,11 +103,11 @@ invalid() {
 	say "proof: $*" >&2
 	exit 2
 }
-usage() { sed -n '2,66p' "$SELF" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,71p' "$SELF" | sed 's/^# \{0,1\}//'; }
 
 # ---- arguments (exit 2) -------------------------------------------------------
 TIER=full
-BASE=main
+BASE=develop
 NAME=""
 PART=""
 PLAN=""
@@ -132,6 +137,8 @@ while [ $# -gt 0 ]; do
 	--proof-id=*) PROOF_ID="${1#*=}"; shift ;;
 	--attempt) [ $# -ge 2 ] || invalid "--attempt needs a number"; ATTEMPT="$2"; shift 2 ;;
 	--attempt=*) ATTEMPT="${1#*=}"; shift ;;
+	--base-ref) [ $# -ge 2 ] || invalid "--base-ref needs a ref"; BASE="$2"; shift 2 ;;
+	--base-ref=*) BASE="${1#*=}"; shift ;;
 	--base-commit) [ $# -ge 2 ] || invalid "--base-commit needs a sha"; BASE_COMMIT="$2"; BASE_COMMIT_GIVEN=1; shift 2 ;;
 	--base-commit=*) BASE_COMMIT="${1#*=}"; BASE_COMMIT_GIVEN=1; shift ;;
 	--shards) [ $# -ge 2 ] || invalid "--shards needs a number"; SHARDS="$2"; shift 2 ;;
@@ -167,8 +174,11 @@ fi
 if [ -n "$SETUP_LOG" ] && [ -z "$PART" ]; then
 	invalid "--setup-log is a CI part's record of its runner's setup; a local proof has none"
 fi
-# Every proof diffs against main, the branch a candidate fast-forwards: the
-# gate lists are anchored to it (AGENTS.md §11.2).
+# A full proof diffs against develop, the branch a candidate fast-forwards: the
+# gate lists are anchored to it (AGENTS.md §11.2). The base ref is recorded as
+# given, never derived from a commit, so a full proof based elsewhere is
+# ineligible.
+[ -n "$BASE" ] || invalid "--base-ref names no ref"
 for tool in git go; do
 	if ! command -v "$tool" >/dev/null 2>&1; then
 		say "proof: prerequisites absent, nothing measured, nothing written:
@@ -186,18 +196,13 @@ else
 		git rev-parse --verify --quiet "$BASE_COMMIT^{commit}" >/dev/null || invalid "--base-commit $BASE_COMMIT is not a commit"
 		BASE_COMMIT="$(git rev-parse "$BASE_COMMIT^{commit}")"
 		git merge-base --is-ancestor "$BASE_COMMIT" HEAD || invalid "--base-commit $BASE_COMMIT is not an ancestor of HEAD: the proof must test a tree that lands"
-		BASE="$(git rev-parse --abbrev-ref "$BASE_COMMIT" 2>/dev/null || echo main)"
-		[ "$BASE" = "HEAD" ] && BASE=main
 	else
-		git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || invalid "--base $BASE is not a commit"
+		git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || invalid "--base-ref $BASE is not a commit"
 		BASE_COMMIT="$(git rev-parse "$BASE^{commit}")"
 	fi
 	if [ -z "$MERGE_BASE" ]; then
 		MERGE_BASE="$(git merge-base "$BASE_COMMIT" HEAD)" || invalid "no merge base between $BASE_COMMIT and HEAD"
 	fi
-fi
-if [ -n "$PART" ] && [ "$PART" != plan ]; then
-	BASE="${BASE:-main}"
 fi
 
 if [ -z "$NAME" ]; then
@@ -1039,7 +1044,7 @@ if [ -z "$FF_TRIGGER" ]; then
 		run_bg activity-fixture activity-fixture.log fixture_after_heavy
 	fi
 	if runs integration; then
-		integ_args=(-out "$DIR" -bin "$DIR/bin/test" -jobs "$PROOF_JOBS" -namespace-prefix "$PROOF_ID" -tier "$TIER" -proof-id "$PROOF_ID" -base-commit "$BASE_COMMIT" -merge-base "$MERGE_BASE" -print-progress -quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt" -lists-changed "$DIR/lists-changed.json")
+		integ_args=(-out "$DIR" -bin "$DIR/bin/test" -jobs "$PROOF_JOBS" -namespace-prefix "$PROOF_ID" -tier "$TIER" -proof-id "$PROOF_ID" -base-ref "$BASE" -base-commit "$BASE_COMMIT" -merge-base "$MERGE_BASE" -print-progress -quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt" -lists-changed "$DIR/lists-changed.json")
 		case "$TIER" in
 		full) integ_args+=(-nightly-mode defer -nightly-base "$DIR/nightly-base.txt") ;;
 		release) integ_args+=(-nightly-mode include) ;;

@@ -1,8 +1,10 @@
 package archive
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -932,5 +934,74 @@ func TestReclaim_CycleTotalsCountAPassThatFailedMidCycleOnce(t *testing.T) {
 	key := TallyKey{Namespace: "default", Class: ClassArtifact, Outcome: OutcomeWouldDelete, Reason: ReasonUnreferenced}
 	if got := done.Cycle[key].Objects; got < 4 || got > 6 {
 		t.Fatalf("would delete %d over three runs of two objects, one of them interrupted", got)
+	}
+}
+
+// A run archived reduced has no task rows, so its body names no objects: the
+// producer folders come from the run's own object list as well, and an
+// object a failed attempt left there is still reclaimed.
+func TestReclaim_UnlistedObjectOfAReducedArchiveIsReclaimed(t *testing.T) {
+	w, _ := retiredProducer(t)
+	body := w.bodies["ork-p"]
+	body.Objects = nil // the archive kept no task rows
+	w.bodies["ork-p"] = body
+	stray := objectID("ork-p", "stray")
+	w.objects[stray] = 7
+	r := w.reclaimer(ReclaimDelete)
+	w.warm(r)
+	r.RunOnce(context.Background())
+	if w.exists(stray) {
+		t.Fatal("an unlisted object of a run archived reduced was never reclaimed")
+	}
+}
+
+// The objects of a run archived without its task rows are named by its
+// run-objects list alone, and are reported as what they are, not as objects
+// the run's body failed to list; an object only a listing finds stays
+// unlisted.
+func TestReclaim_ObjectsOfARunArchivedWithoutRowsAreClassedByTheirKey(t *testing.T) {
+	w := newWorld(t)
+	ids := w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "values.json", "stdout.log", "model.bin")
+	w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
+	body := w.bodies["ork-p"]
+	body.Objects, body.RowsDropped = nil, true
+	w.bodies["ork-p"] = body
+	stray := objectID("ork-p", "stray")
+	w.objects[stray] = 7
+	r := w.reclaimer(ReclaimDelete)
+	w.warm(r)
+	report := r.RunOnce(context.Background())
+	for _, id := range append(ids, stray) {
+		if w.exists(id) {
+			t.Fatalf("%s survived", id)
+		}
+	}
+	for class, want := range map[string]int64{ClassValues: 10, ClassSystemArtifact: 10, ClassArtifact: 10, ClassUnlisted: 7} {
+		got := report.Objects[TallyKey{Namespace: "default", Class: class, Outcome: OutcomeDeleted, Reason: ReasonUnreferenced}].Bytes
+		if got != want {
+			t.Errorf("class %s: %d bytes deleted, want %d (objects = %v)", class, got, want, report.Objects)
+		}
+	}
+}
+
+// A run archived without its task rows and with no run-objects list leaves the
+// GC nothing to find its objects by: it says so, as a warning, and does not
+// finish the run in silence.
+func TestReclaim_ARunArchivedWithoutRowsAndWithoutAnObjectListWarns(t *testing.T) {
+	w := newWorld(t)
+	w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "a")
+	w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
+	body := w.bodies["ork-p"]
+	body.Objects, body.RowsDropped = nil, true
+	w.bodies["ork-p"] = body
+	delete(w.lists, "ork-p")
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	r := w.reclaimerLogging(ReclaimDelete, logger)
+	w.warm(r)
+	r.RunOnce(context.Background())
+	if out := logs.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "ork-p") ||
+		!strings.Contains(out, "object list") {
+		t.Fatalf("no warning that a reduced run has no object list; log:\n%s", out)
 	}
 }

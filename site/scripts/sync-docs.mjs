@@ -30,13 +30,14 @@
 //
 // starlight-links-validator then fails the build on any link that still does
 // not resolve.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import GithubSlugger from 'github-slugger';
 import YAML from 'yaml';
-import { BASE_PATH, REPO, BRANCH, repoUrl } from '../site.config.mjs';
-import { siteRoot, repoRoot, readTokens, darkMediaCss, codeTheme } from './tokens.mjs';
-import { checkAnchor, checkCitations, leftoverMarkers, uncitedDocs } from './citations.mjs';
+import { BASE_PATH, REPO, BRANCH, PIN, repoUrl, pinLinks, resolveSource, editUrl, isHidden, withoutHidden } from '../site.config.mjs';
+import { readTokens, darkMediaCss, codeTheme } from './tokens.mjs';
+import { siteRoot, orkstackRoot as repoRoot, readUnder } from './roots.mjs';
+import { checkAnchor, checkAllCitations, existsUnder, isDirUnder, leftoverMarkers, listUnder, splitFrontMatter } from './citations.mjs';
 import {
 	AREAS,
 	acceptsFor,
@@ -50,7 +51,10 @@ import {
 	settingArea,
 } from './settings.mjs';
 
-const manifest = JSON.parse(readFileSync(path.join(siteRoot, 'docs.manifest.json'), 'utf8'));
+// Every read of the orkstack checkout (repoRoot) and of the site's own content
+// goes through roots.mjs: contained in its root, a symlink refused. A build
+// pinned to a release (ORKSTACK_REF) links that tag, never the branch.
+const manifest = JSON.parse(readUnder(siteRoot, 'docs.manifest.json'));
 const outRoot = path.join(siteRoot, 'src', 'content', 'docs');
 const mediaDir = path.join(siteRoot, 'src', 'assets', 'media');
 
@@ -59,11 +63,29 @@ const fail = (msg) => problems.push(msg);
 
 // ---------------------------------------------------------------- reading
 
-const read = (rel) => {
-	const abs = path.join(repoRoot, rel);
-	if (!existsSync(abs)) throw new Error(`docs.manifest.json names ${rel}, which does not exist`);
-	return readFileSync(abs, 'utf8');
-};
+const sources = new Map();
+/** A manifest source: { text, since }. A page written for the site loses its front matter here. */
+function load(rel) {
+	if (sources.has(rel)) return sources.get(rel);
+	const src = resolveSource(rel);
+	let raw;
+	try {
+		raw = readUnder(src.side === 'site' ? siteRoot : repoRoot, src.rel);
+	} catch (e) {
+		if (e?.code === 'ENOENT') throw new Error(`docs.manifest.json names ${rel}, which does not exist`);
+		throw e;
+	}
+	let loaded = { text: raw, since: undefined };
+	if (rel.startsWith('site/content/')) {
+		const { since, body } = splitFrontMatter(raw, rel);
+		loaded = { text: body, since };
+	}
+	sources.set(rel, loaded);
+	return loaded;
+}
+const read = (rel) => load(rel).text;
+/** A file of the orkstack checkout, as text. */
+const ork = (rel) => readUnder(repoRoot, rel);
 
 /** Lines of a markdown file, each marked as inside a code fence or not. */
 function scan(text) {
@@ -154,7 +176,24 @@ function flatten(groups, out = []) {
 	}
 	return out;
 }
-const pages = flatten(manifest.groups);
+const allPages = flatten(manifest.groups);
+
+// A page with `since: vX.Y.Z` (in its front matter or the manifest) is hidden
+// while the pin is older: it is not built, listed or cited. With no pin (the
+// next build) every page shows.
+const hiddenRoutes = new Set();
+for (const page of allPages) {
+	const sinces = [page.since, ...page.parts.map((x) => x.source?.startsWith('site/content/') && load(x.source).since)].filter((v) => v !== undefined && v !== false);
+	for (const since of sinces) {
+		try {
+			if (isHidden(since, PIN?.ref)) hiddenRoutes.add(page.route);
+		} catch (e) {
+			fail(`${page.route}: ${e.message}`);
+		}
+	}
+}
+const pages = allPages.filter((p) => !hiddenRoutes.has(p.route));
+const liveGroups = new Map(withoutHidden(manifest, hiddenRoutes).groups.map((g) => [g.label, g]));
 
 // Example Orkflows: one generated page each, the page's featured ones first.
 const exampleFiles = [];
@@ -162,11 +201,11 @@ for (const page of pages.filter((p) => p.examples)) {
 	const dirs = ['examples', 'examples/automation'];
 	const found = [];
 	for (const dir of dirs) {
-		for (const name of readdirSync(path.join(repoRoot, dir)).sort()) {
+		for (const { name } of listUnder(repoRoot, dir)) {
 			if (!name.endsWith('.ork.yaml')) continue;
 			const rel = `${dir}/${name}`;
 			const id = rel.replace(/^examples\//, '').replace(/\.ork\.yaml$/, '').replace(/\//g, '-');
-			const doc = YAML.parseDocument(readFileSync(path.join(repoRoot, rel), 'utf8'));
+			const doc = YAML.parseDocument(ork(rel));
 			const kind = doc.get('kind');
 			const description =
 				doc.get('description') ||
@@ -274,6 +313,12 @@ function rewriteTarget(target, fromRel) {
 		if (pathPart.startsWith('/')) rel = pathPart.slice(1);
 		else rel = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), pathPart));
 		rel = rel.replace(/\/$/, '');
+		// A page written for the site links its own pages by route; a relative
+		// link that leaves content/ would resolve into orkstack's tree.
+		if (fromRel.startsWith('site/content/') && rel !== 'site/content' && !rel.startsWith('site/content/')) {
+			fail(`${fromRel}: link to ${target} leaves content/`);
+			return target;
+		}
 	}
 	if (rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) {
 		fail(`${fromRel}: link to ${target} leaves the repository`);
@@ -293,17 +338,33 @@ function rewriteTarget(target, fromRel) {
 		return url(hit.route, hit.pageSlug);
 	}
 	if (rel === fromRel && !pathPart) return target;
-	const abs = path.join(repoRoot, rel);
-	if (!existsSync(abs)) {
-		fail(`${fromRel}: link to ${rel}, which does not exist`);
+	// A path of the site's own tree (site/…) is checked against the site root
+	// and linked in the site's repository; every other path is orkstack's.
+	const src = resolveSource(rel);
+	const root = src.side === 'site' ? siteRoot : repoRoot;
+	const checkRel = src.rel;
+	let dir;
+	try {
+		if (!existsUnder(root, checkRel)) {
+			fail(`${fromRel}: link to ${rel}, which does not exist`);
+			return target;
+		}
+		dir = isDirUnder(root, checkRel);
+	} catch (e) {
+		fail(`${fromRel}: link to ${rel}, which cannot be read: ${e.message}`);
 		return target;
 	}
-	const dir = statSync(abs).isDirectory();
 	// A heading of a repository doc the site does not port: the doc on
 	// GitHub must still have it.
-	const anchorProblem = dir ? null : checkAnchor(repoRoot, rel, anchor);
+	let anchorProblem = null;
+	try {
+		anchorProblem = dir ? null : checkAnchor(root, checkRel, anchor);
+	} catch (e) {
+		anchorProblem = `which cannot be read: ${e.message}`;
+	}
 	if (anchorProblem) fail(`${fromRel}: link to ${rel}#${anchor}, ${anchorProblem}`);
-	return repoUrl(rel, { dir }) + (anchor ? `#${anchor}` : '');
+	const href = src.repoUrl === REPO ? repoUrl(rel, { dir }) : `${src.repoUrl}/${dir ? 'tree' : 'blob'}/${BRANCH}/${src.repoPath}`;
+	return href + (anchor ? `#${anchor}` : '');
 }
 
 /** The [start, end) character ranges of a chunk that are code. */
@@ -369,6 +430,17 @@ function rewriteLinks(text, fromRel) {
 	});
 }
 
+/**
+ * The pin, applied once to a finished page: every link to orkstack's main
+ * (a link target, a bare URL, an HTML href) becomes the pinned tag's, except
+ * inside code, which shows a URL as written. No pin: the page as it is.
+ */
+function pinBody(text) {
+	if (!PIN) return text;
+	const ranges = codeRanges(text);
+	return pinLinks(text, PIN.ref, { repo: REPO, skip: (at) => ranges.some(([a, b]) => at >= a && at < b) });
+}
+
 // ------------------------------------------------------------ media
 
 const escapeHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -381,7 +453,7 @@ const decodeXml = (t) =>
 		.replace(/&amp;/g, '&');
 
 const mediaManifestPath = path.join(mediaDir, 'manifest.json');
-const media = existsSync(mediaManifestPath) ? JSON.parse(readFileSync(mediaManifestPath, 'utf8')).items ?? {} : {};
+const media = existsSync(mediaManifestPath) ? JSON.parse(readUnder(siteRoot, 'src/assets/media/manifest.json')).items ?? {} : {};
 
 // A recording with no timed captions yet: its caption as one cue, for its whole
 // length. Written on every build to public/captions (ignored by git).
@@ -457,22 +529,22 @@ function mediaFigure(name) {
 
 // The README's diagrams (docs/images/, drawn by scripts/readme-diagrams.mjs
 // from the tokens), served from public/diagrams, one shown per theme.
-const diagramsDir = path.join(repoRoot, 'docs', 'images');
+const diagramsDir = 'docs/images';
 const diagramsOut = path.join(siteRoot, 'public', 'diagrams');
 rmSync(diagramsOut, { recursive: true, force: true });
 function diagramFigure(name) {
 	const files = [`${name}-light.svg`, `${name}-dark.svg`];
 	for (const f of files) {
-		if (!existsSync(path.join(diagramsDir, f))) {
+		if (!existsUnder(repoRoot, `${diagramsDir}/${f}`)) {
 			fail(`site-diagram marker ${name}: docs/images/${f} does not exist (cd site && bun run diagrams)`);
 			return '';
 		}
 	}
 	mkdirSync(diagramsOut, { recursive: true });
-	for (const f of files) writeFileSync(path.join(diagramsOut, f), readFileSync(path.join(diagramsDir, f)));
+	for (const f of files) writeFileSync(path.join(diagramsOut, f), ork(`${diagramsDir}/${f}`));
 	// The title is XML text: decode its entities, then escape it for the
 	// attribute, so a quote in a title can never end the alt early.
-	const title = /<title[^>]*>([^<]*)<\/title>/.exec(readFileSync(path.join(diagramsDir, files[0]), 'utf8'))?.[1];
+	const title = /<title[^>]*>([^<]*)<\/title>/.exec(ork(`${diagramsDir}/${files[0]}`))?.[1];
 	const alt = escapeHtml(title === undefined ? name : decodeXml(title));
 	const img = (f) => `<img src="${BASE_PATH}/diagrams/${f}" alt="${alt}" loading="lazy" decoding="async" />`;
 	return [`<figure class="theme-figure theme-diagram">`, img(files[0]), img(files[1]), `</figure>`].join('\n');
@@ -483,11 +555,12 @@ function diagramFigure(name) {
 // ------------------------------------------- the configuration settings
 
 const deployRel = 'docs/DEPLOY.md';
-const deployMd = readFileSync(path.join(repoRoot, deployRel), 'utf8');
+const deployMd = ork(deployRel);
 const settings = parseSettings(deployMd);
-const kinds = schemaKinds(readFileSync(path.join(repoRoot, 'internal/config/config.go'), 'utf8'));
+const kinds = schemaKinds(ork('internal/config/config.go'));
 const acceptsRel = 'site/content/configuration/accepts.yaml';
-const acceptsOverlay = YAML.parse(readFileSync(path.join(repoRoot, acceptsRel), 'utf8')) ?? {};
+// A site source that is no page: read as itself (no front matter is split from it).
+const acceptsOverlay = YAML.parse(readUnder(siteRoot, resolveSource(acceptsRel).rel)) ?? {};
 for (const [key, text] of Object.entries(acceptsOverlay)) {
 	const row = settings.find((r) => r.keys.includes(key) || r.envs.includes(key));
 	if (!row) fail(`${acceptsRel} names ${key}, which docs/DEPLOY.md's table does not have`);
@@ -496,7 +569,7 @@ for (const [key, text] of Object.entries(acceptsOverlay)) {
 const deployHeadings = headingAnchors(deployMd);
 const docHeadingCache = new Map();
 const docHeadings = (rel) => {
-	if (!docHeadingCache.has(rel)) docHeadingCache.set(rel, headingAnchors(readFileSync(path.join(repoRoot, rel), 'utf8')));
+	if (!docHeadingCache.has(rel)) docHeadingCache.set(rel, headingAnchors(ork(rel)));
 	return docHeadingCache.get(rel);
 };
 const settingLink = (target) => {
@@ -561,10 +634,13 @@ const firstRoute = (g) => g.pages.find((p) => !p.pages)?.route;
 
 function findYourWay() {
 	const cards = visibleGroups.map((g) => {
+		// The manifest's own shape is held as written; the card shows what is not hidden.
 		if (!g.description || g.featured?.length !== 3) fail(`docs.manifest.json: the group ${g.label} needs a description and three featured pages`);
-		const links = (g.featured ?? []).map((r) => `<li><a href="${url(r)}">${escapeHtml(titleOf(r))}</a></li>`).join('');
+		const live = liveGroups.get(g.label);
+		if (!live) return '';
+		const links = (live.featured ?? []).map((r) => `<li><a href="${url(r)}">${escapeHtml(titleOf(r))}</a></li>`).join('');
 		// The docs home is its section's first page: its card goes to the first task.
-		const home = firstRoute(g) === 'docs' ? g.featured[0] : firstRoute(g);
+		const home = firstRoute(live) === 'docs' ? (live.featured?.[0] ?? 'docs') : firstRoute(live);
 		return `<div class="card ia-card"><h3><a href="${url(home)}">${escapeHtml(g.label)}</a></h3><p>${escapeHtml(g.description)}</p><ul>${links}</ul></div>`;
 	});
 	return `<div class="ia not-content">${cards.join('')}</div>`;
@@ -578,7 +654,7 @@ function generatedReferences() {
 /** The generated defaults file, in a fence longer than anything inside it. */
 function defaultsYaml() {
 	const rel = 'deploy/orkstack.defaults.yaml';
-	const body = read(rel).replace(/\n+$/, '');
+	const body = ork(rel).replace(/\n+$/, '');
 	return ['```yaml title="' + rel + '"', body, '```'].join('\n');
 }
 
@@ -642,12 +718,12 @@ for (const page of pages) {
 		return generatedBlocks[name]();
 	});
 	for (const marker of leftoverMarkers(body)) fail(`${page.route}: the marker <!-- ${marker} --> was not replaced (no such media or diagram name)`);
-	body = wrapTables(body);
+	body = wrapTables(pinBody(body));
 	if (page.generatedNote) {
 		body = `<div class="gen-note not-content"><span class="gen">Generated from the source, always current</span></div>\n\n${body}`;
 	}
 	const fields = { title: page.title, description: page.description };
-	fields.editUrl = firstSource ? `${REPO}/edit/${BRANCH}/${firstSource}` : false;
+	fields.editUrl = firstSource ? editUrl(firstSource) : false;
 	if (page.tableOfContents) fields.tableOfContents = page.tableOfContents;
 	// The docs home's way back is the landing page.
 	if (page.route === 'docs') fields.prev = { link: `${BASE_PATH}/`, label: 'Home' };
@@ -670,7 +746,7 @@ for (const id of galleryRows.keys()) if (!exampleFiles.some((ex) => ex.id === id
 
 for (const ex of exampleFiles) {
 	const outFile = outFileFor(ex.route);
-	const yaml = readFileSync(path.join(repoRoot, ex.rel), 'utf8').replace(/\n+$/, '');
+	const yaml = ork(ex.rel).replace(/\n+$/, '');
 	const row = galleryRows.get(ex.id);
 	if (!row) fail(`${ex.rel} has no row in the Example gallery's table`);
 	const siteLinks = (t) => t.replace(/\]\(\/docs\//g, `](${BASE_PATH}/docs/`);
@@ -710,7 +786,7 @@ for (const ex of exampleFiles) {
 		'```',
 	].join('\n');
 	mkdirSync(path.dirname(outFile), { recursive: true });
-	writeFileSync(outFile, frontmatter({ title: ex.title, description: ex.description, editUrl: `${REPO}/edit/${BRANCH}/${ex.rel}` }) + body + '\n');
+	writeFileSync(outFile, frontmatter({ title: ex.title, description: ex.description, editUrl: editUrl(ex.rel) }) + body + '\n');
 }
 
 // ------------------------------------------------------------ citations
@@ -721,25 +797,22 @@ for (const ex of exampleFiles) {
 // under site/content/ must be in the manifest, so neither a new doc nor a
 // new page is left out.
 
-const cited = new Set();
-for (const page of pages) {
-	for (const part of page.parts) {
-		if (part.source && !part.source.startsWith('site/content/')) cited.add(part.source);
-	}
-	for (const rel of page.parts.map((x) => x.source).filter((x) => x && x.startsWith('site/content/'))) {
-		const { problems: found, cited: files } = checkCitations({ rel, text: read(rel), repoRoot, repo: REPO, branch: BRANCH });
-		found.forEach(fail);
-		for (const f of files) cited.add(f);
-	}
+for (const problem of checkAllCitations({
+	pages: allPages,
+	hidden: hiddenRoutes,
+	readText: read,
+	orkstackRoot: repoRoot,
+	repo: REPO,
+	branch: BRANCH,
+	docs: listUnder(repoRoot, 'docs').map((e) => `docs/${e.name}`),
+})) {
+	fail(problem);
 }
-for (const doc of uncitedDocs(cited, readdirSync(path.join(repoRoot, 'docs')).sort().map((n) => `docs/${n}`))) {
-	fail(`${doc} is cited by no page of the site: link it from the page that covers it`);
-}
-const listed = new Set(pages.flatMap((p) => p.parts.map((x) => x.source).filter(Boolean)));
+const listed = new Set(allPages.flatMap((p) => p.parts.map((x) => x.source).filter(Boolean)));
 (function walk(dir) {
-	for (const entry of readdirSync(path.join(repoRoot, dir), { withFileTypes: true })) {
+	for (const entry of listUnder(siteRoot, dir.replace(/^site\//, ''))) {
 		const rel = `${dir}/${entry.name}`;
-		if (entry.isDirectory()) walk(rel);
+		if (entry.dir) walk(rel);
 		else if (rel.endsWith('.md') && !listed.has(rel)) fail(`${rel} is not a page of docs.manifest.json`);
 	}
 })('site/content');
@@ -758,7 +831,7 @@ writeFileSync(path.join(generated, 'nojs-theme.css'), darkMediaCss(tokens));
 // element is drawn as path data here, so the site's Icon stays one <path> each.
 {
 	const rel = 'ui/src/lib/icons.ts';
-	const text = readFileSync(path.join(repoRoot, rel), 'utf8');
+	const text = ork(rel);
 	const body = /export const ICONS = \{\n([\s\S]*?)\n\} as const;/.exec(text);
 	if (!body) fail(`${rel}: no \`export const ICONS = { … } as const;\` object`);
 	const icons = {};
@@ -799,7 +872,7 @@ writeFileSync(path.join(generated, 'nojs-theme.css'), darkMediaCss(tokens));
 // The one tooltip, the UI's own, copied as it is: it has no imports, and the
 // site cannot bundle a file under ui/ directly (its tsconfig needs the UI's
 // generated .svelte-kit directory).
-writeFileSync(path.join(generated, 'tooltip.ts'), readFileSync(path.join(repoRoot, 'ui', 'src', 'lib', 'tooltip.ts')));
+writeFileSync(path.join(generated, 'tooltip.ts'), ork('ui/src/lib/tooltip.ts'));
 
 // The code themes the landing page's listing renders with (the docs get the
 // same two through Expressive Code, in astro.config.mjs).
@@ -812,7 +885,7 @@ writeFileSync(
 // one's two colours under the system's dark setting, so it follows the theme.
 mkdirSync(path.join(siteRoot, 'public'), { recursive: true });
 {
-	const read16 = (theme) => readFileSync(path.join(repoRoot, 'ui', 'static', `favicon-${theme}.svg`), 'utf8');
+	const read16 = (theme) => ork(`ui/static/favicon-${theme}.svg`);
 	const light = read16('light').trim();
 	const dark = read16('dark');
 	const colours = (svg) => ({ badge: /<rect[^>]*fill="([^"]+)"/.exec(svg)?.[1], s: /<path[^>]*stroke="([^"]+)"/.exec(svg)?.[1] });
@@ -826,6 +899,9 @@ mkdirSync(path.join(siteRoot, 'public'), { recursive: true });
 	const style = `<style>.b{fill:${l.badge}}.s{stroke:${l.s}}.d{fill:${l.s}}@media (prefers-color-scheme:dark){.b{fill:${d.badge}}.s{stroke:${d.s}}.d{fill:${d.s}}}</style>`;
 	writeFileSync(path.join(siteRoot, 'public', 'favicon.svg'), themed.replace(/(<svg[^>]*>)/, `$1${style}`) + '\n');
 }
+
+// Exported for astro.config.mjs's sidebar: the pages a pin hides (since:).
+writeFileSync(path.join(generated, 'hidden-routes.json'), JSON.stringify([...hiddenRoutes].sort(), null, '\t') + '\n');
 
 // Exported for astro.config.mjs's sidebar.
 writeFileSync(

@@ -336,7 +336,8 @@ func (s *Service) ListOrkflowCallers(
 // composingRows is one row per task of wf that composes target, in
 // declaration order. An OutputReferences error on a stored definition is
 // Internal: its templates passed rules 8 and 28 at apply, so failing now is a
-// corrupted store, not a caller.
+// corrupted store, not a caller (a definition stored before the 64 KiB
+// template limit, with a longer template, fails here too).
 func composingRows(wf *orkstackv1.Orkflow, target string, current bool) ([]*orkstackv1.OrkflowCaller, error) {
 	var composing []*orkstackv1.Task
 	for _, t := range wf.GetTasks() {

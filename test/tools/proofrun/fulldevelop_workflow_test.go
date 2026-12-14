@@ -10,7 +10,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// The daily full-tier proof of main lives in a workflow of its own. Two calls
+// The daily full-tier proof of develop lives in a workflow of its own. Two calls
 // of proof.yml in one caller run share a run id, so their artifacts, merger
 // job keys and `cancel` job would collide; the nightly (and the release's
 // check of it) would be hurt first.
@@ -59,21 +59,24 @@ func TestWorkflows_TheNightlyCallsProofOnce(t *testing.T) {
 	}
 }
 
-func TestWorkflows_FullMainIsOneFullTierCallOnMain(t *testing.T) {
-	w := readWorkflow(t, "full-main.yml")
+func TestWorkflows_FullDevelopIsOneFullTierCallOnDevelop(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", "..", "..", ".github", "workflows", "full-main.yml")); err == nil {
+		t.Error("full-main.yml still exists: the daily full proof is of develop (full-develop.yml)")
+	}
+	w := readWorkflow(t, "full-develop.yml")
 	calls := proofCalls(w)
 	if len(calls) != 1 {
-		t.Fatalf("full-main.yml calls proof.yml %d times, want 1", len(calls))
+		t.Fatalf("full-develop.yml calls proof.yml %d times, want 1", len(calls))
 	}
 	c := calls[0]
 	if c.With["tier"] != "full" || c.With["base"] != "${{ github.sha }}" {
 		t.Errorf("with = %v, want tier full and base the run's own commit", c.With)
 	}
 	if c.Secrets != nil {
-		t.Error("full-main.yml passes secrets to the proof")
+		t.Error("full-develop.yml passes secrets to the proof")
 	}
-	if !strings.Contains(c.If, "github.ref == 'refs/heads/main'") {
-		t.Errorf("the call is not guarded to main: %q", c.If)
+	if !strings.Contains(c.If, "github.ref == 'refs/heads/develop'") {
+		t.Errorf("the call is not guarded to develop: %q", c.If)
 	}
 	want := map[string]string{"contents": "read", "actions": "write", "checks": "read"}
 	for k, v := range want {
@@ -97,8 +100,8 @@ func TestWorkflows_FullMainIsOneFullTierCallOnMain(t *testing.T) {
 
 // The schedule stays out of the nightly's window (05:17 for about three
 // hours) and off the hour.
-func TestWorkflows_FullMainIsScheduledOutsideTheNightly(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "full-main.yml"))
+func TestWorkflows_FullDevelopIsScheduledOutsideTheNightly(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "full-develop.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,16 +117,16 @@ func TestWorkflows_FullMainIsScheduledOutsideTheNightly(t *testing.T) {
 	}
 }
 
-// The read audit is a report: it runs only from main, holds no secret and no
+// The read audit is a report: it runs only from develop, holds no secret and no
 // write permission, and is pinned like every workflow.
-func TestWorkflows_ReadAuditIsAReadOnlyReportOnMain(t *testing.T) {
+func TestWorkflows_ReadAuditIsAReadOnlyReportOnDevelop(t *testing.T) {
 	w := readWorkflow(t, "read-audit.yml")
 	j, ok := w.Jobs["audit"]
 	if !ok || len(w.Jobs) != 1 {
 		t.Fatalf("jobs = %v, want exactly audit", w.Jobs)
 	}
-	if !strings.Contains(j.If, "github.ref == 'refs/heads/main'") {
-		t.Errorf("not guarded to main: %q", j.If)
+	if !strings.Contains(j.If, "github.ref == 'refs/heads/develop'") {
+		t.Errorf("not guarded to develop: %q", j.If)
 	}
 	for _, perms := range []map[string]string{w.Permissions, j.Permissions} {
 		if len(perms) != 1 || perms["contents"] != "read" {

@@ -229,3 +229,27 @@ func trimBlank(lines []string) []string {
 	}
 	return lines
 }
+
+// abandonedPrefix opens the section of a version that was tagged and never
+// released: the next release's pick adds it, and a check of published
+// releases skips such a section.
+const abandonedPrefix = "Not released: abandoned"
+
+// Section returns the body of version's "## [X.Y.Z]" section, word for word
+// as ReleaseNotes reads it, with a single final newline, or "" for an empty
+// section. found is false when the changelog has no such section. Unlike
+// ReleaseNotes it accepts an empty section: it is what `dist section`
+// prints, and release-check compares two copies of a section with it.
+func Section(changelog []byte, version Version) (body string, found bool) {
+	lines, found := section(changelog, "## ["+version.Plain()+"]")
+	if len(lines) == 0 {
+		return "", found
+	}
+	return strings.Join(lines, "\n") + "\n", found
+}
+
+// AbandonedSection reports whether a section body, as Section returns it,
+// is an abandoned version's: its first line says it was not released.
+func AbandonedSection(body string) bool {
+	return strings.HasPrefix(body, abandonedPrefix)
+}

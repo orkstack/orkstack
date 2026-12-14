@@ -152,6 +152,21 @@ func localVersion(body []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// fileVersion is localVersion of the file at key, hashed as it is read, so a
+// file of any size is compared without being held whole.
+func (b *localBlobs) fileVersion(key string) (string, error) {
+	file, err := b.root.Open(key)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
 func (b *localBlobs) getRange(ctx context.Context, key string, offset, length int64) ([]byte, int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
@@ -318,14 +333,14 @@ func (b *localBlobs) replace(ctx context.Context, key, _ string, body []byte, ve
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	current, err := b.root.ReadFile(key)
+	current, err := b.fileVersion(key)
 	if errors.Is(err, fs.ErrNotExist) {
 		return errBlobChanged
 	}
 	if err != nil {
 		return err
 	}
-	if localVersion(current) != version {
+	if current != version {
 		return errBlobChanged
 	}
 	tmpKey, err := b.writeTemp(body, true)
@@ -348,14 +363,14 @@ func (b *localBlobs) removeVersion(ctx context.Context, key, version string) err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	current, err := b.root.ReadFile(key)
+	current, err := b.fileVersion(key)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if localVersion(current) != version {
+	if current != version {
 		return errBlobChanged
 	}
 	if err := b.root.Remove(key); err != nil && !errors.Is(err, fs.ErrNotExist) {

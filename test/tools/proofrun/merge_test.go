@@ -90,7 +90,7 @@ func newMergeFixture(t *testing.T, tier string, ci bool) *mergeFixture {
 	f := &mergeFixture{t: t, dir: dir, parts: filepath.Join(dir, "parts"), out: filepath.Join(dir, "out"), tree: "tree1", base: "base1"}
 	f.plan = &integrationPlan{
 		Format: planFormat, Tree: "tree1", Commit: "commit1", Tier: tier, ProofID: "pr-ci-1",
-		BaseRef: mainBranch, BaseCommit: "base1",
+		BaseRef: integrationBranch, BaseCommit: "base1",
 		Expected: []testRef{{mPkg, "TestA"}, {mPkg, "TestB"}},
 		Jobs: []job{
 			{ID: "m-001", Package: mPkg, Tests: []string{"TestA"}, Cost: 10, Shard: 1, TimeoutSeconds: 600},
@@ -145,7 +145,7 @@ func mBinaries() map[string]binaryRecord {
 func (f *mergeFixture) basePart(part string) partRecord {
 	r := partRecord{
 		Part: part, Attempt: 1, Tier: f.plan.Tier, Tree: f.tree, TreeEnd: f.tree,
-		CleanStart: true, CleanEnd: true, BaseRef: mainBranch, BaseCommit: f.base,
+		CleanStart: true, CleanEnd: true, BaseRef: integrationBranch, BaseCommit: f.base,
 		ImageTag: f.plan.ProofID, ImageTagOwn: true, PlanSHA256: f.planSHA,
 		UIPlanSHA256: sha256File(f.uiPlanPath),
 		Runner:       runnerRecord{OS: "linux", CPUs: 16},
@@ -1455,5 +1455,39 @@ func TestMerge_CarriesEachSpecFilesWall(t *testing.T) {
 	}
 	if !reflect.DeepEqual(l.Files, want) {
 		t.Errorf("files = %+v, want %+v", l.Files, want)
+	}
+}
+
+// TestMerge_TheProofRecordsThePlansBaseRef: the merged proof's base is the
+// one the plan recorded, never a constant, so a proof dispatched with base
+// main, local or CI, is not merge evidence, and one based on develop is.
+func TestMerge_TheProofRecordsThePlansBaseRef(t *testing.T) {
+	for _, ci := range []bool{false, true} {
+		for _, base := range []string{integrationBranch, "main"} {
+			t.Run(fmt.Sprintf("ci=%v base=%s", ci, base), func(t *testing.T) {
+				f := newMergeFixture(t, tierFull, ci)
+				f.plan.BaseRef = base
+				f.save()
+				if ci {
+					f.writeCI()
+					f.writePassingShards()
+				} else {
+					f.writeLocal(passingIntegration())
+				}
+				r, code := f.merge()
+				if code != 0 || r.Result != "pass" {
+					t.Fatalf("code %d, result %s: %v", code, r.Result, r.Ineligible)
+				}
+				if r.BaseRef != base {
+					t.Errorf("the proof records base %q, and the plan's is %q", r.BaseRef, base)
+				}
+				if want := base == integrationBranch; r.MergeEligible != want {
+					t.Errorf("base %s: eligible %v, want %v (%v)", base, r.MergeEligible, want, r.Ineligible)
+				}
+				if base != integrationBranch && !strings.Contains(strings.Join(r.Ineligible, "\n"), "the full proof diffed against main, not develop") {
+					t.Errorf("ineligible = %v", r.Ineligible)
+				}
+			})
+		}
 	}
 }

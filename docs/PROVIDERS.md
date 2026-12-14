@@ -274,6 +274,14 @@ OrkStack sets no variable; the task's own `env:` names a file:
 | `AWS_CONFIG_FILE=/orkstack/credentials/<name>/config` (recommended) | any process, a long-lived one included: an SDK runs `cat` again before the keys expire. The image needs `cat` |
 | `AWS_SHARED_CREDENTIALS_FILE=/orkstack/credentials/<name>/credentials` | the AWS CLI and short processes. Most SDKs read it once, so a long-lived client keeps expired keys |
 
+A task that holds an `aws` credential and sets neither variable under that
+credential's directory gets a warning when the Orkflow is validated, created or
+planned with `orkctl run plan -f`, never a refusal: it is a hint that a tool
+in the image may not find the files. A task whose `with:`, `command:` or `env:` already names the
+directory is not warned. The grant is looked up in the namespace the document is
+validated or created in, so a shared Orkflow is judged by its owner's grants. No other provider type has a warning: no Vault tool
+reads the path of its token from a variable.
+
 AWS has no way to end a session early: what a task copied out works until it
 expires.
 

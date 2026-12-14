@@ -28,7 +28,7 @@ func TestVerifyCIRun(t *testing.T) {
 		wantErr  string
 	}{
 		{name: "landed tree", onMain: true},
-		{name: "unlanded tree refused", wantErr: "not a tree of main"},
+		{name: "unlanded tree refused", wantErr: "not a tree of develop"},
 		{name: "unlanded tree allowed", unlanded: true},
 		{name: "other run id", onMain: true, mut: func(_ *ciRunInfo, r *proofRecord) { r.CI.RunID = "7" }, wantErr: "run id"},
 		{name: "no ci record", onMain: true, mut: func(_ *ciRunInfo, r *proofRecord) { r.CI = nil }, wantErr: "no CI run"},
@@ -73,10 +73,11 @@ func TestParseRunInfo(t *testing.T) {
 	}
 	// A called workflow's jobs carry its caller's job name.
 	for path, name := range map[string]string{
-		".github/workflows/proof.yml":     "proof",
-		".github/workflows/nightly.yml":   "nightly / proof",
-		".github/workflows/full-main.yml": "full / proof",
-		".github/workflows/release.yml":   "gate / proof",
+		".github/workflows/proof.yml":        "proof",
+		".github/workflows/nightly.yml":      "nightly / proof",
+		".github/workflows/full-main.yml":    "full / proof",
+		".github/workflows/full-develop.yml": "full / proof",
+		".github/workflows/release.yml":      "gate / proof",
 	} {
 		got, err := parseRunInfo([]byte(run(path)), []byte(jobs(name)), []byte(commit))
 		if err != nil {
@@ -291,5 +292,35 @@ func TestReadCostSource_PartsMeanACIProof(t *testing.T) {
 	}
 	if !got.ci {
 		t.Error("a directory with parts/ was read as a local proof")
+	}
+}
+
+// TestTreeOnDevelop: a cost source's tree must be on origin/develop's
+// first-parent line. The repository's origin/main holds a release tree that
+// develop never held, so a check that reads origin/main instead accepts it.
+func TestTreeOnDevelop(t *testing.T) {
+	r := newBaseRefRepo(t)
+	// origin/main moves to a release commit off develop's line: a picked one.
+	r.git("update-ref", "refs/remotes/origin/main", r.c["p1"])
+	t.Chdir(r.dir)
+	for _, tt := range []struct {
+		name, commit string
+		want         bool
+	}{
+		{"develop's tip", "c3", true},
+		{"an earlier commit of develop's first-parent line", "c1", true},
+		{"a commit only on develop's merged side", "s1", false},
+		{"a release on main that develop never held", "p1", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := treeOnDevelop(r.git("rev-parse", r.c[tt.commit]+"^{tree}"))
+			if err != nil || got != tt.want {
+				t.Fatalf("treeOnDevelop = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+	r.git("update-ref", "-d", "refs/remotes/origin/develop")
+	if _, err := treeOnDevelop("x"); err == nil || !strings.Contains(err.Error(), "origin/develop") {
+		t.Fatalf("with no origin/develop: err = %v, want one naming origin/develop", err)
 	}
 }

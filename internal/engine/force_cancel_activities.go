@@ -1142,12 +1142,24 @@ func (a *ForceCancelActivities) Publish(ctx context.Context, in FCStep) (FCPubli
 	if err != nil {
 		return FCPublished{}, fmt.Errorf("force cancel: marshal the ended run %s: %w", d.RunID, err)
 	}
-	uri, err := a.snapshots.WriteSnapshot(ctx, d.Namespace, d.RunID, event.GetSequence(), data)
+	uri, err := a.writeEndedRun(ctx, d, event.GetSequence(), data)
 	if err != nil {
-		return FCPublished{}, fmt.Errorf("force cancel: write the ended run %s: %w", d.RunID, err)
+		return FCPublished{}, err
 	}
 	out.SnapshotURI = uri
 	return out.sealedFor(scope)
+}
+
+// writeEndedRun writes the force-canceled run's terminal snapshot.
+func (a *ForceCancelActivities) writeEndedRun(ctx context.Context, d ForceCancelDecision, sequence int64, data []byte) (string, error) {
+	uri, err := a.snapshots.WriteSnapshot(ctx, d.Namespace, d.RunID, sequence, data)
+	if refused := savedStateTooLarge("state", err); refused != nil {
+		return "", refused
+	}
+	if err != nil {
+		return "", fmt.Errorf("force cancel: write the ended run %s: %w", d.RunID, err)
+	}
+	return uri, nil
 }
 
 // runScope is the scope a sealed run's ending is sealed under, with the

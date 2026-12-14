@@ -110,6 +110,11 @@ func (a *BlobRunArchive) PutRun(ctx context.Context, rec RunRecord) error {
 	if err != nil {
 		return err
 	}
+	// Before anything is written: a body the archive could not read back
+	// would leave rows, a list and markers for a run that has no body.
+	if err := refuseOversize("run archive body of "+rec.RunID, len(rec.JSONL), maxArchiveBodyBytes); err != nil {
+		return err
+	}
 	rowKeys, err := runRowKeys(rec)
 	if err != nil {
 		return err
@@ -235,7 +240,7 @@ func (a *BlobRunArchive) CleanupState(ctx context.Context, runID string) (RunCle
 	if err != nil {
 		return RunCleanupState{}, err
 	}
-	body, _, err := a.b.get(ctx, key, 0)
+	body, _, err := getBounded(ctx, a.b, key, MaxCleanupStateBytes)
 	if errors.Is(err, errBlobNotFound) {
 		return RunCleanupState{}, fmt.Errorf("artifacts: cleanup state %q: %w", runID, ErrNotFound)
 	}
@@ -339,7 +344,7 @@ func (a *BlobRunArchive) RetireRunArtifacts(ctx context.Context, namespace, runI
 	if err != nil {
 		return result, err
 	}
-	listBody, _, err := a.b.get(ctx, listKey, 0)
+	listBody, _, err := getBounded(ctx, a.b, listKey, maxObjectList)
 	if errors.Is(err, errBlobNotFound) {
 		// PutRun writes the object list before it publishes the index, so
 		// an archived run with no list is a corrupt archive. Do nothing rather

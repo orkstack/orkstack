@@ -167,6 +167,9 @@ func markedBlock(t *testing.T, doc, name string) string {
 // self-hosted cluster and for Temporal Cloud, add exactly those attributes
 // with those types, as do the site how-to's. An attribute added to the code and not to the doc, or
 // one the doc keeps after the code dropped it, fails here.
+// The shape of the document this test reads is also read by the site
+// repository's tests (their twin of this check): a change to it is a change to
+// a contract with them.
 func TestDeployDoc_SearchAttributesTableMatchesTheCode(t *testing.T) {
 	root := repoRoot(t)
 	want := registeredSearchAttributes(t, root)

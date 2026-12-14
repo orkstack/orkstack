@@ -75,6 +75,14 @@ orkctl orker list           # the Orkers that are polling, with their pool and c
 
 **Fix.** Use an allowed source, or widen the namespace list: `orkctl namespace update <namespace> --allow-secret 'env:NAME_*'`. On update this replaces the whole set ([CLI.md](./CLI.md), "`orkctl namespace update`").
 
+### A submit is refused `PROFILE_UNAVAILABLE` or `PROFILE_MISMATCH`
+
+**Cause.** A task names a device profile in `devices:`. Every Orker of its pool may take the task, so every one must define the profile the same way. `PROFILE_UNAVAILABLE` says an Orker of the pool does not offer it, no Orker of the pool answered, so none is known to offer it, or the task's image needs a contract of the profile that an Orker of the pool neither owns nor accepts. `PROFILE_MISMATCH` says two Orkers define it differently, as another kind or with other devices under one contract label, and names both ([REASONS.md](./REASONS.md); [DEPLOY.md](./DEPLOY.md#changing-a-profile), "Changing a profile"; [DEPLOY.md](./DEPLOY.md#running-a-device-orker), "Running a device Orker").
+
+**Confirm.** Admin → Pools lists each Orker's profiles by name and kind. The refusal names the Orker, or the two Orkers, it judged.
+
+**Fix.** Give every Orker of the pool the same `orker.profiles` entry for the profile, and give a changed definition a new contract label, never the old one; or move the task to a pool whose Orkers all define it. When no Orker of the pool answers, none is known to offer the profile: start one, or submit once the pool's Orkers answer.
+
 ### "… is on hold" (`NAMESPACE_HELD`)
 
 **Cause.** An operator closed the namespace to new runs with `--hold`. The submit is refused with `failed_precondition`, and `--allow-empty-pool` does not bypass it. Runs already accepted are not touched ([DEPLOY.md](./DEPLOY.md), "Namespace admission: `hold` and `max_running`"; `internal/engine/admission.go`, `HoldRefusal`).
@@ -275,6 +283,14 @@ orkctl admin access explain <principal> task.result.commit --pool <pool>
 
 **Fix.** Run `orkctl admin auth status` and find the engine that is behind (`below record:`) and the pool that differs (`attestation lag:`). Restart that engine on the configuration the record holds: a narrower one is always safe. If the configuration is the one to keep, run `orkctl admin auth raise --orker-attestation --replace-pool <pool>`. When the record cannot be read, `auth status` reads `record problem:`; repair the record as [AUTHENTICATION.md](./AUTHENTICATION.md), "The mode record", describes.
 
+### An Orker stops taking work because of a device profile
+
+**Symptom.** Admin → Pools stamps the Orker **profile drifted** or **profile unavailable**, `orkctl orker list` reads `cordoned`, and the Orker's log says `a device profile drifted: it is out of service on this Orker until it restarts` or `a device profile is unavailable`.
+
+**Cause.** A drift is a device of a profile that changed since the Orker's boot audit: replaced, removed, renumbered or given another group. The Orker takes the profile out of service and stops taking new work until it restarts, so nothing runs against devices it never checked. An unavailable profile is one whose device, spec or units are absent or too few, whose host-view probe could not judge it (the probe image cannot be pulled or is another build), or, for a `gpu` profile, whose host lock another process holds, whose units containers this Orker did not start still use, or whose NVIDIA hook build this release does not list; DEPLOY.md's table of profile causes lists each (`DEVICE_ABSENT`, `SPEC_ABSENT`, `UNITS_BELOW_CEILING`, `PROBE_IMAGE_UNAVAILABLE`, `GPU_HOST_LOCK_HELD`, `FOREIGN_UNITS_HELD`, `HOOK_BUILD_UNKNOWN` and the rest) and when it clears ([DEPLOY.md](./DEPLOY.md#running-a-gpu-orker), "Running a GPU Orker"); the Orker takes no work until it is back (a device or a probe image that comes back clears after three good checks) ([DEPLOY.md](./DEPLOY.md#running-a-device-orker), "Running a device Orker").
+
+**Fix.** For a drift, put the device back as it was, or accept the new one: restart the Orker, which audits again. For an unavailable profile, reconnect the device as the same node, or, when the probe image is the cause, give the profile a `probe_image` of the Orker's own build ([REASONS.md](./REASONS.md), `PROFILE_NOT_OFFERED`); the Orker returns the profile to service by itself. While a profile is only unavailable, its pool stays in service and runs sent there wait. For a `gpu` profile, each cause has its own "Clears when" in that table. `orkctl orker uncordon` clears only an operator's cordon, never one of these.
+
 ### I stopped an Orker and its tasks failed
 
 **Cause.** `SIGTERM` makes an Orker cordon itself and take no new work. Its running tasks then finish for up to `orker.stop.grace` (24 hours by default). Only what still runs when that grace ends is handed back: each running container gets the cancellation sequence and each attempt is reported `ORKER_STOPPED`, while an attempt that had already finished reports its own result. An operator who wants the host empty before the stop cordons and drains first ([DEPLOY.md](./DEPLOY.md), "Removing an Orker safely: cordon and drain"). Stopping an Orker that hosts an open pin fails that pin's run with `PIN_HOST_LOST`, and the stop command says so (`cmd/orkctl/orker.go`).
@@ -339,7 +355,7 @@ Every failed task attempt has a category and a reason code. The category decides
 |---|---|---|
 | `ActivityFailed` | per the task's `retry:` | `CONTAINER_EXIT_NONZERO` |
 | `InfrastructureError` | per policy; a few host misconfigurations are never retried | `IMAGE_PULL_FAILED`, `CONTAINER_STOPPED_BY_RUNTIME`, `WORKSPACE_NOT_BINDABLE` |
-| `ContractViolation` | never | `VALUES_MISSING`, `RENDER_FAILED` |
+| `ContractViolation` | never | `VALUES_MISSING`, `RENDER_FAILED`, `TEMPLATE_BUDGET_EXCEEDED` |
 | `TimedOut` | not retried by default | `CONTAINER_TIMEOUT`, `PIN_TIMEOUT` |
 | `Cancelled` | never automatically | `TASK_CANCELED` |
 
@@ -404,6 +420,14 @@ orkctl task run --from-run <run-id> -t <task> --render-only
 It prints the rendered `config.json` and starts no container ([CLI.md](./CLI.md), "`orkctl task run`").
 
 **Fix.** Supply the missing input with `--input key=value`, or correct the key in the template. An `env` name must be on the Orker's allow-list, `ORK_ORKER_ENV_ALLOWLIST`.
+
+### A task failed with `PROFILE_NOT_OFFERED`, `PROFILE_CHANGED`, `PROFILE_CONTRACT_NOT_SERVED`, `PROFILE_DRIFTED` or `PROFILE_NOT_PINNED`
+
+**Cause.** The Orker that took the task could not run it against the profile its run pinned at submit, and started no container (`PROFILE_NOT_PINNED` is refused before dispatch, with no Orker involved). `PROFILE_NOT_OFFERED`: it does not offer the profile, or holds it unavailable. `PROFILE_CHANGED`: it defines the profile otherwise than when the run was submitted, for example after a restart with another configuration. `PROFILE_CONTRACT_NOT_SERVED`: it serves none of the contracts its run pinned for the profile, neither the one the task's image needs nor, for an image that declares none, its default contract. `PROFILE_DRIFTED`: a device of the profile changed since its boot audit. The first four are `InfrastructureError`s. `PROFILE_NOT_OFFERED` is retried per the task's `retry:`. In `PROFILE_CHANGED`, `PROFILE_CONTRACT_NOT_SERVED` and `PROFILE_DRIFTED` the attempt never started, so the task runs again, on whichever Orker of its pool takes it, without spending one, within its run's never-started budget; past it, it spends them. `PROFILE_NOT_PINNED` is a defect: submit pins every profile it admits ([REASONS.md](./REASONS.md)).
+
+**Confirm.** `orkctl run attempts <run-id> -j` names the Orker of each attempt and its reason. Admin → Pools shows that Orker's profiles and whether one holds its cordon.
+
+**Fix.** Give every Orker of the pool the same definition of the profile, and give a changed definition a new contract label. Give a profiled task a `retry:` with more than one attempt, so one Orker's fault does not fail it. For a drift, see "An Orker stops taking work because of a device profile". For `PROFILE_NOT_PINNED`, report it with the run's id and submit the run again.
 
 ### A task failed with `IMAGE_PULL_FAILED`
 

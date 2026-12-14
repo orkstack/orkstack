@@ -284,6 +284,9 @@ func renderCacheStats(out io.Writer, resp *orkstackv1.GetCacheStatsResponse) err
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintf(out, "scanned %d of %d finished runs in the window\n", resp.GetRunsScanned(), resp.GetRunsInWindow())
+	if reduced := resp.GetRunsReduced(); reduced > 0 {
+		fmt.Fprintf(out, "%d runs were archived without their task rows: their cache results are NOT counted\n", reduced)
+	}
 	fmt.Fprintln(out, "REUSED is the producing attempts' duration the hits did not spend again.")
 	return nil
 }

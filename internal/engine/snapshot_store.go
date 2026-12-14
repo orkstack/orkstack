@@ -123,6 +123,9 @@ func (a *SnapshotActivities) WriteSnapshot(
 		return "", err
 	}
 	uri, err := a.store.WriteSnapshot(ctx, namespace, runID, sequence, data)
+	if refused := savedStateTooLarge("state", err); refused != nil {
+		return "", refused
+	}
 	if err != nil {
 		return "", fmt.Errorf("engine: persist snapshot for run %s: %w", runID, err)
 	}

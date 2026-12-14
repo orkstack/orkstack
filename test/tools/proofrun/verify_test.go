@@ -109,13 +109,13 @@ func TestVerify_ReleaseRefusesAMergedProofWithADigestMismatch(t *testing.T) {
 	}
 }
 
-const mainNightlyList = "example.com/m\tTestSoak\tTestA\t2026-10-18 Daniel Santos\tsoak\n"
+const developNightlyList = "example.com/m\tTestSoak\tTestA\t2026-10-18 Daniel Santos\tsoak\n"
 
 // nightlyProof writes a nightly proof directory and returns it.
 func nightlyProof(t *testing.T, mutate func(*proofRecord)) string {
 	t.Helper()
 	dir := t.TempDir()
-	r := proofRecord{Tier: tierNightly, Tree: "main-tree", TreeEnd: "main-tree", CleanStart: true, CleanEnd: true, BaseRef: mainBranch}
+	r := proofRecord{Tier: tierNightly, Tree: "main-tree", TreeEnd: "main-tree", CleanStart: true, CleanEnd: true, BaseRef: integrationBranch}
 	r.Temporal.Mode = "own"
 	r.Gates = []gateRecord{{Gate: "integration", Result: "pass"}}
 	if mutate != nil {
@@ -126,21 +126,21 @@ func nightlyProof(t *testing.T, mutate func(*proofRecord)) string {
 	return dir
 }
 
-// The interim rule that a merge needs a nightly proof of main's tip is
-// retired (AGENTS.md §11): the nightly of main is GitHub's. merge-check asks
+// The interim rule that a merge needs a nightly proof of develop's tip is
+// retired (AGENTS.md §11): the nightly of develop is GitHub's. merge-check asks
 // for none, and verifies the one it is given.
 func TestVerify_ANightlyProofIsVerifiedOnlyWhenGiven(t *testing.T) {
 	if p := nightlyProofProblems("", "main-tree"); len(p) != 0 {
 		t.Errorf("no nightly proof named, and one was asked for: %v", p)
 	}
 	if p := nightlyProofProblems(nightlyProof(t, nil), "main-tree"); len(p) != 0 {
-		t.Errorf("a passing nightly proof of main's tip was refused: %v", p)
+		t.Errorf("a passing nightly proof of develop's tip was refused: %v", p)
 	}
 }
 
 func TestVerify_ANightlyProofOfAnotherTreeIsRefused(t *testing.T) {
 	p := strings.Join(nightlyProofProblems(nightlyProof(t, nil), "other-tree"), "\n")
-	if !strings.Contains(p, "the nightly proof measured tree main-tree, and main's tip tree is other-tree") {
+	if !strings.Contains(p, "the nightly proof measured tree main-tree, and develop's tip tree is other-tree") {
 		t.Errorf("problems = %q", p)
 	}
 }

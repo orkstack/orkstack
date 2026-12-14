@@ -362,7 +362,7 @@ func TestMergeGPUTierProof(t *testing.T) {
 			local := filepath.Join(parts, "local-a1")
 			must.OK(t, os.MkdirAll(local, 0o755))
 			rec := partRecord{Part: "local", Attempt: 1, Tier: tierGPU, Name: "g", Commit: "c", Tree: "aaaa", TreeEnd: "aaaa",
-				CleanStart: true, CleanEnd: true, BaseRef: mainBranch, BaseCommit: base, Gates: []gateRecord{}}
+				CleanStart: true, CleanEnd: true, BaseRef: integrationBranch, BaseCommit: base, Gates: []gateRecord{}}
 			if tt.gate {
 				rec.Gates = []gateRecord{{Gate: suiteGPU, Result: "pass", Log: "gpu.log", Command: "gpu_gate"}}
 			}
@@ -458,11 +458,14 @@ func TestMergeGPU(t *testing.T) {
 	}
 }
 
-// gitRepo makes dir a repository whose main branch holds one commit of
-// files, and returns that commit.
+// gitRepo makes dir a repository whose develop branch holds one commit of
+// files, and returns that commit. Its main is stale, an empty commit behind
+// develop, so a check that reads main instead of develop sees no files.
 func gitRepo(t *testing.T, dir string, files map[string]string) string {
 	t.Helper()
-	git(t, dir, "init", "-q", "-b", mainBranch)
+	git(t, dir, "init", "-q", "-b", integrationBranch)
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "the last release")
+	git(t, dir, "branch", "main")
 	for name, body := range files {
 		must.OK(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
 		must.OK(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
@@ -485,7 +488,7 @@ func git(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// TestMergeGPUProblems: merge-check's GPU rule reads main's tip's list too,
+// TestMergeGPUProblems: merge-check's GPU rule reads develop's tip's list too,
 // so a change cannot remove its own obligation by trimming the header or
 // deleting the list, a file moved away from a covered path still counts, and
 // whatever cannot be read asks for GPU=.
@@ -529,10 +532,10 @@ func TestMergeGPUProblems(t *testing.T) {
 			must.OK(t, os.MkdirAll(filepath.Join(dir, "test/tools/proofrun"), 0o755))
 			must.OK(t, os.WriteFile(filepath.Join(dir, "test/tools/proofrun/gpu.go"), []byte("y"), 0o644))
 		}, nil, "test/tools/proofrun/gpu.go"},
-		{"main's tip unknown", func(t *testing.T, dir string) {
+		{"develop's tip unknown", func(t *testing.T, dir string) {
 			must.OK(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("y"), 0o644))
-		}, func(string) string { return "" }, "main's tip"},
-		{"main's tip not in the repository", func(t *testing.T, dir string) {
+		}, func(string) string { return "" }, "develop's tip"},
+		{"develop's tip not in the repository", func(t *testing.T, dir string) {
 			must.OK(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("y"), 0o644))
 		}, func(string) string { return "0123456789abcdef0123456789abcdef01234567" }, "not in this repository"},
 	} {

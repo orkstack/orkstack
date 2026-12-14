@@ -45,7 +45,11 @@ func RenderConcurrencyKey(text string, inputs map[string]any, run ConcurrencyKey
 			return template.New("concurrency.key").Option("missingkey=error").Parse(text)
 		})
 		if err != nil {
-			return "", fmt.Errorf("%s: the key template %s did not render: %w", ConcurrencyKeyInvalidCode, strconv.Quote(text), err)
+			code := ConcurrencyKeyInvalidCode
+			if IsBudgetError(err) {
+				code = TemplateBudgetExceededCode
+			}
+			return "", fmt.Errorf("%s: the key template %s did not render: %w", code, strconv.Quote(text), err)
 		}
 		key = rendered
 	}

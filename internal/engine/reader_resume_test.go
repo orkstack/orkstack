@@ -351,6 +351,40 @@ func TestResumedRun_AnEndingWithNoEventKeepsItsBasesRows(t *testing.T) {
 	}
 }
 
+// TestResumedRun_AnEndingTheArchiveReducedIsStatedAsALossNotCarriedAsAField: a
+// resumed run that ended before it published anything reads as the earlier
+// ending its resume set aside, and where that ending's archive did not hold
+// something, the run says so as a loss of its own — in its error and in the
+// loss lines it is archived with — and never carries the earlier archive's
+// own field, which would say of a live run what only a read of its archive can.
+func TestResumedRun_AnEndingTheArchiveReducedIsStatedAsALossNotCarriedAsAField(t *testing.T) {
+	ctx := context.Background()
+	base := &orkstackv1.Run{Id: "ork-r", OrkflowName: "wf", Status: orkstackv1.Status_STATUS_FAILED,
+		ArchiveLosses: []string{RunRowsTooLargeSentence}}
+	reader, _ := resumedHistory(t, 7, enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED)
+	read := func() *TemporalRunReader { return reader.WithEndings(&fakeEndings{run: base, events: setAside(6)}) }
+
+	alive, err := read().GetRun(ctx, "ork-r")
+	must.OKf(t, err, "GetRun")
+	if len(alive.GetArchiveLosses()) != 0 {
+		t.Errorf("a live read carries the earlier archive's losses as a field: %q", alive.GetArchiveLosses())
+	}
+	if says := alive.GetError().GetMessage() + alive.GetError().GetDetails(); !strings.Contains(says, RunRowsTooLargeSentence) {
+		t.Errorf("the run's error does not say what its earlier ending's archive lacked: %q", says)
+	}
+	archived, got, err := read().readForArchive(ctx, "ork-r", false)
+	must.OKf(t, err, "readForArchive")
+	if len(archived.GetArchiveLosses()) != 0 {
+		t.Errorf("the run to archive carries the earlier archive's losses as a field: %q", archived.GetArchiveLosses())
+	}
+	if !slices.Contains(got.Losses, RunRowsTooLargeSentence) {
+		t.Errorf("the archive's loss lines = %q, want the earlier ending's loss among them", got.Losses)
+	}
+	if len(base.GetArchiveLosses()) != 1 {
+		t.Error("the earlier ending's run was changed")
+	}
+}
+
 // TestResumedRun_AResetByHandAfterAResume changes nothing of what the resume
 // set aside.
 func TestResumedRun_AResetByHandAfterAResume(t *testing.T) {

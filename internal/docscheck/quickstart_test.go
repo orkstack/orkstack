@@ -21,7 +21,7 @@ import (
 
 // quickstartClone is the README's first command, the one the smoke replaces
 // the URL of.
-const quickstartClone = "git clone https://github.com/orkstack/orkstack.git && cd orkstack"
+const quickstartClone = "git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack"
 
 // quickstartPages walk a new user through the README's commands.
 var quickstartPages = []string{"docs/GETTING_STARTED.md", "site/content/tutorials/first-orkflow.md"}
@@ -118,6 +118,9 @@ func missingInOrder(want, got []string) string {
 	return ""
 }
 
+// The shape of the document this test reads is also read by the site
+// repository's tests (their twin of this check): a change to it is a change to
+// a contract with them.
 func TestQuickstart_TheReadmeIsTheOneListOfCommands(t *testing.T) {
 	root := repoRoot(t)
 	block, problem := readmeQuickstart(readFile(t, filepath.Join(root, "README.md")))

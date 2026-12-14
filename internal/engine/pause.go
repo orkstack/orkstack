@@ -294,9 +294,9 @@ func (s *runState) applyDecodedPause(ctx workflow.Context, inFlight map[string]w
 			fmt.Sprintf("pause request %s from %s was not applied, because recording it would pass that limit",
 				req.RequestID, markedPrincipal(req.Principal, req.PrincipalVerified)))
 	}
-	s.applyPause(ctx, inFlight, req)
+	refused := s.applyPause(ctx, inFlight, req)
 	s.syncPauseIndex(ctx)
-	return true, nil
+	return true, refused
 }
 
 // pauseLoop is the loop a pause request is read in. Over the reserve, the
@@ -310,8 +310,9 @@ const (
 	pauseInHandlerLoop
 )
 
-// applyPause applies one decoded request that fits under the reserve.
-func (s *runState) applyPause(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest) {
+// applyPause applies one decoded request that fits under the reserve. It
+// returns a size refusal of the request's event, which ends the run.
+func (s *runState) applyPause(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest) error {
 	if req.Inherited {
 		s.lastCascadeSeq = req.CascadeSeq
 	}
@@ -323,7 +324,7 @@ func (s *runState) applyPause(ctx workflow.Context, inFlight map[string]workflow
 		if s.pause != nil {
 			workflow.GetLogger(ctx).Info("pause request for a run already paused: no change",
 				"run_id", s.runID, "request_id", req.RequestID)
-			return
+			return nil
 		}
 		limit := s.pauseTimeout(req)
 		p := &ownPause{by: req.Principal, verified: req.PrincipalVerified, reason: req.Reason, requestID: req.RequestID,
@@ -339,43 +340,41 @@ func (s *runState) applyPause(ctx workflow.Context, inFlight map[string]workflow
 		if wasPaused {
 			message = fmt.Sprintf("run also paused by %s", markedPrincipal(req.Principal, req.PrincipalVerified))
 		}
-		s.becomePaused(ctx, inFlight, req, message)
+		return s.becomePaused(ctx, inFlight, req, message)
 	case !req.Pause && !req.Inherited:
 		if s.pause == nil {
 			if !wasPaused {
-				s.emitPause(ctx, eventRunUnpaused, s.status, req, orkstackv1.PauseTransition_PAUSE_TRANSITION_NOT_PAUSED, "run is not paused")
+				return s.emitPause(ctx, eventRunUnpaused, s.status, req, orkstackv1.PauseTransition_PAUSE_TRANSITION_NOT_PAUSED, "run is not paused")
 			}
-			return
+			return nil
 		}
 		s.endOwnPause(now, pauseEndUnpaused)
 		s.lastPause.endedBy, s.lastPause.endedVerified = req.Principal, req.PrincipalVerified
 		by := markedPrincipal(req.Principal, req.PrincipalVerified)
 		if s.paused() {
-			s.becomePaused(ctx, inFlight, req, fmt.Sprintf("own pause lifted by %s; still paused because parent run %s is paused",
+			return s.becomePaused(ctx, inFlight, req, fmt.Sprintf("own pause lifted by %s; still paused because parent run %s is paused",
 				by, s.pausedByParent.parentRunID))
-			return
 		}
-		s.becomeUnpaused(ctx, inFlight, req, fmt.Sprintf("run unpaused by %s", by))
+		return s.becomeUnpaused(ctx, inFlight, req, fmt.Sprintf("run unpaused by %s", by))
 	case req.Pause && req.Inherited:
 		if s.pausedByParent != nil {
-			return
+			return nil
 		}
 		ip := &inheritedPause{parentRunID: req.ParentRunID, at: now, backstopAt: s.backstopAt(req, now)}
 		ip.backstop, ip.cancel = s.pauseTimer(ctx, ip.backstopAt.Sub(now))
 		s.pausedByParent = ip
-		s.becomePaused(ctx, inFlight, req, "run paused because parent run "+req.ParentRunID+" is paused")
+		return s.becomePaused(ctx, inFlight, req, "run paused because parent run "+req.ParentRunID+" is paused")
 	default: // inherited unpause
 		if s.pausedByParent == nil {
-			return
+			return nil
 		}
 		parent := s.pausedByParent.parentRunID
 		s.pausedByParent.cancel()
 		s.pausedByParent = nil
 		if s.paused() {
-			s.becomePaused(ctx, inFlight, req, "parent run "+parent+" was unpaused; still paused by its own pause")
-			return
+			return s.becomePaused(ctx, inFlight, req, "parent run "+parent+" was unpaused; still paused by its own pause")
 		}
-		s.becomeUnpaused(ctx, inFlight, req, "run unpaused: parent run "+parent+" was unpaused")
+		return s.becomeUnpaused(ctx, inFlight, req, "run unpaused: parent run "+parent+" was unpaused")
 	}
 }
 
@@ -418,7 +417,7 @@ func (s *runState) endOwnPause(at time.Time, end pauseEnd) {
 }
 
 // becomePaused sets PAUSED and emits RUN_PAUSED.
-func (s *runState) becomePaused(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest, message string) {
+func (s *runState) becomePaused(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest, message string) error {
 	// A place in line and an unused slot go back before the run is said to be
 	// paused, so its snapshot shows neither (§22.14.7).
 	s.dropTaskSlots(ctx)
@@ -432,15 +431,15 @@ func (s *runState) becomePaused(ctx workflow.Context, inFlight map[string]workfl
 		s.stopPinClocks(ctx)
 	}
 	s.status = statusPaused
-	s.emitPause(ctx, eventRunPaused, statusPaused, req, transition, message)
+	return s.emitPause(ctx, eventRunPaused, statusPaused, req, transition, message)
 }
 
 // becomeUnpaused returns the run to RUNNING and emits RUN_UNPAUSED.
-func (s *runState) becomeUnpaused(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest, message string) {
+func (s *runState) becomeUnpaused(ctx workflow.Context, inFlight map[string]workflow.Future, req *pauseRequest, message string) error {
 	s.cascadeRound(ctx, inFlight, false, req)
 	s.status = orkstackv1.Status_STATUS_RUNNING
 	s.runPinClocks(ctx)
-	s.emitPause(ctx, eventRunUnpaused, s.status, req, orkstackv1.PauseTransition_PAUSE_TRANSITION_UNPAUSED, message)
+	return s.emitPause(ctx, eventRunUnpaused, s.status, req, orkstackv1.PauseTransition_PAUSE_TRANSITION_UNPAUSED, message)
 }
 
 // pauseEventFields is what a pause event says of the request it answers.
@@ -450,11 +449,13 @@ type pauseEventFields struct {
 }
 
 // emitPause emits a pause event answering req, with what it did to the
-// pause; a failed write is logged, never fatal. Only an API request's id is
-// carried: a parent's cascade has none.
+// pause; a failed write is logged, never fatal, except one the store refuses
+// for the run's size: every later write is as large, so it is returned and
+// the run ends on it. Only an API request's id is carried: a parent's
+// cascade has none.
 func (s *runState) emitPause(ctx workflow.Context, eventType orkstackv1.EventType, status orkstackv1.Status,
 	req *pauseRequest, transition orkstackv1.PauseTransition, message string,
-) {
+) error {
 	fields := &pauseEventFields{transition: transition}
 	if req != nil && !req.Inherited {
 		fields.requestID = req.RequestID
@@ -463,7 +464,11 @@ func (s *runState) emitPause(ctx workflow.Context, eventType orkstackv1.EventTyp
 	defer func() { s.pauseEvent = nil }()
 	if err := s.emit(ctx, eventType, "", status, message); err != nil {
 		workflow.GetLogger(ctx).Error("emit pause event failed", "run_id", s.runID, "error", err)
+		if isStateTooLarge(err) {
+			return err
+		}
 	}
+	return nil
 }
 
 // setPauseFields fills event's request_id and pause_transition: a pause
@@ -486,7 +491,7 @@ func (s *runState) setPauseFields(ctx workflow.Context, event *orkstackv1.Event)
 // ENDED_TIMED_OUT; a pause the run still held, ENDED_RUN_ENDED; none,
 // UNSPECIFIED.
 func (s *runState) terminalPauseTransition(ctx workflow.Context) orkstackv1.PauseTransition {
-	if s.pauseExpired || s.pauseStop != nil {
+	if s.pauseExpired || (s.pauseStop != nil && !s.pauseStop.refused) {
 		return orkstackv1.PauseTransition_PAUSE_TRANSITION_ENDED_TIMED_OUT
 	}
 	if s.pause != nil {
@@ -528,7 +533,8 @@ func principalOr(principal string) string {
 // no channel.
 //
 // It stops at the first error, leaving later requests unread: an error is
-// the main loop's RUN_HISTORY_LIMIT, and the run ends on it.
+// the main loop's RUN_HISTORY_LIMIT, or a pause event the store refused for
+// the run's size (RUN_STATE_TOO_LARGE), and the run ends on it.
 func (s *runState) drainPauseRequests(ctx workflow.Context, inFlight map[string]workflow.Future,
 	loop pauseLoop,
 ) (changed bool, err error) {
@@ -624,6 +630,9 @@ type pauseStop struct {
 	// detail names the pause and when it ended, with RUN_PAUSE_TIMEOUT:
 	// "pause ended at …".
 	detail string
+	// refused is a stop because the store refused a pause event for the run's
+	// size: nothing timed out, so the run's end does not say it did.
+	refused bool
 }
 
 // stopHandlersAtPauseExpiry takes a ready expiry of a failing run's pause:
@@ -647,6 +656,24 @@ func (s *runState) stopHandlersAtPauseExpiry(ctx workflow.Context, inFlight map[
 		s.pausedByParent = nil
 	}
 	s.syncPauseIndexWithin(ctx, inFlight) // the failing run is no longer paused while it ends
+	if s.cancelHandlers != nil {
+		s.cancelHandlers()
+	}
+}
+
+// stopHandlersAtPauseRefusal stops a failing run's handlers because the store
+// refused a pause event for the run's size: holding them for a pause that
+// cannot be recorded would only delay the ending.
+func (s *runState) stopHandlersAtPauseRefusal(ctx workflow.Context, inFlight map[string]workflow.Future) {
+	s.pauseStop = &pauseStop{detail: "pause could not be recorded, because the run's state is larger than the store can read back (" + RunStateTooLargeCode + ")", refused: true}
+	if s.pause != nil {
+		s.endOwnPauseAtRunEnd(workflow.Now(ctx))
+	}
+	if ip := s.pausedByParent; ip != nil {
+		ip.cancel()
+		s.pausedByParent = nil
+	}
+	s.syncPauseIndexWithin(ctx, inFlight)
 	if s.cancelHandlers != nil {
 		s.cancelHandlers()
 	}
@@ -686,11 +713,26 @@ func (s *runState) pauseHandlerPass(ctx workflow.Context, inFlight map[string]wo
 	if !s.pauseActsOnHandlers() {
 		return
 	}
-	s.takeCascadeResults(ctx)
+	cascadeErr := s.takeCascadeResults(ctx)
 	// The handler loop never stops over a request: an over-reserve one is
-	// dropped (pauseInHandlerLoop), so there is no error to take.
-	if _, err := s.drainPauseRequests(ctx, inFlight, pauseInHandlerLoop); err != nil {
-		workflow.GetLogger(ctx).Error("pause request in the failure-handler loop returned an error it never returns", "run_id", s.runID, "error", err)
+	// dropped (pauseInHandlerLoop). A pause event the store refuses for the
+	// run's size would be refused again, so the handlers stop at once, as at a
+	// pause's expiry, and the failing run keeps its own cause.
+	var err error
+	if isStateTooLarge(cascadeErr) {
+		err = cascadeErr // taken from its channel, never seen again: it ends the handlers now
+	} else {
+		_, err = s.drainPauseRequests(ctx, inFlight, pauseInHandlerLoop)
+		if err == nil {
+			err = cascadeErr
+		}
+	}
+	if err != nil {
+		workflow.GetLogger(ctx).Error("pause request in the failure-handler loop returned an error", "run_id", s.runID, "error", err)
+		if isStateTooLarge(err) {
+			s.stopHandlersAtPauseRefusal(ctx, inFlight)
+			return
+		}
 	}
 	s.syncPauseIndexWithin(ctx, inFlight) // retries a write the cluster refused
 	// A timer the run's cancel settled is not an expiry: ctx.Err() stops

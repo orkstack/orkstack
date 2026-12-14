@@ -172,7 +172,7 @@ func scheduleRules() []Rule {
 			Meaning:     "The engine could not encode or store a delivery's body, or could not start its delivery.",
 			Impact:      "Subscribers miss those events; nothing retries them.",
 			Confirm:     "`orkctl webhook deliveries ID` lacks them; kit: `ork_webhook_not_queued_total` by reason.",
-			Fix:         "`body_unstored`: the object store. `not_started`: Temporal. Then redeliver what was missed.",
+			Fix:         "`body_unstored`: the object store. `not_started`: Temporal; redeliver what was missed. `body_too_large`: the run is too large to send, and redelivering cannot help.",
 			Related:     []string{"ObjectStoreErrors", "TemporalUnreachable"},
 			Cases:       newCases("ork_webhook_not_queued_total", `ork_namespace="n",reason="body_unstored"`, out("ork_namespace", "n", "reason", "body_unstored")),
 		},

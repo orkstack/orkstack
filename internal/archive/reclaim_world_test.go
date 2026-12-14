@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -458,10 +459,15 @@ func (w *world) NewestAccepted() (string, time.Time, bool) {
 
 // reclaimer builds a GC over the world: grace 1 h, interval 1 h.
 func (w *world) reclaimer(mode ReclaimMode) *Reclaimer {
+	return w.reclaimerLogging(mode, testLogger())
+}
+
+// reclaimerLogging is reclaimer with its pass's log lines going to logger.
+func (w *world) reclaimerLogging(mode ReclaimMode, logger *slog.Logger) *Reclaimer {
 	policies := &fakePolicyStore{policy: &orkstackv1.RetentionPolicy{MaxRunRetention: durationpb.New(w.retention)}}
-	retention := NewRetentionController(policies, nil, "ork-main", time.Hour, testLogger())
+	retention := NewRetentionController(policies, nil, "ork-main", time.Hour, logger)
 	r := NewReclaimer(ReclaimConfig{Mode: mode, Grace: time.Hour, Batch: 1000, Interval: time.Hour},
-		w, w, w, w, &fakeNamespaces{}, retention, "ork-main", testLogger())
+		w, w, w, w, &fakeNamespaces{}, retention, "ork-main", logger)
 	return r.WithClock(func() time.Time {
 		w.mu.Lock()
 		defer w.mu.Unlock()

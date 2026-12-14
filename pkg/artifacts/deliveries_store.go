@@ -114,7 +114,7 @@ func (s *BlobDeliveryStore) listDeliveryID(ctx context.Context, idPrefix string)
 
 func (s *BlobDeliveryStore) fetchDelivery(ctx context.Context, key string) ([]byte, bool, error) {
 	s.bodiesRead.Add(1)
-	document, _, err := s.b.get(ctx, key, 0)
+	document, _, err := getBounded(ctx, s.b, key, DeliveryMaxBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
 			// Expired under a lifecycle rule between the listing and the read.

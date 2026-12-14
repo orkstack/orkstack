@@ -318,3 +318,11 @@ func DisableInterruptionRetryGateForTest() (restore func()) {
 	interruptionRetryGateDisabledForTest.Store(true)
 	return func() { interruptionRetryGateDisabledForTest.Store(false) }
 }
+
+// SetCascadeSendForTest replaces the send of a pause to a child run, so a
+// test can fail it; it returns what puts the real send back.
+func SetCascadeSendForTest(fn func(workflow.Context, string, *orkstackv1.RunPauseSignal) error) (restore func()) {
+	old := cascadeSendForTest
+	cascadeSendForTest = fn
+	return func() { cascadeSendForTest = old }
+}

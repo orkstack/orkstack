@@ -163,8 +163,11 @@ func decodeGaps(data []byte) []engine.EventGap {
 		first := int64(binary.BigEndian.Uint64(data[1:]) >> 2)
 		last := first + int64(binary.BigEndian.Uint64(data[9:])>>2)
 		reason := "segment object missing"
-		if data[0]&1 == 1 {
+		switch {
+		case data[0]&1 == 1:
 			reason = engine.UnpublishedEventsReason
+		case data[0]&2 == 2:
+			reason = engine.EventsTooLargeReason
 		}
 		gaps = append(gaps, engine.EventGap{First: first, Last: last, Reason: reason})
 	}

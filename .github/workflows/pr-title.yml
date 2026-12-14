@@ -1,7 +1,7 @@
 name: pr-title
 
 # A pull request lands as one squash commit whose subject is its title
-# (AGENTS.md §11.3), so the title is what keeps main's history in Conventional
+# (AGENTS.md §11.3), so the title is what keeps develop's history in Conventional
 # Commits. `pr-title` is a required check beside `proof` (docs/PROOFS.md §6).
 #
 # It runs on every title edit and on every new head, because a required check

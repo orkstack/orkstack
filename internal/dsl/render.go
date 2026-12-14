@@ -44,13 +44,13 @@ func RenderValuesWithRun(label string, value any, inputs map[string]any, outputs
 	if run != nil {
 		data["run"] = run
 	}
-	return renderValue(label, "", value, data)
+	return renderValue(NewRenderBudget(), label, "", value, data)
 }
 
-func renderValue(label, path string, value any, data map[string]any) (any, error) {
+func renderValue(budget *RenderBudget, label, path string, value any, data map[string]any) (any, error) {
 	switch typed := value.(type) {
 	case string:
-		return renderString(label, path, typed, data)
+		return renderString(budget, label, path, typed, data)
 	case map[string]any:
 		keys := make([]string, 0, len(typed))
 		for k := range typed {
@@ -59,7 +59,7 @@ func renderValue(label, path string, value any, data map[string]any) (any, error
 		sort.Strings(keys)
 		out := make(map[string]any, len(typed))
 		for _, k := range keys {
-			child, err := renderValue(label, joinPath(path, k), typed[k], data)
+			child, err := renderValue(budget, label, joinPath(path, k), typed[k], data)
 			if err != nil {
 				return nil, err
 			}
@@ -69,7 +69,7 @@ func renderValue(label, path string, value any, data map[string]any) (any, error
 	case []any:
 		out := make([]any, len(typed))
 		for i, item := range typed {
-			child, err := renderValue(label, fmt.Sprintf("%s[%d]", path, i), item, data)
+			child, err := renderValue(budget, label, fmt.Sprintf("%s[%d]", path, i), item, data)
 			if err != nil {
 				return nil, err
 			}
@@ -102,12 +102,12 @@ func where(label, path string) string {
 	}
 }
 
-func renderString(label, path, text string, data map[string]any) (string, error) {
+func renderString(budget *RenderBudget, label, path, text string, data map[string]any) (string, error) {
 	if !strings.Contains(text, "{{") {
 		return text, nil
 	}
 	at := where(label, path)
-	out, err := ExecuteChecked(text, data, func(text string) (*template.Template, error) {
+	out, err := ExecuteCheckedWithin(budget, text, data, func(text string) (*template.Template, error) {
 		return template.New(at).Option("missingkey=error").Parse(text)
 	})
 	var failure *TemplateError
@@ -202,6 +202,9 @@ func OutputReferences(wf *orkstackv1.Orkflow) ([]OutputReference, error) {
 	collect := func(field, text string, into *[]OutputReference) error {
 		if !strings.Contains(text, "{{") {
 			return nil
+		}
+		if err := CheckTemplateLength(text); err != nil {
+			return fmt.Errorf("%s: %w", field, err)
 		}
 		tmpl, err := Parse("reference", text)
 		if err != nil {

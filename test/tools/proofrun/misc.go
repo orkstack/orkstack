@@ -16,7 +16,7 @@ import (
 // proof.json carries as lists_changed (plan §6.4).
 func cmdTouches(args []string) int {
 	fs := flag.NewFlagSet("touches", flag.ContinueOnError)
-	base := fs.String("base", "main", "the ref the change is measured from")
+	base := fs.String("base", integrationBranch, "the ref the change is measured from")
 	gateFiles := fs.Bool("gate-files", false, "list the changed gate files and the rows the excusing lists add or remove")
 	if err := fs.Parse(args); err != nil || !*gateFiles || fs.NArg() > 0 {
 		fmt.Fprintln(os.Stderr, "proofrun touches -base REF -gate-files")

@@ -152,6 +152,10 @@ func (a *SnapshotActivities) writeObject(ctx context.Context, namespace, runID s
 		return nil, fmt.Errorf("engine: compress the run's %s: %w", kind, err)
 	}
 	uri, err := a.store.WriteContinuation(ctx, namespace, runID, generation, kind, data)
+	if refused := savedStateTooLarge(kind, err); refused != nil {
+		// The workflow ends this switch for good (continueAsNew's step 3 and 4).
+		return nil, refused
+	}
 	if err != nil {
 		return nil, fmt.Errorf("engine: store the run's %s: %w", kind, err)
 	}
@@ -191,6 +195,24 @@ func (a *SnapshotActivities) WriteEventSegment(
 		StateBytes: obj.GetSizeBytes(), Seconds: time.Since(started).Seconds()})
 	return obj, nil
 }
+
+// savedStateTooLarge is the error of a write of the run's own saved state (an
+// event snapshot, a switch's object) the store refused for its size, nil for
+// any other outcome. The store will refuse the same bytes every time, so it is
+// not retried; its text is in the run's words and names no storage location,
+// which the cause, the bare size refusal, does not either.
+func savedStateTooLarge(what string, err error) error {
+	if !errors.Is(err, artifacts.ErrObjectTooLarge) {
+		return nil
+	}
+	return temporal.NewNonRetryableApplicationError(
+		fmt.Sprintf("the run's %s is larger than the store can read back", what),
+		ErrTypeSavedStateTooLarge, artifacts.ErrObjectTooLarge)
+}
+
+// ErrTypeSavedStateTooLarge is the application error type of a switch write
+// the store refused for its size.
+const ErrTypeSavedStateTooLarge = RunStateTooLargeCode
 
 // WriteSwitchSnapshot stores the full snapshot of the run's exact state at a
 // switch, items included, gzipped under its content-addressed key.
@@ -329,6 +351,9 @@ func (a *SnapshotActivities) WriteCheckpoint(
 	}
 	uri, err := a.store.WriteContinuation(ctx, run.GetNamespace(), run.GetId(), generation,
 		artifacts.ContinuationKindCheckpoint, data)
+	if refused := savedStateTooLarge("saved state", err); refused != nil {
+		return failed(refused)
+	}
 	if err != nil {
 		return failed(fmt.Errorf("engine: store the run's saved state: %w", err))
 	}

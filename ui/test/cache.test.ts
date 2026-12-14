@@ -209,3 +209,8 @@ test('a cached fan-out item is marked in the summary and its label', () => {
 	expect(itemAriaLabel(items[2])).toBe('item 2, Succeeded, attempt 1');
 	expect(isCachedItem(items[1])).toBe(true);
 });
+
+test('the cache scan note says how many runs were archived without their task rows', async () => {
+	const { reducedRunsSentence } = await import('../src/lib/runArchive');
+	expect(reducedRunsSentence(2n, 'cache')).toBe('2 runs were archived without their task rows: their cache results are NOT counted');
+});

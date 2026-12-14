@@ -3,6 +3,7 @@ import { FailureCategory } from './gen/orkstack/v1/common_pb';
 import { FailureGroupBy, StatsBucketWidth, type FailureGroup, type GetFailureBreakdownResponse, type GetStatsResponse } from './gen/orkstack/v1/stats_pb';
 import type { StatsClient } from './clients/stats';
 import { ownedLabel } from './sharing';
+import { reducedRunsSentence } from './runArchive';
 
 // UNAVAILABLE is what a number that cannot be answered renders as.
 //
@@ -198,6 +199,8 @@ export function fingerprintFooter(resp: GetFailureBreakdownResponse, category: F
 	];
 	const shown = BigInt(resp.groups.length);
 	if (shown < resp.groupsTotal) lines.push(`showing ${shown} of ${resp.groupsTotal} groups (raise --limit)`);
+	const reduced = reducedRunsSentence(resp.runsReduced, 'failures');
+	if (reduced) lines.push(reduced);
 	if (category !== FailureCategory.UNSPECIFIED) {
 		lines.push(`category ${fmtCategory(category)}: ${resp.failedRunsGrouped} of ${resp.failedRunsScanned} failed runs`);
 	}

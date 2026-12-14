@@ -13,6 +13,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { siteRoot, repoRoot } from './tokens.mjs';
+import { readUnder } from './roots.mjs';
 import { parseSettings, settingId } from './settings.mjs';
 import { BASE_PATH } from '../site.config.mjs';
 
@@ -90,7 +91,7 @@ if (!docsHome.includes('Search the docs')) problems.push('the docs header no lon
 
 // ------------------------------------------------------------- the settings
 const allSettings = page('docs/configuration');
-const rows = parseSettings(readFileSync(path.join(repoRoot, 'docs/DEPLOY.md'), 'utf8'));
+const rows = parseSettings(readUnder(repoRoot, 'docs/DEPLOY.md'));
 for (const row of rows) {
 	if (!allSettings.includes(`id="${settingId(row)}"`)) problems.push(`All settings has no entry for ${row.keys[0] ?? row.envs[0]}`);
 }

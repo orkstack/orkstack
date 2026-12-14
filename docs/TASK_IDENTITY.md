@@ -651,7 +651,7 @@ and whether a task that may be skipped was rightly called absent.
 |---|---|
 | the child has no outputs record, or it is another's, or of other values; what the task follows is not on record | the composed task fails `CHILD_VALUES_NOT_RECORDED` |
 | a task that always runs, or one whose values the run holds, has no record or another result | the child ends `OUTPUTS_NOT_RECORDED` |
-| the outputs do not render, or are too large | the child ends `OUTPUTS_RENDER_FAILED` or `OUTPUTS_TOO_LARGE`, as any run does |
+| the outputs do not render, or are too large | the child ends `OUTPUTS_RENDER_FAILED`, `TEMPLATE_BUDGET_EXCEEDED` or `OUTPUTS_TOO_LARGE`, as any run does |
 | the store or the cluster did not answer in time | `CHILD_VALUES_UNSTORED` or `OUTPUTS_UNAVAILABLE`, with the class of the failure |
 
 The artifacts a child returns must be the ones its outputs record names, and a

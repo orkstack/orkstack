@@ -10,10 +10,10 @@
 		"drift": "node scripts/check-tokens.mjs",
 		"diagrams": "node scripts/readme-diagrams.mjs",
 		"dev": "node scripts/sync-docs.mjs && astro dev",
-		"check": "node --test 'test/**/*.test.mjs' && node scripts/sync-docs.mjs && node scripts/check-tokens.mjs && astro check",
+		"check": "node scripts/run-tests.mjs && node scripts/sync-docs.mjs && node scripts/check-tokens.mjs && astro check",
 		"build": "node scripts/sync-docs.mjs && astro build && node scripts/check-links.mjs && node scripts/check-site.mjs",
 		"preview": "astro preview",
-		"test": "node --test 'test/**/*.test.mjs'"
+		"test": "node scripts/run-tests.mjs"
 	},
 	"dependencies": {
 		"@astrojs/starlight": "0.43.1",
@@ -21,8 +21,13 @@
 		"@fontsource-variable/jetbrains-mono": "5.3.0",
 		"astro": "7.4.12",
 		"github-slugger": "2.0.0",
+		"mdast-util-to-string": "4.0.0",
+		"remark-gfm": "4.0.1",
+		"remark-parse": "11.0.0",
 		"sharp": "0.35.5",
 		"starlight-links-validator": "0.27.0",
+		"unified": "11.0.5",
+		"unist-util-visit": "5.2.0",
 		"yaml": "2.9.1"
 	},
 	"devDependencies": {

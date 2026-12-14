@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
@@ -660,7 +661,7 @@ func TestClosedExecution_ARunsOwnReasonFromItsClose(t *testing.T) {
 	infra := orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR
 	contract := orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION
 	for code, category := range map[string]orkstackv1.FailureCategory{OutputsUnavailableCode: infra, OutputsNotRecordedCode: infra,
-		OutputsRenderFailedCode: contract, OutputsArtifactMissingCode: contract, OutputsTooLargeCode: contract} {
+		OutputsRenderFailedCode: contract, OutputsArtifactMissingCode: contract, OutputsTooLargeCode: contract, dsl.TemplateBudgetExceededCode: contract} {
 		_, failure, _ := closedExecution(closeWith(temporal.NewNonRetryableApplicationError("the run's tasks finished but its declared outputs could not be produced: x",
 			categoryTypeFor(category), nil, &orkstackv1.ActivityFailureDetail{ReasonCode: code, Category: category})), false)
 		if failure.GetCode() != code || failure.GetCategory() != category || !strings.HasSuffix(failure.GetMessage(), ": x") {

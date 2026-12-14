@@ -15,7 +15,7 @@ The full contributor references live in the repository.
 ## Run it from source
 
 ```bash
-git clone https://github.com/orkstack/orkstack.git
+git clone -b develop https://github.com/orkstack/orkstack.git
 cd orkstack
 make infra-up          # Temporal, an object store and a local registry, in Docker
 make -C images push    # build the first-party activity images into that registry
@@ -58,15 +58,16 @@ Each change goes through the same checks, at different scopes:
 
 | Check | When it runs | Counts as merge evidence |
 |---|---|---|
-| Full proof (`make proof`, or CI's `proof` check) | Before a change lands on `main`: every test against a real cluster and object store, and the unit tests under the race detector | Yes |
-| Nightly proof | Every day on `main`, on GitHub: the largest scale and soak tests, the busiest packages' unit tests raced three times over, and every fuzz target for a bounded time | No |
+| Full proof (`make proof`, or CI's `proof` check) | Before a change lands on `develop`: every test against a real cluster and object store, and the unit tests under the race detector | Yes |
+| Nightly proof | Every day on `develop`, on GitHub: the largest scale and soak tests, the busiest packages' unit tests raced three times over, and every fuzz target for a bounded time | No |
 | Pre-release proof (`make proof-release`) | Before a release tag, on the exact commit | Required for a release |
 
 A change is done only after a full proof passes on the exact tree that lands. The reference is [docs/PROVEN.md](https://github.com/orkstack/orkstack/blob/main/docs/PROVEN.md#the-proof-tiers), and [What is proven](/docs/concepts/proven/) explains the results for users.
 
 ## Open the pull request
 
-A pull request lands as one squash commit: its title becomes the subject and its
+Open it against `develop`, where every change lands; `main` holds only
+released code, and a pull request against it fails. A pull request lands as one squash commit: its title becomes the subject and its
 description the body. So the title must be a Conventional Commit, such as
 `fix(orker): keep the shared directory on a retry`, and a required check refuses
 one that is not. The description names the tests and specs that prove the change.

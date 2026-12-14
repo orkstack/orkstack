@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -250,7 +249,7 @@ func (s *S3OrkflowStore) readHead(
 		return headPointer{}, "", fmt.Errorf("artifacts: get head %q: %w", s.uri(key), err)
 	}
 	defer object.Body.Close()
-	document, err := io.ReadAll(object.Body)
+	document, err := readBoundedBody(object.Body, MaxPointerBytes, s.uri(key))
 	if err != nil {
 		return headPointer{}, "", fmt.Errorf("artifacts: get head %q: read body: %w", s.uri(key), err)
 	}

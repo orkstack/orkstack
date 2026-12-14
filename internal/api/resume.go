@@ -615,6 +615,11 @@ func (s *Service) readSavedState(ctx context.Context, b *resumeBase) error {
 		s.logger.WarnContext(ctx, "resume: a run's saved state does not verify", "run_id", id, "error", err)
 		return refuseResume(engine.RefuseStateUnreadable, engine.RefusalPermanent, "this run's saved state can't be read back. Run again")
 	}
+	if errors.Is(err, artifacts.ErrObjectTooLarge) {
+		// Larger than the store reads back: waiting cannot change that.
+		s.logger.WarnContext(ctx, "resume: a run's saved state is too large to read back", "run_id", id, "error", err)
+		return refuseResume(engine.RefuseStateUnreadable, engine.RefusalPermanent, "this run's saved state is larger than can be read back, so it can't be resumed. Run again")
+	}
 	if ctx.Err() != nil {
 		return ctxError(ctx)
 	}

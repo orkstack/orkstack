@@ -520,6 +520,10 @@ func (l *WebhookLauncher) Launch(ctx context.Context, hook webhooks.Webhook, del
 	// the archive sweep queues on another pass or replica) must not lose the
 	// body its workflow sends, nor leave one behind that no workflow will.
 	sum, created, err := l.bodies.PutDeliveryBody(ctx, delivery.ID, body)
+	if errors.Is(err, artifacts.ErrObjectTooLarge) {
+		// Not an outage: the same body is refused every time.
+		return &webhooks.NotQueuedError{Reason: "its body is too large to be stored", Code: webhooks.NotQueuedBodyTooLarge, Err: err}
+	}
 	if err != nil {
 		return &webhooks.NotQueuedError{Reason: "its body could not be stored", Code: webhooks.NotQueuedBodyUnstored, Err: err}
 	}

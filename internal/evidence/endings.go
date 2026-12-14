@@ -57,9 +57,14 @@ func checkEndings(m *Manifest) error {
 	return nil
 }
 
-// maxStreamLine bounds one line of an archive body as it is checked. A line
-// holds one run or one event, and neither comes near it.
-const maxStreamLine = 64 << 20
+// maxStreamLine bounds one line of an archive body as it is checked: the
+// ceiling an archive body is read back under (artifacts.MaxArchiveBodyBytes,
+// which a test holds this to). A line over wholeStreamLine is read as it
+// passes, never held (lineScan).
+const maxStreamLine = 512 << 20
+
+// wholeStreamLine is the largest line held and parsed whole.
+const wholeStreamLine = 1 << 20
 
 // streamCheck holds an archive body of a resumed run, as it is hashed, to the
 // tiling of its event stream: every number from 1 to its last event is an
@@ -71,6 +76,8 @@ type streamCheck struct {
 	reach   int64
 	run     bool
 	line    []byte
+	scan    *lineScan // the line as it passes, once it is over wholeStreamLine
+	size    int       // the line's length so far, over wholeStreamLine
 	last    int64
 	failure *Failure
 }
@@ -92,15 +99,40 @@ func (c *streamCheck) Write(p []byte) (int, error) {
 	n := len(p)
 	for len(p) > 0 && c.failure == nil {
 		head, rest, ended := bytes.Cut(p, []byte("\n"))
-		if len(c.line)+len(head) > maxStreamLine {
-			c.fail(FailureBadStream, "", "a line above 64 MiB")
+		switch {
+		case c.scan != nil:
+			c.size += len(head)
+			if c.size > maxStreamLine {
+				c.fail(FailureBadStream, "", "a line above 512 MiB")
+				c.scan = nil
+			} else {
+				c.scan.write(head)
+			}
+		case len(c.line)+len(head) > wholeStreamLine:
+			c.scan = &lineScan{}
+			c.scan.write(c.line)
+			c.scan.write(head)
+			c.size = len(c.line) + len(head)
+			c.line = nil
+			if c.size > maxStreamLine {
+				c.fail(FailureBadStream, "", "a line above 512 MiB")
+				c.scan = nil
+			}
+		default:
+			c.line = append(c.line, head...)
+		}
+		if c.failure != nil {
 			break
 		}
-		c.line = append(c.line, head...)
 		p = rest
 		if ended {
-			c.take(c.line)
-			c.line = c.line[:0]
+			if c.scan != nil {
+				c.record(c.scan.finish())
+				c.scan = nil
+			} else {
+				c.take(c.line)
+				c.line = c.line[:0]
+			}
 		}
 	}
 	return n, nil
@@ -109,7 +141,12 @@ func (c *streamCheck) Write(p []byte) (int, error) {
 // end checks what follows the last newline and returns what was found.
 func (c *streamCheck) end() *Failure {
 	if c.failure == nil {
-		c.take(c.line)
+		if c.scan != nil {
+			c.record(c.scan.finish())
+			c.scan = nil
+		} else {
+			c.take(c.line)
+		}
 	}
 	switch {
 	case c.failure != nil:
@@ -129,6 +166,17 @@ func (c *streamCheck) take(line []byte) {
 	if len(bytes.TrimSpace(line)) == 0 {
 		return
 	}
+	record, ok := parseRecord(line)
+	if !ok {
+		c.fail(FailureBadStream, "", "a line that is not an archive line")
+		return
+	}
+	c.record(record)
+}
+
+// parseRecord reads the fields of one archive line a stream check needs, from
+// the line held whole.
+func parseRecord(line []byte) (archiveRecord, bool) {
 	var record struct {
 		Kind  string `json:"kind"`
 		Event struct {
@@ -141,27 +189,36 @@ func (c *streamCheck) take(line []byte) {
 		} `json:"gap"`
 	}
 	if err := json.Unmarshal(line, &record); err != nil {
+		return archiveRecord{}, false
+	}
+	return archiveRecord{kind: record.Kind, sequence: record.Event.Sequence, eventType: record.Event.Type,
+		first: record.Gap.First, last: record.Gap.Last}, true
+}
+
+// record holds one archive line's fields to the tiling.
+func (c *streamCheck) record(record archiveRecord) {
+	if record.bad {
 		c.fail(FailureBadStream, "", "a line that is not an archive line")
 		return
 	}
-	first, last := record.Event.Sequence, record.Event.Sequence
-	switch record.Kind {
+	first, last := record.sequence, record.sequence
+	switch record.kind {
 	case "run":
 		c.run = true
 		return
 	case "loss":
 		return // lossCheck holds them to the manifest
 	case "gap":
-		first, last = record.Gap.First, record.Gap.Last
+		first, last = record.first, record.last
 		if first > c.last+1 && c.scopes[uint64(first)] {
 			first = c.last + 1 // the event the stream went on at is the gap's
 		}
 	case "event":
-		if first > c.last+1 && c.resumedAt(first, record.Event.Type) {
+		if first > c.last+1 && c.resumedAt(first, record.eventType) {
 			first = c.last + 1
 		}
 	default:
-		c.fail(FailureBadStream, "", fmt.Sprintf("a line of kind %q", record.Kind))
+		c.fail(FailureBadStream, "", fmt.Sprintf("a line of kind %q", record.kind))
 		return
 	}
 	if first != c.last+1 || last < first {

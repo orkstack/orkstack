@@ -180,6 +180,9 @@ func ParseEachOver(over string) (*orkstackv1.EachSource, error) {
 		return fmt.Errorf("each.over %q is not one reference to an array: %s; accepted: %s",
 			over, seen, eachOverShapes)
 	}
+	if err := CheckTemplateLength(over); err != nil {
+		return nil, fmt.Errorf("each.over: %w", err)
+	}
 	text := strings.TrimSpace(over)
 	if text == "" {
 		return nil, refuse("it is empty")

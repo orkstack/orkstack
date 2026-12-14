@@ -556,3 +556,18 @@ func TestStageInputs_EachUpstreamRefusesRangesOutsideItsItems(t *testing.T) {
 		})
 	}
 }
+
+// A template that spins past its work budget fails the attempt with a reason of
+// its own, not RENDER_FAILED: nothing in the template text is wrong.
+func TestExecute_ARenderOverItsBudgetIsTemplateBudgetExceeded(t *testing.T) {
+	h := newEachHarness(t)
+	in := itemInput(0, 1, &orkstackv1.EachSource{Input: "parts"})
+	data, _ := structpb.NewStruct(map[string]any{"parts": []any{map[string]any{"a": "1"}}})
+	in.RunInput = &orkstackv1.Payload{Data: data}
+	with, _ := structpb.NewStruct(map[string]any{"x": "{{ range 9223372036854775807 }}{{ end }}"})
+	in.With = with
+	_, err := h.dispatcher.Execute(context.Background(), in)
+	if err == nil || !strings.Contains(err.Error(), ReasonTemplateBudgetExceeded) || strings.Contains(err.Error(), ReasonRenderFailed) {
+		t.Fatalf("Execute = %v, want %s", err, ReasonTemplateBudgetExceeded)
+	}
+}

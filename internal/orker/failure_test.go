@@ -26,7 +26,7 @@ var allReasonCodes = []string{
 	ReasonValuesMalformed, ReasonValuesTooLarge, ReasonArtifactNotAFile,
 	ReasonArtifactLimit, ReasonArtifactNameNotUTF8, ReasonArtifactUploadFailed,
 	ReasonInputUnavailable, ReasonInputCorrupt, ReasonInputTooLarge,
-	ReasonRenderFailed, ReasonWorkdirFailed, ReasonSecretUnresolved,
+	ReasonRenderFailed, ReasonTemplateBudgetExceeded, ReasonWorkdirFailed, ReasonSecretUnresolved,
 	ReasonSecretSchemeForbid, ReasonSecretNotPermitted, ReasonNamespaceNotServed, ReasonCommitReadFailed, ReasonCommitWriteFailed,
 	ReasonCommitSchema, ReasonCommitIdentity, ReasonCommitUndecodable,
 	ReasonCommitTooLarge, ReasonCommitNotConditional, ReasonCommitStoreUnavailable, ReasonOutputNotReadable,

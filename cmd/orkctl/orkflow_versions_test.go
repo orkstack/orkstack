@@ -371,3 +371,72 @@ func keptEditPath(t *testing.T, stderr string) string {
 	}
 	return strings.TrimSpace(strings.SplitN(stderr[index+len(marker):], "\n", 2)[0])
 }
+
+// failingEditFile is a real temporary file whose write or close can be made to
+// fail, which a full disk does and a test cannot otherwise provoke.
+type failingEditFile struct {
+	*os.File
+	writeErr, closeErr error
+}
+
+func (f *failingEditFile) Write(p []byte) (int, error) {
+	if f.writeErr != nil {
+		// A short write: part of the document reached the disk.
+		n, _ := f.File.Write(p[:len(p)/2])
+		return n, f.writeErr
+	}
+	return f.File.Write(p)
+}
+
+// WriteString shadows the embedded file's, so io.WriteString reaches Write.
+func (f *failingEditFile) WriteString(s string) (int, error) { return f.Write([]byte(s)) }
+
+func (f *failingEditFile) Close() error {
+	err := f.File.Close()
+	if f.closeErr != nil {
+		return f.closeErr
+	}
+	return err
+}
+
+// Hand-written fault fake: a failing write or close cannot be produced on
+// demand by a real filesystem. No established project does this for os.File.
+func TestKeepRejectedEdit_NamesOnlyAFullyWrittenFile(t *testing.T) {
+	const document = "apiVersion: orkstack/v1\nkind: Orkflow\n"
+	tests := []struct {
+		name     string
+		writeErr error
+		closeErr error
+		wantKept bool
+	}{
+		{name: "written and closed", wantKept: true},
+		{name: "short write", writeErr: fmt.Errorf("no space left on device")},
+		{name: "close fails", closeErr: fmt.Errorf("input/output error")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			real, err := os.CreateTemp(t.TempDir(), "edit-*.ork.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := keepRejectedEdit(
+				&failingEditFile{File: real, writeErr: tt.writeErr, closeErr: tt.closeErr}, document)
+			if !tt.wantKept {
+				if got != "" {
+					t.Fatalf("kept %q, a file that was not fully written", got)
+				}
+				if _, err := os.Stat(real.Name()); !os.IsNotExist(err) {
+					t.Fatalf("the truncated file was left behind: stat err = %v", err)
+				}
+				return
+			}
+			if got != real.Name() {
+				t.Fatalf("kept %q, want %q", got, real.Name())
+			}
+			body, err := os.ReadFile(got)
+			if err != nil || string(body) != document {
+				t.Fatalf("kept file = %q, %v; want the whole document", body, err)
+			}
+		})
+	}
+}

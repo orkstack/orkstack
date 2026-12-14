@@ -1,16 +1,19 @@
 # The site: the landing page and the docs (site/), built and checked on every
-# pull request that could change them and on every push to main, and deployed
-# to GitHub Pages only for a published release, so the live docs always
-# describe a version someone can install.
+# pull request that could change them and on every push to develop, and
+# deployed to GitHub Pages only for a published release, so the live docs
+# always describe a version someone can install.
 #
-# A deploy follows a run of release.yml that succeeded, or a dispatch naming a
-# release by its tag. Either way the deploy reads the release from GitHub, not
-# from the event: it goes ahead only for a published release (not a draft)
-# whose tag points at the commit it builds, and builds that tag. A release
-# run that published nothing (refused, or not from main) deploys nothing, and
-# a push to main only builds. release.yml creates its release with the
-# workflow's own token, whose events start no other workflow, so the deploy
-# hangs off the run's completion instead.
+# A deploy follows a run of release.yml on a release candidate
+# (validate/release/vX.Y.Z) or on a v* tag, once the whole run has completed,
+# release-main included, or a dispatch naming a release by its tag. Either way
+# the deploy decides from the release itself, never from the run's conclusion
+# or the event: after a release run it deploys only the repository's latest
+# release (releases/latest), and only when its tag points at the run's commit,
+# so a backport, which is never latest, deploys nothing; a dispatch deploys
+# the published release (not a draft) it names. Either way it builds that
+# tag. A release run that published nothing deploys nothing, and a push to
+# develop only builds. A release's own events start no workflow here, so the
+# deploy hangs off the run's completion.
 #
 # A pull request gets no live preview: Pages serves one deployment at a time,
 # so its preview is the built site, uploaded as the run's `site-<run_id>`
@@ -20,7 +23,7 @@ name: site
 
 on:
   push:
-    branches: [main]
+    branches: [develop]
   pull_request:
     paths:
       - "site/**"
@@ -52,9 +55,10 @@ concurrency:
 
 jobs:
   # The release to deploy, if any: its tag and the commit it points at.
-  # Skipped for a pull request and a push to main, which deploy nothing.
+  # Skipped for a pull request and a push to develop, which deploy nothing,
+  # and for a release run on any other ref (a dry run).
   release:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && (startsWith(github.event.workflow_run.head_branch, 'validate/release/v') || (startsWith(github.event.workflow_run.head_branch, 'v') && !startsWith(github.event.workflow_run.head_branch, 'validate/'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -69,15 +73,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           VERSION: ${{ inputs.version }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_REF: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           # A published release's tag and the commit it points at; nothing for
           # a draft, a tag with no release, or a malformed name.
           resolve() {
-            local tag="$1" sha
+            local tag="$1" sha draft
             [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $tag" >&2; return 1; }
-            [[ "$(gh api "repos/$REPO/releases/tags/$tag" --jq '.draft')" == "false" ]] || { echo "$tag is not a published release" >&2; return 1; }
-            sha="$(gh api "repos/$REPO/commits/$tag" --jq '.sha')"
+            draft="$(gh api "repos/$REPO/releases/tags/$tag" --jq '.draft')" || { echo "could not read the release of $tag" >&2; return 1; }
+            [[ "$draft" == "false" ]] || { echo "$tag is not a published release" >&2; return 1; }
+            sha="$(gh api "repos/$REPO/commits/$tag" --jq '.sha')" || { echo "could not read the commit of $tag" >&2; return 1; }
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
             echo "sha=$sha" >> "$GITHUB_OUTPUT"
             echo "deploying the site of $tag ($sha)"
@@ -86,24 +92,28 @@ jobs:
             resolve "$VERSION"
             exit 0
           fi
-          # The release this run published: the newest published release
-          # whose tag points at the run's commit.
-          tag=""
-          while read -r candidate; do
-            if [[ "$(gh api "repos/$REPO/commits/$candidate" --jq '.sha')" == "$RUN_SHA" ]]; then
-              tag="$candidate"
-              break
-            fi
-          done < <(gh api "repos/$REPO/releases?per_page=20" --jq '.[] | select(.draft == false) | .tag_name')
-          if [[ -z "$tag" ]]; then
-            echo "the release run published no release at $RUN_SHA: nothing to deploy"
+          [[ "$RUN_REF" =~ ^(validate/release/)?v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the release run on $RUN_REF was a dry run: nothing to deploy"; exit 0; }
+          # The repository's latest release, deployed only when it is this
+          # run's: its tag points at the run's commit. A backport is never
+          # latest, and a run that published nothing leaves another release
+          # latest, so neither deploys.
+          if ! latest="$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>"$RUNNER_TEMP/latest.err")"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            echo "the repository has no latest release: nothing to deploy"
             exit 0
           fi
-          resolve "$tag"
+          # Assigned first: a substitution inside [[ ]] would hide a failed
+          # read, which must stop the job, never read as "not this commit".
+          latest_sha="$(gh api "repos/$REPO/commits/$latest" --jq '.sha')" || { echo "could not read the commit of the latest release, $latest" >&2; exit 1; }
+          if [[ "$latest_sha" != "$RUN_SHA" ]]; then
+            echo "the latest release, $latest, is not this run's commit $RUN_SHA: nothing to deploy"
+            exit 0
+          fi
+          resolve "$latest"
 
   build:
     needs: release
-    # A pull request and a push to main build with no release; a deploy
+    # A pull request and a push to develop build with no release; a deploy
     # builds only once a release was found.
     if: ${{ !cancelled() && (needs.release.result == 'skipped' || needs.release.outputs.tag != '') }}
     runs-on: ubuntu-latest

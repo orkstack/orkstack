@@ -1,23 +1,30 @@
 // @ts-check
 // One Astro project: the landing page at the base, Starlight's docs under
 // docs/. Both take their whole style from ui/src/tokens.css (src/styles/).
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
-import { SITE, BASE, BASE_PATH } from './site.config.mjs';
-import { repoRoot, readTokens, codeTheme } from './scripts/tokens.mjs';
+import { SITE, BASE, BASE_PATH, REPO, BRANCH, withoutHidden } from './site.config.mjs';
+import { repoRoot, siteRoot, readTokens, codeTheme } from './scripts/tokens.mjs';
+import { readUnder } from './scripts/roots.mjs';
 import { templateInjection } from './src/lib/template-grammar.mjs';
 
 // Read here, at config time, so a missing tokens.css fails the build before
 // anything renders (readTokens throws).
 const tokens = readTokens();
 
-const manifest = JSON.parse(readFileSync(new URL('./docs.manifest.json', import.meta.url), 'utf8'));
 // Written by scripts/sync-docs.mjs, which every script runs first.
-const examplesFile = new URL('./src/styles/generated/examples.json', import.meta.url);
-if (!existsSync(examplesFile)) throw new Error('src/styles/generated/examples.json is missing: run node scripts/sync-docs.mjs first');
-const examples = JSON.parse(readFileSync(examplesFile, 'utf8'));
+/** @param {string} name */
+const generated = (name) => {
+	const rel = `src/styles/generated/${name}`;
+	if (!existsSync(path.join(siteRoot, rel))) throw new Error(`${rel} is missing: run node scripts/sync-docs.mjs first`);
+	return JSON.parse(String(readUnder(siteRoot, rel)));
+};
+const examples = generated('examples.json');
+// The pages a pin hides (`since:`) are in no sidebar and have no old routes.
+const manifest = withoutHidden(JSON.parse(String(readUnder(siteRoot, 'docs.manifest.json'))), new Set(generated('hidden-routes.json')));
 
 /**
  * @typedef {{ route: string, title: string, examples?: string, aliases?: string[] }} ManifestPage
@@ -127,7 +134,7 @@ export default defineConfig({
 					},
 				},
 			},
-			editLink: { baseUrl: `https://github.com/orkstack/orkstack/edit/main/` },
+			editLink: { baseUrl: `${REPO}/edit/${BRANCH}/` },
 			lastUpdated: false,
 			credits: false,
 			plugins: [

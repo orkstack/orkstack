@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -141,7 +140,7 @@ func (s *S3OrkflowStore) readCurrentRaw(
 			s.uri(key), err)
 	}
 	defer object.Body.Close()
-	document, err := io.ReadAll(object.Body)
+	document, err := readBoundedBody(object.Body, MaxPointerBytes, s.uri(key))
 	if err != nil {
 		return currentPointer{}, nil, "", fmt.Errorf("artifacts: get current version %q: read body: %w",
 			s.uri(key), err)
@@ -575,7 +574,7 @@ func (s *S3OrkflowStore) removeDanglingPointer(
 	case err != nil:
 		return fmt.Errorf("artifacts: read orkflow pointer %q after its versions: %w", s.uri(key), err)
 	}
-	document, err := io.ReadAll(object.Body)
+	document, err := readBoundedBody(object.Body, MaxPointerBytes, s.uri(key))
 	object.Body.Close()
 	if err != nil {
 		return fmt.Errorf("artifacts: read orkflow pointer %q after its versions: %w", s.uri(key), err)

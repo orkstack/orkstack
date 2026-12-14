@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { checkCitations, checkAnchor, uncitedDocs, leftoverMarkers } from '../scripts/citations.mjs';
+import { checkCitations, checkAnchor, uncitedDocs, leftoverMarkers, splitFrontMatter } from '../scripts/citations.mjs';
 
 const REPO = 'https://github.com/orkstack/orkstack';
 const BRANCH = 'main';
@@ -76,4 +76,10 @@ test('a marker left after replacement is reported', () => {
 		'site-media: ui-x',
 	]);
 	assert.deepEqual(leftoverMarkers('<!-- an ordinary comment -->'), []);
+});
+
+test('an empty front matter block is accepted and removed; one that never closes is refused', () => {
+	assert.deepEqual(splitFrontMatter('---\n---\n# T\n\n---\n'), { since: undefined, body: '# T\n\n---\n' });
+	assert.deepEqual(splitFrontMatter('---\r\n---\r\nbody'), { since: undefined, body: 'body' });
+	assert.throws(() => splitFrontMatter('---\nsince: v1.0.0\n', 'p.md'), /never closed/);
 });

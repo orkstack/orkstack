@@ -503,7 +503,7 @@ func TestCmdGPUSpecs_BuildsTheLedgerFromTheListingAndReports(t *testing.T) {
 }
 
 // merge-check's GPU rule covers a change to the spec list and to a listed
-// spec, from main's tip's list or the tree's.
+// spec, from develop's tip's list or the tree's.
 func TestMergeGPUProblems_CoversTheGPUSpecs(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -624,7 +624,7 @@ func TestMergeGPUProblems_AnUnreadableTipSpecListRequiresAProof(t *testing.T) {
 	gitRepo(t, dir, map[string]string{"README.md": "x"})
 	t.Chdir(dir)
 	got := mergeGPUProblems("", "tree", "0123456789abcdef0123456789abcdef01234567")
-	if !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "main's tip's GPU spec list cannot be read") }) {
+	if !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "develop's tip's GPU spec list cannot be read") }) {
 		t.Errorf("problems = %v", got)
 	}
 }

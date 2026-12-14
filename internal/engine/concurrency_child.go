@@ -147,7 +147,11 @@ func (a *GateActivities) RenderConcurrencyKeys(ctx context.Context, in RenderCon
 		err = dsl.CheckConcurrencyKey(key, dsl.KeyPlanned)
 	}
 	if err != nil {
-		return slot, refuse(TaskConcurrencyKeyInvalidCode, "%v", err)
+		code := TaskConcurrencyKeyInvalidCode
+		if dsl.IsBudgetError(err) {
+			code = dsl.TemplateBudgetExceededCode
+		}
+		return slot, refuse(code, "%v", err)
 	}
 	return a.childSlot(ctx, in, key)
 }

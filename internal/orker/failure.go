@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/eachlines"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/provider"
@@ -75,9 +76,12 @@ const (
 	ReasonInputCorrupt         = "INPUT_ARTIFACT_CORRUPT"
 	ReasonInputTooLarge        = "INPUT_TOO_LARGE"
 	ReasonRenderFailed         = "RENDER_FAILED"
-	ReasonWorkdirFailed        = "WORKDIR_FAILED"
-	ReasonSecretUnresolved     = "SECRET_UNRESOLVED"
-	ReasonSecretSchemeForbid   = "SECRET_SCHEME_FORBIDDEN"
+	// ReasonTemplateBudgetExceeded is a template that went past its work or
+	// output limits (dsl.TemplateBudgetExceededCode).
+	ReasonTemplateBudgetExceeded = dsl.TemplateBudgetExceededCode
+	ReasonWorkdirFailed          = "WORKDIR_FAILED"
+	ReasonSecretUnresolved       = "SECRET_UNRESOLVED"
+	ReasonSecretSchemeForbid     = "SECRET_SCHEME_FORBIDDEN"
 	// ReasonSecretNotPermitted is a source outside this Orker's
 	// ORK_ORKER_SECRET_ALLOW floor, or one of the Orker's own sources, which
 	// no floor admits (SecurityPolicy.AllowsSecretSource). A policy refusal
@@ -271,6 +275,7 @@ var reasonCategory = map[string]string{
 	ReasonInputCorrupt:                   CategoryContractViolation,
 	ReasonInputTooLarge:                  CategoryContractViolation,
 	ReasonRenderFailed:                   CategoryContractViolation,
+	ReasonTemplateBudgetExceeded:         CategoryContractViolation,
 	ReasonWorkdirFailed:                  CategoryInfrastructureError,
 	ReasonProfileNotOffered:              CategoryInfrastructureError,
 	ReasonProfileChanged:                 CategoryInfrastructureError,

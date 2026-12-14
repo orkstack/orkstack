@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/orkstack/orkstack/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/orkstack/orkstack?label=release&color=1B4058"></a>
-  <a href="https://github.com/orkstack/orkstack/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI on main" src="https://img.shields.io/github/actions/workflow/status/orkstack/orkstack/ci.yml?branch=main&label=ci"></a>
+  <a href="https://github.com/orkstack/orkstack/actions/workflows/ci.yml?query=branch%3Adevelop"><img alt="CI on develop" src="https://img.shields.io/github/actions/workflow/status/orkstack/orkstack/ci.yml?branch=develop&label=ci"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/orkstack/orkstack?color=1B4058"></a>
 </p>
 
@@ -60,7 +60,7 @@ repository builds the whole stack from your clone and starts it; the first
 build takes a few minutes.
 
 ```bash
-git clone https://github.com/orkstack/orkstack.git && cd orkstack
+git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack
 docker compose up --build -d --wait
 alias orkctl='docker compose run --rm --no-deps orkctl'
 orkctl orkflow create examples/each-fan-out.ork.yaml
@@ -71,7 +71,12 @@ Then open the UI at http://localhost:8080 and sign in as `dev@example.test`,
 password `password`; `orkctl` presents the admin token the stack printed
 (`docker compose logs identity`). Grafana, at http://localhost:3000, shows
 OrkStack's dashboards, logs and traces: the stack starts the observability
-kit and exports to it. Finished runs are kept a day, then retired.
+kit and exports to it, a task's stdout and stderr included, masked only as far
+as [masking reaches](./docs/SECURITY_MODEL.md). Grafana's anonymous viewer
+reads every namespace's task output, outside OrkStack's access control, and
+Loki keeps it until its volume is removed. Set
+`ORK_ORKER_TASK_LOG_EXPORT: "false"` on the `orker` service in `compose.yaml`
+to turn that off. Finished runs are kept a day, then retired.
 [Getting started](./docs/GETTING_STARTED.md) walks through each step, and how
 to update and stop the stack.
 

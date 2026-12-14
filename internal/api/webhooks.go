@@ -216,7 +216,8 @@ func registerWebhook(w http.ResponseWriter, r *http.Request, registry *webhooks.
 		return entry
 	}
 	if err != nil {
-		writeWebhookError(w, http.StatusInternalServerError, "storage_error", err.Error())
+		status, code := legacyRegisterFailure(err)
+		writeWebhookError(w, status, code, err.Error())
 		return entry
 	}
 	entry.Target = hook.ID
@@ -400,6 +401,17 @@ func (e endingNotQueued) Webhooks() []string {
 	return ids
 }
 
+// Permanent is true when every refusal is a delivery body too large to store:
+// the same body is refused on every pass.
+func (e endingNotQueued) Permanent() bool {
+	for _, r := range e.refused {
+		if webhooks.NotQueuedReason(r.Err) != webhooks.NotQueuedBodyTooLarge {
+			return false
+		}
+	}
+	return len(e.refused) > 0
+}
+
 func (e endingNotQueued) Record(ctx context.Context) { e.n.RecordNotQueued(ctx, e.refused) }
 
 // deliveryOf is the delivery of one run event, as every subscription that
@@ -440,7 +452,10 @@ func (n *WebhookNotifier) deliveryHead(event *orkstackv1.Event, run *orkstackv1.
 		n.logger.Error("webhook transition", "run_id", event.GetRunId(), "error", err)
 		return webhooks.Delivery{}, false
 	}
-	timestamp := n.now().UTC()
+	// An event with no instant of its own is left without one: the notifier
+	// then queues it under a fresh id, as no id derived from a local clock
+	// could match another replica's.
+	var timestamp time.Time
 	if ts := event.GetTimestamp(); ts.IsValid() {
 		timestamp = ts.AsTime().UTC()
 	}
@@ -501,4 +516,14 @@ func pauseTransitionName(transition orkstackv1.PauseTransition) string {
 		return ""
 	}
 	return enumname.Of(transition)
+}
+
+// legacyRegisterFailure is how a registration the store refused is answered:
+// a record over the bound the store reads records back at is the caller's to
+// shorten, anything else is the store's.
+func legacyRegisterFailure(err error) (status int, code string) {
+	if errors.Is(err, artifacts.ErrWriteTooLarge) {
+		return http.StatusBadRequest, "invalid_argument"
+	}
+	return http.StatusInternalServerError, "storage_error"
 }

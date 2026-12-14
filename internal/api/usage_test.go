@@ -559,3 +559,37 @@ func (plainAttemptStore) ListAttempts(context.Context, string, string, artifacts
 }
 
 func runtimeGosched() { runtime.Gosched() }
+
+// A run whose archive dropped its task rows has no tasks to measure: it is in
+// the population and the scan, in no sum, and the answer says how many such
+// runs it holds. A run archived with another loss (its events, its payloads)
+// still has its rows and is not one of them. The memo keeps the fact, so a
+// warm replica says the same.
+func TestUsageMeter_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testing.T) {
+	w := newUsageWorld(t)
+	reduced := &orkstackv1.Run{Id: "ork-1-5", Namespace: "analytics", OrkflowName: "etl", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+		CreatedAt:     timestamppb.New(usageNow.Add(-30 * time.Minute)),
+		ArchiveLosses: []string{engine.RunRowsTooLargeSentence}}
+	w.bodies.runs[reduced.GetId()] = reduced
+	w.index.entries = append(w.index.entries, artifacts.RunIndexEntry{RunID: reduced.GetId(), Namespace: "analytics", Orkflow: "etl",
+		Time: usageNow.Add(-30 * time.Minute), Status: "succeeded"})
+	gap := proto.Clone(w.bodies.runs["ork-1-1"]).(*orkstackv1.Run)
+	gap.ArchiveLosses = []string{"events 3 to 90 are not kept: they were too large to keep"}
+	w.bodies.runs["ork-1-1"] = gap
+
+	m := w.meter(0)
+	cold := measureDay(t, m)
+	if cold.GetRunsInWindow() != 4 || cold.GetRunsScanned() != 4 || cold.GetRunsDispatched() != 3 {
+		t.Fatalf("in window/scanned/dispatched = %d/%d/%d, want 4/4/3", cold.GetRunsInWindow(), cold.GetRunsScanned(), cold.GetRunsDispatched())
+	}
+	if cold.GetRunsReduced() != 1 {
+		t.Fatalf("runs_reduced = %d, want the 1 run whose task rows the archive dropped", cold.GetRunsReduced())
+	}
+	if cold.GetTotal().GetTasks() != 5 || cold.GetTotal().GetAttempts() != 6 {
+		t.Fatalf("total = %v, want the other three runs' sums unchanged", cold.GetTotal())
+	}
+	warm := measureDay(t, m)
+	if warm.GetRunsReduced() != 1 {
+		t.Fatalf("warm runs_reduced = %d, want 1: the memo keeps the fact", warm.GetRunsReduced())
+	}
+}

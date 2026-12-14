@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { shallowWrite } from '#lib/shallowWrite.ts';
+	import { archiveDroppedRows, runAgainNote } from '#lib/runArchive.ts';
 	import { shortVersion, versionTip } from '#lib/version.ts';
 	import { copyText, MANUAL_COPY_MESSAGE, selectByTestid } from '#lib/clipboard.ts';
 	import { pollWhileVisible } from '#lib/visibility.ts';
@@ -708,6 +709,10 @@
 	// input — so there is no second GetRun and, deliberately, no URL that
 	// carries an input payload for someone to paste into a chat window.
 	let runAgainDialogOpen = $state(false);
+	// A run whose archive kept neither its input nor its output can still be
+	// run again with an input typed into the dialog's form; without one the
+	// engine refuses it, and the dialog says so before it is submitted.
+	const runAgainNotice = $derived(runAgainNote(run?.archiveLosses ?? []));
 	// "Compare" is a dialog too, and it reads nothing but ids and statuses: the
 	// comparison page it opens carries two run ids in its URL and nothing else.
 	// Candidates are fetched when the dialog OPENS, not with the page — most
@@ -3602,6 +3607,7 @@
 		</div>
 
 		<aside class="run-aside" aria-label="Run details">
+			{#if run?.archiveLosses?.length}<p class="note mb-4 px-3 py-2 text-sm" role="status" data-testid="run-archive-reduced">The archive of this run does not hold: {run.archiveLosses.join('; ')}.{archiveDroppedRows(run.archiveLosses) ? ' A run with no task rows here may still have had them.' : ''}</p>{/if}
 			{#if forceMayExist && !forceCancel && forceStale}<p class="note mb-4 px-3 py-2 text-sm" role="status" data-testid="force-cancel-unread">Where the force cancel stands could not be read, and is asked again: {forceStale}</p>{/if}
 			{#if forceCancel && run}
 				{#key forceCancel.requestId}<RunForceCancelCard runId={run.id} namespace={data.namespace} current={forceCancel} ended={isTerminal(runStatus)} allowed={forceAllowed} cascadeAllowed={forceCascadeAllowed} {runHref} stale={forceStale} asked={forceRequest !== '' && forceCancel.requestId !== forceRequest} onstopped={readForceCancel} onagain={() => (forceDialog = true)} />{/key}
@@ -3703,6 +3709,7 @@
 			onclose={() => (runAgainDialogOpen = false)}
 		>
 			{#snippet body()}
+				{#if runAgainNotice}<p class="note mb-3 px-3 py-2 text-sm" role="status" data-testid="run-again-no-input">{runAgainNotice}</p>{/if}
 				<!-- Most visits never submit: the form's code loads when it opens. -->
 				{#await import('#lib/components/RunSubmitPanel.svelte')}
 					<p class="text-sm text-ink-3" data-testid="run-submit-loading">Loading the form…</p>
@@ -3713,6 +3720,7 @@
 					initialVersion={run.orkflowVersion}
 					initialInput={run.input?.data ?? {}}
 					replayFromRunId={run.id}
+					inputDropped={runAgainNotice !== ''}
 					onsubmitted={(newRunId) => {
 						// The new run opens on this same route, so this component
 						// survives the navigation: close the dialog first, or the

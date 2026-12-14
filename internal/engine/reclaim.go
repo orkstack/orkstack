@@ -40,6 +40,8 @@ func (a *RunArchiver) ReclaimBody(ctx context.Context, runID string) (archive.Ru
 		Namespace: artifacts.ResolveNamespace(run.GetNamespace()),
 		Terminal:  terminalRunStatus(run.GetStatus()),
 		Objects:   reclaimObjects(run),
+
+		RowsDropped: ArchiveDroppedRows(run),
 	}
 	if at := run.GetFinishedAt(); at.IsValid() && !at.AsTime().IsZero() {
 		body.FinishedAt = at.AsTime()

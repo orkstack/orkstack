@@ -3,8 +3,11 @@ package main
 import (
 	"encoding/json/v2"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
 func TestTouches_GateFilesListAddedAndRemovedRows(t *testing.T) {
@@ -63,5 +66,30 @@ func TestTouches_AFailureIsAnErrorEntryNotAnEmptyList(t *testing.T) {
 	}
 	if code != 1 || len(got) != 1 || !strings.Contains(got[0].Error, "is not a commit") {
 		t.Errorf("exit %d, %+v", code, got)
+	}
+}
+
+// TestTouches_TheDefaultBaseIsDevelop: with no -base, the change is measured
+// from develop. Develop's tip, unchanged, edits no gate file; measured from
+// the stale main behind it, it would add develop's nightly row.
+func TestTouches_TheDefaultBaseIsDevelop(t *testing.T) {
+	r := &squashRepo{t: t, dir: t.TempDir()}
+	r.git("init", "-q", "-b", integrationBranch)
+	r.commit("a", "1", "chore: the last release")
+	r.git("branch", "main")
+	must.OK(t, os.MkdirAll(filepath.Join(r.dir, "scripts"), 0o755))
+	r.commit("scripts/proof-nightly-tests.txt", developNightlyList, "test: a nightly row on develop")
+	t.Chdir(r.dir)
+	out := captureStdout(t, func() {
+		if code := cmdTouches([]string{"-gate-files"}); code != 0 {
+			t.Errorf("touches exited %d, want 0", code)
+		}
+	})
+	if strings.TrimSpace(out) != "[]" {
+		t.Errorf("touches with the default base = %s, want [] (develop's tip against itself)", out)
+	}
+	out = captureStdout(t, func() { cmdTouches([]string{"-base", "main", "-gate-files"}) })
+	if !strings.Contains(out, "proof-nightly-tests.txt") {
+		t.Errorf("the positive control: touches against main = %s, want the nightly list", out)
 	}
 }

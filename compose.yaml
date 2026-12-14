@@ -690,6 +690,11 @@ services:
       # A pin host, so examples/pinned-checkout.ork.yaml runs here as shipped:
       # one pin at a time (docs/DEPLOY.md, "Pin hosting is a pool-wide setting").
       ORK_ORKER_MAX_PINS: "1"
+      # Everything a task prints reaches Loki, so Grafana shows task logs
+      # beside the processes' own; secret masking aside, nothing is held back
+      # (docs/DEPLOY.md, "Task logs"). Off: "false" here, or per namespace with
+      # `orkctl namespace update <name> --task-logs disabled`.
+      ORK_ORKER_TASK_LOG_EXPORT: "true"
       # A minute's stop grace, so `docker compose down` lets a running task
       # finish briefly and never waits a day (docs/DEPLOY.md, "Stop timeouts").
       ORK_ORKER_STOP_GRACE: 60s
@@ -838,9 +843,13 @@ services:
     image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
     environment:
       # Anonymous Viewer, on loopback only: anyone who reaches it can read
-      # every signal, and change nothing (deploy/observability/README.md).
+      # every signal, and save nothing (deploy/observability/README.md).
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Grafana gives a Viewer Explore only with this, and every trace link
+      # (an exemplar, a log line's trace_id, a span) opens in Explore. It
+      # also lets a Viewer edit a panel in the browser, never save it.
+      GF_USERS_VIEWERS_CAN_EDIT: "true"
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_SERVER_DOMAIN: localhost
       GF_SERVER_ENFORCE_DOMAIN: "true"

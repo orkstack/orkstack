@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -825,7 +824,7 @@ func (s *S3NamespaceStore) read(ctx context.Context, key string) (*orkstackv1.Na
 		return nil, fmt.Errorf("artifacts: get namespace %q: %w", s.uri(key), err)
 	}
 	defer object.Body.Close()
-	document, err := io.ReadAll(object.Body)
+	document, err := readBoundedBody(object.Body, MaxNamespaceBytes, s.uri(key))
 	if err != nil {
 		return nil, fmt.Errorf("artifacts: get namespace %q: read body: %w", s.uri(key), err)
 	}

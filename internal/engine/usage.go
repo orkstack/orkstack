@@ -189,6 +189,9 @@ type UsageRun struct {
 	CreatedAt time.Time // artifacts.RunIndexEntry.Time
 	Orkflow   string
 	Tasks     []UsageTask
+	// Reduced is true for a run archived without its task rows
+	// (ArchiveDroppedRows): Tasks is empty because they are not kept.
+	Reduced bool
 }
 
 // UsageEvidence is the population and evidence half of a response.

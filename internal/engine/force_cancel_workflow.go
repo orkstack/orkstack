@@ -285,7 +285,9 @@ func (f *forceCancel) until(ctx workflow.Context, deadline time.Time, try func()
 		if err == nil {
 			return true
 		}
-		if refused(err) || !f.now().Before(deadline) || workflow.Sleep(ctx, wait) != nil {
+		// A state the store refuses for its size is refused every time.
+		if refused(err) || categoryOf(err).appType() == RunStateTooLargeCode ||
+			!f.now().Before(deadline) || workflow.Sleep(ctx, wait) != nil {
 			return false
 		}
 	}

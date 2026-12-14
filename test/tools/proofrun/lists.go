@@ -313,7 +313,7 @@ func quarantineProblems(entries []quarantineEntry, listed map[string]map[string]
 
 // quarantineSet is what actually excuses a failure in this proof: entries
 // the base also carries, whose review-by date has not passed. An entry a
-// change adds excuses nothing until main carries it, and an expired entry
+// change adds excuses nothing until develop carries it, and an expired entry
 // stops excusing.
 func quarantineSet(tree, base []quarantineEntry, checkedOn time.Time) map[testKey]quarantineEntry {
 	inBase := map[testKey]bool{}

@@ -302,6 +302,10 @@ func flakeFooter(resp *orkstackv1.GetFlakeIndexResponse) []string {
 			"%d runs' attempt records were reclaimed or never written: they are EXCLUDED from every rate above, not counted as clean",
 			missing))
 	}
+	if reduced := resp.GetRunsReduced(); reduced > 0 {
+		lines = append(lines, fmt.Sprintf(
+			"%d runs were archived without their task rows: their retries are NOT in any group above", reduced))
+	}
 	if shown := int64(len(resp.GetGroups())); shown < resp.GetGroupsTotal() {
 		lines = append(lines, fmt.Sprintf("showing %d of %d groups (raise --limit)", shown, resp.GetGroupsTotal()))
 	}

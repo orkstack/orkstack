@@ -182,7 +182,7 @@ func (h *StatsHandler) computeFlakes(
 			window.Namespace, len(entries), FlakeIndexMaxScan))
 	}
 
-	scanned, samples, err := h.scanFlakes(ctx, window.Namespace, entries)
+	scanned, reduced, samples, err := h.scanFlakes(ctx, window.Namespace, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +191,7 @@ func (h *StatsHandler) computeFlakes(
 		Groups:               groups,
 		RunsInWindow:         int64(len(entries)),
 		RunsScanned:          scanned,
+		RunsReduced:          reduced,
 		RunsDispatched:       totals.RunsDispatched,
 		RunsEvidenceComplete: totals.RunsEvidenceComplete,
 		RunsEvidenceMissing:  totals.RunsEvidenceMissing,
@@ -225,7 +226,7 @@ func (h *StatsHandler) scanFlakes(
 	ctx context.Context,
 	namespace string,
 	entries []artifacts.RunIndexEntry,
-) (int64, []engine.TaskSample, error) {
+) (int64, int64, []engine.TaskSample, error) {
 	bodies := make([]flakeBody, len(entries))
 	err := scanPool(ctx, len(entries), func(ctx context.Context, i int) error {
 		body, err := h.flakeBodyOf(ctx, entries[i])
@@ -233,18 +234,21 @@ func (h *StatsHandler) scanFlakes(
 		return err
 	})
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 
-	var scanned, rows int64
+	var scanned, reduced, rows int64
 	for _, body := range bodies {
 		if body.present {
 			scanned++
 			rows += int64(len(body.rows))
+			if body.reduced {
+				reduced++
+			}
 		}
 	}
 	if rows > FlakeIndexMaxRows {
-		return 0, nil, connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
+		return 0, 0, nil, connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
 			"flake index for namespace %q would read the attempt records of %d dispatched tasks and "+
 				"fan-out items, more than the %d this read is bounded to; narrow the window with "+
 				"since/until or name one orkflow",
@@ -261,13 +265,13 @@ func (h *StatsHandler) scanFlakes(
 		return err
 	})
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	samples := []engine.TaskSample{}
 	for _, result := range results {
 		samples = append(samples, result...)
 	}
-	return scanned, samples, nil
+	return scanned, reduced, samples, nil
 }
 
 // scanPool calls read(ctx, i) for every i in [0, n) through a bounded worker
@@ -325,6 +329,8 @@ type flakeBody struct {
 	present bool
 	orkflow string
 	rows    []*orkstackv1.TaskRun
+	// reduced is true for a run archived without its task rows.
+	reduced bool
 }
 
 // flakeBodyOf reads one finished run's body and keeps its dispatched rows. A
@@ -339,7 +345,7 @@ func (h *StatsHandler) flakeBodyOf(ctx context.Context, entry artifacts.RunIndex
 		return flakeBody{}, connect.NewError(connect.CodeUnavailable,
 			fmt.Errorf("read the archived body of run %q: %w", entry.RunID, err))
 	}
-	body := flakeBody{present: true, orkflow: run.GetOrkflowName()}
+	body := flakeBody{present: true, orkflow: run.GetOrkflowName(), reduced: engine.ArchiveDroppedRows(run)}
 	for _, task := range run.GetTaskRuns() {
 		rows := []*orkstackv1.TaskRun{task}
 		if task.GetEach() != nil {

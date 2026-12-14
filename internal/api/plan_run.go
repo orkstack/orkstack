@@ -7,12 +7,19 @@ import (
 	"sort"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/identity"
 )
+
+// PlanRunMaxBytes bounds what a plan request carries: its document, its input
+// and its assumed outputs together. A plan simulates the whole definition in
+// the handler, so what it reads is held to a size a plan can answer promptly;
+// a stored Orkflow is planned by name.
+const PlanRunMaxBytes = 256 << 10
 
 // PlanRun answers which tasks of one definition would run for one input,
 // which would be skipped and why, and in what order — without starting
@@ -33,6 +40,28 @@ func (s *Service) PlanRun(
 ) (*connect.Response[orkstackv1.PlanRunResponse], error) {
 	msg := req.Msg
 	name, yaml := msg.GetOrkflowName(), msg.GetYaml()
+
+	// A request that is not read: its document and its input are bounded
+	// before anything parses them.
+	if len(yaml) > PlanRunMaxBytes {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("yaml is larger than %d KiB", PlanRunMaxBytes>>10))
+	}
+	if msg.GetInput() != nil && proto.Size(msg.GetInput()) > PlanRunMaxBytes {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("input is larger than %d KiB", PlanRunMaxBytes>>10))
+	}
+	assumedBytes := 0
+	for _, stub := range msg.GetAssumedOutputs() {
+		assumedBytes += proto.Size(stub)
+	}
+	if assumedBytes > PlanRunMaxBytes {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("assumed_outputs are larger than %d KiB in all", PlanRunMaxBytes>>10))
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, connect.NewError(connect.CodeCanceled, err)
+	}
 
 	// 1. Exactly one source.
 	if (name == "") == (yaml == "") {
@@ -108,7 +137,10 @@ func (s *Service) PlanRun(
 
 	// 4. Simulate. An error cannot occur after step 3 on a stored or
 	// prepared document; if it does, it is the engine's, not the caller's.
-	resp, err := engine.Simulate(wf, msg.GetInput(), msg.GetAssumedOutputs(), msg.GetAssumeFailed())
+	resp, err := engine.SimulateContext(ctx, wf, msg.GetInput(), msg.GetAssumedOutputs(), msg.GetAssumeFailed())
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return nil, connect.NewError(connect.CodeCanceled, err)
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

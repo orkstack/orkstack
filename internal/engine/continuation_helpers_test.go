@@ -123,6 +123,9 @@ type memSnapshotStore struct {
 	// fail, when set for a URI, is returned by ReadSnapshot instead of the
 	// object: a transient store failure.
 	fail map[string]error
+	// refuseWrite, when set, is asked for every WriteSnapshot and may answer
+	// with the store's refusal of that snapshot.
+	refuseWrite func(sequence int64) error
 }
 
 func newMemSnapshotStore() *memSnapshotStore {
@@ -137,6 +140,11 @@ func (s *memSnapshotStore) WriteSnapshot(_ context.Context, namespace, runID str
 	uri := "s3://test/" + key
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.refuseWrite != nil {
+		if err := s.refuseWrite(sequence); err != nil {
+			return "", err
+		}
+	}
 	s.objects[uri] = bytes.Clone(data)
 	return uri, nil
 }

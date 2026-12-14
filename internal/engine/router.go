@@ -142,8 +142,6 @@ type NamespaceRouter interface {
 	// Locate returns the binding owning a run id, for the reads that carry no
 	// namespace: GetRun, CancelRun, StreamEvents.
 	Locate(ctx context.Context, runID string) (Binding, error)
-	// Bindings returns every configured binding.
-	Bindings() []Binding
 }
 
 // SingleRouter is the one-binding router: every namespace, one cluster.
@@ -199,9 +197,6 @@ func (r *SingleRouter) For(namespace string) (Binding, error) {
 func (r *SingleRouter) Locate(context.Context, string) (Binding, error) {
 	return r.binding, nil
 }
-
-// Bindings returns the one binding.
-func (r *SingleRouter) Bindings() []Binding { return []Binding{r.binding} }
 
 func sorted(values []string) []string {
 	if len(values) == 0 {

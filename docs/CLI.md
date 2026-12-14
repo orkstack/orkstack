@@ -2559,6 +2559,8 @@ Inherited flags:
 
 ## `orkctl namespace`
 
+Aliases: `ns`
+
 Manage namespaces
 
 A namespace scopes orkflow names, runs and pool defaults. Two namespaces
@@ -3063,6 +3065,8 @@ Inherited flags:
 
 ## `orkctl orkflow`
 
+Aliases: `of`
+
 Create and inspect orkflows and their versions
 
 An orkflow's versions are immutable: creating an edit adds a version and
@@ -3391,6 +3395,8 @@ Inherited flags:
 - `--token-file STRING` — a file holding the bearer token to present, read at every request (env ORK_TOKEN_FILE)
 
 ## `orkctl orkflow versions`
+
+Aliases: `vs`
 
 List an orkflow's versions, newest first
 
@@ -4381,6 +4387,8 @@ current one), or a document not yet stored with --file.
 
 A condition that reads an upstream task's output sees an empty output
 unless one is supplied with --output TASK=JSON or --outputs-file PATH.
+
+With --file, the document's warnings (validate's) are printed on stderr.
 
 --assert-runs and --assert-skipped make the plan a CI check: a plan that
 contradicts them exits 4, distinct from 1 for a plan that could not be

@@ -61,6 +61,9 @@ var bcryptHash = regexp.MustCompile(`^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`)
 // client ids, the redirect URI and the token lifetime; every user has a
 // bcrypt hash, never a password, a verified email and a group, and the
 // first admins are a group a user holds.
+// The shape of the document this test reads is also read by the site
+// repository's tests (their twin of this check): a change to it is a change to
+// a contract with them.
 func TestAuthenticationDoc_DexExampleHoldsTogether(t *testing.T) {
 	root := repoRoot(t)
 	image, err := dextest.Image(root)

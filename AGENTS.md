@@ -64,7 +64,16 @@ Temporal is the sole source of durable execution truth. It owns:
 
 Temporal *workflow* code in `internal/engine` must be deterministic: no clocks,
 network, randomness, or direct IO. Side effects belong in activities or the
-Orker. Determinism is required of OrkStack's workflow code only, never of a
+Orker. A run whose payloads are encrypted carries its key in its own memo,
+wrapped under a key every engine holds as a file. Workflow code opens it from
+the keys its process read at boot, with no call to anything, so no key is
+ever fetched where workflow code runs and no decision is ever made from a
+key's absence. An engine that does not hold the file a run's key is wrapped
+under fails the workflow task and decides nothing. A run whose key or start
+does not open ends at once, with its reason, in plaintext, having read
+nothing and started nothing. The nonce of a payload workflow code encrypts is
+random: it decides no command and is not compared on replay. Determinism is
+required of OrkStack's workflow code only, never of a
 task: a container may read the clock, the network and its environment. Do not
 create an OrkStack-owned execution-state database, Orkflow-state database,
 scheduler, task-queue implementation, distributed lock service, retry
@@ -143,7 +152,9 @@ Temporal history and payloads contain only small structured metadata and
 references. The hard maximum serialized payload size is **256 KiB**; a task's
 activity input may exceed it by exactly its run context, a fixed reference of
 at most `RunContextMaxBytes` (512 B, pinned per run), which no user-controlled
-byte can use. Anything larger must be an Artifact. Never put large bytes in Temporal payloads or the
+byte can use. It is measured before a payload is encrypted (below), and
+encryption adds at most 512 bytes to one; the 128 KiB chunk bound is measured
+the same way. Anything larger must be an Artifact. Never put large bytes in Temporal payloads or the
 event stream. The one exception is a run's own saved state copied into a
 generation's history (§7.3): its checkpoint at a continuation and — for a
 definition too large to travel as a start payload — its planned definition, an
@@ -153,6 +164,22 @@ in chunks of at most 128 KiB, together at most the plan's checkpoint bound
 generation's history. It exists because a generation's decisions must come
 from recorded bytes; it is never an artifact's bytes, and nothing else may use
 it.
+
+A namespace may select a key held by a provider (§6). What its runs then
+put in Temporal payloads (starts, activity inputs and results, signals,
+heartbeat details, saved state) is encrypted in `ork` and `orker` before
+it is sent and decrypted only there, under a key made for each run tree
+from the namespace's data key when the run is submitted, and carried by the
+run. A failure's message, stack trace, causes and details are encrypted with
+them; its type, whether it may be retried and its reason code are not. Memos
+(which hold a run's key only wrapped), search attributes, run, workflow and
+activity identifiers, a concurrency limit's rendered key and who asked for a
+cancel are never encrypted (render no secret into a limit key); every list and count is
+answered without a key. Object storage is not encrypted by
+this, and the archive is written as before. Where a namespace selects no
+key, no run's payload differs by a byte; an engine's own activity error that
+carries no run's key is withheld from the cluster, and its text stays in the
+engine's log.
 
 Object storage holds artifacts, logs, immutable Orkflow-definition snapshots,
 immutable activity completion and per-attempt records, each run tree's
@@ -242,6 +269,8 @@ records, decides that a run is retired only from its current archive body, its
 namespace's retention, its resume record, its empty commit and attested
 prefixes and the cluster, never from a sidecar alone, and on the local backend
 reclaims nothing.
+
+An archive body that would be over the ceiling it is read back under (512 MiB) is stored with the run's own line and its events replaced by gap lines that say they were too large to keep; the gaps and losses the body already records keep their own lines. A run is never left unarchived for the size of its events, nor of its own line: a run line over the ceiling is archived reduced to the run's outcome, without its task rows (and, only if that is not enough, its input and output), and a loss line says so.
 
 ### 2.3 OCI owns computation
 
@@ -647,7 +676,7 @@ below explicit failure.
 
 An Orker also calls the engine's API, for an attempt it holds and for
 nothing else: to ask for that attempt's identity tokens and to have its
-result recorded (§4.1). The engine signs tokens with keys no Orker holds,
+result recorded (§4.1), and, for an encrypted run, to ask for the key of its run tree. The engine signs tokens with keys no Orker holds,
 only for a run an engine admitted and only to a caller that may ask at the
 pool that admission gives the task. No token enters a Temporal payload. An
 Orker with no engine configured runs every other run's tasks as before,
@@ -659,6 +688,7 @@ The Orker is responsible for:
 
 ```text
 poll Temporal, within its declared capacity
+get the key of an encrypted run's tree from the engine, and open the activity input with it
 resolve the activity specification
 check the completion commit
 check the run's image policy
@@ -869,6 +899,21 @@ A source is `env:`, `file:`, or a provider the deployment declared: a
 provider's name is a source scheme, bounded by the same two lists. Which
 provider-side principal a task may act as is a **grant** of its namespace,
 named by the task and resolved at submit.
+
+The key a namespace selects for its payloads stays at its provider, which an
+engine asks, as the namespace's key user, to make or open a data key (it keeps one
+per namespace for its rotation interval) and when a data key is re-wrapped; nothing of a run
+waits for a provider once it is accepted. A key that is away, refused or no
+longer allowed refuses new runs and stops none. Each engine also holds the
+engines' payload keys, as files; a run's key travels in its memo
+wrapped under one, so whoever holds such a file can read every run wrapped
+under it. An Orker is given the key of one run tree, by the engine, only
+while the cluster shows it holding a started attempt in that tree, only for
+a run an engine admitted, and only at the pool that admission gives the task
+(`payload.key.use`). A caller reads an encrypted run through an engine, under
+the permissions an unencrypted run asks; a namespace's data keys are
+administered under `payload.keys.manage`. It is no boundary against whoever
+administers the deployment.
 
 A credential of the cluster's namespace is trusted with everything Temporal
 carries: what a run does next, a Signal and so an approval, every event,
@@ -1249,6 +1294,11 @@ internal never appears on any of those surfaces.
   environment, not an entry in that YAML. As implemented, a table that
   declares a `default:` entry overrides the `OTEL_*` environment for the
   default destination; a table without one leaves the environment in charge.
+- **Payload key** means the key a namespace selects for what its runs store
+  in Temporal payloads (`identity.payload_encryption` of
+  `orkstack.v1.Namespace`, unset meaning none): a key at a provider that
+  wraps the namespace's **data key**, from which the key of each of its run
+  trees is derived when the run is submitted.
 - **Telemetry policy** means one namespace's selection among a deployment's
   telemetry sinks: which sink, whether task logs export, which attributes.
   It is a field of `orkstack.v1.Namespace` (`telemetry`), unset meaning
@@ -1356,7 +1406,7 @@ allow-list and checks, from the Orker inventory, that a live, capable Orker
 serves it, refuses a task whose declared request exceeds its pool's per-task
 cap, which is a pool-wide setting, asking the pool's Orkers over their own
 control channels, and then decides the
-image-policy selection, telemetry selection, cache plan, how many
+image-policy selection, telemetry selection, cache plan, whether and under which keys its payloads are sealed, how many
 attempts of each task may hold its identity, every composed child's plan, the origin, any await callback tokens, and each task's
 fairness key (its namespace) and weight. All of it rides the
 replay-pinned `RunPlan` and is never re-read.
@@ -1423,7 +1473,9 @@ the shared run archive. `RunStore` and `EventBus` are write-side helpers only:
 they support candidate submission, archive/webhook writes, and the stream for a
 run whose start failed. Never answer a read from process memory behind a wired
 reader. Any replica must answer for a run it did not start and for a run whose
-original replica is gone. Aggregates (stats, failures, flakes, usage, cache
+original replica is gone. A read of an encrypted run that needs a key its
+engine cannot have answers that it is unavailable, or shows the run as its
+listing with its key not answering, never as a run that is gone. Aggregates (stats, failures, flakes, usage, cache
 hit rates) are derived on read from Temporal and the records already in object
 storage; there is no stored counter or index database. Audit, delivery and
 attempt records are immutable objects written once; they are records, never a
@@ -1432,7 +1484,7 @@ for one decision only, whether an attempt may be issued an identity token: a run
 admission, the record of a start an engine made, the set the API keeps of
 each schedule's accepted records, which is maintained and not written once,
 and the record of which attempts of a task have held an identity. None says
-whether a run is open or who holds its attempt; Temporal does. A run's admission is read for one more decision: whether a resume may run that run's identity tasks again, judged from the binder it recorded at submit (may it still submit, does its consent match) as a schedule's own entry is judged; it decides nothing else. For a run
+whether a run is open or who holds its attempt; Temporal does. For an encrypted run, its admission and the record of its start are also read to decide whether an Orker may be given its run tree's key. A run's admission is read for one more decision: whether a resume may run that run's identity tasks again, judged from the binder it recorded at submit (may it still submit, does its consent match) as a schedule's own entry is judged; it decides nothing else. For a run
 whose results the engine records, its records are read for these decisions
 and no other: whether an attempt may hold an identity or have its result
 recorded, and whether an honest Orker starts its container; which resolution
@@ -1472,7 +1524,7 @@ number after the run's last recorded event, and every reader, the stream, the
 archive and the evidence bundle build the same bytes from the run's last
 recorded state and its termination record with one function, so they still
 agree. The event carries no signature of its own: the record does, and the
-event is a pure function of it and the run's last recorded state. Webhooks are delivered for it as for any terminal event. The bus honors
+event is a pure function of it and the run's last recorded state. Webhooks are delivered for it as for any terminal event. For an encrypted run the engine seals the event under the run's key; where that key cannot be opened the force cancel announces nothing and ends with its cause (`run_key_unavailable`, or `event_unpublished` when no engine could publish it). The bus honors
 supplied numbers and assigns one only when none is supplied. Temporal history,
 the in-process log, and archived event JSON must therefore remain identical,
 and clients can resume by sequence from another replica.
@@ -1536,7 +1588,14 @@ inherits the parent's version, so its plan is interpreted by the release that
 built it. Versioning is off unless `ORK_BUILD_ID` is set; leave
 `DefaultVersioningBehavior` unset when it is off. `orkctl release` (status,
 ramp, promote, rollback, wait) is the supported rollout path, and it refuses a
-ramp or promotion the target release's engines and Orkers could not carry. A
+ramp or promotion the target release's engines and Orkers could not carry. A run whose payloads are encrypted issues the commands an unencrypted run
+issues, so it needs no gate; payload encryption is in force only where release
+versioning is on, so that an encrypted run is never offered to a build that
+cannot read it, and a promotion or a rollback to a release whose engines cannot read them is
+refused while one is open, unless the operator abandons those runs (a ramp is
+never refused for this: it sends new runs only). Its events are published where any engine may take them, so an
+encrypted run is admitted, and a namespace selects a key, only while every
+engine process that could take one can read it. A
 version must drain before its workers are decommissioned. An event source's workflow lives as long as its source and is Pinned all the same: it runs only on the release that started it, so no release ever reads a history another wrote. Event sources therefore need a versioned deployment, and are refused where `ORK_BUILD_ID` is not set. A source moves to another release by handing over: when the release its workflow is pinned to is no longer one the cluster sends new work to, the engines' reconcile pass tells it so, it stops its instances, records what it knows and ends, and it is started again on a routed release from that record. A promotion and a rollback therefore restart each source's instances once, which the commands say first; a ramp moves no source, and nothing is handed over while one stands. A source is handed over only into room the current release has at that moment, counted source by source in one order, and only where that release can read its record and host its image; until then it stays where it is, running, and its release is not drained. A source whose release cannot run its workflow says so, and is not moved by OrkStack. Every start of a source's workflow reads that record from the last execution there was, so none forgets which of the source's revisions worked. The reconcile pass describes each source's workflow and compares that with the record the workflow itself keeps; it signals only for what that record lacks, so a pass over a deployment in which nothing changed signals nothing; it starts a workflow that is missing, ends none, and nothing makes it stop for the sources it can see. A change to a source replaces its instances one at a time, each only when its replacement works; a replacement that has no room yet, or failed for a reason trying again might change, waits and is started again, and a source's new revision is given up only when its container said it cannot work, could not be run for a reason trying again cannot change, or ran one whole attempt of its stated wait without becoming ready. A promotion or a ramp to a release with no source host for a pool that hosts sources is refused. A run that continues
 as new keeps its pinned build, so a version drains only after its last open
 chain ends. A generation never re-asks a version decision an earlier
@@ -1591,7 +1650,7 @@ new runs. A code constant may decide a command only when this file fixes it
 and a recorded history protects it; changing such a constant is a new command
 path with its own gate. Because the activity channel can fall
 through to another release, an activity-input field an older Orker would
-reject or ignore (cache, join, fan-out items, fan-out lines) is advertised as a capability on
+reject or ignore (cache, join, fan-out items, fan-out lines, payload encryption) is advertised as a capability on
 `DescribeOrker`. Submit asks every uncordoned Orker of each pool such a task
 would run on, each on its own control channel, and refuses with
 `FailedPrecondition`, naming the Orker and its build, when one lacks the
@@ -1655,6 +1714,14 @@ terminated. A generation that cannot load or verify its state fails
 `RUN_STATE_*` explicitly and still publishes its terminal event; an
 operator's cancel during that load cancels the read and ends the run
 canceled.
+
+One generation publishes none: that of an encrypted run which cannot open its
+own start or carry. The number its event would carry is inside them, and
+OrkStack writes every such start so that it opens, so the generation was not
+OrkStack's to begin with. It ends `RUN_START_UNREADABLE`; the run's end is
+read from the cluster, as that of a run ended from outside is, and its
+archive states the gap. A first generation that ends so publishes one
+plaintext event where it can write one.
 
 ## 8. Workflow-native primitives
 
@@ -2088,7 +2155,44 @@ includes:
 - a canary value for each kind of secret material is found in no Temporal
   history, no object, no log and no exported telemetry of its run;
 - Temporal reached over mutual TLS, with the client certificate replaced
-  while a run is in flight.
+  while a run is in flight;
+- a namespace's payload key unreachable, or refused, at submit: a refusal, no
+  run, and the same idempotency key submits again; unreachable for a run's
+  whole life after that: the run completes, is read, canceled and archived,
+  and its history replays;
+- an engine that lacks the engines' payload key a run was started under:
+  its workflow tasks for that run fail and another engine takes them; nothing
+  is decided by the engine that lacks it;
+- a finished run whose key is wrapped under an engines' payload key no
+  engine holds: the archive sweep archives nothing of it while a later pass
+  may hold the key, counts it at risk with that cause, apart from any other
+  failure, and at its final pass archives it from what is plaintext, named
+  from its memo, with its newest record, one gap line,
+  `PAYLOAD_KEY_UNAVAILABLE`, and its ending as the cluster closed it, and
+  nothing of its sealed start; proven at unit level, and a run an operator
+  ended from the cluster is not yet proven apart
+  (`TestSweeper_ARunWhoseKeyNoEngineHoldsIsCountedApart`,
+  `TestSweeper_ARunWhoseKeyNoEngineHoldsIsArchivedAtItsFinalPass`,
+  `TestArchiveFromHistory_ARunWhoseKeyNoEngineHolds`);
+- a result or a failure that the run's key does not open: an explicit failure
+  of that task, the same on every replay, and never a run that cannot go on;
+  a resolution a run cannot read: an event of the run, its await left open,
+  and a later resolution still applied;
+- a run whose start does not open under the key it carries, and a run that
+  carries another run's key: each ends at once with its reason and one
+  plaintext event, starts no task, and no Orker is given a key for it; a later
+  generation whose start does not open ends with its reason and no event, and
+  the run's end is read from the cluster;
+- an engine that cannot read encrypted payloads polling for events during a
+  rollout: no encrypted run is admitted while it polls;
+- the engine unreachable to an Orker that needs a run's key: the attempt fails
+  `PAYLOAD_KEY_UNAVAILABLE` and is retried;
+- an Orker that asks for the key of a run whose attempt it does not hold, or at
+  a pool the run was not admitted for: refused, and no key is given;
+- a namespace's data key rotated, and its payload key replaced, while runs are
+  open: every run keeps the key it was submitted under and every history stays readable;
+- a run's histories, read without a key, hold no input, output or value of the
+  run.
 
 Scale and soak tests leave the per-merge proof only through
 `scripts/proof-nightly-tests.txt`, and Playwright specs through its spec-side
@@ -2142,13 +2246,14 @@ most one pass over the generation's history, in events and in bytes, and a
 bounded number of saved-state objects. It bounds what is read, not what reading
 it costs: a slower decode shows only in the wall-clock numbers.
 
-The nightly of `main` is GitHub's: `nightly.yml` runs the nightly tier on
-`main` every day (05:17 UTC) and by dispatch. No local `make proof-nightly`
+The nightly of `develop` is GitHub's: `nightly.yml` runs the nightly tier on
+`develop` every day (05:17 UTC) and by dispatch. No local `make proof-nightly`
 follows a merge: that interim rule, in force while the workflow did not run on
-GitHub, was retired on 2026-10-27, once three consecutive nightlies of `main`
-had passed on it. A release tag has its own gate, the pre-release proof above.
-A merge is not held for a nightly of its own: a run speaks only for the commit
-it measured (its `headSha`), never for `main`'s tip, so the nightly of a later
+GitHub, was retired on 2026-10-27, once three consecutive nightlies of `main`,
+then the integration line, had passed on it. A release tag has its own gate, the
+pre-release proof above, and a nightly of its own candidate commit (§11.3,
+"Releases"). A merge is not held for a nightly of its own: a run speaks only
+for the commit it measured (its `headSha`), never for `develop`'s tip, so the nightly of a later
 commit is a later run. The same workflow runs the vulnerability scan as jobs
 of its own, because they need the network and so are in no proof: `make vuln`
 over the Go module, `make vuln-js` (`bun audit`) over the UI's and the site's
@@ -2177,7 +2282,7 @@ with no inputs, ending where `examples/README.md` says. Those examples reach
 `httpbin.org` and `github.com`, so no proof runs that job and `release.yml` does
 not require it: the merge gate runs them against stand-ins
 (`TestIntegration_ExamplesRunWithNoInputs`), and a failure of the job is a
-regression on `main` unless its log shows one of those services was down. It
+regression on `develop` unless its log shows one of those services was down. It
 holds the table of NVIDIA's `nvidia-cdi-hook` builds an Orker accepts
 (`internal/orker/cdi_hook_table.go`) to NVIDIA's signed package repository
 as a job of its own too, `cdi-hook-table`
@@ -2185,8 +2290,8 @@ as a job of its own too, `cdi-hook-table`
 repository over the network: a toolkit release at or above the floor that the
 table lacks, or a row that no longer derives, fails that run.
 
-A failing nightly (the latest completed `nightly.yml` run on `main`) is a
-regression on `main`, not a merge freeze (decided 2026-10-28): fixing it, or
+A failing nightly (the latest completed `nightly.yml` run on `develop`) is a
+regression on `develop`, not a merge freeze (decided 2026-10-28): fixing it, or
 reverting the change that broke it, is the next work, a nightly of the fix is
 dispatched once it is pushed (docs/PROOFS.md §10), and other changes keep
 merging through the merge gate meanwhile. Never edit a list, a threshold or a
@@ -2197,14 +2302,14 @@ test, so no tag is made while one fails, and a failing pre-release proof holds
 its release the same way. The pre-release proof runs neither the nightly's own
 lanes nor its vulnerability scan (`vuln`, `vuln-js` and `vuln-images`), so a
 release is not tagged while either is red, and `release.yml` checks it: before
-it asks for the approval, it refuses a commit whose latest completed nightly on
-`main` did not pass (its proof, each of the scan's three jobs,
+it asks for the approval, it refuses a candidate commit whose latest completed
+nightly (`nightly.yml` dispatched on its candidate branch) did not pass (its proof, each of the scan's three jobs,
 `release-notes`, `cdi-hook-table` and `quickstart`), or that no nightly measured, waiting a bounded time for one
 still running. (`make
 release-tag`, which publishes nothing, leaves it a rule.) A nightly's verdict
 is its `proof.json`,
 not the run's colour (docs/PROOFS.md §10, §12). A nightly part that fails is a
-regression on `main`; only a part attempt that recorded no result (§11.2) runs
+regression on `develop`, or holds the release of the candidate it measured; only a part attempt that recorded no result (§11.2) runs
 again, as a new part of the same tree. A
 change that raises a
 default the deferred tests measured (`engine.orkflow_max_tasks`, the fan-out
@@ -2214,17 +2319,18 @@ dispatched on its branch), which runs those tests. A regression that only a
 deferred test can see is found by the next nightly run rather than at merge.
 That is the accepted cost (2026-10-15).
 
-The full tier also runs on `main` every day, in a workflow of its own
-(`full-main.yml`), on the commit it proves and with nothing carried from an
-earlier run. It is evidence about `main` only: it proves a tree that is
-already `main`'s, so no merge or release check accepts it for another tree,
-and `release.yml` does not read it. A red run is a regression on `main`,
+The full tier also runs on `develop` every day, in a workflow of its own
+(`full-develop.yml`), on the commit it proves and with nothing carried from an
+earlier run. It is evidence about `develop` only: it proves a tree that is
+already `develop`'s, so no merge or release check accepts it for another tree,
+and `release.yml` does not read it. A red run is a regression on `develop`,
 cleared only by a later passing run; it holds no merge and no release. GPU-host
 tests stay `host-deferred` in it.
 
 Every execution must eventually reach either a correct durable state or an
 explicit actionable failure. There is no documented third state such as stuck,
-half-completed, unknown, or needing database surgery.
+half-completed, unknown, or needing database surgery, except the executions
+§2.1 and §15 state an operator ends from the cluster.
 
 OpenTelemetry (`internal/telemetry`) is the only telemetry API in the
 codebase — no per-vendor code anywhere else. Exporters are selected by the
@@ -2372,7 +2478,7 @@ Every code change follows this order:
    vulnerable dependency's bump among them, even when they see nothing change.
    A change with no entry still updates the reference doc that describes it.
 8. Commit with a Conventional Commit that names the tests and specs that
-   prove the change. A branch may hold several; what lands on `main` is one
+   prove the change. A branch may hold several; what lands on `develop` is one
    squash commit (§11.3), whose subject is a Conventional Commit and whose body
    names those tests and specs.
 9. Merge through §11.3. The full proof of the merged tree is what makes the
@@ -2516,16 +2622,18 @@ the dev stack stays up.
 ### 11.2 Evidence
 
 No proof, no done. A change is finished when its behavior has been observed,
-not when its code reads right. A change is **done** when it is on `main` and a
-full proof passed on the exact tree `main` then points at (§11.3) — the
+not when its code reads right. A change is **done** when it is on `develop` and a
+full proof passed on the exact tree `develop` then points at (§11.3) — the
 `proof` check of the pull request (or merge group) that landed it, a local
 `make proof`, or a CI full proof of that exact tree downloaded and passed to
 `make merge-check PROOF=` (§11.3(b)) — and when every reference doc that
 describes what changed says the new thing, with a CHANGELOG.md `[Unreleased]`
 entry for a change that may affect the people who run or use OrkStack
 (§11.1, step 7). Done is judged by the merge gate; a deferred test's
-regression is a regression on `main`, found by the nightly or the pre-release
-proof (§11).
+regression is a regression on `develop`, found by the nightly or the pre-release
+proof (§11). A change is **released** when a tag that holds it was created by
+`release.yml` and published, and, for the highest release, when `main` points at
+a commit whose tree is that release's (§11.3, "Releases").
 
 **The three tiers.** A **full proof** is the merge gate. The **nightly
 tier** runs only the tests `scripts/proof-nightly-tests.txt` lists and the
@@ -2559,15 +2667,16 @@ the reference for what each tier runs.
 - Read `proof.json`, never the README, for a verdict.
 - A quarantined test still runs; its failure is recorded as
   `quarantined-fail`, never as a pass, and its entry carries an owner, a
-  reason and a review date. An entry excuses nothing until `main` carries it,
+  reason and a review date. An entry excuses nothing until `develop` carries it,
   and nothing once its review date has passed.
-- `make merge-check` asks for no nightly proof: the nightly of `main` is
+- `make merge-check` asks for no nightly proof: the nightly of `develop` is
   GitHub's (§11). Given one (`NIGHTLY=`), it refuses the merge unless that
-  proof is a passing nightly proof of `main`'s tip.
+  proof is a passing nightly proof of `develop`'s tip.
 - A release tag is created only through `make release-tag` or `release.yml`,
   and both refuse without a passing pre-release proof of the exact commit.
   `release.yml` also refuses a commit whose nightly did not pass, and it tags
-  and publishes only from `main`, in one job, after one approval of its
+  and publishes only when dispatched on its candidate branch, or on its tag to
+  finish a failed release, in one job, after one approval of its
   `release` environment, pushing the tag with a token of the GitHub App that
   environment holds and never through the API; `make release-tag` tags locally
   and publishes nothing. A release requires a passing GPU-host proof of the
@@ -2598,9 +2707,9 @@ build; the alerts gate (promtool on the observability kit's rules, at the
 pinned Prometheus); the race gate (the unit suites under the race detector,
 `-short`);
 every Playwright spec; and the observability gate. Its base is not a choice:
-the gate lists are anchored to `main` (an entry the change itself adds excuses
-nothing and defers nothing), a full proof whose recorded base is not `main` is
-not merge-eligible, and `merge-check PROOF=` requires that base to be `main`'s
+the gate lists are anchored to `develop` (an entry the change itself adds excuses
+nothing and defers nothing), a full proof whose recorded base is not `develop` is
+not merge-eligible, and `merge-check PROOF=` requires that base to be `develop`'s
 current tip. Concurrency is how the full proof is fast, never a
 reason to run less: the fast gates (lint, build, unit, vet, the UI type-check
 and unit suites, the site's check and build, the alerts gate and the race
@@ -2664,17 +2773,19 @@ proof's logs, ledgers, artifacts and recovery procedures are docs/PROOFS.md's
 
 ### 11.3 Merging
 
-`main` moves only by fast-forward, and only to one squash commit: its parent
-is `main`'s old tip, its subject a Conventional Commit (§12), and its tree one a
+`develop` moves only by fast-forward, and only to one squash commit: its parent
+is `develop`'s old tip, its subject a Conventional Commit (§12), and its tree one a
 full proof passed on. A proof is bound to the tree, so the squash keeps the
-proven tree exactly. There are two paths to that.
+proven tree exactly. There are two paths to that. `main` moves only by a
+release (below).
 
 **(a) GitHub, once the gate is enforced.** The required `proof` check is the
 full proof, and the required `pr-title` check holds the pull request's title to
-a Conventional Commit. GitHub squash-merges the pull request: the title becomes
+a Conventional Commit. A pull request targets `develop`, and its `proof` check
+fails for any other target. GitHub squash-merges the pull request: the title becomes
 the commit's subject and the description its body, which names the tests and
 specs and quotes the evidence. By default `proof` runs on the pull request,
-whose branch must contain `main`'s tip, under the strict policy, and GitHub
+whose branch must contain `develop`'s tip, under the strict policy, and GitHub
 lands exactly the tree it tested; with the optional merge queue it runs on the
 merge group, and the queue lands that tree. A code-owner ruleset, which the
 enablement applies unless it is told not to (`CODEOWNER_REVIEW=0`), requires
@@ -2687,10 +2798,10 @@ check `GPU=`: a CI proof records every row of `scripts/proof-gpu-tests.txt`
 only through path (b), with `make merge-check GPU=` locally. The check itself
 refuses only an added row; the rest of this rule is the merger's to follow.
 
-**(b) Locally.** Branch from `main`'s tip and squash the feature branch onto it
+**(b) Locally.** Branch from `develop`'s tip and squash the feature branch onto it
 with `git merge --squash`, then one Conventional Commit. Several branches that
 share one proof land as one commit: merge each onto that branch with `--no-ff`,
-then fold the merges with `git reset --soft main` and one Conventional Commit,
+then fold the merges with `git reset --soft develop` and one Conventional Commit,
 which keeps their tree, and a proof taken before the fold with it. When both
 sides changed a file, resolve the union of behaviors against the merge base; do
 not take one side wholesale. Run `make merge-check` (build, lint, unit and
@@ -2700,26 +2811,57 @@ runners in a fraction of one host's time, and download the
 `proof-<run>-a<n>` artifact of its passing run (docs/PROOFS.md §10); or run
 `make proof` on it. `make merge-check PROOF=` accepts a CI proof when it is a
 full, passing, merge-eligible proof of exactly the candidate's tree whose base
-is `main`'s tip. The artifact is downloaded, never retyped: its `proof.json` is the
+is `develop`'s tip. The artifact is downloaded, never retyped: its `proof.json` is the
 evidence. When the proof passes, amend the squash commit so its body quotes
 it; the amend leaves the tree, which the proof is bound to, unchanged. Then
-run `make merge-check PROOF=proof/<name>` and fast-forward `main` with
+run `make merge-check PROOF=proof/<name>` and fast-forward `develop` with
 `git merge --ff-only`. `merge-check PROOF=` refuses unless the proof is a
 full, passing, merge-eligible proof of exactly the candidate's tree, the
 worktree is clean, the candidate is one commit with a Conventional Commit for
 its subject, and both its parent and the base the proof diffed against are
-`main`'s current tip. If `main` moved during the
+`develop`'s current tip. If `develop` moved during the
 proof, rebuild the candidate on the new tip and prove it again. Run one full
 proof at a time on a host until two concurrent full proofs have both passed
 there.
+
+On path (b), branches meant for the same landing are each validated locally
+first: `make check` and `make merge-check` on the branch, the integration tests
+and Playwright specs it touches (docs/PROOFS.md §3), and its reviews (§11.1).
+The candidate is built from them only once each of them is green locally: by
+`git merge --squash` for one branch, or by the `--no-ff` merges and the fold
+above for several. That candidate is given one CI full proof. No
+`validate/full/<name>` push and no CI full proof is started for one branch
+while another branch of the same landing is still being finished. A CI proof
+of the candidate in which a test or gate failed is root-caused, never rerun
+(§11.2, whose only exceptions are a lost or setup-failed part); the fix is
+validated locally on its branch, joins the same landing, and the candidate is
+built again from `develop`'s tip and given one new CI full proof. A fix for the
+candidate's failure never gets a proof of its own.
 
 Until the merge gate is enforced (docs/PROOFS.md §6), path (b) is the merge
 path, and a CI run of the candidate counts only through (b)'s
 `merge-check PROOF=`, never as a substitute for it. Enabling it is an
 outward-facing change, confirmed by the person first. Pushing to `origin`,
 a `validate/full/<name>` candidate included, is a step taken only when the
-person asks; once they have asked for `main`, it is pushed to `origin` after
-every merge, so the nightly and the gate see the real tip.
+person asks; once they have asked for `develop`, it is pushed to `origin` after
+every landing, so the nightly and the gate see the real tip.
+
+**Releases.** `main` holds only released code. Every change lands on `develop`
+first, and `develop` is never frozen for a release. A release is a tag, created
+only by `release.yml` and only after the release-tier proof, the nightly and the
+approval of its candidate: a commit pushed for its proofs to
+`validate/release/vX.Y.Z`. A release is either a commit of `develop`, or
+cherry-picks of `develop` commits onto its series' newest tag, which is how a
+patch of the newest series or a backport to any supported series is made. A
+release is refused when it lacks a fix that an older series' published release
+shipped. The highest release is refused when merging it into `main` would change
+anything not accepted by name. A release whose run failed after tagging is
+finished only by dispatching `release.yml` on its tag; any other failed state
+stops with a named manual step. After the highest release publishes, `main`
+moves to it: by fast-forward when it descends from `main`, otherwise by a merge
+whose tree is exactly the release's. A backport never moves `main`, and `main`
+never moves otherwise, by pull request, or backwards.
+
 ## 12. Repository layout and engineering conventions
 
 ```text
@@ -2833,6 +2975,10 @@ refuses a page that cites none, a citation of a file or heading that does not
 exist, and a doc under `docs/` that no page cites. The generated references
 (orkctl, configuration, error reasons, API, changelog) are ported as they
 are. A change to a behaviour a page describes updates that page too.
+A change to the shape of the documents the site's tests read (the Quickstart
+in the README, the markers in the dex example and search-attribute docs, the
+flag and alias lines of `docs/CLI.md`, the needs-column rows) is a change to a
+contract with the site's tests; the producers carry a comment saying so.
 
 Agent ownership is split as follows:
 
@@ -2845,13 +2991,13 @@ Agent ownership is split as follows:
 - coordinated changes: `proto/`, `go.mod`, `deploy/`, `Makefile`, `.github/`,
   the gate lists (`scripts/proof-*`), `internal/telemetry`, `internal/config`, `internal/held`, `internal/jwt`,
   `internal/listfilter` and `internal/enumname` (engine and CLI agents share
-  both), `pkg/eventsources` (the engine and the Orker both link it), `internal/hostpolicy` (the API and admin listeners share it), `internal/webui` (UI and engine agents share it), and this file.
+  both), `pkg/eventsources` (the engine and the Orker both link it), `internal/hostpolicy` (the API and admin listeners share it), `internal/webui` (UI and engine agents share it), `internal/payloadcrypt` (engine and Orker agents share it), and this file.
 
 Use Conventional Commits such as `feat(engine): ...`, `fix(orker): ...`,
 `test(dsl): ...`, `docs: ...`, and `chore(proto): ...`. The types are `feat`,
 `fix`, `docs`, `chore`, `test`, `ci`, `refactor`, `perf`, `build`, `style` and
 `revert`; the scope and a breaking change's `!` are optional. `proofrun
-pr-title` is the rule. Keep commits scoped and keep `main` buildable. Release
+pr-title` is the rule. Keep commits scoped and keep `develop` buildable. Release
 tags use `vMAJOR.MINOR.PATCH`.
 
 ## 13. Explicit non-goals
@@ -2955,6 +3101,21 @@ risk stands, every pass of the archive sweep logs an error and reports a metric
 with the runs at risk and when the first of them expires; that is what the
 operator gets (`docs/DEPLOY.md`, "The archive sweep"). A run with an archive, and
 a run not yet finished, are outside it.
+
+Payload encryption states one exception (accepted 2026-11-13) to §11's rule
+that every execution reaches a correct durable state or an explicit
+actionable failure, never a third state; it is no exception to the first
+invariant, since such a run is archived and does not disappear. The engines'
+payload key a run's key is wrapped under is a file on the engines, like
+their signing key. Destroyed while runs wrapped under it are open, it leaves
+runs that OrkStack cannot continue, cannot read and so cannot bring to an
+end, even though their namespace's key still answers: an operator ends them
+from the cluster, with its own tooling and not audited by OrkStack, and no
+record is edited by hand. Each is archived, at its final pass before the
+cluster deletes it, from what is plaintext, with its losses stated as a
+gap. While no engine holds a key a run needs, the archive sweep counts the
+run at risk and logs it; that is what the operator gets
+(`docs/PAYLOAD_ENCRYPTION.md`, "The archive of a run that does not open").
 
 The objective is not feature count. It is the smallest durable execution
 substrate engineers can trust with consequential production operations.

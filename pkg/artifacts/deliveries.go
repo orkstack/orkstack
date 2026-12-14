@@ -462,7 +462,9 @@ func walkDeliveries(ctx context.Context, src deliverySource, q DeliveryQuery) (D
 	return page, nil
 }
 
-// readDeliveryCandidate fetches and checks one body. A body that vanished (a
+// readDeliveryCandidate fetches and checks one body. A body over
+// DeliveryMaxBytes is ErrObjectTooLarge and fails the listing, explicitly: the
+// writer never stores one. A body that vanished (a
 // lifecycle rule), carries an unknown schema version, or disagrees with its
 // key is skipped and logged — never returned, and never the reason the whole
 // listing fails.

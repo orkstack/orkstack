@@ -430,3 +430,30 @@ func TestIntegration_ALocalRunRecordsTheDeferredTestsAsDeferred(t *testing.T) {
 		}
 	}
 }
+
+// TestPlan_RecordsTheBaseRefItWasGiven: the plan stores the base ref proof.sh
+// or proof.yml named (-base-ref), a tag included, and none when none was
+// named: never a constant, so a full proof based elsewhere is ineligible.
+func TestPlan_RecordsTheBaseRefItWasGiven(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles a test binary")
+	}
+	quiet(t)
+	for _, base := range []string{integrationBranch, "v0.4.0", "main", ""} {
+		t.Run("base="+base, func(t *testing.T) {
+			out := t.TempDir()
+			args := []string{"-out", out, "-plan-only", "-jobs", "1", "-costs", "", "-allow", "", "-quarantine", "", "-nightly", ""}
+			if base != "" {
+				args = append(args, "-base-ref", base)
+			}
+			if code := cmdIntegration(append(args, "./testdata/fakesuite")); code != 0 {
+				t.Fatalf("plan-only exit %d", code)
+			}
+			p, err := readPlan(filepath.Join(out, "integration-plan.json"))
+			must.OK(t, err)
+			if p.BaseRef != base {
+				t.Errorf("the plan records base ref %q, want %q", p.BaseRef, base)
+			}
+		})
+	}
+}

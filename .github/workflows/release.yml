@@ -1,26 +1,60 @@
 name: release
 
-# The pre-release gate, and the release itself, in one run that asks for one
-# approval. `validate` refuses a version that is not vMAJOR.MINOR.PATCH, or
-# that the built-in activity catalog and CHANGELOG.md do not name, before
-# anything else runs. `gate` runs the release tier: every gate, the scale and
-# soak tests included, observability always. `artifacts`, beside it, builds
-# what a release publishes (the archives and the multi-arch images as OCI
-# layouts), runs the quickstart's compose file on those images end to end,
-# and runs the README's Quickstart as written on a clone of the commit; when
-# one of those steps fails it cancels the run, so the gate stops too. `verify`
-# runs `proofrun verify -release` on the gate's proof for the exact commit,
-# and, on main, `nightly` waits for the nightly of this commit and refuses
-# one that did not pass, so a nightly dispatched beside the release has time
-# to finish. Only then, and only on main, `publish` asks for the `release`
-# environment's approval; once approved it signs SHA256SUMS
-# with the release's cosign key, creates the tag, pushes the images to
-# ghcr.io byte for byte, signs each by digest, and creates the GitHub
-# release, running no repository code (docs/PROOFS.md §10). The private key
-# is a secret of that environment, which only `publish` names; its public
-# half is deploy/cosign.pub. A dispatch off main is a dry run: everything but
-# `publish`, which it never asks to approve. Nothing here dispatches itself;
-# the user runs it.
+# The release: the pre-release gate and the publication, in one run, for one
+# commit. It is dispatched on one of two refs, and nothing else publishes
+# (docs/PROOFS.md §10, "Make a release"):
+#
+# - a candidate, validate/release/vX.Y.Z, a branch only the repository admin
+#   may push (the release-candidates ruleset). The run proves github.sha, the
+#   commit the dispatch resolved, and the tag step tags exactly that commit
+#   once every proof passed and the approval was given; the branch moving
+#   afterwards changes nothing;
+# - its tag, vX.Y.Z, the one way to finish a release whose run failed after
+#   tagging. The run proves the commit the tag peels to and never tags.
+#
+# Any other ref is a dry run: everything but publish and release-main, which
+# it never asks to approve. A release run is never re-run: validate and
+# publish refuse a second attempt, and the remedy is a new dispatch.
+#
+# `validate` makes every check before anything is built: `proofrun
+# release-check` (the version, how the candidate was built, the develop-first
+# and carry checks, the CHANGELOG checks, whether this release is the latest,
+# and on a tag run whether its GitHub release is published), then that no
+# other release run is in progress or waiting. It also outputs the † values:
+# main's SHA and a digest of every v* tag, read from the remote. `gate` runs
+# the release tier (every gate, the scale and soak tests included,
+# observability always) on github.sha. `artifacts`, beside it, builds what a
+# release publishes, smokes it, and runs the README's Quickstart on a clone of
+# the commit; when one of those steps fails it cancels the run. `verify`
+# checks the gate's proof is a passing release proof of this commit, and
+# `nightly` waits for the nightly of this commit and refuses one that did not
+# pass. Only then does `publish` ask for the `release` environment's
+# approval: it checks the † values again, the GitHub releases with its write
+# token, signs SHA256SUMS, tags github.sha with a proof: line naming this run,
+# pushes and signs the images, moves the X.Y image tags and creates the GitHub
+# release, running no repository code. `release-main`, with an approval of its
+# own, then moves main to the highest release: by fast-forward, or by a merge
+# whose tree is exactly the release's; a backport moves nothing.
+#
+# On a tag run whose GitHub release is published, validate runs only its
+# first check and the † values, and release-main alone runs: the release
+# passed every other check when it published. On a tag run whose release does
+# not exist, publish runs without the tag push.
+#
+# The tag step and release-main share the global concurrency group
+# release-publish: only they create tags or move main, so equal † values mean
+# validate's verdict still holds. A job waiting for its environment's
+# approval holds that group, so releases go one at a time; GitHub keeps one
+# pending job per group and cancels an older pending one, and a release so
+# cancelled, or whose release-main failed, is finished by dispatching this
+# workflow on its tag (docs/PROOFS.md §10, "Finish a failed release").
+#
+# The signing key, its password and the tag App's private key are secrets of
+# the `release` environment, which only publish and release-main name; the
+# key's public half is deploy/cosign.pub. The repository variable
+# RELEASE_APP_LOGIN names the App's bot login: a GitHub release counts as
+# published only when that App made it (docs/PROOFS.md §10, "Set up the
+# release's tag App"). Nothing here dispatches itself; the user runs it.
 #
 # `gate` runs on the hosted ubuntu-24.04 runners (4 vCPUs). A wall-clock
 # budget calibrated on the 16-CPU reference host is held there to its bound
@@ -33,63 +67,214 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "the tag to create, vX.Y.Z (from main it is published once the release environment approves)"
-        required: true
+        description: "vX.Y.Z: on a candidate, empty or the branch's own version; empty on a tag run; required on a dry run"
+        required: false
         type: string
+      abandon:
+        description: "candidate runs only: comma-separated unpublished tags above main's release to abandon (docs/PROOFS.md §10, \"Abandon a tag\")"
+        required: false
+        type: string
+        default: ""
+      accept_lost:
+        description: "comma-separated paths the develop-first check may lose, each diff shown in the approval summary"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 # No workflow-level concurrency: it would be decided from the raw input before
-# anything validated it. Each job below takes a group named from the version
-# `validate` accepted, so two dispatches of one version run one after the
-# other.
+# anything validated it. The proving jobs take groups named from the version
+# validate accepted; publish and release-main share release-publish.
 
 jobs:
-  # First, and on every dispatch: nothing runs for a version that is not
-  # vMAJOR.MINOR.PATCH.
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # actions: read for check 7, the other release runs.
     permissions:
       contents: read
+      actions: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      latest: ${{ steps.order.outputs.latest }}
+      version: ${{ steps.check.outputs.version || steps.ref.outputs.version }}
+      kind: ${{ steps.ref.outputs.kind }}
+      latest: ${{ steps.check.outputs.latest || steps.ref.outputs.latest }}
+      published: ${{ steps.check.outputs.published || steps.ref.outputs.published }}
+      highest: ${{ steps.check.outputs.highest }}
+      base_tag: ${{ steps.check.outputs.base_tag }}
+      stranded: ${{ steps.check.outputs.stranded }}
+      abandon: ${{ steps.check.outputs.abandon }}
+      main_sha: ${{ steps.refs.outputs.main_sha }}
+      tags_digest: ${{ steps.refs.outputs.tags_digest }}
     steps:
-      - name: validate the version
-        id: version
+      - name: a release run is never re-run
         timeout-minutes: 1
         shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "version $VERSION is not vMAJOR.MINOR.PATCH" >&2
+          if [ "$RUN_ATTEMPT" != 1 ]; then
+            echo "this is attempt $RUN_ATTEMPT of a release run on $GITHUB_REF_NAME, and a release run is never re-run: before its tag exists, dispatch release.yml on the candidate again; once it exists, dispatch release.yml on the tag to finish the release (docs/PROOFS.md §10, \"Finish a failed release\")" >&2
             exit 1
           fi
-          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+      # The kind of run, from the ref and its type, so a branch named like a
+      # tag is a branch: a candidate, a tag, or a dry run.
+      - name: the kind of run
+        id: ref
+        timeout-minutes: 1
+        shell: bash
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          ABANDON: ${{ inputs.abandon }}
+        run: |
+          set -euo pipefail
+          semver='v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          candidate_re="^validate/release/${semver}\$"
+          tag_re="^${semver}\$"
+          if [ "$GITHUB_REF_TYPE" = branch ] && [[ "$GITHUB_REF_NAME" =~ $candidate_re ]]; then
+            kind=candidate
+          elif [ "$GITHUB_REF_TYPE" = tag ] && [[ "$GITHUB_REF_NAME" =~ $tag_re ]]; then
+            kind=tag
+          else
+            kind=dry
+          fi
+          if [ "$kind" = tag ] && [ -n "$ABANDON" ]; then
+            echo "a tag run takes no abandon input: a tag is abandoned only on the next candidate's run (docs/PROOFS.md §10, \"Abandon a tag\")" >&2
+            exit 1
+          fi
+          echo "kind=$kind" >>"$GITHUB_OUTPUT"
+          if [ "$kind" = dry ]; then
+            [[ "$VERSION_INPUT" =~ $tag_re ]] || { echo "a dry run on $GITHUB_REF_NAME needs the version input, vMAJOR.MINOR.PATCH, not '$VERSION_INPUT'" >&2; exit 1; }
+            {
+              echo "version=$VERSION_INPUT"
+              echo "published=not published"
+              echo "latest=false"
+            } >>"$GITHUB_OUTPUT"
+            echo "$GITHUB_REF_NAME is neither a candidate (validate/release/vX.Y.Z) nor a v* tag: a dry run, which publishes nothing" >>"$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          # Every tag, so the order step sees each release there is.
+          # Every branch and tag: release-check reads origin/develop,
+          # origin/main and every v* tag.
           fetch-depth: 0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
           cache: false
+      - name: the release App's login is set
+        if: steps.ref.outputs.kind != 'dry'
+        timeout-minutes: 1
+        shell: bash
+        env:
+          APP_LOGIN: ${{ vars.RELEASE_APP_LOGIN }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_LOGIN" =~ ^[a-z0-9][a-z0-9-]*\[bot\]$ ]] || { echo "the repository variable RELEASE_APP_LOGIN is '$APP_LOGIN', not the release App's bot login (<app-slug>[bot]): a release counts as published only when that App made it (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
+      # The † values: main's SHA and a digest of every v* tag, read from the
+      # remote with this job's token as a header, in the one format the tag
+      # step reads them in and with the same shell, so equal values there
+      # mean nothing changed since this job decided.
+      - name: refs
+        id: refs
+        if: steps.ref.outputs.kind != 'dry'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          unset TOKEN
+          echo "::add-mask::$auth"
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$SERVER_URL/.extraHeader" GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+          unset auth
+          remote="$SERVER_URL/$REPO.git"
+          # release-refs
+          refs="$(git ls-remote --refs "$remote")" || { echo "could not read $remote: nothing is decided from a read that failed" >&2; exit 1; }
+          main_sha="$(awk -F'\t' '$2 == "refs/heads/main" { print $1 }' <<<"$refs")"
+          [ -n "$main_sha" ] || { echo "$remote has no main" >&2; exit 1; }
+          tags_digest="$(awk -F'\t' 'index($2, "refs/tags/v") == 1' <<<"$refs" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)"
+          # end release-refs
+          {
+            echo "main_sha=$main_sha"
+            echo "tags_digest=$tags_digest"
+          } >>"$GITHUB_OUTPUT"
+      # Every GitHub release, through the paginated list endpoint, in the shape
+      # release-check reads. This job's token sees no draft; the tag step reads
+      # them again with its write token.
+      - name: releases
+        id: releases
+        if: steps.ref.outputs.kind != 'dry'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '.[] | {tag_name, draft, author: {login: .author.login}, assets: [.assets[] | {name}]}' | jq -s . >"$RUNNER_TEMP/releases.json"
+          echo "$(jq length "$RUNNER_TEMP/releases.json") GitHub releases read"
+      # Checks 1-6 and 8 (docs/PROOFS.md §10): on a tag run whose release is
+      # published, check 1 alone. It writes the outputs the later jobs read
+      # and the approval summary.
+      - name: check
+        id: check
+        if: steps.ref.outputs.kind != 'dry'
+        timeout-minutes: 10
+        shell: bash
+        env:
+          KIND: ${{ steps.ref.outputs.kind }}
+          VERSION_INPUT: ${{ inputs.version }}
+          ABANDON: ${{ inputs.abandon }}
+          ACCEPT_LOST: ${{ inputs.accept_lost }}
+          APP_LOGIN: ${{ vars.RELEASE_APP_LOGIN }}
+        run: |
+          set -euo pipefail
+          go run ./test/tools/proofrun release-check -kind "$KIND" -ref-name "$GITHUB_REF_NAME" -sha "$GITHUB_SHA" \
+            -version "$VERSION_INPUT" -abandon "$ABANDON" -accept-lost "$ACCEPT_LOST" -releases "$RUNNER_TEMP/releases.json" \
+            -app-login "$APP_LOGIN" -repo . -output "$GITHUB_OUTPUT" -summary "$GITHUB_STEP_SUMMARY"
+      # Check 7: no other release run on a candidate or a v* tag is in
+      # progress or waiting, asked one status per call. It refuses, but it is
+      # no lock: the † values are what stop two runs from both tagging.
+      - name: no other release run
+        if: steps.ref.outputs.kind != 'dry' && steps.check.outputs.published != 'published'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          : >"$RUNNER_TEMP/others.tsv"
+          for status in in_progress queued requested waiting pending; do
+            gh api "repos/$REPO/actions/workflows/release.yml/runs?status=$status&per_page=100" \
+              --jq ".workflow_runs[] | select(.id != $RUN_ID) | [.id, .head_branch, .status] | @tsv" >>"$RUNNER_TEMP/others.tsv"
+          done
+          awk -F'\t' '$2 ~ /^validate\/release\/v[0-9]+\.[0-9]+\.[0-9]+$/ || $2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/' "$RUNNER_TEMP/others.tsv" | sort -u >"$RUNNER_TEMP/releasing.tsv"
+          if [ -s "$RUNNER_TEMP/releasing.tsv" ]; then
+            echo "another release run is in progress or waiting; releases go one at a time: let it finish, or cancel it, then dispatch this one again:" >&2
+            awk -F'\t' -v url="$GITHUB_SERVER_URL/$REPO/actions/runs/" '{ print "  " url $1 " on " $2 " (" $3 ")" }' "$RUNNER_TEMP/releasing.tsv" >&2
+            exit 1
+          fi
       # dist notes writes the release's page with a placeholder of a digest's
       # length for each image, so it refuses a page over GitHub's limit here,
       # before anything is built or tagged.
       - name: the catalog and the changelog name this version
+        if: steps.check.outputs.published != 'published'
         timeout-minutes: 5
         shell: bash
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.check.outputs.version || steps.ref.outputs.version }}
         run: |
           set -euo pipefail
           go run ./internal/dist/cmd/dist check -version "$VERSION"
@@ -98,30 +283,20 @@ jobs:
       # key that verifies it is committed (docs/PROOFS.md §10, "Set up release
       # signing").
       - name: the release's public signing key is committed
+        if: steps.check.outputs.published != 'published'
         timeout-minutes: 1
         shell: bash
         run: |
           set -euo pipefail
           [ -s deploy/cosign.pub ] || { echo "deploy/cosign.pub is not committed: a release signs what it publishes; an administrator runs scripts/release-signing-setup.sh once (docs/PROOFS.md §10, \"Set up release signing\")" >&2; exit 1; }
           openssl pkey -pubin -in deploy/cosign.pub -noout -text | grep -q 'ASN1 OID: prime256v1' || { echo "deploy/cosign.pub is not an ECDSA P-256 public key" >&2; exit 1; }
-      # The release is the latest unless a higher release exists, so a backport
-      # never takes releases/latest/download from the newer series; one below
-      # a released tag of its own series is refused here, before it is built.
-      - name: the order of this release among the tags
-        id: order
-        timeout-minutes: 3
-        shell: bash
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          git tag --list >"$RUNNER_TEMP/tags"
-          go run ./internal/dist/cmd/dist order -version "$VERSION" -tags "$RUNNER_TEMP/tags" >>"$GITHUB_OUTPUT"
 
   gate:
     needs: validate
+    # Skipped on a tag run whose release is published: release-main alone runs.
+    if: ${{ needs.validate.outputs.published != 'published' }}
     concurrency:
-      group: release-gate-${{ needs.validate.outputs.version }}
+      group: release-gate-${{ needs.validate.outputs.kind }}-${{ needs.validate.outputs.version }}
       cancel-in-progress: false
     # actions: write because proof.yml's cancel job cancels the run when a
     # gate of its fast part fails, which no release proof excuses; a called
@@ -130,10 +305,12 @@ jobs:
       contents: read
       actions: write
       checks: read
+    # No base: proof.yml's base job asks proofrun base-ref, which bases a
+    # release from develop on develop and a picked release on its base tag.
+    # A release proof binds to its commit, never to its base.
     uses: ./.github/workflows/proof.yml
     with:
       tier: release
-      base: main
       int_shards: 14
       ui_shards: 5
 
@@ -147,8 +324,10 @@ jobs:
   # floating tag.
   artifacts:
     needs: validate
+    # Skipped on a tag run whose release is published: release-main alone runs.
+    if: ${{ needs.validate.outputs.published != 'published' }}
     concurrency:
-      group: release-artifacts-${{ needs.validate.outputs.version }}
+      group: release-artifacts-${{ needs.validate.outputs.kind }}-${{ needs.validate.outputs.version }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 245
@@ -156,10 +335,10 @@ jobs:
       contents: read
       # Only the last step uses it, to cancel the run.
       actions: write
-    # The name publish downloads, so a re-run of publish finds this upload,
-    # for as long as it is kept: the approval comes within its 7 days.
+    # The id of the upload publish downloads, kept for 7 days: the approval
+    # comes within them.
     outputs:
-      artifact: release-${{ needs.validate.outputs.version }}-${{ github.run_id }}-a${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3
@@ -242,6 +421,7 @@ jobs:
           cp deploy/cosign-signing-config.json dist/meta/cosign-signing-config.json
           cp deploy/cosign.pub dist/meta/cosign.pub
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         timeout-minutes: 30
         with:
           name: release-${{ needs.validate.outputs.version }}-${{ github.run_id }}-a${{ github.run_attempt }}
@@ -257,9 +437,10 @@ jobs:
       # would leave the gate running for an hour. A failure of this job's own
       # build, smoke or verification steps cancels the run. A failure in
       # checkout, a toolchain or QEMU/buildx setup, or the upload, which a
-      # lost or flaky runner explains, cancels nothing: "Re-run failed jobs",
-      # once the run completes, re-runs this job and what needs it, and the
-      # gate is never run again for it. The gate cancels only from its cancel
+      # lost or flaky runner explains, cancels nothing; a release run is never
+      # re-run (validate and publish refuse a second attempt), so the remedy is
+      # a new dispatch of release.yml on the candidate, or on the tag once it
+      # exists. The gate cancels only from its cancel
       # job, on a failing gate of its fast part, which no proof excuses
       # (proof.yml): an excused runner-size miss leaves a shard red while its
       # proof passes.
@@ -285,9 +466,9 @@ jobs:
     # miss. So it runs unless cancelled, once validate and artifacts
     # succeeded and the gate named its proof, and `proofrun verify -release`
     # refuses anything but a passing release proof of this exact commit.
-    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.artifacts.result == 'success' && needs.gate.outputs.proof_artifact != '' }}
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.published != 'published' && needs.artifacts.result == 'success' && needs.gate.outputs.proof_artifact != '' }}
     concurrency:
-      group: release-verify-${{ needs.validate.outputs.version }}
+      group: release-verify-${{ needs.validate.outputs.kind }}-${{ needs.validate.outputs.version }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -324,22 +505,22 @@ jobs:
           echo "GPU-host proof not checked: approve only after make release-tag PROOF=... GPU=proof/<name> passed for $VERSION's commit" >>"$GITHUB_STEP_SUMMARY"
 
   # A release is not tagged while the nightly of its commit is red
-  # (AGENTS.md §11). On main only: off main a dispatch is a dry run, and no
-  # nightly measures a branch's commit. It needs the gate and the artifacts
-  # so that a nightly dispatched beside the release (about two hours, against
-  # the gate's and the build's two to three) has finished by now; one still
-  # running is waited for, up to 60 minutes. The latest completed nightly.yml
-  # run on main whose head is this commit is judged by its proof.json as
-  # `make merge-check NIGHTLY=` judges one, never by the proof's colour, and
-  # by the jobs outside its proof: the scan's three, release-notes (every
-  # published release's notes against its CHANGELOG.md section),
-  # cdi-hook-table (the table of NVIDIA's CDI hook builds against NVIDIA's
-  # signed repository, E91-N1) and quickstart.
+  # (AGENTS.md §11). Not on a dry run, which tags nothing. It needs the gate
+  # and the artifacts so that a nightly dispatched beside the release (about
+  # two hours, against the gate's and the build's two to three) has finished
+  # by now; one still running is waited for, up to 60 minutes. The nightly is
+  # found by this commit alone, on whatever ref it ran (the candidate branch,
+  # or develop's schedule), from the events a nightly runs on: the newest
+  # completed run is judged by its proof.json as `make merge-check NIGHTLY=`
+  # judges one, never by the proof's colour, and by the jobs outside its
+  # proof: the scan's three, release-notes (published releases' notes against
+  # their CHANGELOG.md sections), cdi-hook-table (the table of NVIDIA's CDI
+  # hook builds against NVIDIA's signed repository, E91-N1) and quickstart.
   nightly:
     needs: [validate, gate, artifacts]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.artifacts.result == 'success' && needs.gate.outputs.proof_artifact != '' }}
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.kind != 'dry' && needs.validate.outputs.published != 'published' && needs.artifacts.result == 'success' && needs.gate.outputs.proof_artifact != '' }}
     concurrency:
-      group: release-nightly-${{ needs.validate.outputs.version }}
+      group: release-nightly-${{ needs.validate.outputs.kind }}-${{ needs.validate.outputs.version }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -366,20 +547,24 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # The newest nightly.yml run on main of this commit, waited for while
-          # it runs: 60 polls a minute apart.
+          # The newest nightly.yml run of this commit, scheduled or
+          # dispatched, waited for while it runs: 60 polls a minute apart.
           for poll in $(seq 60) last; do
-            gh run list --repo "$REPO" --workflow nightly.yml --branch main --commit "$SHA" --limit 1 --json databaseId,status --jq '.[] | [.databaseId, .status] | @tsv' >"$RUNNER_TEMP/nightly-run.tsv"
-            IFS=$'\t' read -r run status <"$RUNNER_TEMP/nightly-run.tsv" || { echo "no nightly.yml run on main measured $SHA: dispatch one (gh workflow run nightly.yml --ref main), and re-run this job once it passes" >&2; exit 1; }
+            : >"$RUNNER_TEMP/nightly-runs.tsv"
+            for event in schedule workflow_dispatch; do
+              gh run list --repo "$REPO" --workflow nightly.yml --commit "$SHA" --event "$event" --limit 1 --json databaseId,status --jq '.[] | [.databaseId, .status] | @tsv' >>"$RUNNER_TEMP/nightly-runs.tsv"
+            done
+            sort -n -k1,1 "$RUNNER_TEMP/nightly-runs.tsv" | tail -n 1 >"$RUNNER_TEMP/nightly-run.tsv"
+            IFS=$'\t' read -r run status <"$RUNNER_TEMP/nightly-run.tsv" || { echo "no nightly.yml run measured $SHA: dispatch one on $GITHUB_REF_NAME (gh workflow run nightly.yml --ref $GITHUB_REF_NAME), and once it passes dispatch release.yml again" >&2; exit 1; }
             [ "$status" != completed ] || break
-            [ "$poll" != last ] || { echo "the nightly of $SHA ($GITHUB_SERVER_URL/$REPO/actions/runs/$run) is still $status after 60 minutes: re-run this job once it completes" >&2; exit 1; }
+            [ "$poll" != last ] || { echo "the nightly of $SHA ($GITHUB_SERVER_URL/$REPO/actions/runs/$run) is still $status after 60 minutes: once it passes, dispatch release.yml again" >&2; exit 1; }
             echo "the nightly of $SHA ($GITHUB_SERVER_URL/$REPO/actions/runs/$run) is $status; polling again in a minute ($poll of 60)"
             sleep 60
           done
           echo "the nightly of $SHA: $GITHUB_SERVER_URL/$REPO/actions/runs/$run"
           gh run view "$run" --repo "$REPO" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv' >"$RUNNER_TEMP/nightly-jobs.tsv"
           name="$(gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" --jq "[.artifacts[] | select(.expired | not) | .name | select(test(\"^proof-$run-a[0-9]+\$\"))] | sort_by(ltrimstr(\"proof-$run-a\") | tonumber) | last // empty")"
-          [ -n "$name" ] || { echo "the nightly run $run of $SHA kept no proof: dispatch a new one (gh workflow run nightly.yml --ref main), and re-run this job once it passes" >&2; exit 1; }
+          [ -n "$name" ] || { echo "the nightly run $run of $SHA kept no proof: dispatch a new one on $GITHUB_REF_NAME (gh workflow run nightly.yml --ref $GITHUB_REF_NAME), and once it passes dispatch release.yml again" >&2; exit 1; }
           gh run download "$run" --repo "$REPO" -n "$name" -D "$RUNNER_TEMP/nightly"
       - name: the nightly of this commit passed
         timeout-minutes: 5
@@ -390,13 +575,14 @@ jobs:
           set -euo pipefail
           go run ./test/tools/proofrun verify -commit "$SHA" -nightly "$RUNNER_TEMP/nightly" -nightly-jobs "$RUNNER_TEMP/nightly-jobs.tsv"
 
-  # The release: one job, so one approval. The `release` environment asks
+  # The publication: one job, so one approval. The `release` environment asks
   # its required reviewers before the job starts; it holds the signing key
-  # and the tag App's private key, and deploys from main only. Then: SHA256SUMS
-  # signed, the tag, the images to ghcr.io, each signed by digest, and the
-  # GitHub release with its assets. It runs no repository code and checks out
-  # nothing: it holds the only package write, the only contents write, the
-  # only signing key and the only App key, so every step is a fixed command
+  # and the tag App's private key, and admits only a candidate branch and a
+  # v* tag. Then: the † values and the GitHub releases checked again, SHA256SUMS
+  # signed, the tag (on a candidate run), the images to ghcr.io, each signed by
+  # digest, X.Y moved, and the GitHub release with its assets. It runs no
+  # repository code and checks out nothing: it holds the only package write,
+  # the only signing key and the App's key, so every step is a fixed command
   # over the artifacts job's output and the gate's proof, which it checks
   # first. Nothing leaves it, the tag included, before the key has signed and
   # verified SHA256SUMS.
@@ -404,24 +590,43 @@ jobs:
     needs: [validate, gate, artifacts, verify, nightly]
     # Named results, not the implicit success(), which would also read the
     # gate's colour (above).
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.artifacts.result == 'success' && needs.verify.result == 'success' && needs.nightly.result == 'success' }}
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.kind != 'dry' && needs.validate.outputs.published != 'published' && needs.artifacts.result == 'success' && needs.verify.result == 'success' && needs.nightly.result == 'success' }}
     # The signing key's secrets and the tag App's live in this environment and
-    # reach no other job; it deploys from main only (docs/PROOFS.md §10, "Set up
-    # release signing", "Set up the release's tag App").
+    # reach no other job but release-main (docs/PROOFS.md §10, "Set up release
+    # signing", "Set up the release's tag App").
     environment: release
+    # Global: only this job's tag step creates tags and only release-main
+    # moves main, both in this group.
     concurrency:
-      group: release-publish-${{ needs.validate.outputs.version }}
+      group: release-publish
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 155
+    # The App's tokens push the tag and create the release; the job's own
+    # token only writes packages.
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
+      - name: a release run is never re-run
+        timeout-minutes: 1
+        shell: bash
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != 1 ]; then
+            echo "this is attempt $RUN_ATTEMPT of a release run on $GITHUB_REF_NAME, and a release run is never re-run: before its tag exists, dispatch release.yml on the candidate again; once it exists, dispatch release.yml on the tag to finish the release (docs/PROOFS.md §10, \"Finish a failed release\")" >&2
+            exit 1
+          fi
+      # By the id the artifacts job's upload reported, never by a name: the
+      # build downloaded is the one this run uploaded. merge-multiple puts
+      # its files straight into the path, as a download by name does.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 15
         with:
-          name: ${{ needs.artifacts.outputs.artifact }}
+          artifact-ids: ${{ needs.artifacts.outputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
@@ -499,8 +704,9 @@ jobs:
           jq -e '(.verificationMaterial.tlogEntries // []) | length == 0' SHA256SUMS.sigstore.json >/dev/null || { echo "SHA256SUMS.sigstore.json carries a transparency-log entry" >&2; exit 1; }
           jq -er .messageSignature.signature SHA256SUMS.sigstore.json >SHA256SUMS.sig
           openssl dgst -sha256 -verify meta/cosign.pub -signature <(base64 -d SHA256SUMS.sig) SHA256SUMS >/dev/null
-      # The tag App's two secrets, checked here because the action below would
-      # stop without them in words that name neither them nor what to do.
+      # The tag App's two secrets and its login, checked here because the
+      # action below would stop without them in words that name neither them
+      # nor what to do.
       - name: check the tag App's secrets
         timeout-minutes: 1
         shell: bash
@@ -510,9 +716,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$RELEASE_TAG_APP_CLIENT_ID" ] && [ -n "$RELEASE_TAG_APP_PRIVATE_KEY" ] || { echo "the release environment does not hold both RELEASE_TAG_APP_CLIENT_ID and RELEASE_TAG_APP_PRIVATE_KEY: nothing is tagged, and the job's token never creates a version tag (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
-      # A token of the App, for this repository's contents and nothing more, made
-      # right before the one step that uses it; the action's post step revokes it
-      # when the job ends.
+      # A token of the App, for this repository's contents and workflow files
+      # (a tag on a commit whose workflow files differ from every branch's
+      # needs it), made right before the step that uses it, and revoked by the
+      # step right after it, however the tag step ended (the action's post
+      # step would revoke it only when the job ends).
       - name: mint the tag token
         id: tag-token
         timeout-minutes: 3
@@ -522,24 +730,44 @@ jobs:
           private-key: ${{ secrets.RELEASE_TAG_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
-      # The annotated tag, pushed with git and the App's token, which only this
-      # step is handed: the App is the one actor the `release tags` ruleset lets
-      # create a v* tag, so no token means no tag, and nothing here falls back to
-      # the API or to the job's token (docs/PROOFS.md §10, "Set up the release's
-      # tag App"). The token becomes a header, masked, in git's environment alone
-      # and for this server alone; it is out of the environment before git starts,
-      # and nothing writes it to a file or a command line. This job checks out
-      # nothing: an empty repository holds what the tag needs, the commit fetched
-      # at depth 1, and no git config in it holds a credential. A version tag never
-      # moves: the push names no force, so it creates the ref or fails, and one
-      # that exists is accepted only when this run made it, on this commit (a
-      # re-run of this job), and refused otherwise. A read that fails stops the
-      # step, because only an answer says the tag is absent.
+          permission-workflows: write
+          skip-token-revoke: true
+      # The App whose key this environment holds is the one validate judged
+      # releases by.
+      - name: the App is the release App
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SLUG: ${{ steps.tag-token.outputs.app-slug }}
+          APP_LOGIN: ${{ vars.RELEASE_APP_LOGIN }}
+        run: |
+          set -euo pipefail
+          [ "$SLUG[bot]" = "$APP_LOGIN" ] || { echo "the release environment's App is $SLUG[bot], and RELEASE_APP_LOGIN names $APP_LOGIN: nothing is tagged (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
+      # Before anything is tagged or pushed, under release-publish: the †
+      # values read again with the same shell as validate and compared, so a
+      # tag created or main moved since validate decided refuses this run; the
+      # GitHub releases read with the write token, through the list endpoint,
+      # the only one that shows drafts. It reads no ancestry: equal values
+      # mean validate's verdict on it still holds. On a tag run it refuses any
+      # GitHub release of the version, and tags nothing. On a candidate run it
+      # refuses an abandoned tag that has any release, then tags github.sha
+      # with a proof: line naming this run, pushed with git and the App's
+      # token, which only this step is handed: the App is the one actor the
+      # release tags ruleset lets create a v* tag. The token becomes a header,
+      # masked, in git's environment alone and for this server alone, and
+      # nothing writes it to a file or a command line. An empty repository
+      # holds what the tag needs, the commit fetched at depth 1. The push
+      # names no force, so it creates the ref or fails. A refusal tags
+      # nothing, and its remedy is a new dispatch.
       - name: tag
         timeout-minutes: 5
         shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          KIND: ${{ needs.validate.outputs.kind }}
+          ABANDON: ${{ needs.validate.outputs.abandon }}
+          VALIDATED_MAIN_SHA: ${{ needs.validate.outputs.main_sha }}
+          VALIDATED_TAGS_DIGEST: ${{ needs.validate.outputs.tags_digest }}
           SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
@@ -548,25 +776,44 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$TAG_TOKEN" ] || { echo "this step was handed no token: nothing is tagged, and the job's token never creates a version tag (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
+          [ -n "$VALIDATED_MAIN_SHA" ] && [ -n "$VALIDATED_TAGS_DIGEST" ] || { echo "validate output no main SHA or tag digest: nothing is tagged" >&2; exit 1; }
+          GH_TOKEN="$TAG_TOKEN" gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | [.tag_name, (.draft | tostring)] | @tsv' >"$RUNNER_TEMP/releases.tsv" ||
+            { echo "could not list $REPO's GitHub releases with the App's token: nothing is tagged" >&2; exit 1; }
           auth="$(printf 'x-access-token:%s' "$TAG_TOKEN" | base64 -w0)"
           unset TAG_TOKEN
           echo "::add-mask::$auth"
           export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$SERVER_URL/.extraHeader" GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
           unset auth
           remote="$SERVER_URL/$REPO.git"
-          git init --quiet --bare "$RUNNER_TEMP/tag.git"
-          export GIT_DIR="$RUNNER_TEMP/tag.git"
-          refs="$(git ls-remote --refs "$remote" "refs/tags/$VERSION")" || { echo "could not read $REPO with the App's token: nothing is tagged (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
-          object="$(awk -v ref="refs/tags/$VERSION" '$2 == ref { print $1 }' <<<"$refs")"
-          if [ -n "$object" ]; then
-            git fetch --quiet --no-tags --depth=1 "$remote" "refs/tags/$VERSION"
-            type="$(git cat-file -t "$object")"
-            [ "$type" = tag ] || { echo "$VERSION already names $type $object, not an annotated tag this run made" >&2; exit 1; }
-            git cat-file tag "$object" >"$RUNNER_TEMP/tag.txt"
-            [ "$(head -1 "$RUNNER_TEMP/tag.txt")" = "object $SHA" ] && grep -qxF "proof: $RUN_URL" "$RUNNER_TEMP/tag.txt" || { echo "$VERSION already exists and was not created by this run on $SHA: a version tag never moves" >&2; exit 1; }
-            echo "$VERSION: this run's tag on $SHA, kept"
+          # release-refs
+          refs="$(git ls-remote --refs "$remote")" || { echo "could not read $remote: nothing is decided from a read that failed" >&2; exit 1; }
+          main_sha="$(awk -F'\t' '$2 == "refs/heads/main" { print $1 }' <<<"$refs")"
+          [ -n "$main_sha" ] || { echo "$remote has no main" >&2; exit 1; }
+          tags_digest="$(awk -F'\t' 'index($2, "refs/tags/v") == 1' <<<"$refs" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)"
+          # end release-refs
+          if ! { [ "$main_sha" = "$VALIDATED_MAIN_SHA" ] && [ "$tags_digest" = "$VALIDATED_TAGS_DIGEST" ]; }; then
+            echo "main or a v* tag changed since validate decided (main $VALIDATED_MAIN_SHA, now $main_sha; tag digest $VALIDATED_TAGS_DIGEST, now $tags_digest): nothing is tagged; dispatch release.yml again" >&2
+            exit 1
+          fi
+          has_release() { awk -F'\t' -v tag="$1" '$1 == tag { found = 1 } END { exit !found }' "$RUNNER_TEMP/releases.tsv"; }
+          if [ "$KIND" = tag ]; then
+            if has_release "$VERSION"; then
+              echo "$VERSION has a GitHub release already, and validate found none published by the release App: a draft, or one made by hand. Delete it, then dispatch release.yml on the tag again (docs/PROOFS.md §10, \"Finish a half-published release\"): nothing is pushed" >&2
+              exit 1
+            fi
+            echo "$VERSION: a tag run finishes the release of the tag's own commit, $SHA, and tags nothing"
             exit 0
           fi
+          IFS=',' read -r -a abandoned <<<"$ABANDON"
+          for t in "${abandoned[@]}"; do
+            [ -n "$t" ] || continue
+            if has_release "$t"; then
+              echo "abandon names $t, which has a GitHub release: only an unpublished tag is abandoned, and a draft is deleted first (docs/PROOFS.md §10, \"Abandon a tag\"): nothing is tagged" >&2
+              exit 1
+            fi
+          done
+          git init --quiet --bare "$RUNNER_TEMP/tag.git"
+          export GIT_DIR="$RUNNER_TEMP/tag.git"
           git fetch --quiet --no-tags --depth=1 "$remote" "$SHA"
           proof="$RUNNER_TEMP/proof/proof.json"
           commit="$(jq -er .commit "$proof")"
@@ -576,17 +823,30 @@ jobs:
           git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' tag -a "$VERSION" -m "$message" "$SHA"
           if ! pushed="$(git push --quiet "$remote" "refs/tags/$VERSION:refs/tags/$VERSION" 2>&1)"; then
             printf '%s\n' "$pushed" >&2
-            case "$pushed" in
-              *'without `workflows` permission'*) echo "GitHub refused $SHA's tag for want of a permission the App does not hold, as it is reported to when a commit's workflow files differ from the latest commit of every branch: nothing is tagged. Dispatch the release again from main's tip (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2 ;;
-            esac
+            echo "GitHub refused $VERSION's tag on $SHA: nothing is tagged. The App needs Contents and Workflows write and the release tags ruleset's bypass (docs/PROOFS.md §10, \"Set up the release's tag App\"); then dispatch release.yml again" >&2
             exit 1
           fi
           echo "$VERSION: tagged $SHA"
+      # The tag token dies here: nothing after the tag step is handed it. A
+      # token revokes itself (DELETE /installation/token, authenticated as
+      # the token), so its mint skips the action's own revoke at the job's
+      # end; the image pushes use the job's own packages token.
+      - name: revoke the tag token
+        if: ${{ always() && steps.tag-token.outputs.token != '' }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.tag-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api --method DELETE /installation/token --silent || { echo "could not revoke the tag token: it expires within the hour by itself" >&2; exit 1; }
+          echo "the tag token is revoked"
       - name: push the images to ghcr.io, byte for byte
         timeout-minutes: 60
         shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          KIND: ${{ needs.validate.outputs.kind }}
           ACTOR: ${{ github.actor }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -603,17 +863,32 @@ jobs:
           full="${VERSION#v}"
           while IFS=$'\t' read -r name digest; do
             ref="ghcr.io/orkstack/$name"
-            # A version tag never moves: one that already holds this digest
-            # (a re-run of this job) is left alone, and any other is refused.
-            # An inspect that fails for any reason is taken for "absent": the
-            # tag step made this version's git tag in this run, or found this
-            # run's own, and refuses one any other run made, so the only image
-            # this tag can hold is this run's own, and the check after the
-            # copy proves it.
-            if sk inspect --raw --authfile /auth.json "docker://$ref:$full" >"$RUNNER_TEMP/have.json" 2>/dev/null; then
+            # An image tag that already holds this digest is left alone. One
+            # that holds another is overwritten only on a tag run, which
+            # finishes a release no GitHub release announced (validate found
+            # it not published, and the tag step refused any release of the
+            # version): a failed attempt left it, and nobody was told of it.
+            # On a candidate run the git tag did not exist when validate ran,
+            # so an image tag of the version is refused, and only a registry
+            # answer of "manifest unknown" or "name unknown" (no such
+            # repository yet) reads as absent: any other failed
+            # read stops the run, since it may hide a tag that exists. On a
+            # tag run a failed read is copied over; the check after the copy
+            # proves what the tag holds.
+            inspect_err="$RUNNER_TEMP/inspect.err"
+            if sk inspect --raw --authfile /auth.json "docker://$ref:$full" >"$RUNNER_TEMP/have.json" 2>"$inspect_err"; then
               have="sha256:$(sha256sum <"$RUNNER_TEMP/have.json" | cut -d' ' -f1)"
-              [ "$have" = "$digest" ] || { echo "$ref:$full already holds $have, not $digest" >&2; exit 1; }
+              if [ "$have" != "$digest" ]; then
+                [ "$KIND" = tag ] || { echo "$ref:$full already holds $have, not $digest: a candidate run never overwrites a version's image" >&2; exit 1; }
+                echo "$ref:$full holds $have, which a failed attempt of this tag left and no release announced: overwriting it with $digest"
+                sk copy --all --preserve-digests --dest-authfile /auth.json "oci:/layouts/$name" "docker://$ref:$full"
+              fi
             else
+              if [ "$KIND" != tag ] && ! grep -qiE 'manifest unknown|name unknown' "$inspect_err"; then
+                cat "$inspect_err" >&2
+                echo "$ref:$full could not be read, and the registry did not say it is absent: a candidate run never overwrites a version's image, so nothing is pushed over what it cannot see" >&2
+                exit 1
+              fi
               sk copy --all --preserve-digests --dest-authfile /auth.json "oci:/layouts/$name" "docker://$ref:$full"
             fi
             sk inspect --raw --authfile /auth.json "docker://$ref:$full" >"$RUNNER_TEMP/got.json"
@@ -676,7 +951,8 @@ jobs:
           fetch_sigs() { cos download signature "$ref" >"$RUNNER_TEMP/sigs.json" && [ -s "$RUNNER_TEMP/sigs.json" ]; }
           while IFS=$'\t' read -r name digest; do
             ref="ghcr.io/orkstack/$name@$digest"
-            # A re-run of this job finds the signature it wrote and adds none.
+            # A tag run finishing a failed attempt finds the signature that
+            # attempt wrote and adds none.
             if ! cos verify --key /meta/cosign.pub --insecure-ignore-tlog=true "$ref" >/dev/null 2>&1; then
               cos sign --key env://COSIGN_PRIVATE_KEY --signing-config /signing-config.json --yes "$ref"
             fi
@@ -719,6 +995,22 @@ jobs:
             [ "$got" = "$digest" ] || { echo "$ref:$minor is $got, want $digest" >&2; exit 1; }
             echo "$ref:$minor = $digest"
           done <meta/images.tsv
+      # A token of the App for the release itself, made right before it (the
+      # tag token is revoked by now), so the GitHub release's author is the
+      # release App: only such a release counts as published. The step after
+      # the release revokes it.
+      - name: mint the release token
+        id: release-token
+        timeout-minutes: 3
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RELEASE_TAG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_TAG_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          skip-token-revoke: true
+      # --latest is validate's: true exactly for a highest release, so a
+      # backport never takes releases/latest/download from the newer series.
       - name: create the GitHub release
         timeout-minutes: 10
         shell: bash
@@ -726,10 +1018,120 @@ jobs:
           VERSION: ${{ needs.validate.outputs.version }}
           REPO: ${{ github.repository }}
           LATEST: ${{ needs.validate.outputs.latest }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/release"
           gh release create "$VERSION" --repo "$REPO" --verify-tag --latest="$LATEST" \
             --title "OrkStack $VERSION" --notes-file meta/notes.md \
             ./*.tar.gz ./*.zip SHA256SUMS SHA256SUMS.sig SHA256SUMS.sigstore.json meta/cosign.pub
+      - name: revoke the release token
+        if: ${{ always() && steps.release-token.outputs.token != '' }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api --method DELETE /installation/token --silent || { echo "could not revoke the release token: it expires within the hour by itself" >&2; exit 1; }
+          echo "the release token is revoked"
+
+  # main moves to the highest release, and only forward in version: by a
+  # fast-forward when the release descends from main, otherwise by a merge
+  # whose tree is exactly the release's; a backport, or a release overtaken,
+  # moves nothing (docs/PROOFS.md §10). It runs after publish succeeded, or on
+  # a tag run whose release is already published (its release-main failed or
+  # was cancelled before). It waits for its own approval in the release
+  # environment, under release-publish, and moves main with its own App
+  # token, which only proofrun release-main's git is handed, as a header in
+  # git's own configuration; proofrun is built before the token exists.
+  release-main:
+    needs: [validate, publish]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && ((needs.validate.outputs.kind == 'candidate' && needs.publish.result == 'success') || (needs.validate.outputs.kind == 'tag' && (needs.publish.result == 'success' || needs.validate.outputs.published == 'published'))) }}
+    environment: release
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        timeout-minutes: 5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: build proofrun
+        timeout-minutes: 5
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/proofrun" ./test/tools/proofrun
+      - name: check the tag App's secrets
+        timeout-minutes: 1
+        shell: bash
+        env:
+          RELEASE_TAG_APP_CLIENT_ID: ${{ secrets.RELEASE_TAG_APP_CLIENT_ID }}
+          RELEASE_TAG_APP_PRIVATE_KEY: ${{ secrets.RELEASE_TAG_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$RELEASE_TAG_APP_CLIENT_ID" ] && [ -n "$RELEASE_TAG_APP_PRIVATE_KEY" ] || { echo "the release environment does not hold both RELEASE_TAG_APP_CLIENT_ID and RELEASE_TAG_APP_PRIVATE_KEY: main is not moved; dispatch release.yml on the tag once they are set (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
+      # Contents and workflow files: main moves over commits that change
+      # .github/workflows/**.
+      - name: mint the main token
+        id: main-token
+        timeout-minutes: 3
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RELEASE_TAG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_TAG_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+          skip-token-revoke: true
+      - name: the App is the release App
+        timeout-minutes: 1
+        shell: bash
+        env:
+          SLUG: ${{ steps.main-token.outputs.app-slug }}
+          APP_LOGIN: ${{ vars.RELEASE_APP_LOGIN }}
+        run: |
+          set -euo pipefail
+          [ "$SLUG[bot]" = "$APP_LOGIN" ] || { echo "the release environment's App is $SLUG[bot], and RELEASE_APP_LOGIN names $APP_LOGIN: main is not moved (docs/PROOFS.md §10, \"Set up the release's tag App\")" >&2; exit 1; }
+      - name: move main
+        timeout-minutes: 15
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          APP_LOGIN: ${{ vars.RELEASE_APP_LOGIN }}
+          MAIN_TOKEN: ${{ steps.main-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          [ -n "$MAIN_TOKEN" ] || { echo "this step was handed no token: main is not moved" >&2; exit 1; }
+          # Every GitHub release, drafts included, read with the App's token.
+          GH_TOKEN="$MAIN_TOKEN" gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '.[] | {tag_name, draft, author: {login: .author.login}, assets: [.assets[] | {name}]}' | jq -s . >"$RUNNER_TEMP/releases.json"
+          auth="$(printf 'x-access-token:%s' "$MAIN_TOKEN" | base64 -w0)"
+          unset MAIN_TOKEN
+          echo "::add-mask::$auth"
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$SERVER_URL/.extraHeader" GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+          unset auth
+          "$RUNNER_TEMP/proofrun" release-main -tag "$VERSION" -remote "$SERVER_URL/$REPO.git" \
+            -releases "$RUNNER_TEMP/releases.json" -app-login "$APP_LOGIN" -workdir "$RUNNER_TEMP/release-main" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The main token dies with the step that used it, however it ended.
+      - name: revoke the main token
+        if: ${{ always() && steps.main-token.outputs.token != '' }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.main-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api --method DELETE /installation/token --silent || { echo "could not revoke the main token: it expires within the hour by itself" >&2; exit 1; }
+          echo "the main token is revoked"

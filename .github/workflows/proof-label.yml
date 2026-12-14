@@ -49,7 +49,7 @@ jobs:
     uses: ./.github/workflows/proof.yml
     with:
       tier: full
-      base: main
+      base: develop
 
   verdict:
     # The required check. `always()` because a failed proof must fail this job,

@@ -44,4 +44,4 @@ Proof-specs:
 - [ ] `make check` passes (no Docker, under two minutes).
 - [ ] The evidence above runs and passes.
 - [ ] Docs are current; CHANGELOG.md has an entry if the change needs one.
-- [ ] The branch contains `main`'s tip.
+- [ ] The branch is based on `develop` and contains its tip.

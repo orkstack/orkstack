@@ -736,3 +736,27 @@ func TestDiffRuns_ComparesCached(t *testing.T) {
 		"train cached bypassed | miss",
 	)
 }
+
+// A run whose archive dropped its task rows carries no cache results to
+// count: it is scanned, its tasks are in no row, and the answer says how many
+// such runs it holds.
+func TestGetCacheStats_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testing.T) {
+	f := newCacheFixture(t)
+	f.seed(t)
+	f.reducedRun(t, "ml", "cached-pipeline", orkstackv1.Status_STATUS_SUCCEEDED, cacheNow.Add(-30*time.Minute))
+	resp := f.stats(t, f.handler(0), cacheStatsReq(""))
+	if resp.GetRunsInWindow() != 4 || resp.GetRunsScanned() != 4 {
+		t.Fatalf("runs %d of %d, want every run scanned", resp.GetRunsScanned(), resp.GetRunsInWindow())
+	}
+	if resp.GetRunsReduced() != 1 {
+		t.Fatalf("runs_reduced = %d, want the 1 run whose task rows the archive dropped", resp.GetRunsReduced())
+	}
+	wantUsage := []string{
+		"cached-pipeline/featurize 1/1/0 true 8m0s",
+		"cached-pipeline/train 0/2/0 true 0s",
+		"nightly/warm 0/0/1 false 0s",
+	}
+	if fmt.Sprint(usageLines(resp)) != fmt.Sprint(wantUsage) {
+		t.Fatalf("usage = %v, want it unchanged by a run with no rows", usageLines(resp))
+	}
+}

@@ -396,7 +396,7 @@ part_main() { # <part>
 		local plan_args=(
 			-plan-only -ci -out "$DIR" -lists-changed "$DIR/lists-changed.json" -jobs "$PROOF_JOBS" -shards "$SHARDS"
 			-matrix-out "$DIR/int-matrix.json" -tier "$TIER" -proof-id "$PROOF_ID"
-			-base-commit "$BASE_COMMIT" -merge-base "$MERGE_BASE" -ui-shards "$UI_SHARDS"
+			-base-ref "$BASE" -base-commit "$BASE_COMMIT" -merge-base "$MERGE_BASE" -ui-shards "$UI_SHARDS"
 			-nightly-mode "$mode" -nightly-base "$DIR/nightly-base.txt"
 			-quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt"
 		)
