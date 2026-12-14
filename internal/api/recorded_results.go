@@ -104,6 +104,9 @@ func (s *Service) ListRecordedResults(
 	}
 	ctx, cancel := context.WithTimeout(ctx, recordedCallBound)
 	defer cancel()
+	if s.recordedResults == nil {
+		return s.listWithoutRecords(ctx, run)
+	}
 	r, err := s.recordedRunOf(ctx, run)
 	if err != nil {
 		return nil, err
@@ -148,19 +151,68 @@ func (s *Service) ListRecordedResults(
 	return connect.NewResponse(resp), nil
 }
 
+// listWithoutRecords answers a listing on an engine that keeps no identity
+// records. A run whose results the engine does not record has none, so its
+// listing is empty and complete. Whether it records them is read as
+// recordedRunOf reads it, from the plan the run was started with, because the
+// run's own flag is set only from its saved state and a run read without that
+// state carries none. A run the cluster no longer holds has no start to read,
+// and its archive may lack the flag, so whether its results are recorded can
+// no longer be told, and that is said. A run whose results are recorded has records this engine
+// cannot read, and a start that could not be read says nothing: both are
+// said, never drawn as none. The read spends this replica's budget for these
+// calls, as recordedRunOf's does.
+func (s *Service) listWithoutRecords(ctx context.Context, run *orkstackv1.Run) (*connect.Response[orkstackv1.ListRecordedResultsResponse], error) {
+	if run.GetResultsRecorded() || attestedRun(run) {
+		return nil, errNoRecordsToList()
+	}
+	if err := s.recordedReads.replica.WaitN(ctx, 1); err != nil {
+		return nil, errReplicaReadsSpent()
+	}
+	binding, err := s.locate(ctx, run.GetId())
+	if err != nil {
+		return nil, err
+	}
+	if binding.Reader == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no run reader configured"))
+	}
+	start, err := binding.Reader.RunStart(ctx, run.GetId())
+	switch {
+	case errors.Is(err, engine.ErrRunNotFound):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("run %q has left the cluster; whether its results were recorded can no longer be read", run.GetId()))
+	case err != nil:
+		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read the start of run %q: %w", run.GetId(), err))
+	case start.Plan.Identity != nil:
+		return nil, errNoRecordsToList()
+	}
+	return connect.NewResponse(&orkstackv1.ListRecordedResultsResponse{ReadComplete: true}), nil
+}
+
+// errReplicaReadsSpent is the answer of a replica that has spent its budget
+// for these reads.
+func errReplicaReadsSpent() error {
+	return connect.NewError(connect.CodeUnavailable, errors.New("this replica reads all the records it may now; try again"))
+}
+
+// errNoRecordsToList is the answer of an engine that keeps no identity
+// records about a run whose results are recorded.
+func errNoRecordsToList() error {
+	return connect.NewError(connect.CodeFailedPrecondition, errors.New("this engine keeps no identity records to list"))
+}
+
 func recordedToken(after string) string { return base64.RawURLEncoding.EncodeToString([]byte(after)) }
 
 // recordedRunOf is run when the engine records its results; nil when it does
 // not.
 func (s *Service) recordedRunOf(ctx context.Context, run *orkstackv1.Run) (*recordedRun, error) {
 	if s.recordedResults == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this engine keeps no identity records to list"))
+		return nil, errNoRecordsToList()
 	}
 	r := &recordedRun{s: s, run: run, ns: artifacts.ResolveNamespace(run.GetNamespace()),
 		inChild: run.GetOrigin().GetKind() == orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_PARENT_RUN}
 	// The listing and the resumes, beside what each row costs.
 	if err := s.recordedReads.replica.WaitN(ctx, 2); err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this replica reads all the records it may now; try again"))
+		return nil, errReplicaReadsSpent()
 	}
 	binding, err := s.locate(ctx, run.GetId())
 	if err != nil {

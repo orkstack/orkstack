@@ -51,6 +51,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - Applying an automation document that declares event sources in the web UI now creates, updates and deletes them, as `orkctl automation apply` does ([AUTOMATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTOMATION.md)).
 - Clicking a trace in the quickstart's Grafana (an exemplar, a log line's trace, a span) now opens it in Explore; the anonymous visitor can explore but still saves nothing ([observability kit](https://github.com/orkstack/orkstack/blob/main/deploy/observability/README.md)).
 - A webhook too large to read, stored by an earlier release, no longer stops every delivery and the archiving of failed and canceled runs; delivery skips it and logs its id ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- The run page no longer shows "Its records could not be listed" on awaited and composed tasks where callers are not authenticated ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#reading-what-is-on-record)).
 
 ### Security
 

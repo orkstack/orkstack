@@ -686,6 +686,15 @@ replica makes 50 reads a second for these calls, sixteen at a time; and what a
 replica has found costs none of these. None is drawn on by a mint, a commit, a
 door or a run's own reads.
 
+An engine that keeps no identity records (task identity off) lists a run whose
+results it does not record as no rows, complete, judged from the plan the run
+was started with. A run whose results are recorded answers
+`failed_precondition` there, because that engine cannot read its records, and a
+run whose start cannot be read answers `unavailable`. A run the cluster no
+longer holds answers `failed_precondition` too: its start can no longer be
+read, so whether its results were recorded can no longer be told. The caller's
+limits above apply there too, and so do the replica's 50 reads a second.
+
 ### After an outage
 
 While the store does not answer, a run cannot read the answers people give

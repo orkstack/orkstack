@@ -337,12 +337,39 @@ test('resolved values: a long one stays closed until opened, reads as plain text
 		const shortHeight = (await short.boundingBox())!.height;
 
 		// A long one is closed: its text is not on the page, and the section is the same height.
+		// Its lines of record are listed when it is chosen, and whatever they
+		// say lands above its values. The listing's final answer is awaited from
+		// before the choice, so it cannot have come already: a listing the
+		// engine puts off (429) is asked again, and only an answer that is not
+		// put off is final.
+		const listed = page.waitForResponse(
+			(r) =>
+				r.url().endsWith('.RunService/ListRecordedResults') &&
+				r.status() !== 429 &&
+				r.request().postDataJSON()?.taskId === 'long',
+			{ timeout: 30_000 }
+		);
 		await selectTask(page, 'long');
 		const long = page.getByTestId('task-long-values');
 		const toggle = page.getByTestId('task-long-values-more');
 		await expect(toggle).toBeVisible();
 		await expect(page.getByTestId('task-long-values-full')).toBeHidden();
 		expect(Math.abs((await long.boundingBox())!.height - shortHeight)).toBeLessThanOrEqual(1);
+
+		// Measure once that listing has been answered, not after a time: an
+		// answer landing between two measurements below would move `after` by
+		// its height (it did, while this engine refused the listing and a
+		// put-off one was asked again seconds later). This engine keeps no
+		// records, and the run records none of its results, so the answer is
+		// none, read whole, and nothing is drawn: no line of record, no error.
+		const answer = await listed;
+		expect(answer.status()).toBe(200);
+		const body = (await answer.json()) as { results?: unknown[]; readComplete?: boolean; nextPageToken?: string };
+		expect(body.results ?? []).toHaveLength(0);
+		expect(body.readComplete).toBe(true);
+		expect(body.nextPageToken ?? '').toBe('');
+		await expect(page.getByTestId('task-long-record')).toHaveCount(0);
+		await expect(page.getByTestId('task-long-record-error')).toHaveCount(0);
 
 		// Opening moves only what is below it, and closing puts that back.
 		const above = page.getByTestId('task-short');
